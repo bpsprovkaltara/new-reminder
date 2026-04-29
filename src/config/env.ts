@@ -1,0 +1,33 @@
+import dotenv from 'dotenv';
+
+dotenv.config();
+
+function toInt(value: string | undefined, fallback: number): number {
+  if (!value) return fallback;
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? fallback : parsed;
+}
+
+export const env = {
+  NODE_ENV: process.env.NODE_ENV ?? 'development',
+  LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
+  PORT: toInt(process.env.PORT, 3000),
+  HEALTH_BIND: process.env.HEALTH_BIND ?? '0.0.0.0',
+  HEALTH_TOKEN: process.env.HEALTH_TOKEN ?? '',
+  BAILEYS_AUTH_DIR: process.env.BAILEYS_AUTH_DIR ?? '.baileys_auth',
+  BAILEYS_PRINT_QR_IN_TERMINAL: process.env.BAILEYS_PRINT_QR_IN_TERMINAL !== 'false',
+  SEND_MESSAGE_MAX_RETRIES: toInt(process.env.SEND_MESSAGE_MAX_RETRIES, 3),
+  SEND_MESSAGE_RETRY_BASE_MS: toInt(process.env.SEND_MESSAGE_RETRY_BASE_MS, 1000),
+  OUTBOUND_CONCURRENCY: toInt(process.env.OUTBOUND_CONCURRENCY, 2),
+  OUTBOUND_MIN_DELAY_MS: toInt(process.env.OUTBOUND_MIN_DELAY_MS, 250),
+  OUTBOUND_JITTER_MS: toInt(process.env.OUTBOUND_JITTER_MS, 250),
+  HEALTH_REPORT_HOUR: toInt(process.env.HEALTH_REPORT_HOUR, 6),
+  HEALTH_REPORT_MINUTE: toInt(process.env.HEALTH_REPORT_MINUTE, 0),
+  HOLIDAY_SYNC_ENABLED: process.env.HOLIDAY_SYNC_ENABLED !== 'false',
+  HOLIDAY_SYNC_HOUR: toInt(process.env.HOLIDAY_SYNC_HOUR, 3),
+  HOLIDAY_SYNC_MINUTE: toInt(process.env.HOLIDAY_SYNC_MINUTE, 0),
+  PRIMARY_ADMIN: process.env.PRIMARY_ADMIN ?? '',
+  BOT_PHONE: process.env.BOT_PHONE ?? '',
+  DATABASE_URL: process.env.DATABASE_URL ?? '',
+} as const;
+
