@@ -1,0 +1,307 @@
+import { Queue, Worker, type Job } from 'bullmq';
+import { duplicateRedis } from '../infra/redis';
+import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
+import { env } from '../config/env';
+import { defaults } from '../config/defaults';
+import {
+  getCurrentDate,
+  getCurrentDateTimeIso,
+} from '../config/time';
+import * as db from '../db/database';
+import type { ReminderDefinition } from '../db/types';
+import { wa } from '../modules/whatsapp';
+import { emitReminderSent } from '../modules/reminder-events';
+import { logQueue as logger } from '../logger';
+import { metrics } from '../metrics';
+
+export const REMINDER_QUEUE_NAME = 'reminder-outbound';
+
+export type ReminderJobPayload =
+  | {
+      kind: 'initial';
+      phone: string;
+      reminderId: string;
+      name: string;
+      maxFollowups: number;
+      date: string;
+      expiresAtMs: number;
+      deliveryId?: string;
+    }
+  | {
+      kind: 'followup';
+      phone: string;
+      reminderId: string;
+      date: string;
+      idempotencyKey: string;
+      message: string;
+      expiresAtMs: number;
+      maxFollowups: number;
+      name: string;
+      reminderTitle: string;
+      prevFollowupCount: number;
+      deliveryId?: string;
+    };
+
+function throttleMs(): number {
+  if (env.THROTTLE_PROFILE === 'trusted') {
+    return env.THROTTLE_MIN_MS_TRUSTED + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS_TRUSTED + 1));
+  }
+  return env.THROTTLE_MIN_MS + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS + 1));
+}
+
+async function throttleSend(phone: string): Promise<void> {
+  await throttleOutboundPerPhone(phone, throttleMs());
+}
+
+async function touchDelivery(deliveryId: string | undefined, fn: (id: string) => Promise<void>): Promise<void> {
+  if (!deliveryId) return;
+  try {
+    await fn(deliveryId);
+  } catch (err) {
+    logger.warn({ err, deliveryId }, '[Queue] Reminder delivery status update failed');
+  }
+}
+
+function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFollowups: number): string {
+  return reminder.message_template
+    .replace(/\{name\}/g, name || reminder.id)
+    .replace(/\{title\}/g, reminder.title)
+    .replace(/\{maxpengingat\}/g, String(reminder.max_followups ?? maxFollowups ?? 1));
+}
+
+async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
+  const payload = job.data;
+  const bullJobId = job.id != null ? String(job.id) : undefined;
+  if (payload.deliveryId && bullJobId) {
+    await touchDelivery(payload.deliveryId, (id) => db.setReminderDeliveryBullJobId(id, bullJobId));
+  }
+
+  if (Date.now() > payload.expiresAtMs) {
+    logger.warn({ jobId: job.id, kind: payload.kind }, '[Queue] Job expired (SLA), skipping send');
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'EXPIRED', skipReason: 'sla_expired' }),
+    );
+    return;
+  }
+
+  if (!wa.getIsReady()) {
+    throw new Error('WhatsApp not ready');
+  }
+
+  if (payload.kind === 'initial') {
+    const defs = await db.listReminderDefinitions(false);
+    const reminder = defs.find((d) => d.id === payload.reminderId);
+    if (!reminder) {
+      logger.warn({ reminderId: payload.reminderId }, '[Queue] Reminder definition missing');
+      await touchDelivery(payload.deliveryId, (id) =>
+        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'reminder_missing' }),
+      );
+      return;
+    }
+    const onLeave = await db.getActiveLeaves(payload.phone, payload.date);
+    if (onLeave.length > 0) {
+      await touchDelivery(payload.deliveryId, (id) =>
+        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'on_leave' }),
+      );
+      return;
+    }
+    const existing = await db.getReminderCompletion(payload.phone, payload.reminderId, payload.date);
+    if (existing) {
+      await touchDelivery(payload.deliveryId, (id) =>
+        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'already_completed' }),
+      );
+      return;
+    }
+
+    await throttleSend(payload.phone);
+    const message = buildInitialMessage(reminder, payload.name, payload.maxFollowups);
+    try {
+      const sent = await wa.sendMessage(payload.phone, message);
+      if (!sent) throw new Error('WhatsApp send failed');
+    } catch (err) {
+      await touchDelivery(payload.deliveryId, (id) =>
+        db.updateReminderDelivery(id, { status: 'FAILED', lastError: String(err).slice(0, 4000) }),
+      );
+      throw err;
+    }
+
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'SENT', sentAt: new Date() }),
+    );
+
+    metrics.remindersSent.inc({ kind: `initial_${payload.reminderId}` });
+    emitReminderSent(payload.phone, payload.reminderId);
+    const nowIso = getCurrentDateTimeIso();
+    if (payload.maxFollowups > 0) {
+      const intervals = [...defaults.FIBONACCI_INTERVALS];
+      const first = intervals[0] ?? 5;
+      await db.upsertAutoResendState({
+        phone: payload.phone,
+        date: payload.date,
+        reminder_id: payload.reminderId,
+        followup_count: 0,
+        max_followups: payload.maxFollowups,
+        next_run_at: addMinutesIso(nowIso, first),
+        name: payload.name,
+        reminder_title: reminder.title,
+      });
+    }
+    return;
+  }
+
+  await throttleSend(payload.phone);
+  try {
+    const sent = await wa.sendMessage(payload.phone, payload.message);
+    if (!sent) throw new Error('WhatsApp send failed');
+  } catch (err) {
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'FAILED', lastError: String(err).slice(0, 4000) }),
+    );
+    throw err;
+  }
+
+  await touchDelivery(payload.deliveryId, (id) =>
+    db.updateReminderDelivery(id, { status: 'SENT', sentAt: new Date() }),
+  );
+
+  metrics.remindersSent.inc({ kind: `followup_${payload.reminderId}` });
+  const nextCount = payload.prevFollowupCount + 1;
+  const nowIso = getCurrentDateTimeIso();
+  if (nextCount >= payload.maxFollowups) {
+    await db.removeAutoResendState(payload.phone, payload.date, payload.reminderId);
+    return;
+  }
+  const intervals = [...defaults.FIBONACCI_INTERVALS];
+  const nextInterval = intervals[nextCount] ?? intervals[intervals.length - 1] ?? 377;
+  await db.upsertAutoResendState({
+    phone: payload.phone,
+    date: payload.date,
+    reminder_id: payload.reminderId,
+    followup_count: nextCount,
+    max_followups: payload.maxFollowups,
+    next_run_at: addMinutesIso(nowIso, nextInterval),
+    name: payload.name,
+    reminder_title: payload.reminderTitle,
+  });
+}
+
+function addMinutesIso(iso: string, minutes: number): string {
+  const d = new Date(iso);
+  d.setMinutes(d.getMinutes() + minutes);
+  return d.toISOString();
+}
+
+let workerInstance: Worker<ReminderJobPayload> | null = null;
+let queueInstance: Queue<ReminderJobPayload> | null = null;
+
+export function getReminderQueue(): Queue<ReminderJobPayload> {
+  if (!queueInstance) {
+    queueInstance = new Queue<ReminderJobPayload>(REMINDER_QUEUE_NAME, {
+      connection: duplicateRedis(),
+    });
+  }
+  return queueInstance;
+}
+
+export function startReminderWorker(): Worker<ReminderJobPayload> {
+  if (workerInstance) return workerInstance;
+  workerInstance = new Worker<ReminderJobPayload>(
+    REMINDER_QUEUE_NAME,
+    async (job) => {
+      await processReminderJob(job);
+    },
+    {
+      connection: duplicateRedis(),
+      concurrency: 1,
+    },
+  );
+  workerInstance.on('failed', (job, err) => {
+    logger.error({ err, jobId: job?.id }, '[Queue] Job failed');
+    const deliveryId = job?.data?.deliveryId;
+    if (deliveryId) {
+      const msg = err instanceof Error ? err.message : String(err);
+      void db.markReminderDeliveryFailedIfStillQueued(deliveryId, msg).catch((e: unknown) => {
+        logger.warn({ e, deliveryId }, '[Queue] markReminderDeliveryFailedIfStillQueued failed');
+      });
+    }
+  });
+  return workerInstance;
+}
+
+export async function closeReminderQueue(): Promise<void> {
+  if (workerInstance) {
+    await workerInstance.close();
+    workerInstance = null;
+  }
+  if (queueInstance) {
+    await queueInstance.close();
+    queueInstance = null;
+  }
+}
+
+export async function pauseReminderWorker(): Promise<void> {
+  if (workerInstance) await workerInstance.pause();
+}
+
+export async function resumeReminderWorker(): Promise<void> {
+  if (workerInstance) await workerInstance.resume();
+}
+
+export function reminderSlaMs(): number {
+  return env.REMINDER_SLA_MINUTES * 60 * 1000;
+}
+
+export async function enqueueInitialReminder(params: {
+  phone: string;
+  reminderId: string;
+  name: string;
+  maxFollowups: number;
+  date?: string;
+  deliveryId?: string;
+}): Promise<void> {
+  const date = params.date ?? getCurrentDate();
+  const planned = Date.now();
+  const payload: ReminderJobPayload = {
+    kind: 'initial',
+    phone: params.phone,
+    reminderId: params.reminderId,
+    name: params.name,
+    maxFollowups: params.maxFollowups,
+    date,
+    expiresAtMs: planned + reminderSlaMs(),
+    deliveryId: params.deliveryId,
+  };
+  const jobId = `initial|${params.phone}|${params.reminderId}|${date}`;
+  await getReminderQueue().add('send', payload, { jobId });
+}
+
+export async function enqueueFollowupReminder(params: {
+  phone: string;
+  reminderId: string;
+  date: string;
+  idempotencyKey: string;
+  message: string;
+  maxFollowups: number;
+  name: string;
+  reminderTitle: string;
+  prevFollowupCount: number;
+  deliveryId?: string;
+}): Promise<void> {
+  const planned = Date.now();
+  const payload: ReminderJobPayload = {
+    kind: 'followup',
+    phone: params.phone,
+    reminderId: params.reminderId,
+    date: params.date,
+    idempotencyKey: params.idempotencyKey,
+    message: params.message,
+    expiresAtMs: planned + reminderSlaMs(),
+    maxFollowups: params.maxFollowups,
+    name: params.name,
+    reminderTitle: params.reminderTitle,
+    prevFollowupCount: params.prevFollowupCount,
+    deliveryId: params.deliveryId,
+  };
+  const jobId = params.idempotencyKey;
+  await getReminderQueue().add('send', payload, { jobId });
+}

@@ -1,18 +1,94 @@
 services:
-  reminder-app:
-    container_name: reminder-app
+  redis:
+    image: redis:7-alpine
+    container_name: reminder-redis
+    command: redis-server --appendonly yes --maxmemory-policy noeviction
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: reminder-postgres
+    environment:
+      POSTGRES_USER: reminder
+      POSTGRES_PASSWORD: reminder
+      POSTGRES_DB: new_reminder
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reminder -d new_reminder"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  reminder-scheduler:
+    container_name: reminder-scheduler
     build:
       context: .
       dockerfile: Dockerfile
     env_file:
-      - .env.docker
+      - .env
+    environment:
+      DATABASE_URL: postgresql://reminder:reminder@postgres:5432/new_reminder
+      REDIS_URL: redis://redis:6379
+      REMINDER_ROLE: scheduler
     ports:
       - "3000:3000"
-    volumes:
-      - baileys_auth:/app/.baileys_auth
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "wget -q -O - http://127.0.0.1:3000/health >/dev/null 2>&1 || exit 1"]
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"require('http').get('http://127.0.0.1:3000/readyz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  reminder-worker:
+    container_name: reminder-worker
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://reminder:reminder@postgres:5432/new_reminder
+      REDIS_URL: redis://redis:6379
+      REMINDER_ROLE: worker
+    ports:
+      - "3001:3000"
+    volumes:
+      - baileys_auth:/app/.baileys_auth
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      reminder-scheduler:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"require('http').get('http://127.0.0.1:3000/readyz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\"",
+        ]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -20,3 +96,5 @@ services:
 
 volumes:
   baileys_auth:
+  postgres_data:
+  redis_data:

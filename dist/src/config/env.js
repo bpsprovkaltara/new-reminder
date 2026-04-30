@@ -15,6 +15,7 @@ function toInt(value, fallback) {
 exports.env = {
     NODE_ENV: process.env.NODE_ENV ?? 'development',
     LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
+    SERVICE_NAME: process.env.SERVICE_NAME ?? 'reminder',
     PORT: toInt(process.env.PORT, 3000),
     HEALTH_BIND: process.env.HEALTH_BIND ?? '0.0.0.0',
     HEALTH_TOKEN: process.env.HEALTH_TOKEN ?? '',
@@ -33,4 +34,19 @@ exports.env = {
     PRIMARY_ADMIN: process.env.PRIMARY_ADMIN ?? '',
     BOT_PHONE: process.env.BOT_PHONE ?? '',
     DATABASE_URL: process.env.DATABASE_URL ?? '',
+    REDIS_URL: process.env.REDIS_URL ?? '',
+    THROTTLE_PROFILE: process.env.THROTTLE_PROFILE ?? 'default',
+    THROTTLE_MIN_MS: toInt(process.env.THROTTLE_MIN_MS, 3000),
+    THROTTLE_JITTER_MS: toInt(process.env.THROTTLE_JITTER_MS, 2000),
+    THROTTLE_MIN_MS_TRUSTED: toInt(process.env.THROTTLE_MIN_MS_TRUSTED, 1000),
+    THROTTLE_JITTER_MS_TRUSTED: toInt(process.env.THROTTLE_JITTER_MS_TRUSTED, 500),
+    REMINDER_SLA_MINUTES: toInt(process.env.REMINDER_SLA_MINUTES, 15),
+    ALERT_WEBHOOK_URL: process.env.ALERT_WEBHOOK_URL ?? '',
+    /** `all` = monolith (dev). `scheduler` = enqueue only + HTTP. `worker` = Baileys + queue consumer. */
+    REMINDER_ROLE: (() => {
+        const r = (process.env.REMINDER_ROLE ?? 'all').toLowerCase();
+        if (r === 'scheduler' || r === 'worker')
+            return r;
+        return 'all';
+    })(),
 };

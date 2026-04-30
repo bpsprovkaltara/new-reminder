@@ -30,7 +30,7 @@ exports.defaults = {
         BOT_STOPPED: 'Bot reminder terhenti pada {time}.',
         BOT_RECONNECTED: 'Bot reminder tersambung kembali pada {time}.',
         REGISTRATION_WELCOME: [
-            'Halo! Selamat datang di Reminder Presensi BPS.',
+            'Halo! Selamat datang di Reminder Kegiatan BPS.',
             '',
             'Silakan kirimkan nama lengkap kamu untuk pendaftaran.',
             'Contoh: Budi Santoso',
@@ -41,9 +41,9 @@ exports.defaults = {
             'Nama minimal 2 karakter dan bukan angka saja.',
         ].join('\n'),
         RATE_LIMIT_EXCEEDED: 'Terlalu banyak pesan. Silakan tunggu {seconds} detik lalu coba lagi.',
-        CONFIRMED: 'Absen {type} dikonfirmasi. Terima kasih, {name}.',
+        CONFIRMED: 'Reminder {type} dikonfirmasi. Terima kasih, {name}.',
         SNOOZED: 'Baik {name}, pengingat akan dikirim ulang otomatis.',
-        ALREADY_CONFIRMED: 'Absen {type} hari ini sudah pernah dikonfirmasi pada {time}.',
+        ALREADY_CONFIRMED: 'Reminder {type} hari ini sudah pernah dikonfirmasi pada {time}.',
         REMINDER_PAGI: [
             'Reminder absen pagi untuk {name}.',
             'Balas 1 jika sudah absen.',
@@ -66,8 +66,7 @@ exports.defaults = {
             'Total user: {total_users}',
             'User aktif: {active_users}',
             'Sedang cuti: {on_leave}',
-            'Absen pagi hari ini: {pagi_count}',
-            'Absen sore hari ini: {sore_count}',
+            'Ringkasan penyelesaian: {completion_summary}',
         ].join('\n'),
     },
 };

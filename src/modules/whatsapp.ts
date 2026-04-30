@@ -2,6 +2,8 @@ import path from 'node:path';
 import qrcode from 'qrcode-terminal';
 import makeWASocket, {
   DisconnectReason,
+  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   jidDecode,
   makeCacheableSignalKeyStore,
   useMultiFileAuthState,
@@ -11,14 +13,13 @@ import makeWASocket, {
   type proto,
 } from '@whiskeysockets/baileys';
 import { Boom } from '@hapi/boom';
-import pino from 'pino';
 import { env } from '../config/env';
 import { defaults } from '../config/defaults';
 import { getCurrentTime } from '../config/time';
-import { logger } from '../logger';
+import { logWhatsapp as logger } from '../logger';
 import { metrics } from '../metrics';
 import * as db from '../db/database';
-import type { IncomingMessage } from './handler';
+import type { IncomingMessage } from '../interfaces/whatsapp/incoming-message';
 
 let sock: WASocket | null = null;
 let isReady = false;
@@ -35,6 +36,21 @@ let socketGeneration = 0;
 let outboundActive = 0;
 let outboundLastRunAt = 0;
 const outboundQueue: Array<() => void> = [];
+type WaVersion = [number, number, number];
+
+async function postLogoutAlert(message: string): Promise<void> {
+  const url = env.ALERT_WEBHOOK_URL?.trim();
+  if (!url) return;
+  try {
+    await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: message, source: 'new-reminder' }),
+    });
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] ALERT_WEBHOOK_URL request failed');
+  }
+}
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -153,11 +169,19 @@ function mapMessageType(m: WAMessage): string {
 }
 
 function normalizeIncomingMessage(m: WAMessage): IncomingMessage {
-  const from = m.key.remoteJid ?? '';
+  // Keep `from` as `remoteJid` for routing logic in the handler (e.g. skip `@g.us`).
+  // But derive the "sender phone" from `participant` when present.
+  // For some Baileys/JID types (e.g. `@lid`), `remoteJid` is not the actual phone number.
+  const remoteJid = m.key.remoteJid ?? '';
+  const participantJid = m.key.participant ?? null;
+  // If the sender comes in as `@lid`, prefer `participant` as the sender JID.
+  // Otherwise keep `remoteJid` so the handler can still skip group messages (`@g.us`).
+  const from = (remoteJid.endsWith('@lid') && participantJid) ? participantJid : remoteJid;
   const fromPhone = jidToPhone(from);
   const interactiveId = extractInteractiveIdFromBaileysMessage(m);
   const textBody = extractTextFromBaileysMessage(m);
   const body = interactiveId ?? textBody;
+  const replyJid = from;
 
   return {
     id: m.key.id ?? '',
@@ -171,7 +195,9 @@ function normalizeIncomingMessage(m: WAMessage): IncomingMessage {
       number: fromPhone,
       id: { user: fromPhone },
     }),
-    reply: async (text: string) => sendMessage(fromPhone, text, { quoted: m }),
+    // Reply should target the *incoming JID domain* (e.g. `@s.whatsapp.net`, `@lid`)
+    // rather than assuming `phone@ s.whatsapp.net`.
+    reply: async (text: string) => sendMessage(replyJid, text, { quoted: m }),
   };
 }
 
@@ -220,10 +246,34 @@ async function sendToAdmins(text: string): Promise<void> {
   }
 }
 
+async function resolveWaVersion(): Promise<{ version?: WaVersion; source: string }> {
+  try {
+    const waWeb = await fetchLatestWaWebVersion();
+    if (waWeb.version && waWeb.version.length === 3) {
+      return { version: waWeb.version as WaVersion, source: 'wa_web' };
+    }
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] Failed fetching latest WA Web version');
+  }
+
+  try {
+    const baileys = await fetchLatestBaileysVersion();
+    if (baileys.version && baileys.version.length === 3) {
+      return { version: baileys.version as WaVersion, source: 'baileys_latest' };
+    }
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] Failed fetching latest Baileys version');
+  }
+
+  return { source: 'default' };
+}
+
 async function connectSocket(): Promise<WASocket> {
   const { state, saveCreds } = await useMultiFileAuthState(getAuthDir());
   saveCredsRef = saveCreds;
-  const baileysLogger = pino({ level: env.LOG_LEVEL || 'info' });
+  const baileysLogger = logger.child({ lib: 'baileys' });
+  const { version, source } = await resolveWaVersion();
+  logger.info({ version, source }, '[WhatsApp] Using WA version');
   const generation = socketGeneration + 1;
   socketGeneration = generation;
 
@@ -242,6 +292,7 @@ async function connectSocket(): Promise<WASocket> {
   }
 
   sock = makeWASocket({
+    ...(version ? { version } : {}),
     auth: {
       creds: state.creds,
       keys: makeCacheableSignalKeyStore(state.keys, baileysLogger),
@@ -271,6 +322,12 @@ async function connectSocket(): Promise<WASocket> {
       metrics.reconnectSuccess.inc();
       const userJid = sock?.user?.id;
       adminPhone = userJid ? jidToPhone(userJid) : null;
+      try {
+        const { resumeReminderWorker } = await import('../queues/reminder-queue');
+        await resumeReminderWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] resumeReminderWorker skipped');
+      }
       await notifyAdmins('BOT_STARTED');
       for (const callback of readyCallbacks) {
         await callback();
@@ -282,9 +339,40 @@ async function connectSocket(): Promise<WASocket> {
       isReady = false;
       if (wasReady) await notifyAdmins('BOT_STOPPED');
 
+      try {
+        const { pauseReminderWorker } = await import('../queues/reminder-queue');
+        await pauseReminderWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] pauseReminderWorker skipped');
+      }
+
       const statusCode = getDisconnectStatusCode(lastDisconnect?.error);
+      // Saat Baileys meminta "restart required", pairing biasanya perlu restart cepat.
+      // Backoff reconnect yang panjang bisa bikin sesi jadi invalid hingga butuh re-auth.
+      if (statusCode === DisconnectReason.restartRequired) {
+        logger.info({ statusCode }, '[WhatsApp] Restart required; reconnect quickly');
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        reconnectAttempts = 0;
+        reconnectBusy = false;
+        reconnectTimer = setTimeout(() => {
+          reconnectTimer = null;
+          reconnectBusy = false;
+          void connectSocket().catch((error: unknown) => {
+            logger.error({ error }, '[WhatsApp] Quick reconnect failed');
+            metrics.reconnectFailures.inc();
+            scheduleReconnect();
+          });
+        }, 1000);
+        return;
+      }
       if (statusCode === DisconnectReason.loggedOut) {
-        logger.error('[WhatsApp] Logged out; reconnect is disabled until re-auth');
+        logger.error({ statusCode }, '[WhatsApp] Logged out (401); queue worker paused; alerting');
+        void postLogoutAlert(
+          `WhatsApp session logged out (401) at ${getCurrentTime()}. Re-authenticate manually; auto QR is disabled.`,
+        );
         return;
       }
       scheduleReconnect();
@@ -293,7 +381,9 @@ async function connectSocket(): Promise<WASocket> {
 
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (generation !== socketGeneration) return;
-    if (type !== 'notify') return;
+    // Baileys can emit different upsert types depending on the source (new message vs append/history-like events).
+    // We only handle user-facing incoming messages, but both `notify` and `append` are relevant.
+    if (type !== 'notify' && type !== 'append') return;
     for (const message of messages) {
       if (message.key.fromMe) continue;
       const normalized = normalizeIncomingMessage(message);

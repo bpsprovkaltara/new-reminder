@@ -3,10 +3,13 @@ import { env } from './config/env';
 import { getCurrentDate, getCurrentTime } from './config/time';
 import { metrics } from './metrics';
 import * as db from './db/database';
+import { getPrisma } from './infra/prisma';
+import { getRedisConnection, closeRedis } from './infra/redis';
 import { wa } from './modules/whatsapp';
 import { clearPendingStates, handleMessage, setPendingReminder } from './modules/handler';
 import { getSchedulerHealth, onReminderSent, startScheduler, stopScheduler } from './modules/scheduler';
 import { configure, getStatusLabel, isSimulated } from './config/time';
+import { startReminderWorker, closeReminderQueue } from './queues/reminder-queue';
 
 function printHelpAndExit(): void {
   console.log(`
@@ -20,6 +23,11 @@ Options:
   --date YYYY-MM-DD
   --day 0-6
   --speed N
+
+REMINDER_ROLE:
+  all (default) — scheduler + WhatsApp + queue worker in one process
+  scheduler — HTTP + enqueue jobs only (needs separate worker)
+  worker    — WhatsApp + BullMQ consumer only
 `);
   process.exit(0);
 }
@@ -39,47 +47,125 @@ for (let i = 0; i < args.length; i += 1) {
 
 configure(opts);
 
-const healthServer = http.createServer(async (req, res) => {
-  const pathname = (() => {
-    try {
-      return new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
-    } catch {
-      return '/';
+type ReadinessRole = 'all' | 'scheduler' | 'worker';
+
+async function checkReadiness(role: ReadinessRole): Promise<{ ok: boolean; detail: Record<string, string> }> {
+  const detail: Record<string, string> = {};
+  try {
+    await getPrisma().$queryRaw`SELECT 1`;
+    detail.db = 'ok';
+  } catch {
+    detail.db = 'fail';
+    return { ok: false, detail };
+  }
+  try {
+    const pong = await getRedisConnection().ping();
+    detail.redis = pong === 'PONG' ? 'ok' : 'fail';
+    if (detail.redis !== 'ok') return { ok: false, detail };
+  } catch {
+    detail.redis = 'fail';
+    return { ok: false, detail };
+  }
+  if (role === 'scheduler') {
+    detail.whatsapp = 'skipped_scheduler_role';
+    return { ok: true, detail };
+  }
+  detail.whatsapp = wa.getIsReady() ? 'ok' : 'fail';
+  if (detail.whatsapp !== 'ok') return { ok: false, detail };
+  return { ok: true, detail };
+}
+
+function createHealthServer(role: ReadinessRole): http.Server {
+  return http.createServer(async (req, res) => {
+    const pathname = (() => {
+      try {
+        return new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+      } catch {
+        return '/';
+      }
+    })();
+
+    if (pathname === '/metrics') {
+      const body = await metrics.register.metrics();
+      res.writeHead(200, { 'Content-Type': metrics.register.contentType });
+      res.end(body);
+      return;
     }
-  })();
 
-  if (pathname === '/metrics') {
-    const body = await metrics.register.metrics();
-    res.writeHead(200, { 'Content-Type': metrics.register.contentType });
-    res.end(body);
-    return;
-  }
+    if (pathname === '/livez') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: 'live', role: env.REMINDER_ROLE }));
+      return;
+    }
 
-  if (pathname === '/' || pathname === '/health') {
-    const isWhatsAppReady = wa.getIsReady();
-    const statusCode = isWhatsAppReady ? 200 : 503;
-    res.writeHead(statusCode, { 'Content-Type': 'application/json' });
-    res.end(
-      JSON.stringify({
-        status: isWhatsAppReady ? 'healthy' : 'unhealthy',
-        whatsapp: isWhatsAppReady ? 'connected' : 'disconnected',
-        reconnectAttempts: wa.getReconnectAttempts(),
-        outboundQueueDepth: wa.getOutboundQueueDepth(),
-        scheduler: getSchedulerHealth(),
-        time: getCurrentTime(),
-        date: getCurrentDate(),
-      }),
-    );
-    return;
-  }
+    if (pathname === '/readyz') {
+      const { ok, detail } = await checkReadiness(role);
+      res.writeHead(ok ? 200 : 503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ status: ok ? 'ready' : 'not_ready', role: env.REMINDER_ROLE, checks: detail }));
+      return;
+    }
 
-  res.writeHead(404, { 'Content-Type': 'text/plain' });
-  res.end('Not Found');
-});
+    if (pathname === '/' || pathname === '/health') {
+      const { ok, detail } = await checkReadiness(role);
+      const statusCode = ok ? 200 : 503;
+      const waReady = role === 'scheduler' ? false : wa.getIsReady();
+      res.writeHead(statusCode, { 'Content-Type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          status: ok ? 'healthy' : 'unhealthy',
+          role: env.REMINDER_ROLE,
+          checks: detail,
+          whatsapp: waReady ? 'connected' : 'disconnected',
+          reconnectAttempts: role === 'scheduler' ? 0 : wa.getReconnectAttempts(),
+          outboundQueueDepth: role === 'scheduler' ? 0 : wa.getOutboundQueueDepth(),
+          scheduler: getSchedulerHealth(),
+          time: getCurrentTime(),
+          date: getCurrentDate(),
+        }),
+      );
+      return;
+    }
 
-async function boot(): Promise<void> {
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('Not Found');
+  });
+}
+
+async function bootSchedulerOnly(): Promise<void> {
   await db.connect();
-  console.log(`[App] Mode: ${getStatusLabel()}`);
+  if (!env.REDIS_URL.trim()) throw new Error('REDIS_URL is required (BullMQ)');
+  getRedisConnection();
+  console.log(`[App] Scheduler role | ${getStatusLabel()}`);
+
+  const healthServer = createHealthServer('scheduler');
+  healthServer.listen(env.PORT, env.HEALTH_BIND, () => {
+    console.log(`[Health] scheduler listening on ${env.HEALTH_BIND}:${env.PORT}`);
+  });
+
+  startScheduler();
+  if (isSimulated()) console.log('[App] Simulation enabled.');
+
+  const shutdown = async (): Promise<void> => {
+    stopScheduler();
+    await closeRedis();
+    await db.close();
+    healthServer.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
+
+async function bootWorkerOnly(): Promise<void> {
+  await db.connect();
+  if (!env.REDIS_URL.trim()) throw new Error('REDIS_URL is required (BullMQ)');
+  getRedisConnection();
+  console.log(`[App] Worker role | ${getStatusLabel()}`);
+
+  const healthServer = createHealthServer('worker');
+  healthServer.listen(env.PORT, env.HEALTH_BIND, () => {
+    console.log(`[Health] worker listening on ${env.HEALTH_BIND}:${env.PORT}`);
+  });
 
   wa.createClient();
   onReminderSent((phone, reminderId) => {
@@ -95,31 +181,81 @@ async function boot(): Promise<void> {
   });
 
   wa.onReady(async () => {
-    startScheduler();
-    if (isSimulated()) {
-      console.log('[App] Simulation enabled.');
-    }
-  });
-
-  healthServer.listen(env.PORT, env.HEALTH_BIND, () => {
-    console.log(`[Health] listening on ${env.HEALTH_BIND}:${env.PORT}`);
+    startReminderWorker();
+    if (isSimulated()) console.log('[App] Simulation enabled.');
   });
 
   const shutdown = async (): Promise<void> => {
-    stopScheduler();
+    await closeReminderQueue();
     await clearPendingStates();
     await wa.shutdown();
+    await closeRedis();
     await db.close();
     healthServer.close();
     process.exit(0);
   };
-
   process.on('SIGINT', () => void shutdown());
   process.on('SIGTERM', () => void shutdown());
+}
+
+async function bootMonolith(): Promise<void> {
+  await db.connect();
+  if (!env.REDIS_URL.trim()) throw new Error('REDIS_URL is required (BullMQ)');
+  getRedisConnection();
+  console.log(`[App] Mode: ${getStatusLabel()} (monolith)`);
+
+  const healthServer = createHealthServer('all');
+  healthServer.listen(env.PORT, env.HEALTH_BIND, () => {
+    console.log(`[Health] listening on ${env.HEALTH_BIND}:${env.PORT}`);
+  });
+
+  wa.createClient();
+  onReminderSent((phone, reminderId) => {
+    void setPendingReminder(phone, reminderId);
+  });
+  wa.onMessage(async (msg) => {
+    try {
+      await handleMessage(msg);
+    } catch (error) {
+      metrics.handlerErrors.inc();
+      console.error('[Handler] Error', error);
+    }
+  });
+
+  wa.onReady(async () => {
+    startReminderWorker();
+    startScheduler();
+    if (isSimulated()) console.log('[App] Simulation enabled.');
+  });
+
+  const shutdown = async (): Promise<void> => {
+    stopScheduler();
+    await closeReminderQueue();
+    await clearPendingStates();
+    await wa.shutdown();
+    await closeRedis();
+    await db.close();
+    healthServer.close();
+    process.exit(0);
+  };
+  process.on('SIGINT', () => void shutdown());
+  process.on('SIGTERM', () => void shutdown());
+}
+
+async function boot(): Promise<void> {
+  switch (env.REMINDER_ROLE) {
+    case 'scheduler':
+      await bootSchedulerOnly();
+      break;
+    case 'worker':
+      await bootWorkerOnly();
+      break;
+    default:
+      await bootMonolith();
+  }
 }
 
 boot().catch((error) => {
   console.error('[App] Boot failed', error);
   process.exit(1);
 });
-

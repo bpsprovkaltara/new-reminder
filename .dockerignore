@@ -9,7 +9,7 @@ pnpm-debug.log*
 
 .env
 .env.*
-!.env.docker.example
+!.env.example
 
 .baileys_auth
 dist

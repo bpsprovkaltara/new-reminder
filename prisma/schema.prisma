@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ReminderDeliveryKind {
+  INITIAL
+  FOLLOWUP
+}
+
+enum ReminderDeliveryStatus {
+  QUEUED
+  SENT
+  FAILED
+  SKIPPED
+  EXPIRED
+}
+
+model User {
+  phone             String   @id @map("phone")
+  name              String   @map("name")
+  role              String   @default("user") @map("role")
+  isActive          Boolean  @default(true) @map("is_active")
+  reminderPagi      String   @default("07:25") @map("reminder_pagi")
+  reminderSore      String   @default("16:05") @map("reminder_sore")
+  usesDefaultPagi   Boolean  @default(true) @map("uses_default_pagi")
+  usesDefaultSore   Boolean  @default(true) @map("uses_default_sore")
+  hariKerja         Json     @default("[1,2,3,4,5]") @map("hari_kerja")
+  maxFollowups      Int      @default(1) @map("max_followups")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  reminderDeliveries ReminderDelivery[]
+
+  @@map("users")
+}
+
+model ReminderDelivery {
+  id          String                 @id @default(cuid())
+  phone       String                 @map("phone")
+  date        String                 @map("date")
+  reminderId  String                 @map("reminder_id")
+  kind        ReminderDeliveryKind   @map("kind")
+  followupSeq Int?                   @map("followup_seq")
+  slotTime    String                 @map("slot_time")
+  status      ReminderDeliveryStatus @default(QUEUED) @map("status")
+  bullJobId   String?                @map("bull_job_id")
+  lastError   String?                @map("last_error")
+  skipReason  String?                @map("skip_reason")
+  sentAt      DateTime?              @map("sent_at")
+  createdAt   DateTime               @default(now()) @map("created_at")
+  updatedAt   DateTime               @updatedAt @map("updated_at")
+
+  user User @relation(fields: [phone], references: [phone], onDelete: Cascade)
+
+  @@index([phone, date, reminderId], map: "idx_reminder_deliveries_phone_date_reminder")
+  @@index([status, createdAt], map: "idx_reminder_deliveries_status_created")
+  @@map("reminder_deliveries")
+}
+
+model SentMessageLog {
+  idempotencyKey String   @id @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@map("sent_message_log")
+}
+
+model AttendanceLog {
+  phone       String   @map("phone")
+  date        String   @map("date")
+  type        String   @map("type")
+  confirmedAt String   @map("confirmed_at")
+  method      String   @map("method")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@id([phone, date, type])
+  @@map("attendance_log")
+}
+
+model ReminderDefinition {
+  id               String   @id @map("id")
+  title            String   @map("title")
+  time             String   @map("time")
+  days             Json     @map("days")
+  messageTemplate  String   @map("message_template")
+  target           String   @default("all_active") @map("target")
+  maxFollowups     Int      @default(1) @map("max_followups")
+  isActive         Boolean  @default(true) @map("is_active")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@map("reminder_definitions")
+}
+
+model ReminderCompletion {
+  phone        String   @map("phone")
+  date         String   @map("date")
+  reminderId   String   @map("reminder_id")
+  confirmedAt  String   @map("confirmed_at")
+  method       String   @map("method")
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@id([phone, date, reminderId])
+  @@map("reminder_completion")
+}
+
+model FlowState {
+  phone     String   @id @map("phone")
+  kind      String   @map("kind")
+  data      Json     @default("{}") @map("data")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("flow_state")
+}
+
+model PendingReminderContext {
+  phone      String   @id @map("phone")
+  date       String   @map("date")
+  reminderId String   @map("reminder_id")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@map("pending_reminder_context")
+}
+
+model AutoResendState {
+  phone          String   @map("phone")
+  date           String   @map("date")
+  reminderId     String   @map("reminder_id")
+  followupCount  Int      @default(0) @map("followup_count")
+  maxFollowups   Int      @default(1) @map("max_followups")
+  nextRunAt      String   @map("next_run_at")
+  name           String   @map("name")
+  reminderTitle  String   @default("") @map("reminder_title")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@id([phone, date, reminderId])
+  @@map("auto_resend_state")
+}
+
+model LeaveRequest {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  phone     String   @map("phone")
+  startDate String   @map("start_date")
+  endDate   String   @map("end_date")
+  reason    String   @map("reason")
+  status    String   @map("status")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([phone, status, startDate, endDate], map: "idx_leave_requests_phone_status_dates")
+  @@map("leave_requests")
+}
+
+model Holiday {
+  date       String   @id @map("date")
+  name       String   @map("name")
+  isNational Boolean  @default(false) @map("is_national")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  @@map("holidays")
+}
+
+model RateLimit {
+  id        BigInt   @id @default(autoincrement()) @map("id")
+  phone     String   @map("phone")
+  timestamp DateTime @default(now()) @map("timestamp")
+
+  @@index([phone, timestamp], map: "idx_rate_limit_phone_timestamp")
+  @@map("rate_limit")
+}
+
+model Setting {
+  key       String   @id @map("key")
+  value     String   @map("value")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("settings")
+}

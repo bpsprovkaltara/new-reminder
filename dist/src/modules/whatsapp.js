@@ -41,7 +41,6 @@ const node_path_1 = __importDefault(require("node:path"));
 const qrcode_terminal_1 = __importDefault(require("qrcode-terminal"));
 const baileys_1 = __importStar(require("@whiskeysockets/baileys"));
 const boom_1 = require("@hapi/boom");
-const pino_1 = __importDefault(require("pino"));
 const env_1 = require("../config/env");
 const defaults_1 = require("../config/defaults");
 const time_1 = require("../config/time");
@@ -63,6 +62,21 @@ let socketGeneration = 0;
 let outboundActive = 0;
 let outboundLastRunAt = 0;
 const outboundQueue = [];
+async function postLogoutAlert(message) {
+    const url = env_1.env.ALERT_WEBHOOK_URL?.trim();
+    if (!url)
+        return;
+    try {
+        await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ text: message, source: 'new-reminder' }),
+        });
+    }
+    catch (error) {
+        logger_1.logWhatsapp.warn({ error }, '[WhatsApp] ALERT_WEBHOOK_URL request failed');
+    }
+}
 function sleep(ms) {
     return new Promise((resolve) => setTimeout(resolve, ms));
 }
@@ -172,11 +186,19 @@ function mapMessageType(m) {
     return 'other';
 }
 function normalizeIncomingMessage(m) {
-    const from = m.key.remoteJid ?? '';
+    // Keep `from` as `remoteJid` for routing logic in the handler (e.g. skip `@g.us`).
+    // But derive the "sender phone" from `participant` when present.
+    // For some Baileys/JID types (e.g. `@lid`), `remoteJid` is not the actual phone number.
+    const remoteJid = m.key.remoteJid ?? '';
+    const participantJid = m.key.participant ?? null;
+    // If the sender comes in as `@lid`, prefer `participant` as the sender JID.
+    // Otherwise keep `remoteJid` so the handler can still skip group messages (`@g.us`).
+    const from = (remoteJid.endsWith('@lid') && participantJid) ? participantJid : remoteJid;
     const fromPhone = jidToPhone(from);
     const interactiveId = extractInteractiveIdFromBaileysMessage(m);
     const textBody = extractTextFromBaileysMessage(m);
     const body = interactiveId ?? textBody;
+    const replyJid = from;
     return {
         id: m.key.id ?? '',
         from,
@@ -189,7 +211,9 @@ function normalizeIncomingMessage(m) {
             number: fromPhone,
             id: { user: fromPhone },
         }),
-        reply: async (text) => sendMessage(fromPhone, text, { quoted: m }),
+        // Reply should target the *incoming JID domain* (e.g. `@s.whatsapp.net`, `@lid`)
+        // rather than assuming `phone@ s.whatsapp.net`.
+        reply: async (text) => sendMessage(replyJid, text, { quoted: m }),
     };
 }
 function getDisconnectStatusCode(error) {
@@ -214,7 +238,7 @@ async function notifyAdmins(type) {
         }
     }
     catch (error) {
-        logger_1.logger.warn({ error }, '[WhatsApp] Failed to fetch admins for notification');
+        logger_1.logWhatsapp.warn({ error }, '[WhatsApp] Failed to fetch admins for notification');
     }
     for (const phone of targets) {
         await sendMessage(phone, message);
@@ -232,16 +256,39 @@ async function sendToAdmins(text) {
         }
     }
     catch (error) {
-        logger_1.logger.warn({ error }, '[WhatsApp] Failed to fetch admins for broadcast');
+        logger_1.logWhatsapp.warn({ error }, '[WhatsApp] Failed to fetch admins for broadcast');
     }
     for (const phone of targets) {
         await sendMessage(phone, text);
     }
 }
+async function resolveWaVersion() {
+    try {
+        const waWeb = await (0, baileys_1.fetchLatestWaWebVersion)();
+        if (waWeb.version && waWeb.version.length === 3) {
+            return { version: waWeb.version, source: 'wa_web' };
+        }
+    }
+    catch (error) {
+        logger_1.logWhatsapp.warn({ error }, '[WhatsApp] Failed fetching latest WA Web version');
+    }
+    try {
+        const baileys = await (0, baileys_1.fetchLatestBaileysVersion)();
+        if (baileys.version && baileys.version.length === 3) {
+            return { version: baileys.version, source: 'baileys_latest' };
+        }
+    }
+    catch (error) {
+        logger_1.logWhatsapp.warn({ error }, '[WhatsApp] Failed fetching latest Baileys version');
+    }
+    return { source: 'default' };
+}
 async function connectSocket() {
     const { state, saveCreds } = await (0, baileys_1.useMultiFileAuthState)(getAuthDir());
     saveCredsRef = saveCreds;
-    const baileysLogger = (0, pino_1.default)({ level: env_1.env.LOG_LEVEL || 'info' });
+    const baileysLogger = logger_1.logWhatsapp.child({ lib: 'baileys' });
+    const { version, source } = await resolveWaVersion();
+    logger_1.logWhatsapp.info({ version, source }, '[WhatsApp] Using WA version');
     const generation = socketGeneration + 1;
     socketGeneration = generation;
     const previousSock = sock;
@@ -259,13 +306,14 @@ async function connectSocket() {
         }
     }
     sock = (0, baileys_1.default)({
+        ...(version ? { version } : {}),
         auth: {
             creds: state.creds,
             keys: (0, baileys_1.makeCacheableSignalKeyStore)(state.keys, baileysLogger),
         },
         logger: baileysLogger,
         printQRInTerminal: false,
-        browser: ['Reminder BPS Kaltara', 'Chrome', '1.0.0'],
+        browser: ['Reminder Kegiatan BPS', 'Chrome', '1.0.0'],
     });
     sock.ev.on('creds.update', async () => {
         if (generation !== socketGeneration)
@@ -287,6 +335,13 @@ async function connectSocket() {
             metrics_1.metrics.reconnectSuccess.inc();
             const userJid = sock?.user?.id;
             adminPhone = userJid ? jidToPhone(userJid) : null;
+            try {
+                const { resumeReminderWorker } = await Promise.resolve().then(() => __importStar(require('../queues/reminder-queue')));
+                await resumeReminderWorker();
+            }
+            catch (error) {
+                logger_1.logWhatsapp.warn({ error }, '[WhatsApp] resumeReminderWorker skipped');
+            }
             await notifyAdmins('BOT_STARTED');
             for (const callback of readyCallbacks) {
                 await callback();
@@ -297,9 +352,38 @@ async function connectSocket() {
             isReady = false;
             if (wasReady)
                 await notifyAdmins('BOT_STOPPED');
+            try {
+                const { pauseReminderWorker } = await Promise.resolve().then(() => __importStar(require('../queues/reminder-queue')));
+                await pauseReminderWorker();
+            }
+            catch (error) {
+                logger_1.logWhatsapp.warn({ error }, '[WhatsApp] pauseReminderWorker skipped');
+            }
             const statusCode = getDisconnectStatusCode(lastDisconnect?.error);
+            // Saat Baileys meminta "restart required", pairing biasanya perlu restart cepat.
+            // Backoff reconnect yang panjang bisa bikin sesi jadi invalid hingga butuh re-auth.
+            if (statusCode === baileys_1.DisconnectReason.restartRequired) {
+                logger_1.logWhatsapp.info({ statusCode }, '[WhatsApp] Restart required; reconnect quickly');
+                if (reconnectTimer) {
+                    clearTimeout(reconnectTimer);
+                    reconnectTimer = null;
+                }
+                reconnectAttempts = 0;
+                reconnectBusy = false;
+                reconnectTimer = setTimeout(() => {
+                    reconnectTimer = null;
+                    reconnectBusy = false;
+                    void connectSocket().catch((error) => {
+                        logger_1.logWhatsapp.error({ error }, '[WhatsApp] Quick reconnect failed');
+                        metrics_1.metrics.reconnectFailures.inc();
+                        scheduleReconnect();
+                    });
+                }, 1000);
+                return;
+            }
             if (statusCode === baileys_1.DisconnectReason.loggedOut) {
-                logger_1.logger.error('[WhatsApp] Logged out; reconnect is disabled until re-auth');
+                logger_1.logWhatsapp.error({ statusCode }, '[WhatsApp] Logged out (401); queue worker paused; alerting');
+                void postLogoutAlert(`WhatsApp session logged out (401) at ${(0, time_1.getCurrentTime)()}. Re-authenticate manually; auto QR is disabled.`);
                 return;
             }
             scheduleReconnect();
@@ -308,7 +392,9 @@ async function connectSocket() {
     sock.ev.on('messages.upsert', async ({ messages, type }) => {
         if (generation !== socketGeneration)
             return;
-        if (type !== 'notify')
+        // Baileys can emit different upsert types depending on the source (new message vs append/history-like events).
+        // We only handle user-facing incoming messages, but both `notify` and `append` are relevant.
+        if (type !== 'notify' && type !== 'append')
             return;
         for (const message of messages) {
             if (message.key.fromMe)
@@ -340,7 +426,7 @@ function scheduleReconnect() {
         reconnectTimer = null;
         reconnectBusy = false;
         void connectSocket().catch((error) => {
-            logger_1.logger.error({ error }, '[WhatsApp] Reconnect failed');
+            logger_1.logWhatsapp.error({ error }, '[WhatsApp] Reconnect failed');
             metrics_1.metrics.reconnectFailures.inc();
             scheduleReconnect();
         });
@@ -348,7 +434,7 @@ function scheduleReconnect() {
 }
 function createClient() {
     void connectSocket().catch((error) => {
-        logger_1.logger.error({ error }, '[WhatsApp] Initial connect failed');
+        logger_1.logWhatsapp.error({ error }, '[WhatsApp] Initial connect failed');
         metrics_1.metrics.reconnectFailures.inc();
         scheduleReconnect();
     });
@@ -384,7 +470,7 @@ async function sendMessage(phone, content, options = {}) {
                 }
             }
         }
-        logger_1.logger.error({ jid, error: lastError }, '[WhatsApp] sendMessage exhausted retries');
+        logger_1.logWhatsapp.error({ jid, error: lastError }, '[WhatsApp] sendMessage exhausted retries');
         metrics_1.metrics.messagesFailed.inc({ stage: 'send' });
         return null;
     });
@@ -400,7 +486,7 @@ async function sendStatus(text) {
         return await sock.sendMessage('status@broadcast', { text }, { statusJidList, backgroundColor: '#1f2937', font: 0 });
     }
     catch (error) {
-        logger_1.logger.error({ error }, '[WhatsApp] Failed posting status');
+        logger_1.logWhatsapp.error({ error }, '[WhatsApp] Failed posting status');
         return null;
     }
 }
@@ -413,7 +499,7 @@ async function isRegisteredUser(phone) {
         return Array.isArray(result) ? Boolean(result[0]?.exists) : false;
     }
     catch (error) {
-        logger_1.logger.warn({ error, phone }, '[WhatsApp] isRegisteredUser lookup failed');
+        logger_1.logWhatsapp.warn({ error, phone }, '[WhatsApp] isRegisteredUser lookup failed');
         return null;
     }
 }

@@ -1,0 +1,123 @@
+import type { PrismaClient } from '@prisma/client';
+import type { Role, UserRow } from '../db/types';
+
+function jsonToString(value: unknown): string {
+  if (typeof value === 'string') return value;
+  return JSON.stringify(value ?? []);
+}
+
+export function mapUserRow(row: {
+  phone: string;
+  name: string;
+  role: string;
+  isActive: boolean;
+  reminderPagi: string;
+  reminderSore: string;
+  hariKerja: unknown;
+  maxFollowups: number;
+}): UserRow {
+  return {
+    phone: row.phone,
+    name: row.name,
+    role: row.role as Role,
+    is_active: row.isActive,
+    reminder_pagi: row.reminderPagi,
+    reminder_sore: row.reminderSore,
+    hari_kerja: jsonToString(row.hariKerja),
+    max_followups: row.maxFollowups,
+  };
+}
+
+export async function findUserByPhone(prisma: PrismaClient, phone: string): Promise<UserRow | null> {
+  const row = await prisma.user.findUnique({
+    where: { phone },
+    select: {
+      phone: true,
+      name: true,
+      role: true,
+      isActive: true,
+      reminderPagi: true,
+      reminderSore: true,
+      hariKerja: true,
+      maxFollowups: true,
+    },
+  });
+  return row ? mapUserRow(row) : null;
+}
+
+/** Legacy: ON CONFLICT only updates name; role fixed at insert time. */
+export async function upsertUserRow(
+  prisma: PrismaClient,
+  phone: string,
+  name: string,
+  role: Role = 'user',
+): Promise<void> {
+  await prisma.user.upsert({
+    where: { phone },
+    create: { phone, name, role, isActive: true },
+    update: { name },
+  });
+}
+
+export async function updateUserField(
+  prisma: PrismaClient,
+  phone: string,
+  field: 'reminderPagi' | 'reminderSore' | 'hariKerja' | 'maxFollowups' | 'isActive',
+  value: string | number | boolean | object,
+): Promise<void> {
+  const data: Record<string, unknown> = { [field]: value };
+  await prisma.user.updateMany({ where: { phone }, data: data as Record<string, never> });
+}
+
+export async function deleteUserCascade(prisma: PrismaClient, phone: string): Promise<void> {
+  await prisma.user.delete({ where: { phone } });
+}
+
+export async function listAllUsers(prisma: PrismaClient): Promise<UserRow[]> {
+  const rows = await prisma.user.findMany({
+    select: {
+      phone: true,
+      name: true,
+      role: true,
+      isActive: true,
+      reminderPagi: true,
+      reminderSore: true,
+      hariKerja: true,
+      maxFollowups: true,
+    },
+  });
+  return rows.map(mapUserRow);
+}
+
+export async function listActivePhones(prisma: PrismaClient): Promise<Array<{ phone: string }>> {
+  return prisma.user.findMany({
+    where: { isActive: true },
+    select: { phone: true },
+  });
+}
+
+export async function listAdminPhones(prisma: PrismaClient): Promise<Array<{ phone: string }>> {
+  return prisma.user.findMany({
+    where: { role: 'admin' },
+    select: { phone: true },
+  });
+}
+
+export async function updateDefaultReminderTimes(
+  prisma: PrismaClient,
+  type: 'pagi' | 'sore',
+  timeValue: string,
+): Promise<number> {
+  if (type === 'pagi') {
+    const r = await prisma.user.updateMany({
+      where: { usesDefaultPagi: true },
+      data: { reminderPagi: timeValue },
+    });
+    return r.count;
+  }
+  const r = await prisma.user.updateMany({
+    where: { usesDefaultSore: true },
+    data: { reminderSore: timeValue },
+  });
+  return r.count;
+}

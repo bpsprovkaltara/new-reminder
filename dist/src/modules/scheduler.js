@@ -46,7 +46,11 @@ const env_1 = require("../config/env");
 const time_1 = require("../config/time");
 const metrics_1 = require("../metrics");
 const db = __importStar(require("../db/database"));
+const reminder_events_1 = require("./reminder-events");
+const reminder_queue_1 = require("../queues/reminder-queue");
 const whatsapp_1 = require("./whatsapp");
+const reminder_eligibility_service_1 = require("../services/reminder-eligibility.service");
+const followup_message_service_1 = require("../services/followup-message.service");
 let schedulerRunning = false;
 let timer = null;
 let lastCheckedMinute = null;
@@ -55,7 +59,6 @@ let lastHealthReportDate = null;
 let lastHolidaySyncDate = null;
 let lastTickAt = null;
 let lastTickDurationMs = 0;
-const reminderSentCallbacks = new Set();
 function parseMinuteLabel(label) {
     const [h, m] = label.split(':').map(Number);
     return h * 60 + m;
@@ -82,60 +85,42 @@ function getMinutesSinceLastCheck(currentMinute) {
     lastCheckedMinute = currentMinute;
     return minutes;
 }
-function userHasWorkingDay(user, day) {
+async function sendReminder(phone, reminder, name, maxFollowups = 1, ctx) {
+    const date = ctx?.date ?? (0, time_1.getCurrentDate)();
+    const slotTime = ctx?.slotTime ?? (0, time_1.getCurrentTime)();
+    let deliveryId;
     try {
-        const days = JSON.parse(user.hari_kerja ?? JSON.stringify(defaults_1.defaults.HARI_KERJA));
-        return days.includes(day);
-    }
-    catch {
-        return defaults_1.defaults.HARI_KERJA.includes(day);
-    }
-}
-function buildReminderMessage(user, type) {
-    const template = type === 'pagi' ? defaults_1.defaults.MESSAGES.REMINDER_PAGI : defaults_1.defaults.MESSAGES.REMINDER_SORE;
-    return template
-        .replace(/\{name\}/g, user.name || user.phone)
-        .replace(/\{maxpengingat\}/g, String(user.max_followups ?? 1));
-}
-async function sendReminder(phone, type, name, maxFollowups = 1) {
-    const message = buildReminderMessage({ phone, name, role: 'user', is_active: true, max_followups: maxFollowups }, type);
-    const sent = await whatsapp_1.wa.sendMessage(phone, message);
-    if (!sent)
-        return false;
-    metrics_1.metrics.remindersSent.inc({ kind: `initial_${type}` });
-    const date = (0, time_1.getCurrentDate)();
-    const nowIso = (0, time_1.getCurrentDateTimeIso)();
-    if (maxFollowups > 0) {
-        await db.upsertAutoResendState({
+        const row = await db.createReminderDeliveryQueued({
             phone,
             date,
-            type,
-            followup_count: 0,
-            max_followups: maxFollowups,
-            next_run_at: addMinutesToIso(nowIso, defaults_1.defaults.FIBONACCI_INTERVALS[0]),
-            name,
+            reminderId: reminder.id,
+            kind: 'INITIAL',
+            followupSeq: null,
+            slotTime,
         });
+        deliveryId = row.id;
+        await (0, reminder_queue_1.enqueueInitialReminder)({
+            phone,
+            reminderId: reminder.id,
+            name,
+            maxFollowups,
+            date,
+            deliveryId,
+        });
+        return true;
     }
-    for (const callback of reminderSentCallbacks) {
-        callback(phone, type);
+    catch (error) {
+        if (deliveryId) {
+            try {
+                await db.markReminderDeliveryFailedEnqueue(deliveryId, error instanceof Error ? error.message : String(error));
+            }
+            catch (markErr) {
+                logger_1.logScheduler.warn({ markErr, deliveryId }, '[Scheduler] Failed to mark delivery FAILED');
+            }
+        }
+        logger_1.logScheduler.error({ error, phone }, '[Scheduler] Failed to enqueue reminder');
+        return false;
     }
-    return true;
-}
-function pickFollowupTemplate(count) {
-    if (count <= 2)
-        return defaults_1.defaults.MESSAGES.FOLLOWUP_TIER1;
-    if (count <= 5)
-        return defaults_1.defaults.MESSAGES.FOLLOWUP_TIER2;
-    return defaults_1.defaults.MESSAGES.FOLLOWUP_TIER3;
-}
-function buildFollowupMessage(row) {
-    const count = row.followup_count + 1;
-    const template = pickFollowupTemplate(count);
-    return template
-        .replace(/\{count\}/g, String(count))
-        .replace(/\{max\}/g, String(row.max_followups))
-        .replace(/\{type\}/g, row.type)
-        .replace(/\{name\}/g, row.name);
 }
 function addMinutesToIso(iso, minutes) {
     const date = new Date(iso);
@@ -154,29 +139,39 @@ async function dispatchRemindersForMinute(minuteLabel) {
             return false;
         if (!user.phone || user.phone === defaults_1.defaults.BOT_PHONE)
             return false;
-        return userHasWorkingDay(user, day);
+        return (0, reminder_eligibility_service_1.userHasWorkingDay)(user, day);
     });
+    const definitions = await db.listReminderDefinitions(false);
     const reminders = [];
     for (const user of eligible) {
-        const pagi = user.reminder_pagi ?? defaults_1.defaults.REMINDER_PAGI;
-        const sore = user.reminder_sore ?? defaults_1.defaults.REMINDER_SORE;
-        if (pagi === minuteLabel)
-            reminders.push({ user, type: 'pagi' });
-        if (sore === minuteLabel)
-            reminders.push({ user, type: 'sore' });
+        for (const reminder of definitions) {
+            if (reminder.target !== 'all_active')
+                continue;
+            if (reminder.time !== minuteLabel)
+                continue;
+            try {
+                const days = JSON.parse(reminder.days);
+                if (!days.includes(day))
+                    continue;
+            }
+            catch {
+                continue;
+            }
+            reminders.push({ user, reminder });
+        }
     }
     for (const reminder of reminders) {
         try {
             const onLeave = await db.getActiveLeaves(reminder.user.phone, date);
             if (onLeave.length > 0)
                 continue;
-            const existing = await db.getAttendanceToday(reminder.user.phone, reminder.type, date);
+            const existing = await db.getReminderCompletion(reminder.user.phone, reminder.reminder.id, date);
             if (existing)
                 continue;
-            await sendReminder(reminder.user.phone, reminder.type, reminder.user.name, reminder.user.max_followups ?? 1);
+            await sendReminder(reminder.user.phone, reminder.reminder, reminder.user.name, reminder.reminder.max_followups ?? reminder.user.max_followups ?? 1, { date, slotTime: minuteLabel });
         }
         catch (error) {
-            logger_1.logger.error({ error, phone: reminder.user.phone }, '[Scheduler] Failed sending reminder');
+            logger_1.logScheduler.error({ error, phone: reminder.user.phone }, '[Scheduler] Failed sending reminder');
         }
     }
 }
@@ -184,40 +179,61 @@ async function processDueAutoResends() {
     const nowIso = (0, time_1.getCurrentDateTimeIso)();
     const dueRows = await db.getDueAutoResendStates(nowIso);
     for (const row of dueRows) {
-        const attendance = await db.getAttendanceToday(row.phone, row.type, row.date);
+        const reminderId = row.reminder_id ?? 'absen_pagi';
+        const attendance = await db.getReminderCompletion(row.phone, reminderId, row.date);
         if (attendance) {
-            await db.removeAutoResendState(row.phone, row.date, row.type);
+            await db.removeAutoResendState(row.phone, row.date, reminderId);
             continue;
         }
         if (row.followup_count >= row.max_followups) {
-            await db.removeAutoResendState(row.phone, row.date, row.type);
+            await db.removeAutoResendState(row.phone, row.date, reminderId);
             continue;
         }
         const claimRunAt = addMinutesToIso(nowIso, 1);
-        const claimed = await db.tryClaimAutoResendState(row.phone, row.date, row.type, row.followup_count, claimRunAt);
+        const claimed = await db.tryClaimAutoResendState(row.phone, row.date, reminderId, row.followup_count, claimRunAt);
         if (!claimed)
             continue;
-        const idempotencyKey = `${row.phone}|${row.date}|${row.type}|${row.followup_count + 1}`;
+        const idempotencyKey = `${row.phone}|${row.date}|${reminderId}|${row.followup_count + 1}`;
         const isFirstDispatch = await db.markMessageDispatched(idempotencyKey);
         if (!isFirstDispatch) {
-            logger_1.logger.warn({ idempotencyKey }, '[Scheduler] Skipping duplicate follow-up dispatch');
+            logger_1.logScheduler.warn({ idempotencyKey }, '[Scheduler] Skipping duplicate follow-up dispatch');
             continue;
         }
-        const sent = await whatsapp_1.wa.sendMessage(row.phone, buildFollowupMessage(row));
-        if (!sent)
-            continue;
-        metrics_1.metrics.remindersSent.inc({ kind: `followup_${row.type}` });
-        const nextCount = row.followup_count + 1;
-        if (nextCount >= row.max_followups) {
-            await db.removeAutoResendState(row.phone, row.date, row.type);
-            continue;
+        let deliveryId;
+        try {
+            const d = await db.createReminderDeliveryQueued({
+                phone: row.phone,
+                date: row.date,
+                reminderId,
+                kind: 'FOLLOWUP',
+                followupSeq: row.followup_count + 1,
+                slotTime: 'followup',
+            });
+            deliveryId = d.id;
+            await (0, reminder_queue_1.enqueueFollowupReminder)({
+                phone: row.phone,
+                reminderId,
+                date: row.date,
+                idempotencyKey,
+                message: (0, followup_message_service_1.buildFollowupMessage)(row),
+                maxFollowups: row.max_followups,
+                name: row.name,
+                reminderTitle: row.reminder_title ?? row.reminder_id ?? reminderId,
+                prevFollowupCount: row.followup_count,
+                deliveryId,
+            });
         }
-        const nextInterval = defaults_1.defaults.FIBONACCI_INTERVALS[nextCount] ?? defaults_1.defaults.FIBONACCI_INTERVALS.at(-1) ?? 377;
-        await db.upsertAutoResendState({
-            ...row,
-            followup_count: nextCount,
-            next_run_at: addMinutesToIso(nowIso, nextInterval),
-        });
+        catch (error) {
+            if (deliveryId) {
+                try {
+                    await db.markReminderDeliveryFailedEnqueue(deliveryId, error instanceof Error ? error.message : String(error));
+                }
+                catch (markErr) {
+                    logger_1.logScheduler.warn({ markErr, deliveryId }, '[Scheduler] Failed to mark follow-up delivery FAILED');
+                }
+            }
+            logger_1.logScheduler.error({ error, phone: row.phone }, '[Scheduler] Failed to enqueue follow-up');
+        }
     }
 }
 async function runHolidaySync() {
@@ -236,12 +252,12 @@ async function runHolidaySync() {
             }
         }
         catch (error) {
-            logger_1.logger.warn({ error, year }, '[Scheduler] Holiday sync fetch failed');
+            logger_1.logScheduler.warn({ error, year }, '[Scheduler] Holiday sync fetch failed');
         }
     }
     if (rows.length > 0) {
         await db.replaceNationalHolidays(rows);
-        logger_1.logger.info({ count: rows.length }, '[Scheduler] National holidays synced');
+        logger_1.logScheduler.info({ count: rows.length }, '[Scheduler] National holidays synced');
     }
 }
 async function processDailyOperations(currentMinute) {
@@ -249,7 +265,7 @@ async function processDailyOperations(currentMinute) {
     if (currentMinute === '00:00' && lastDailyCleanupDate !== currentDate) {
         lastDailyCleanupDate = currentDate;
         await db.clearDailyRuntimeState(currentDate);
-        logger_1.logger.info({ currentDate }, '[Scheduler] Daily cleanup completed');
+        logger_1.logScheduler.info({ currentDate }, '[Scheduler] Daily cleanup completed');
     }
     const healthMinute = `${String(env_1.env.HEALTH_REPORT_HOUR).padStart(2, '0')}:${String(env_1.env.HEALTH_REPORT_MINUTE).padStart(2, '0')}`;
     if (currentMinute === healthMinute && lastHealthReportDate !== currentDate) {
@@ -258,15 +274,30 @@ async function processDailyOperations(currentMinute) {
         const report = defaults_1.defaults.MESSAGES.DAILY_HEALTH_REPORT
             .replace('{date}', currentDate)
             .replace('{time}', (0, time_1.getCurrentTime)())
-            .replace('{wa_status}', whatsapp_1.wa.getIsReady() ? 'connected' : 'disconnected')
-            .replace('{db_status}', env_1.env.DATABASE_URL ? 'connected' : 'memory-mode')
+            .replace('{wa_status}', env_1.env.REMINDER_ROLE === 'scheduler' ? 'delegated_to_worker' : (whatsapp_1.wa.getIsReady() ? 'connected' : 'disconnected'))
+            .replace('{db_status}', 'connected')
             .replace('{total_users}', String(stats.totalUsers))
             .replace('{active_users}', String(stats.activeUsers))
             .replace('{on_leave}', String(stats.onLeaveToday))
-            .replace('{pagi_count}', String(stats.attendancePagiToday))
-            .replace('{sore_count}', String(stats.attendanceSoreToday));
-        await whatsapp_1.wa.sendToAdmins(report);
-        logger_1.logger.info('[Scheduler] Daily health report sent');
+            .replace('{completion_summary}', stats.completionSummary.length > 0
+            ? stats.completionSummary.map((item) => `${item.title}: ${item.count}`).join(', ')
+            : '-');
+        if (env_1.env.REMINDER_ROLE === 'scheduler') {
+            logger_1.logScheduler.info({ report }, '[Scheduler] Daily health report (scheduler role; not sent via WhatsApp)');
+        }
+        else {
+            const { baileysMessaging } = await Promise.resolve().then(() => __importStar(require('../adapters/messaging/baileys.adapter')));
+            const admins = await db.getAllAdmins();
+            const targets = new Set();
+            if (defaults_1.defaults.PRIMARY_ADMIN)
+                targets.add(defaults_1.defaults.PRIMARY_ADMIN);
+            for (const a of admins)
+                targets.add(a.phone);
+            for (const to of targets) {
+                await baileysMessaging.sendText(to, report);
+            }
+            logger_1.logScheduler.info('[Scheduler] Daily health report sent');
+        }
     }
     const holidayMinute = `${String(env_1.env.HOLIDAY_SYNC_HOUR).padStart(2, '0')}:${String(env_1.env.HOLIDAY_SYNC_MINUTE).padStart(2, '0')}`;
     if (currentMinute === holidayMinute && lastHolidaySyncDate !== currentDate) {
@@ -300,17 +331,17 @@ function startScheduler() {
     void tickScheduler();
     timer = setInterval(() => {
         void tickScheduler().catch((error) => {
-            logger_1.logger.error({ error }, '[Scheduler] Tick error');
+            logger_1.logScheduler.error({ error }, '[Scheduler] Tick error');
         });
     }, interval);
-    logger_1.logger.info({ interval }, '[Scheduler] Started');
+    logger_1.logScheduler.info({ interval }, '[Scheduler] Started');
 }
 function stopScheduler() {
     schedulerRunning = false;
     if (timer)
         clearInterval(timer);
     timer = null;
-    logger_1.logger.info({ date: (0, time_1.getCurrentDate)() }, '[Scheduler] Stopped');
+    logger_1.logScheduler.info({ date: (0, time_1.getCurrentDate)() }, '[Scheduler] Stopped');
 }
 function getSchedulerHealth() {
     return {
@@ -320,11 +351,10 @@ function getSchedulerHealth() {
     };
 }
 function onReminderSent(callback) {
-    reminderSentCallbacks.add(callback);
-    return () => reminderSentCallbacks.delete(callback);
+    return (0, reminder_events_1.onReminderSent)(callback);
 }
-async function stopAutoResend(phone, type, date) {
-    await db.removeAutoResendState(phone, date, type);
+async function stopAutoResend(phone, reminderId, date) {
+    await db.removeAutoResendState(phone, date, reminderId);
 }
 exports._test = {
     getMinutesSinceLastCheck,
