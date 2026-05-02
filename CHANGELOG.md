@@ -1,8 +1,8 @@
 # Changelog
 
-Semua perubahan penting pada proyek ini dicatat di file ini.
+All notable changes to this project are documented in this file.
 
-Format mengikuti prinsip [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) dan [Semantic Versioning](https://semver.org/).
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
 ---
 
@@ -10,6 +10,7 @@ Format mengikuti prinsip [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 
 ### Added
 
+- **Reminder operations dashboard** (`REMINDER_ROLE=web`): Fastify REST `/api/v1/*`, JWT admin + refresh cookie + CSRF mutasi, API key (`read`/`write`), SPA Vite di `dashboard/`, metrik `web_http_requests`, enqueue uji `enqueueInitialReminderAdhoc`, target reminder **`custom`** + tabel `ReminderParticipant`; skrip `npm run web:bootstrap-admin`.
 - **Antrian BullMQ** (`src/queues/reminder-queue.ts`): pengiriman reminder melalui Redis queue dengan payload `initial` dan `followup`; worker outbound dengan konkurensi dan throttle terkonfigurasi.
 - **Tabel `reminder_deliveries`** (Prisma `ReminderDelivery`): audit status outbound per pengiriman — `QUEUED`, `SENT`, `FAILED`, `SKIPPED`, `EXPIRED`; scheduler menulis baris sebelum enqueue; worker memperbarui sesuai hasil job.
 - **Handler BullMQ `failed`**: jika job punya `deliveryId` dan baris masih `QUEUED`, ditandai `FAILED` setelah retry habis (mis. saat WhatsApp belum siap).
@@ -25,15 +26,15 @@ Format mengikuti prinsip [Keep a Changelog](https://keepachangelog.com/en/1.1.0/
 - **Child logger Pino** per layer (`scheduler`, `queue`, `whatsapp`, `handler`) + redact otomatis untuk field `body` / `*.body` agar konten pesan tidak tersimpan di log.
 - **Sentry integration** (`@sentry/node`) untuk error monitoring di produksi.
 - **Unit test** `reminder-eligibility`, `followup-message`, `quick-reply`; integration test `reminder-delivery.repository` dan `user.repository` (opsional DB nyata).
-- **Dokumentasi**:
+- **Documentation**:
   - `docs/data-migration.md` — catatan migrasi Prisma / tabel `reminder_deliveries`.
   - `docs/technical-architecture.md` — arsitektur teknis sistem.
 
 ### Changed
 
-- **Mode deployment**: Docker Compose dipisah menjadi service `reminder-scheduler` (enqueue + HTTP) dan `reminder-worker` (Baileys + konsumer); volume Baileys auth hanya dipasang pada worker.
-- **Script npm**: tambah `start:scheduler`, `start:worker`, `test:integration` untuk operasional terpisah secara lokal.
-- **Throttle outbound**: dipindah dari `Map` in-memory ke Redis agar konsisten di multi-instance.
+- **Deployment mode**: Docker Compose dipisah menjadi service `reminder-scheduler` (enqueue + HTTP) dan `reminder-worker` (Baileys + konsumer); volume Baileys auth hanya dipasang pada worker.
+- **NPM scripts**: tambah `start:scheduler`, `start:worker`, `test:integration` untuk operasional terpisah secara lokal.
+- **Outbound throttle**: dipindah dari `Map` in-memory ke Redis agar konsisten di multi-instance.
 - **Pause/resume worker**: saat koneksi WhatsApp `close` (bukan hanya `logout`), worker BullMQ outbound di-pause; saat `open` kembali, di-resume — mengurangi job gagal saat reconnect.
 - **Test runner**: skrip `npm test` memuat eksplisit `test/*.test.*`, `test/unit/`, dan `test/integration/` agar semua berkas tes terpanggil tanpa globstar.
 

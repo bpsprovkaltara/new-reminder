@@ -94,6 +94,37 @@ services:
       retries: 5
       start_period: 180s
 
+  reminder-web:
+    container_name: reminder-web
+    build:
+      context: .
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://reminder:reminder@postgres:5432/new_reminder
+      REDIS_URL: redis://redis:6379
+      REMINDER_ROLE: web
+      WEB_TRUST_PROXY: "true"
+    ports:
+      - "3002:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"require('http').get('http://127.0.0.1:3000/readyz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
 volumes:
   baileys_auth:
   postgres_data:

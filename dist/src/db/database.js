@@ -65,6 +65,7 @@ exports.getDefaultReminderPagi = getDefaultReminderPagi;
 exports.getDefaultReminderSore = getDefaultReminderSore;
 exports.setDefaultReminderTime = setDefaultReminderTime;
 exports.listReminderDefinitions = listReminderDefinitions;
+exports.getReminderDefinitionById = getReminderDefinitionById;
 exports.createReminderDeliveryQueued = createReminderDeliveryQueued;
 exports.updateReminderDelivery = updateReminderDelivery;
 exports.markReminderDeliveryFailedEnqueue = markReminderDeliveryFailedEnqueue;
@@ -87,6 +88,30 @@ exports.getAllActiveUsers = getAllActiveUsers;
 exports.getAllAdmins = getAllAdmins;
 exports.getUpcomingHolidays = getUpcomingHolidays;
 exports.getUserStatsForDate = getUserStatsForDate;
+exports.listReminderParticipantPhones = listReminderParticipantPhones;
+exports.addReminderParticipant = addReminderParticipant;
+exports.removeReminderParticipant = removeReminderParticipant;
+exports.countReminderParticipants = countReminderParticipants;
+exports.listDeliveriesPaged = listDeliveriesPaged;
+exports.countDeliveriesByDateStatus = countDeliveriesByDateStatus;
+exports.listRecentDeliveryFailures = listRecentDeliveryFailures;
+exports.listUsersSearchWeb = listUsersSearchWeb;
+exports.findAdminUserByEmail = findAdminUserByEmail;
+exports.findAdminUserById = findAdminUserById;
+exports.createAdminUser = createAdminUser;
+exports.countAdminUsers = countAdminUsers;
+exports.createAdminRefreshToken = createAdminRefreshToken;
+exports.findAdminRefreshByHash = findAdminRefreshByHash;
+exports.findAdminRefreshAnyByHash = findAdminRefreshAnyByHash;
+exports.revokeAdminRefreshFamily = revokeAdminRefreshFamily;
+exports.markAdminRefreshRotated = markAdminRefreshRotated;
+exports.revokeAdminRefreshById = revokeAdminRefreshById;
+exports.listApiKeysActive = listApiKeysActive;
+exports.createApiKeyRecord = createApiKeyRecord;
+exports.verifyApiKeyRaw = verifyApiKeyRaw;
+exports.revokeApiKeyById = revokeApiKeyById;
+exports.writeAdminAudit = writeAdminAudit;
+exports.listAdminAuditRecent = listAdminAuditRecent;
 const env_1 = require("../config/env");
 const prisma_1 = require("../infra/prisma");
 const userRepo = __importStar(require("../repositories/user.repository"));
@@ -100,6 +125,11 @@ const leaveRepo = __importStar(require("../repositories/leave.repository"));
 const holidayRepo = __importStar(require("../repositories/holiday.repository"));
 const settingsRepo = __importStar(require("../repositories/settings.repository"));
 const reminderDeliveryRepo = __importStar(require("../repositories/reminder-delivery.repository"));
+const reminderParticipantRepo = __importStar(require("../repositories/reminder-participant.repository"));
+const adminUserRepo = __importStar(require("../repositories/admin-user.repository"));
+const adminRefreshRepo = __importStar(require("../repositories/admin-refresh-token.repository"));
+const apiKeyRepo = __importStar(require("../repositories/api-key.repository"));
+const adminAuditRepo = __importStar(require("../repositories/admin-audit.repository"));
 let defaultReminderPagi = '07:25';
 let defaultReminderSore = '16:05';
 function p() {
@@ -245,6 +275,9 @@ async function setDefaultReminderTime(type, timeValue) {
 async function listReminderDefinitions(includeInactive = false) {
     return reminderRepo.listDefinitions(p(), includeInactive);
 }
+async function getReminderDefinitionById(id) {
+    return reminderRepo.findDefinitionById(p(), id);
+}
 async function createReminderDeliveryQueued(input) {
     return reminderDeliveryRepo.createQueued(p(), input);
 }
@@ -349,4 +382,80 @@ async function getUserStatsForDate(date) {
             count: row._count.reminderId,
         })),
     };
+}
+/** --- Reminder participants (custom target) --- */
+async function listReminderParticipantPhones(reminderId) {
+    return reminderParticipantRepo.listPhonesForReminder(p(), reminderId);
+}
+async function addReminderParticipant(reminderId, phone, createdByAdminId) {
+    await reminderParticipantRepo.addParticipant(p(), { reminderId, phone, createdByAdminId });
+}
+async function removeReminderParticipant(reminderId, phone) {
+    return reminderParticipantRepo.removeParticipant(p(), reminderId, phone);
+}
+async function countReminderParticipants(reminderId) {
+    return reminderParticipantRepo.countForReminder(p(), reminderId);
+}
+/** --- Deliveries (dashboard) --- */
+async function listDeliveriesPaged(filter, take, cursor) {
+    return reminderDeliveryRepo.listDeliveriesPaged(p(), filter, { take, cursor });
+}
+async function countDeliveriesByDateStatus(date) {
+    return reminderDeliveryRepo.countByDateAndStatus(p(), date);
+}
+async function listRecentDeliveryFailures(take) {
+    return reminderDeliveryRepo.listRecentFailures(p(), take);
+}
+/** --- Users search (dashboard) --- */
+async function listUsersSearchWeb(q, take, skip) {
+    return userRepo.listUsersSearch(p(), { q, take, skip });
+}
+/** --- Admin users / refresh tokens / API keys / audit --- */
+async function findAdminUserByEmail(email) {
+    return adminUserRepo.findByEmail(p(), email);
+}
+async function findAdminUserById(id) {
+    return adminUserRepo.findById(p(), id);
+}
+async function createAdminUser(email, passwordHash) {
+    return adminUserRepo.createAdmin(p(), { email, passwordHash });
+}
+async function countAdminUsers() {
+    return adminUserRepo.countAdmins(p());
+}
+async function createAdminRefreshToken(params) {
+    return adminRefreshRepo.createToken(p(), params);
+}
+async function findAdminRefreshByHash(tokenHash) {
+    return adminRefreshRepo.findValidByHash(p(), tokenHash);
+}
+async function findAdminRefreshAnyByHash(tokenHash) {
+    return p().adminRefreshToken.findFirst({ where: { tokenHash } });
+}
+async function revokeAdminRefreshFamily(familyId) {
+    return adminRefreshRepo.revokeFamily(p(), familyId);
+}
+async function markAdminRefreshRotated(id) {
+    return adminRefreshRepo.markRotated(p(), id);
+}
+async function revokeAdminRefreshById(id) {
+    return adminRefreshRepo.revokeById(p(), id);
+}
+async function listApiKeysActive() {
+    return apiKeyRepo.listActive(p());
+}
+async function createApiKeyRecord(params) {
+    return apiKeyRepo.createApiKey(p(), params);
+}
+async function verifyApiKeyRaw(rawKey) {
+    return apiKeyRepo.findActiveByPrefixAndVerify(p(), rawKey);
+}
+async function revokeApiKeyById(id) {
+    return apiKeyRepo.revoke(p(), id);
+}
+async function writeAdminAudit(params) {
+    return adminAuditRepo.writeAudit(p(), params);
+}
+async function listAdminAuditRecent(take) {
+    return adminAuditRepo.listRecent(p(), take);
 }

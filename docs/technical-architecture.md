@@ -1,6 +1,6 @@
 # Dokumentasi Teknis — new-reminder
 
-**new-reminder** adalah bot WhatsApp berbasis [Baileys](https://github.com/WhiskeySockets/Baileys) untuk reminder kegiatan pegawai. Aplikasi berjalan sebagai **monolith Node.js** yang dapat dipecah menjadi **scheduler** (enqueue + health) dan **worker** (WhatsApp + konsumer antrian) lewat variabel `REMINDER_ROLE` dan antrian **BullMQ** di **Redis**.
+**new-reminder** adalah bot WhatsApp berbasis [Baileys](https://github.com/WhiskeySockets/Baileys) untuk reminder kegiatan pegawai. Aplikasi berjalan sebagai **monolith Node.js** yang dapat dipecah menjadi **scheduler** (enqueue + health), **worker** (WhatsApp + konsumer antrian), atau **web** (dashboard REST + SPA tanpa Baileys) lewat variabel `REMINDER_ROLE` dan antrian **BullMQ** di **Redis**.
 
 ---
 
@@ -74,7 +74,7 @@ flowchart TB
 | Konfigurasi | **dotenv** | `src/config/env.ts` |
 | Error HTTP helpers | **@hapi/boom** | Dipakai modul WhatsApp |
 
-> **Catatan:** `@sentry/node` terdaftar di `package.json` tetapi belum di-import — tersedia untuk integrasi observabilitas di masa depan.
+> **Observabilitas:** `@sentry/node` dipakai opsional di proses **`web`** (`SENTRY_DSN_WEB`) dan dapat diaktifkan di peran lain sesuai kebutuhan.
 
 Skrip berguna (dari `package.json`):
 
@@ -83,6 +83,8 @@ Skrip berguna (dari `package.json`):
 | `npm run dev` / `start` | Jalankan aplikasi (mode `all`) |
 | `start:scheduler` | `REMINDER_ROLE=scheduler` — tanpa Baileys di readiness penuh |
 | `start:worker` | `REMINDER_ROLE=worker` — WhatsApp + worker antrian |
+| `start:web` | `REMINDER_ROLE=web` — Fastify dashboard + API (tanpa Baileys) |
+| `build:dashboard` | Vite build SPA ke `dashboard/dist` |
 | `prisma:migrate` | `prisma migrate deploy` |
 | `users:import` | `tsx src/scripts/import-users.ts` |
 
@@ -101,6 +103,7 @@ Entry: `src/index.ts`.
    - **`all`** (default): Baileys + `startReminderWorker` + `startScheduler`.
    - **`scheduler`**: hanya **`startScheduler`** (tidak mengharuskan WhatsApp ready pada readiness).
    - **`worker`**: Baileys + **`startReminderWorker`** setelah **`onReady`**.
+   - **`web`**: **`bootWebOnly()`** — Fastify di `src/web/server.ts` (REST `/api/v1/*`, cookie JWT admin, API key, CSRF untuk mutasi admin); readiness **PostgreSQL + Redis** saja (tanpa Baileys).
 
 ### 3.2 Alur pesan masuk (WhatsApp → database)
 
@@ -122,7 +125,7 @@ sequenceDiagram
 - Controller memakai **`db.*`** untuk user, flow pendaftaran, izin/cuti, reminder definitions, dsb.
 - Pengiriman teks keluar dari controller memakai **`baileysMessaging`** (`src/adapters/messaging/baileys.adapter.ts`) yang mengimplementasikan **`MessagingPort`**.
 
-> **Autentikasi:** Tidak ada JWT/session web. Kepercayaan berbasis **nomor WhatsApp** + cek **`db.isAdmin(phone)`** untuk perintah admin. Pendaftaran memakai **`FlowState`** (mis. `registration`).
+> **Autentikasi WhatsApp:** Perintah `#...` memakai **nomor WhatsApp** + **`db.isAdmin(phone)`**; tidak ada JWT di sisi WA. **Dashboard web** (`REMINDER_ROLE=web`) memakai **JWT access** + **refresh cookie** HttpOnly + **CSRF** untuk mutasi admin, serta **API key** untuk klien server.
 
 ### 3.3 Alur reminder keluar (waktu → antrian → WhatsApp)
 
@@ -134,7 +137,7 @@ sequenceDiagram
 
 ### 3.4 Alur data "readiness"
 
-`/readyz` dan `/health` memanggil **`checkReadiness`**: ping DB, ping Redis, dan untuk peran non-scheduler **WhatsApp harus ready** (`src/index.ts`).
+`/readyz` dan `/health` memanggil **`checkReadiness`**: ping DB, ping Redis; **WhatsApp** hanya diwajibkan pada peran **`all`** / **`worker`** (peran **`scheduler`** dan **`web`** melewati cek WA).
 
 ---
 
@@ -154,7 +157,8 @@ sequenceDiagram
 | `infra/` | `prisma.ts`, `redis.ts`, `outbound-throttle.ts` |
 | `queues/` | Definisi antrian & worker BullMQ untuk pengiriman reminder |
 | `utils/` | `messageBody.ts` untuk parse isi pesan |
-| `scripts/` | Utilitas CLI, mis. import user |
+| `scripts/` | Utilitas CLI, mis. import user, bootstrap admin web |
+| `web/` | `server.ts` Fastify + `auth-helpers` untuk dashboard |
 | `logger.ts`, `metrics.ts` | Logging & Prometheus |
 
 Di luar `src/`: `prisma/` (schema + migrasi), `test/`, `docs/` (deployment & migrasi data), `docker-compose.yml`, `Dockerfile`.

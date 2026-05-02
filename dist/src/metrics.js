@@ -57,6 +57,12 @@ const schedulerTickDuration = new prom_client_1.Histogram({
     buckets: [0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10],
     registers: [register],
 });
+const webHttpRequests = new prom_client_1.Counter({
+    name: 'web_http_requests_total',
+    help: 'HTTP requests handled by REMINDER_ROLE=web',
+    labelNames: ['method', 'route', 'status'],
+    registers: [register],
+});
 exports.metrics = {
     register,
     messagesFailed,
@@ -69,4 +75,5 @@ exports.metrics = {
     rateLimitDenied,
     outboundQueueDepth,
     schedulerTickDuration,
+    webHttpRequests,
 };

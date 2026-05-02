@@ -65,6 +65,7 @@ REMINDER_ROLE:
   all (default) — scheduler + WhatsApp + queue worker in one process
   scheduler — HTTP + enqueue jobs only (needs separate worker)
   worker    — WhatsApp + BullMQ consumer only
+  web       — dashboard + REST API (no Baileys)
 `);
     process.exit(0);
 }
@@ -104,8 +105,8 @@ async function checkReadiness(role) {
         detail.redis = 'fail';
         return { ok: false, detail };
     }
-    if (role === 'scheduler') {
-        detail.whatsapp = 'skipped_scheduler_role';
+    if (role === 'scheduler' || role === 'web') {
+        detail.whatsapp = role === 'web' ? 'skipped_web_role' : 'skipped_scheduler_role';
         return { ok: true, detail };
     }
     detail.whatsapp = whatsapp_1.wa.getIsReady() ? 'ok' : 'fail';
@@ -143,15 +144,15 @@ function createHealthServer(role) {
         if (pathname === '/' || pathname === '/health') {
             const { ok, detail } = await checkReadiness(role);
             const statusCode = ok ? 200 : 503;
-            const waReady = role === 'scheduler' ? false : whatsapp_1.wa.getIsReady();
+            const waReady = role === 'scheduler' || role === 'web' ? false : whatsapp_1.wa.getIsReady();
             res.writeHead(statusCode, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
                 status: ok ? 'healthy' : 'unhealthy',
                 role: env_1.env.REMINDER_ROLE,
                 checks: detail,
                 whatsapp: waReady ? 'connected' : 'disconnected',
-                reconnectAttempts: role === 'scheduler' ? 0 : whatsapp_1.wa.getReconnectAttempts(),
-                outboundQueueDepth: role === 'scheduler' ? 0 : whatsapp_1.wa.getOutboundQueueDepth(),
+                reconnectAttempts: role === 'scheduler' || role === 'web' ? 0 : whatsapp_1.wa.getReconnectAttempts(),
+                outboundQueueDepth: role === 'scheduler' || role === 'web' ? 0 : whatsapp_1.wa.getOutboundQueueDepth(),
                 scheduler: (0, scheduler_1.getSchedulerHealth)(),
                 time: (0, time_1.getCurrentTime)(),
                 date: (0, time_1.getCurrentDate)(),
@@ -267,6 +268,35 @@ async function bootMonolith() {
     process.on('SIGINT', () => void shutdown());
     process.on('SIGTERM', () => void shutdown());
 }
+async function bootWebOnly() {
+    if (env_1.env.SENTRY_DSN_WEB.trim()) {
+        try {
+            const Sentry = await Promise.resolve().then(() => __importStar(require('@sentry/node')));
+            Sentry.init({ dsn: env_1.env.SENTRY_DSN_WEB, tracesSampleRate: 0.1 });
+        }
+        catch (err) {
+            console.warn('[Web] Sentry init failed', err);
+        }
+    }
+    await db.connect();
+    if (!env_1.env.REDIS_URL.trim())
+        throw new Error('REDIS_URL is required for web (rate limit + queue)');
+    (0, redis_1.getRedisConnection)();
+    console.log(`[App] Web role | ${(0, time_2.getStatusLabel)()}`);
+    const { buildWebApp } = await Promise.resolve().then(() => __importStar(require('./web/server')));
+    const app = await buildWebApp();
+    await app.listen({ port: env_1.env.PORT, host: env_1.env.HEALTH_BIND });
+    console.log(`[Web] listening on ${env_1.env.HEALTH_BIND}:${env_1.env.PORT}`);
+    const shutdown = async () => {
+        await app.close();
+        await (0, reminder_queue_1.closeReminderQueue)();
+        await (0, redis_1.closeRedis)();
+        await db.close();
+        process.exit(0);
+    };
+    process.on('SIGINT', () => void shutdown());
+    process.on('SIGTERM', () => void shutdown());
+}
 async function boot() {
     switch (env_1.env.REMINDER_ROLE) {
         case 'scheduler':
@@ -274,6 +304,9 @@ async function boot() {
             break;
         case 'worker':
             await bootWorkerOnly();
+            break;
+        case 'web':
+            await bootWebOnly();
             break;
         default:
             await bootMonolith();

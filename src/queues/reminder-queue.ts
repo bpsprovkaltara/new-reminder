@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { duplicateRedis } from '../infra/redis';
 import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
@@ -272,6 +273,32 @@ export async function enqueueInitialReminder(params: {
     deliveryId: params.deliveryId,
   };
   const jobId = `initial|${params.phone}|${params.reminderId}|${date}`;
+  await getReminderQueue().add('send', payload, { jobId });
+}
+
+/** Same as enqueueInitialReminder but unique Bull job id (for test sends / ad-hoc). */
+export async function enqueueInitialReminderAdhoc(params: {
+  phone: string;
+  reminderId: string;
+  name: string;
+  maxFollowups: number;
+  date?: string;
+  deliveryId?: string;
+}): Promise<void> {
+  const date = params.date ?? getCurrentDate();
+  const planned = Date.now();
+  const payload: ReminderJobPayload = {
+    kind: 'initial',
+    phone: params.phone,
+    reminderId: params.reminderId,
+    name: params.name,
+    maxFollowups: params.maxFollowups,
+    date,
+    expiresAtMs: planned + reminderSlaMs(),
+    deliveryId: params.deliveryId,
+  };
+  const suffix = randomBytes(8).toString('hex');
+  const jobId = `initial|${params.phone}|${params.reminderId}|${date}|adhoc:${suffix}`;
   await getReminderQueue().add('send', payload, { jobId });
 }
 

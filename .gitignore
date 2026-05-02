@@ -2,6 +2,12 @@
 .DS_Store
 .idea/
 .vscode/
+.claude/
+.trae/
+.windsurf/
+.factory/
+.cursor/
+.agents/
 
 # Dependencies
 node_modules/

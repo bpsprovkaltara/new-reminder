@@ -1,6 +1,6 @@
 # Docker Deployment (VPS)
 
-Panduan ini menjalankan stack reminder dengan `docker compose`: PostgreSQL, Redis, **scheduler** (enqueue + HTTP), dan **worker** (Baileys + konsumer antrian). Volume session WhatsApp **hanya** dipasang pada worker.
+Panduan ini menjalankan stack reminder dengan `docker compose`: PostgreSQL, Redis, **scheduler** (enqueue + HTTP), **worker** (Baileys + konsumer antrian), dan opsional **reminder-web** (Fastify + SPA statis). Volume session WhatsApp **hanya** dipasang pada worker.
 
 ---
 
@@ -10,6 +10,7 @@ Panduan ini menjalankan stack reminder dengan `docker compose`: PostgreSQL, Redi
 - Buka port host sesuai mapping di `docker-compose.yml`:
   - `3000` → scheduler health endpoint
   - `3001` → worker health endpoint (dipetakan dari container port `3000`)
+  - `3002` → **reminder-web** (dashboard + REST, container port `3000`)
 - Untuk PostgreSQL eksternal, hapus service `postgres` dari compose dan override `DATABASE_URL` ke host eksternal.
 
 ---
@@ -29,10 +30,12 @@ Edit `.env` dan isi minimal:
 | `HEALTH_TOKEN` | Token untuk mengamankan endpoint health di produksi |
 | `DATABASE_URL` | Diabaikan untuk container — di-override dari `docker-compose.yml` |
 | `REDIS_URL` | Diabaikan untuk container — di-override ke `redis://redis:6379` |
+| `WEB_JWT_ACCESS_SECRET` / `WEB_JWT_REFRESH_SECRET` | **Wajib** jika menjalankan `reminder-web` — masing-masing ≥32 karakter |
+| `WEB_TRUST_PROXY` | `true` di compose untuk web (reverse proxy) |
 
 > **Kredensial database compose:** `docker-compose.yml` menggunakan `postgresql://reminder:reminder@postgres:5432/new_reminder`. Variabel `DATABASE_URL` dan `REDIS_URL` di `.env` hanya berlaku saat menjalankan lokal tanpa Docker.
 
-Variabel `REMINDER_ROLE` sudah diset per service di compose (`scheduler` / `worker`); tidak perlu di `.env`.
+Variabel `REMINDER_ROLE` sudah diset per service di compose (`scheduler` / `worker` / `web`); tidak perlu di `.env`.
 
 ---
 
@@ -74,7 +77,7 @@ docker compose logs -f reminder-worker
 Restart layanan (mis. setelah update config):
 
 ```bash
-docker compose restart reminder-scheduler reminder-worker
+docker compose restart reminder-scheduler reminder-worker reminder-web
 ```
 
 Update versi aplikasi:
@@ -109,10 +112,29 @@ docker compose down -v
 | `http://<server-ip>:3001/livez` | Worker — proses hidup |
 | `http://<server-ip>:3001/readyz` | Worker — DB + Redis + WhatsApp ready |
 | `http://<server-ip>:3001/health` | Worker — ringkasan status |
+| `http://<server-ip>:3002/livez` | **reminder-web** — proses hidup |
+| `http://<server-ip>:3002/readyz` | **reminder-web** — DB + Redis (tanpa WhatsApp) |
+| `http://<server-ip>:3002/health` | **reminder-web** — ringkasan status |
+| `http://<server-ip>:3002/metrics` | **reminder-web** — metrik Prometheus |
+| `http://<server-ip>:3002/` | **reminder-web** — SPA dashboard (aset dibuild di image) |
 
 > **Catatan:** `/readyz` pada worker dapat mengembalikan `503` sampai koneksi WhatsApp siap. `start_period` worker di compose diset ke `180s` untuk memberi waktu scan QR.
 
 Healthcheck compose memakai `node` untuk memanggil `/readyz` di dalam container.
+
+### Uji coba cepat tanpa worker (hanya web + DB + Redis)
+
+Berguna untuk memverifikasi image dan dashboard tanpa scan QR:
+
+```bash
+cp .env.docker.example .env
+docker compose up -d --build postgres redis reminder-web
+docker compose ps
+curl -sS "http://127.0.0.1:3002/livez"
+curl -sS "http://127.0.0.1:3002/readyz"
+```
+
+Hentikan: `docker compose down`.
 
 ---
 

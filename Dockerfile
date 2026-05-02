@@ -8,6 +8,7 @@ RUN npm ci
 
 COPY tsconfig.json ./
 COPY src ./src
+COPY dashboard ./dashboard
 
 RUN npx prisma generate
 RUN npm run build
@@ -23,6 +24,7 @@ COPY prisma ./prisma
 RUN npm ci --omit=dev
 
 COPY --from=builder /app/dist ./dist
+COPY --from=builder /app/dashboard/dist ./dashboard/dist
 
 RUN npx prisma generate
 

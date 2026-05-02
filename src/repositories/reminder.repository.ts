@@ -39,6 +39,14 @@ export async function listDefinitions(
   return rows.map(mapReminderDefinition);
 }
 
+export async function findDefinitionById(
+  prisma: PrismaClient,
+  id: string,
+): Promise<ReminderDefinition | null> {
+  const row = await prisma.reminderDefinition.findUnique({ where: { id } });
+  return row ? mapReminderDefinition(row) : null;
+}
+
 function parseDaysJson(days: string): object {
   try {
     return JSON.parse(days) as object;

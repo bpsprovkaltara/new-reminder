@@ -66,6 +66,13 @@ const schedulerTickDuration = new Histogram({
   registers: [register],
 });
 
+const webHttpRequests = new Counter({
+  name: 'web_http_requests_total',
+  help: 'HTTP requests handled by REMINDER_ROLE=web',
+  labelNames: ['method', 'route', 'status'],
+  registers: [register],
+});
+
 export const metrics = {
   register,
   messagesFailed,
@@ -78,5 +85,6 @@ export const metrics = {
   rateLimitDenied,
   outboundQueueDepth,
   schedulerTickDuration,
+  webHttpRequests,
 } as const;
 

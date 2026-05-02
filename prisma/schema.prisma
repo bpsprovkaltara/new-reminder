@@ -34,7 +34,8 @@ model User {
   createdAt         DateTime @default(now()) @map("created_at")
   updatedAt         DateTime @updatedAt @map("updated_at")
 
-  reminderDeliveries ReminderDelivery[]
+  reminderDeliveries   ReminderDelivery[]
+  reminderParticipants ReminderParticipant[]
 
   @@map("users")
 }
@@ -93,7 +94,85 @@ model ReminderDefinition {
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
+  participants ReminderParticipant[]
+
   @@map("reminder_definitions")
+}
+
+model ReminderParticipant {
+  reminderId         String   @map("reminder_id")
+  phone              String   @map("phone")
+  createdAt          DateTime @default(now()) @map("created_at")
+  createdByAdminId   String?  @map("created_by_admin_id")
+
+  reminder ReminderDefinition @relation(fields: [reminderId], references: [id], onDelete: Cascade)
+  user     User               @relation(fields: [phone], references: [phone], onDelete: Cascade)
+
+  @@id([reminderId, phone])
+  @@index([phone], map: "idx_reminder_participants_phone")
+  @@map("reminder_participants")
+}
+
+model AdminUser {
+  id           String   @id @default(cuid()) @map("id")
+  email        String   @unique @map("email")
+  passwordHash String   @map("password_hash")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  refreshTokens AdminRefreshToken[]
+  apiKeys       ApiKey[]
+
+  @@map("admin_users")
+}
+
+model AdminRefreshToken {
+  id             String    @id @default(cuid()) @map("id")
+  adminUserId    String    @map("admin_user_id")
+  tokenHash      String    @map("token_hash")
+  familyId       String    @map("family_id")
+  expiresAt      DateTime  @map("expires_at")
+  rotatedAt      DateTime? @map("rotated_at")
+  revokedAt      DateTime? @map("revoked_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  userAgentHash  String?   @map("user_agent_hash")
+  ipHash         String?   @map("ip_hash")
+
+  admin AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
+
+  @@index([adminUserId], map: "idx_admin_refresh_admin_user")
+  @@index([tokenHash], map: "idx_admin_refresh_token_hash")
+  @@map("admin_refresh_tokens")
+}
+
+model ApiKey {
+  id               String    @id @default(cuid()) @map("id")
+  name             String    @map("name")
+  keyPrefix        String    @map("key_prefix")
+  keyHash          String    @map("key_hash")
+  scopes           Json      @default("[]") @map("scopes")
+  revokedAt        DateTime? @map("revoked_at")
+  createdByAdminId String?   @map("created_by_admin_id")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  createdBy AdminUser? @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([keyPrefix], map: "idx_api_keys_prefix")
+  @@map("api_keys")
+}
+
+model AdminAuditLog {
+  id             String   @id @default(cuid()) @map("id")
+  actorAdminId   String?  @map("actor_admin_id")
+  actorApiKeyId  String?  @map("actor_api_key_id")
+  action         String   @map("action")
+  targetType     String   @map("target_type")
+  targetId       String?  @map("target_id")
+  metadata       Json     @default("{}") @map("metadata")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt], map: "idx_admin_audit_created")
+  @@map("admin_audit_logs")
 }
 
 model ReminderCompletion {

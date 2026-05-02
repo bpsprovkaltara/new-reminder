@@ -11,6 +11,11 @@ import * as leaveRepo from '../repositories/leave.repository';
 import * as holidayRepo from '../repositories/holiday.repository';
 import * as settingsRepo from '../repositories/settings.repository';
 import * as reminderDeliveryRepo from '../repositories/reminder-delivery.repository';
+import * as reminderParticipantRepo from '../repositories/reminder-participant.repository';
+import * as adminUserRepo from '../repositories/admin-user.repository';
+import * as adminRefreshRepo from '../repositories/admin-refresh-token.repository';
+import * as apiKeyRepo from '../repositories/api-key.repository';
+import * as adminAuditRepo from '../repositories/admin-audit.repository';
 
 export type {
   ActiveUser,
@@ -240,6 +245,10 @@ export async function listReminderDefinitions(includeInactive = false) {
   return reminderRepo.listDefinitions(p(), includeInactive);
 }
 
+export async function getReminderDefinitionById(id: string) {
+  return reminderRepo.findDefinitionById(p(), id);
+}
+
 export async function createReminderDeliveryQueued(input: reminderDeliveryRepo.CreateReminderDeliveryInput) {
   return reminderDeliveryRepo.createQueued(p(), input);
 }
@@ -385,4 +394,123 @@ export async function getUserStatsForDate(date: string): Promise<import('./types
       count: row._count.reminderId,
     })),
   };
+}
+
+/** --- Reminder participants (custom target) --- */
+
+export async function listReminderParticipantPhones(reminderId: string): Promise<string[]> {
+  return reminderParticipantRepo.listPhonesForReminder(p(), reminderId);
+}
+
+export async function addReminderParticipant(
+  reminderId: string,
+  phone: string,
+  createdByAdminId?: string | null,
+): Promise<void> {
+  await reminderParticipantRepo.addParticipant(p(), { reminderId, phone, createdByAdminId });
+}
+
+export async function removeReminderParticipant(reminderId: string, phone: string): Promise<boolean> {
+  return reminderParticipantRepo.removeParticipant(p(), reminderId, phone);
+}
+
+export async function countReminderParticipants(reminderId: string): Promise<number> {
+  return reminderParticipantRepo.countForReminder(p(), reminderId);
+}
+
+/** --- Deliveries (dashboard) --- */
+
+export async function listDeliveriesPaged(
+  filter: reminderDeliveryRepo.ListDeliveriesFilter,
+  take: number,
+  cursor?: string,
+) {
+  return reminderDeliveryRepo.listDeliveriesPaged(p(), filter, { take, cursor });
+}
+
+export async function countDeliveriesByDateStatus(date: string) {
+  return reminderDeliveryRepo.countByDateAndStatus(p(), date);
+}
+
+export async function listRecentDeliveryFailures(take: number) {
+  return reminderDeliveryRepo.listRecentFailures(p(), take);
+}
+
+/** --- Users search (dashboard) --- */
+
+export async function listUsersSearchWeb(q: string | undefined, take: number, skip: number) {
+  return userRepo.listUsersSearch(p(), { q, take, skip });
+}
+
+/** --- Admin users / refresh tokens / API keys / audit --- */
+
+export async function findAdminUserByEmail(email: string) {
+  return adminUserRepo.findByEmail(p(), email);
+}
+
+export async function findAdminUserById(id: string) {
+  return adminUserRepo.findById(p(), id);
+}
+
+export async function createAdminUser(email: string, passwordHash: string) {
+  return adminUserRepo.createAdmin(p(), { email, passwordHash });
+}
+
+export async function countAdminUsers() {
+  return adminUserRepo.countAdmins(p());
+}
+
+export async function createAdminRefreshToken(params: Parameters<typeof adminRefreshRepo.createToken>[1]) {
+  return adminRefreshRepo.createToken(p(), params);
+}
+
+export async function findAdminRefreshByHash(tokenHash: string) {
+  return adminRefreshRepo.findValidByHash(p(), tokenHash);
+}
+
+export async function findAdminRefreshAnyByHash(tokenHash: string) {
+  return p().adminRefreshToken.findFirst({ where: { tokenHash } });
+}
+
+export async function revokeAdminRefreshFamily(familyId: string) {
+  return adminRefreshRepo.revokeFamily(p(), familyId);
+}
+
+export async function markAdminRefreshRotated(id: string) {
+  return adminRefreshRepo.markRotated(p(), id);
+}
+
+export async function revokeAdminRefreshById(id: string) {
+  return adminRefreshRepo.revokeById(p(), id);
+}
+
+export async function listApiKeysActive() {
+  return apiKeyRepo.listActive(p());
+}
+
+export async function createApiKeyRecord(params: {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  keyHash: string;
+  scopes: import('@prisma/client').Prisma.InputJsonValue;
+  createdByAdminId?: string | null;
+}) {
+  return apiKeyRepo.createApiKey(p(), params);
+}
+
+export async function verifyApiKeyRaw(rawKey: string) {
+  return apiKeyRepo.findActiveByPrefixAndVerify(p(), rawKey);
+}
+
+export async function revokeApiKeyById(id: string) {
+  return apiKeyRepo.revoke(p(), id);
+}
+
+export async function writeAdminAudit(params: Parameters<typeof adminAuditRepo.writeAudit>[1]) {
+  return adminAuditRepo.writeAudit(p(), params);
+}
+
+export async function listAdminAuditRecent(take?: number) {
+  return adminAuditRepo.listRecent(p(), take);
 }

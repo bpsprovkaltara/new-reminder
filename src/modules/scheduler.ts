@@ -113,6 +113,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
 
   const users = await db.getAllUsers();
   const day = getCurrentDay();
+  const userByPhone = new Map(users.map((u) => [u.phone, u]));
   const eligible = users.filter((user) => {
     if (!user.is_active) return false;
     if (!user.phone || user.phone === defaults.BOT_PHONE) return false;
@@ -131,6 +132,26 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
       } catch {
         continue;
       }
+      reminders.push({ user, reminder });
+    }
+  }
+
+  for (const reminder of definitions) {
+    if (reminder.target !== 'custom') continue;
+    if (reminder.time !== minuteLabel) continue;
+    let days: number[];
+    try {
+      days = JSON.parse(reminder.days) as number[];
+      if (!days.includes(day)) continue;
+    } catch {
+      continue;
+    }
+    const phones = await db.listReminderParticipantPhones(reminder.id);
+    for (const phone of phones) {
+      const user = userByPhone.get(phone);
+      if (!user || !user.is_active) continue;
+      if (!user.phone || user.phone === defaults.BOT_PHONE) continue;
+      if (!userHasWorkingDay(user, day)) continue;
       reminders.push({ user, reminder });
     }
   }

@@ -8,6 +8,14 @@ function toInt(value: string | undefined, fallback: number): number {
   return Number.isNaN(parsed) ? fallback : parsed;
 }
 
+function toBool(value: string | undefined, fallback: boolean): boolean {
+  if (value === undefined || value === '') return fallback;
+  const v = value.toLowerCase();
+  if (v === 'true' || v === '1' || v === 'yes') return true;
+  if (v === 'false' || v === '0' || v === 'no') return false;
+  return fallback;
+}
+
 export const env = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
@@ -38,10 +46,21 @@ export const env = {
   THROTTLE_JITTER_MS_TRUSTED: toInt(process.env.THROTTLE_JITTER_MS_TRUSTED, 500),
   REMINDER_SLA_MINUTES: toInt(process.env.REMINDER_SLA_MINUTES, 15),
   ALERT_WEBHOOK_URL: process.env.ALERT_WEBHOOK_URL ?? '',
-  /** `all` = monolith (dev). `scheduler` = enqueue only + HTTP. `worker` = Baileys + queue consumer. */
-  REMINDER_ROLE: ((): 'all' | 'scheduler' | 'worker' => {
+  /** `all` = monolith (dev). `scheduler` = enqueue only + HTTP. `worker` = Baileys + queue consumer. `web` = dashboard + public API. */
+  REMINDER_ROLE: ((): 'all' | 'scheduler' | 'worker' | 'web' => {
     const r = (process.env.REMINDER_ROLE ?? 'all').toLowerCase();
-    if (r === 'scheduler' || r === 'worker') return r;
+    if (r === 'scheduler' || r === 'worker' || r === 'web') return r;
     return 'all';
   })(),
+  /** JWT + dashboard (required when REMINDER_ROLE=web) */
+  WEB_JWT_ACCESS_SECRET: process.env.WEB_JWT_ACCESS_SECRET ?? '',
+  WEB_JWT_REFRESH_SECRET: process.env.WEB_JWT_REFRESH_SECRET ?? '',
+  WEB_ACCESS_TOKEN_TTL_SECONDS: toInt(process.env.WEB_ACCESS_TOKEN_TTL_SECONDS, 900),
+  WEB_REFRESH_TOKEN_TTL_SECONDS: toInt(process.env.WEB_REFRESH_TOKEN_TTL_SECONDS, 60 * 60 * 24 * 7),
+  WEB_DASHBOARD_STATIC_DIR: process.env.WEB_DASHBOARD_STATIC_DIR ?? '',
+  WEB_COOKIE_SECURE: toBool(process.env.WEB_COOKIE_SECURE, process.env.NODE_ENV === 'production'),
+  WEB_TRUST_PROXY: toBool(process.env.WEB_TRUST_PROXY, false),
+  WEB_LOGIN_RATE_MAX: toInt(process.env.WEB_LOGIN_RATE_MAX, 20),
+  WEB_LOGIN_RATE_TIME_WINDOW_MS: toInt(process.env.WEB_LOGIN_RATE_TIME_WINDOW_MS, 60_000),
+  SENTRY_DSN_WEB: process.env.SENTRY_DSN_WEB ?? '',
 } as const;

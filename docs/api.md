@@ -1,0 +1,753 @@
+# API reference
+
+Base URL for all `/api/v1/*` endpoints: `http://localhost:3000` (web role, `REMINDER_ROLE=web`).
+
+Health endpoints are available on all roles at the same port.
+
+## Authentication
+
+Two authentication methods are accepted for API endpoints:
+
+### Cookie session (admin dashboard)
+
+Login via `POST /api/v1/auth/login`. The server sets three cookies:
+- `web_access` — HttpOnly JWT access token (15 min TTL)
+- `web_refresh` — HttpOnly refresh token (7 day TTL)
+- `web_csrf` — readable by JavaScript, value must be sent as `X-CSRF-Token` header on all mutating requests
+
+**CSRF requirement**: all `POST`, `PATCH`, `DELETE` requests authenticated by cookie session must include:
+```
+X-CSRF-Token: <value of web_csrf cookie>
+```
+Requests missing this header will be rejected with `403 Forbidden`.
+
+### API key
+
+Include in every request as either:
+```
+Authorization: Bearer nrk_<base64url>
+```
+or:
+```
+X-Api-Key: nrk_<base64url>
+```
+
+API keys have scopes: `read` (GET endpoints) and `write` (all methods). API key auth does not require a CSRF token.
+
+---
+
+## Health
+
+### GET /livez
+
+Liveness probe. No auth required.
+
+**Response 200:**
+```json
+{ "status": "live", "role": "all" }
+```
+
+```bash
+curl http://localhost:3000/livez
+```
+
+---
+
+### GET /readyz
+
+Readiness probe. Checks DB and Redis connectivity. On `worker` and `all` roles, also checks WhatsApp connection. No auth required.
+
+**Response 200:**
+```json
+{
+  "status": "ready",
+  "role": "worker",
+  "checks": {
+    "db": "ok",
+    "redis": "ok",
+    "whatsapp": "ok"
+  }
+}
+```
+
+**Response 503** (any check failed):
+```json
+{
+  "status": "not_ready",
+  "role": "worker",
+  "checks": {
+    "db": "ok",
+    "redis": "ok",
+    "whatsapp": "connecting"
+  }
+}
+```
+
+```bash
+curl http://localhost:3000/readyz
+```
+
+---
+
+### GET /health
+
+Full health detail including scheduler state. Optionally protected by `HEALTH_TOKEN`.
+
+**Auth:** `Authorization: Bearer <HEALTH_TOKEN>` (required only if `HEALTH_TOKEN` is set)
+
+**Response 200:**
+```json
+{
+  "status": "ok",
+  "role": "all",
+  "uptime": 3600,
+  "scheduler": { "lastTick": "2026-05-02T06:00:00.000Z" },
+  "checks": { "db": "ok", "redis": "ok", "whatsapp": "ok" }
+}
+```
+
+```bash
+curl -H "Authorization: Bearer <HEALTH_TOKEN>" http://localhost:3000/health
+```
+
+---
+
+### GET /metrics
+
+Prometheus text format. No auth required.
+
+```bash
+curl http://localhost:3000/metrics
+```
+
+---
+
+## Auth
+
+### POST /api/v1/auth/login
+
+Rate-limited (default: 20 requests per 60 s per IP). Sets `web_access`, `web_refresh`, and `web_csrf` cookies.
+
+**Request body:**
+```json
+{ "email": "admin@example.com", "password": "StrongPassword123!" }
+```
+
+**Response 200:**
+```json
+{ "ok": true }
+```
+
+**Response 401:** invalid credentials.
+
+```bash
+curl -c cookies.txt -X POST http://localhost:3000/api/v1/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email":"admin@example.com","password":"StrongPassword123!"}'
+```
+
+---
+
+### POST /api/v1/auth/refresh
+
+Rotates the refresh token using the `web_refresh` cookie. Issues new `web_access`, `web_refresh`, and `web_csrf` cookies.
+
+**Auth:** `web_refresh` cookie (HttpOnly, set by login)
+
+**Response 200:**
+```json
+{ "ok": true }
+```
+
+**Response 401:** token invalid, expired, or family revoked.
+
+```bash
+curl -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/refresh
+```
+
+---
+
+### POST /api/v1/auth/logout
+
+Revokes the current refresh token and clears all auth cookies.
+
+**Auth:** cookie session
+**CSRF:** `X-CSRF-Token` header required
+
+**Response 200:**
+```json
+{ "ok": true }
+```
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/auth/logout \
+  -H "X-CSRF-Token: <csrf-value>"
+```
+
+---
+
+### GET /api/v1/auth/me
+
+Returns the identity of the currently authenticated admin.
+
+**Auth:** cookie session or API key
+
+**Response 200:**
+```json
+{
+  "id": "cuid_abc123",
+  "email": "admin@example.com"
+}
+```
+
+```bash
+curl -b cookies.txt http://localhost:3000/api/v1/auth/me
+```
+
+---
+
+## Reminders
+
+### GET /api/v1/reminders
+
+List all reminder definitions.
+
+**Auth:** cookie session or API key (`read`)
+
+**Response 200:**
+```json
+[
+  {
+    "id": "pagi",
+    "title": "Reminder Pagi",
+    "time": "07:25",
+    "days": [1, 2, 3, 4, 5],
+    "message_template": "Selamat pagi {name}, jangan lupa absen!",
+    "target": "all_active",
+    "max_followups": 1,
+    "is_active": true,
+    "created_at": "2026-04-28T00:00:00.000Z",
+    "updated_at": "2026-04-28T00:00:00.000Z"
+  }
+]
+```
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders
+```
+
+---
+
+### GET /api/v1/reminders/:id
+
+Single reminder definition including participants list.
+
+**Auth:** cookie session or API key (`read`)
+
+**Response 200:**
+```json
+{
+  "id": "pagi",
+  "title": "Reminder Pagi",
+  "time": "07:25",
+  "days": [1, 2, 3, 4, 5],
+  "message_template": "Selamat pagi {name}!",
+  "target": "all_active",
+  "max_followups": 1,
+  "is_active": true,
+  "participants": []
+}
+```
+
+**Response 404:** reminder not found.
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders/pagi
+```
+
+---
+
+### POST /api/v1/reminders
+
+Create or upsert a reminder definition.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Request body:**
+```json
+{
+  "id": "sore",
+  "title": "Reminder Sore",
+  "time": "16:05",
+  "days": [1, 2, 3, 4, 5],
+  "message_template": "Selamat sore {name}, jangan lupa absen pulang!",
+  "target": "all_active",
+  "max_followups": 2,
+  "is_active": true
+}
+```
+
+Fields `target`, `max_followups`, and `is_active` are optional (defaults: `all_active`, `1`, `true`).
+
+**Response 200:** the created/updated definition (same shape as GET).
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"id":"sore","title":"Reminder Sore","time":"16:05","days":[1,2,3,4,5],"message_template":"Selamat sore {name}!"}'
+```
+
+---
+
+### PATCH /api/v1/reminders/:id
+
+Partial update of a reminder definition.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Request body** (any subset):
+```json
+{ "is_active": false, "max_followups": 3 }
+```
+
+**Response 200:** updated definition.
+
+```bash
+curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"is_active":false}'
+```
+
+---
+
+### PATCH /api/v1/reminders/:id/active
+
+Toggle a reminder's active state.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Request body:**
+```json
+{ "isActive": true }
+```
+
+**Response 200:** updated definition.
+
+```bash
+curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore/active \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"isActive":true}'
+```
+
+---
+
+### GET /api/v1/reminders/:id/participants
+
+List phone numbers enrolled as custom participants for a reminder.
+
+**Auth:** cookie session or API key (`read`)
+
+**Response 200:**
+```json
+{ "phones": ["628120000001", "628120000002"] }
+```
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders/sore/participants
+```
+
+---
+
+### POST /api/v1/reminders/:id/participants
+
+Add phone numbers as custom participants.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Request body:**
+```json
+{ "phones": ["628120000001", "628120000002"] }
+```
+
+**Response 200:**
+```json
+{ "added": 2 }
+```
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders/sore/participants \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"phones":["628120000001"]}'
+```
+
+---
+
+### DELETE /api/v1/reminders/:id/participants/:phone
+
+Remove a single phone from a reminder's participant list.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Response 200:**
+```json
+{ "ok": true }
+```
+
+```bash
+curl -b cookies.txt -X DELETE \
+  http://localhost:3000/api/v1/reminders/sore/participants/628120000001 \
+  -H "X-CSRF-Token: <csrf-value>"
+```
+
+---
+
+### POST /api/v1/reminders/:id/test
+
+Enqueue an ad-hoc test reminder job for a specific phone number.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Request body:**
+```json
+{ "phone": "628120000001" }
+```
+
+**Response 200:**
+```json
+{ "jobId": "initial|628120000001|sore|2026-05-02" }
+```
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders/pagi/test \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"phone":"628120000001"}'
+```
+
+---
+
+## Users
+
+### GET /api/v1/users
+
+List users with optional search and pagination.
+
+**Auth:** cookie session or API key (`read`)
+
+**Query params:**
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `q` | string | Search by name or phone (optional) |
+| `take` | integer | Page size, max 200 (default 50) |
+| `skip` | integer | Offset for pagination (default 0) |
+
+**Response 200:**
+```json
+[
+  {
+    "phone": "628120000001",
+    "name": "Budi Santoso",
+    "role": "user",
+    "is_active": true,
+    "reminder_pagi": "07:25",
+    "reminder_sore": "16:05",
+    "hari_kerja": [1, 2, 3, 4, 5],
+    "max_followups": 1
+  }
+]
+```
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" \
+  "http://localhost:3000/api/v1/users?q=budi&take=20"
+```
+
+---
+
+### POST /api/v1/users
+
+Create a new user.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Request body:**
+```json
+{
+  "phone": "628120000001",
+  "name": "Budi Santoso",
+  "role": "user"
+}
+```
+
+Field `role` is optional (default: `user`).
+
+**Response 201:** created user object.
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/users \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"phone":"628120000001","name":"Budi Santoso"}'
+```
+
+---
+
+### PATCH /api/v1/users/:phone
+
+Partially update a user.
+
+**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+
+**Request body** (any subset):
+```json
+{
+  "name": "Budi S.",
+  "role": "admin",
+  "reminder_pagi": "07:30",
+  "reminder_sore": "16:00",
+  "hari_kerja": [1, 2, 3, 4, 5],
+  "max_followups": 2,
+  "is_active": false
+}
+```
+
+**Response 200:** updated user object.
+
+```bash
+curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/users/628120000001 \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"is_active":false}'
+```
+
+---
+
+## Deliveries
+
+### GET /api/v1/deliveries
+
+List delivery records with filters and cursor-based pagination.
+
+**Auth:** cookie session or API key (`read`)
+
+**Query params:**
+
+| Param | Type | Description |
+|-------|------|-------------|
+| `date` | string (YYYY-MM-DD) | Filter by exact date |
+| `dateFrom` | string (YYYY-MM-DD) | Start of date range |
+| `dateTo` | string (YYYY-MM-DD) | End of date range |
+| `reminderId` | string | Filter by reminder definition ID |
+| `phone` | string | Filter by phone number |
+| `status` | string | `QUEUED`, `SENT`, `FAILED`, `SKIPPED`, or `EXPIRED` |
+| `take` | integer | Page size (default 50) |
+| `cursor` | string | Cursor from previous response for next page |
+
+**Response 200:**
+```json
+{
+  "items": [
+    {
+      "id": "clxxx",
+      "phone": "628120000001",
+      "date": "2026-05-02",
+      "reminder_id": "pagi",
+      "kind": "INITIAL",
+      "followup_seq": 0,
+      "slot_time": "07:25",
+      "status": "SENT",
+      "sent_at": "2026-05-02T00:26:10.000Z",
+      "created_at": "2026-05-02T00:25:00.000Z"
+    }
+  ],
+  "nextCursor": "clyyy"
+}
+```
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" \
+  "http://localhost:3000/api/v1/deliveries?date=2026-05-02&status=FAILED"
+```
+
+---
+
+## Schedule
+
+### GET /api/v1/schedule/today
+
+Returns today's active reminder definitions.
+
+**Auth:** cookie session or API key (`read`)
+
+**Response 200:**
+```json
+[
+  {
+    "id": "pagi",
+    "title": "Reminder Pagi",
+    "time": "07:25",
+    "days": [1, 2, 3, 4, 5],
+    "is_active": true
+  }
+]
+```
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/schedule/today
+```
+
+---
+
+## Admin
+
+The following endpoints require a **cookie session** (admin login). API key authentication is not accepted.
+
+### GET /api/v1/audit-logs
+
+Returns the last 100 audit log entries.
+
+**Auth:** cookie session only
+
+**Response 200:**
+```json
+[
+  {
+    "id": "clzzz",
+    "actor_admin_id": "claaa",
+    "actor_api_key_id": null,
+    "action": "reminder.update",
+    "target_type": "ReminderDefinition",
+    "target_id": "pagi",
+    "metadata": {},
+    "created_at": "2026-05-02T10:00:00.000Z"
+  }
+]
+```
+
+```bash
+curl -b cookies.txt http://localhost:3000/api/v1/audit-logs
+```
+
+---
+
+### GET /api/v1/api-keys
+
+List active (non-revoked) API keys.
+
+**Auth:** cookie session only
+
+**Response 200:**
+```json
+[
+  {
+    "id": "clbbb",
+    "name": "CI integration",
+    "key_prefix": "nrk_abc",
+    "scopes": ["read"],
+    "created_at": "2026-05-01T00:00:00.000Z"
+  }
+]
+```
+
+```bash
+curl -b cookies.txt http://localhost:3000/api/v1/api-keys
+```
+
+---
+
+### POST /api/v1/api-keys
+
+Create a new API key. The full key is returned only once — store it immediately.
+
+**Auth:** cookie session (`X-CSRF-Token` required)
+
+**Request body:**
+```json
+{ "name": "CI integration", "scopes": ["read"] }
+```
+
+Field `scopes` is optional (default: `["read"]`). Valid values: `"read"`, `"write"`.
+
+**Response 201:**
+```json
+{
+  "id": "clbbb",
+  "name": "CI integration",
+  "key": "nrk_<base64url>",
+  "keyPrefix": "nrk_abc",
+  "scopes": ["read"]
+}
+```
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/api-keys \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"name":"CI integration","scopes":["read"]}'
+```
+
+---
+
+### POST /api/v1/api-keys/:id/revoke
+
+Revoke an API key immediately.
+
+**Auth:** cookie session (`X-CSRF-Token` required)
+
+**Response 200:**
+```json
+{ "ok": true }
+```
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/api-keys/clbbb/revoke \
+  -H "X-CSRF-Token: <csrf-value>"
+```
+
+---
+
+### GET /api/v1/overview
+
+Dashboard summary: date, statistics, active reminders, delivery counts by status, and recent failures.
+
+**Auth:** cookie session or API key (`read`)
+
+**Response 200:**
+```json
+{
+  "date": "2026-05-02",
+  "stats": {
+    "totalUsers": 120,
+    "activeUsers": 115
+  },
+  "activeReminders": [
+    { "id": "pagi", "title": "Reminder Pagi", "time": "07:25" }
+  ],
+  "deliveryCounts": {
+    "QUEUED": 0,
+    "SENT": 98,
+    "FAILED": 3,
+    "SKIPPED": 12,
+    "EXPIRED": 2
+  },
+  "recentFailures": [
+    {
+      "id": "clxxx",
+      "phone": "628120000099",
+      "reminder_id": "pagi",
+      "status": "FAILED",
+      "last_error": "WhatsApp not connected",
+      "created_at": "2026-05-02T00:26:00.000Z"
+    }
+  ]
+}
+```
+
+```bash
+curl -b cookies.txt http://localhost:3000/api/v1/overview
+```

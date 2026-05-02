@@ -121,3 +121,36 @@ export async function updateDefaultReminderTimes(
   });
   return r.count;
 }
+
+export async function listUsersSearch(
+  prisma: PrismaClient,
+  params: { q?: string; take: number; skip: number },
+): Promise<UserRow[]> {
+  const q = params.q?.trim();
+  const where =
+    q && q.length > 0
+      ? {
+          OR: [
+            { phone: { contains: q } },
+            { name: { contains: q, mode: 'insensitive' as const } },
+          ],
+        }
+      : {};
+  const rows = await prisma.user.findMany({
+    where,
+    select: {
+      phone: true,
+      name: true,
+      role: true,
+      isActive: true,
+      reminderPagi: true,
+      reminderSore: true,
+      hariKerja: true,
+      maxFollowups: true,
+    },
+    orderBy: { phone: 'asc' },
+    take: params.take,
+    skip: params.skip,
+  });
+  return rows.map(mapUserRow);
+}

@@ -1,4 +1,4 @@
-import type { PrismaClient, ReminderDeliveryKind, ReminderDeliveryStatus } from '@prisma/client';
+import type { Prisma, PrismaClient, ReminderDeliveryKind, ReminderDeliveryStatus } from '@prisma/client';
 
 export type CreateReminderDeliveryInput = {
   phone: string;
@@ -79,5 +79,77 @@ export async function markFailedIfStillQueued(
   await prisma.reminderDelivery.updateMany({
     where: { id, status: 'QUEUED' },
     data: { status: 'FAILED', lastError: message.slice(0, 4000) },
+  });
+}
+
+export type ListDeliveriesFilter = {
+  date?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  reminderId?: string;
+  phone?: string;
+  status?: ReminderDeliveryStatus;
+};
+
+export async function listDeliveriesPaged(
+  prisma: PrismaClient,
+  filter: ListDeliveriesFilter,
+  opts: { take: number; cursor?: string },
+): Promise<{ items: Prisma.ReminderDeliveryGetPayload<object>[]; nextCursor: string | null }> {
+  const where: Prisma.ReminderDeliveryWhereInput = {};
+  if (filter.date) {
+    where.date = filter.date;
+  } else if (filter.dateFrom || filter.dateTo) {
+    where.date = {};
+    if (filter.dateFrom) (where.date as Prisma.StringFilter).gte = filter.dateFrom;
+    if (filter.dateTo) (where.date as Prisma.StringFilter).lte = filter.dateTo;
+  }
+  if (filter.reminderId) where.reminderId = filter.reminderId;
+  if (filter.phone) where.phone = filter.phone;
+  if (filter.status) where.status = filter.status;
+
+  const rows = await prisma.reminderDelivery.findMany({
+    where,
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    take: opts.take + 1,
+    ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),
+  });
+  let nextCursor: string | null = null;
+  let items = rows;
+  if (rows.length > opts.take) {
+    const lastKept = rows[opts.take - 1];
+    nextCursor = lastKept?.id ?? null;
+    items = rows.slice(0, opts.take);
+  }
+  return { items, nextCursor };
+}
+
+export async function countByDateAndStatus(
+  prisma: PrismaClient,
+  date: string,
+): Promise<{ status: ReminderDeliveryStatus; count: number }[]> {
+  const grouped = await prisma.reminderDelivery.groupBy({
+    by: ['status'],
+    where: { date },
+    _count: { status: true },
+  });
+  return grouped.map((g) => ({ status: g.status, count: g._count.status }));
+}
+
+export async function listRecentFailures(prisma: PrismaClient, take: number) {
+  return prisma.reminderDelivery.findMany({
+    where: { status: { in: ['FAILED', 'SKIPPED'] } },
+    orderBy: { updatedAt: 'desc' },
+    take,
+    select: {
+      id: true,
+      phone: true,
+      date: true,
+      reminderId: true,
+      status: true,
+      lastError: true,
+      skipReason: true,
+      updatedAt: true,
+    },
   });
 }
