@@ -56,37 +56,43 @@ flowchart TB
   Health --> Redis
 ```
 
+
+
 ---
 
 ## 2. Tech stack & dependensi utama
 
-| Kategori | Pilihan | Keterangan |
-|----------|---------|------------|
-| Runtime | Node.js | `type: commonjs`; dev/run via **tsx** |
-| Bahasa | TypeScript | `tsc` untuk build |
-| Database | **PostgreSQL** | `prisma/schema.prisma` |
-| ORM | **Prisma 6** | `@prisma/client`, migrasi di `prisma/migrations/` |
-| Antrian pekerjaan | **BullMQ** | Outbound reminder: `src/queues/reminder-queue.ts` |
-| Cache / broker | **Redis** | **`REDIS_URL` wajib** untuk BullMQ — `src/infra/redis.ts` |
-| WhatsApp | **@whiskeysockets/baileys** | Client di `src/modules/whatsapp.ts` |
-| Logging | **pino** | `src/logger.ts` |
-| Metrik | **prom-client** | Endpoint `/metrics` di `src/index.ts` |
-| Konfigurasi | **dotenv** | `src/config/env.ts` |
-| Error HTTP helpers | **@hapi/boom** | Dipakai modul WhatsApp |
 
-> **Observabilitas:** `@sentry/node` dipakai opsional di proses **`web`** (`SENTRY_DSN_WEB`) dan dapat diaktifkan di peran lain sesuai kebutuhan.
+| Kategori           | Pilihan                     | Keterangan                                                |
+| ------------------ | --------------------------- | --------------------------------------------------------- |
+| Runtime            | Node.js                     | `type: commonjs`; dev/run via **tsx**                     |
+| Bahasa             | TypeScript                  | `tsc` untuk build                                         |
+| Database           | **PostgreSQL**              | `prisma/schema.prisma`                                    |
+| ORM                | **Prisma 6**                | `@prisma/client`, migrasi di `prisma/migrations/`         |
+| Antrian pekerjaan  | **BullMQ**                  | Outbound reminder: `src/queues/reminder-queue.ts`         |
+| Cache / broker     | **Redis**                   | `**REDIS_URL` wajib** untuk BullMQ — `src/infra/redis.ts` |
+| WhatsApp           | **@whiskeysockets/baileys** | Client di `src/modules/whatsapp.ts`                       |
+| Logging            | **pino**                    | `src/logger.ts`                                           |
+| Metrik             | **prom-client**             | Endpoint `/metrics` di `src/index.ts`                     |
+| Konfigurasi        | **dotenv**                  | `src/config/env.ts`                                       |
+| Error HTTP helpers | **@hapi/boom**              | Dipakai modul WhatsApp                                    |
+
+
+> **Observabilitas:** `@sentry/node` dipakai opsional di proses `**web`** (`SENTRY_DSN_WEB`) dan dapat diaktifkan di peran lain sesuai kebutuhan.
 
 Skrip berguna (dari `package.json`):
 
-| Skrip | Fungsi |
-|-------|--------|
-| `npm run dev` / `start` | Jalankan aplikasi (mode `all`) |
-| `start:scheduler` | `REMINDER_ROLE=scheduler` — tanpa Baileys di readiness penuh |
-| `start:worker` | `REMINDER_ROLE=worker` — WhatsApp + worker antrian |
-| `start:web` | `REMINDER_ROLE=web` — Fastify dashboard + API (tanpa Baileys) |
-| `build:dashboard` | Vite build SPA ke `dashboard/dist` |
-| `prisma:migrate` | `prisma migrate deploy` |
-| `users:import` | `tsx src/scripts/import-users.ts` |
+
+| Skrip                   | Fungsi                                                        |
+| ----------------------- | ------------------------------------------------------------- |
+| `npm run dev` / `start` | Jalankan aplikasi (mode `all`)                                |
+| `start:scheduler`       | `REMINDER_ROLE=scheduler` — tanpa Baileys di readiness penuh  |
+| `start:worker`          | `REMINDER_ROLE=worker` — WhatsApp + worker antrian            |
+| `start:web`             | `REMINDER_ROLE=web` — Fastify dashboard + API (tanpa Baileys) |
+| `build:dashboard`       | Vite build SPA ke `dashboard/dist`                            |
+| `prisma:migrate`        | `prisma migrate deploy`                                       |
+| `users:import`          | `tsx src/scripts/import-users.ts`                             |
+
 
 ---
 
@@ -96,14 +102,14 @@ Skrip berguna (dari `package.json`):
 
 Entry: `src/index.ts`.
 
-1. **`connect()`** DB Prisma via `db/database`.
+1. `**connect()**` DB Prisma via `db/database`.
 2. Inisialisasi **Redis** (wajib jika pakai BullMQ).
 3. **HTTP server** untuk `/health`, `/readyz`, `/livez`, `/metrics`.
-4. Menurut **`env.REMINDER_ROLE`**:
-   - **`all`** (default): Baileys + `startReminderWorker` + `startScheduler`.
-   - **`scheduler`**: hanya **`startScheduler`** (tidak mengharuskan WhatsApp ready pada readiness).
-   - **`worker`**: Baileys + **`startReminderWorker`** setelah **`onReady`**.
-   - **`web`**: **`bootWebOnly()`** — Fastify di `src/web/server.ts` (REST `/api/v1/*`, cookie JWT admin, API key, CSRF untuk mutasi admin); readiness **PostgreSQL + Redis** saja (tanpa Baileys).
+4. Menurut `**env.REMINDER_ROLE`**:
+  - `**all**` (default): Baileys + `startReminderWorker` + `startScheduler`.
+  - `**scheduler**`: hanya `**startScheduler**` (tidak mengharuskan WhatsApp ready pada readiness).
+  - `**worker**`: Baileys + `**startReminderWorker**` setelah `**onReady**`.
+  - `**web**`: `**bootWebOnly()**` — Fastify di `src/web/server.ts` (REST `/api/v1/*`, cookie JWT admin, API key, CSRF untuk mutasi admin); readiness **PostgreSQL + Redis** saja (tanpa Baileys).
 
 ### 3.2 Alur pesan masuk (WhatsApp → database)
 
@@ -121,45 +127,49 @@ sequenceDiagram
   H->>WA: reply via adapter
 ```
 
-- Modul WhatsApp mendaftarkan handler: `index.ts` memanggil `wa.onMessage` → **`handleMessage`** dari `src/interfaces/whatsapp/message.controller.ts` (di-re-export lewat `src/modules/handler.ts`).
-- Controller memakai **`db.*`** untuk user, flow pendaftaran, izin/cuti, reminder definitions, dsb.
-- Pengiriman teks keluar dari controller memakai **`baileysMessaging`** (`src/adapters/messaging/baileys.adapter.ts`) yang mengimplementasikan **`MessagingPort`**.
 
-> **Autentikasi WhatsApp:** Perintah `#...` memakai **nomor WhatsApp** + **`db.isAdmin(phone)`**; tidak ada JWT di sisi WA. **Dashboard web** (`REMINDER_ROLE=web`) memakai **JWT access** + **refresh cookie** HttpOnly + **CSRF** untuk mutasi admin, serta **API key** untuk klien server.
+
+- Modul WhatsApp mendaftarkan handler: `index.ts` memanggil `wa.onMessage` → `**handleMessage**` dari `src/interfaces/whatsapp/message.controller.ts` (di-re-export lewat `src/modules/handler.ts`).
+- Controller memakai `**db.***` untuk user, flow pendaftaran, izin/cuti, reminder definitions, dsb.
+- Pengiriman teks keluar dari controller memakai `**baileysMessaging**` (`src/adapters/messaging/baileys.adapter.ts`) yang mengimplementasikan `**MessagingPort**`.
+
+> **Autentikasi WhatsApp:** Perintah `#...` memakai **nomor WhatsApp** + `**db.isAdmin(phone)`**; tidak ada JWT di sisi WA. **Dashboard web** (`REMINDER_ROLE=web`) memakai **JWT access** + **refresh cookie** HttpOnly + **CSRF** untuk mutasi admin, serta **API key** untuk klien server.
 
 ### 3.3 Alur reminder keluar (waktu → antrian → WhatsApp)
 
-1. **`startScheduler`** (`src/modules/scheduler.ts`) berjalan periodik menurut "menit" simulasi/nyata (`src/config/time.ts`).
-2. Untuk menit yang relevan: cek libur (`db.isHoliday`), ambil user aktif, filter dengan **`userHasWorkingDay`** (`src/services/reminder-eligibility.service.ts`).
-3. **`sendReminder`**: buat baris **`ReminderDelivery`** status `QUEUED`, lalu **`enqueueInitialReminder`** ke BullMQ.
-4. **Worker** (`src/queues/reminder-queue.ts`): throttle per nomor, ambil definisi reminder, render template, kirim via **`wa`**, update status delivery (`SENT` / `FAILED` / `SKIPPED` / `EXPIRED`), idempotensi lewat **`SentMessageLog`** bila diperlukan.
-5. Setelah reminder terkirim, **`onReminderSent`** (`src/modules/reminder-events.ts`) dapat memicu **`setPendingReminder`** untuk konteks quick reply.
+1. `**startScheduler`** (`src/modules/scheduler.ts`) berjalan periodik menurut "menit" simulasi/nyata (`src/config/time.ts`).
+2. Untuk menit yang relevan: cek libur (`db.isHoliday`), ambil user aktif, filter dengan `**userHasWorkingDay**` (`src/services/reminder-eligibility.service.ts`).
+3. `**sendReminder**`: buat baris `**ReminderDelivery**` status `QUEUED`, lalu `**enqueueInitialReminder**` ke BullMQ.
+4. **Worker** (`src/queues/reminder-queue.ts`): throttle per nomor, ambil definisi reminder, render template, kirim via `**wa`**, update status delivery (`SENT` / `FAILED` / `SKIPPED` / `EXPIRED`), idempotensi lewat `**SentMessageLog**` bila diperlukan.
+5. Setelah reminder terkirim, `**onReminderSent**` (`src/modules/reminder-events.ts`) dapat memicu `**setPendingReminder**` untuk konteks quick reply.
 
 ### 3.4 Alur data "readiness"
 
-`/readyz` dan `/health` memanggil **`checkReadiness`**: ping DB, ping Redis; **WhatsApp** hanya diwajibkan pada peran **`all`** / **`worker`** (peran **`scheduler`** dan **`web`** melewati cek WA).
+`/readyz` dan `/health` memanggil `**checkReadiness**`: ping DB, ping Redis; **WhatsApp** hanya diwajibkan pada peran `**all`** / `**worker**` (peran `**scheduler**` dan `**web**` melewati cek WA).
 
 ---
 
 ## 4. Struktur folder (`src/`)
 
-| Direktori / file | Fungsi |
-|------------------|--------|
-| `index.ts` | Bootstrap, health HTTP, pemilihan peran `REMINDER_ROLE`, shutdown |
-| `config/` | `env`, `defaults`, `time` (waktu simulasi & jadwal) |
-| `modules/` | `whatsapp` (Baileys), `scheduler`, `handler` (re-export), `reminder-events` |
-| `interfaces/whatsapp/` | `IncomingMessage`, **`message.controller`** (routing perintah `#...`) |
-| `adapters/messaging/` | Port abstrak + adapter Baileys untuk kirim teks |
-| `services/` | Logika domain: eligibility, follow-up message, quick reply |
-| `repositories/` | Satu file per concern tabel/agregat; query Prisma terisolasi |
-| `db/database.ts` | **Facade** yang mengorkestrasi repositori + cache default jam dari `settings` |
-| `db/types.ts` | Tipe row/domain yang dipakai lintas lapisan |
-| `infra/` | `prisma.ts`, `redis.ts`, `outbound-throttle.ts` |
-| `queues/` | Definisi antrian & worker BullMQ untuk pengiriman reminder |
-| `utils/` | `messageBody.ts` untuk parse isi pesan |
-| `scripts/` | Utilitas CLI, mis. import user, bootstrap admin web |
-| `web/` | `server.ts` Fastify + `auth-helpers` untuk dashboard |
-| `logger.ts`, `metrics.ts` | Logging & Prometheus |
+
+| Direktori / file          | Fungsi                                                                        |
+| ------------------------- | ----------------------------------------------------------------------------- |
+| `index.ts`                | Bootstrap, health HTTP, pemilihan peran `REMINDER_ROLE`, shutdown             |
+| `config/`                 | `env`, `defaults`, `time` (waktu simulasi & jadwal)                           |
+| `modules/`                | `whatsapp` (Baileys), `scheduler`, `handler` (re-export), `reminder-events`   |
+| `interfaces/whatsapp/`    | `IncomingMessage`, `**message.controller**` (routing perintah `#...`)         |
+| `adapters/messaging/`     | Port abstrak + adapter Baileys untuk kirim teks                               |
+| `services/`               | Logika domain: eligibility, follow-up message, quick reply                    |
+| `repositories/`           | Satu file per concern tabel/agregat; query Prisma terisolasi                  |
+| `db/database.ts`          | **Facade** yang mengorkestrasi repositori + cache default jam dari `settings` |
+| `db/types.ts`             | Tipe row/domain yang dipakai lintas lapisan                                   |
+| `infra/`                  | `prisma.ts`, `redis.ts`, `outbound-throttle.ts`                               |
+| `queues/`                 | Definisi antrian & worker BullMQ untuk pengiriman reminder                    |
+| `utils/`                  | `messageBody.ts` untuk parse isi pesan                                        |
+| `scripts/`                | Utilitas CLI, mis. import user, bootstrap admin web                           |
+| `web/`                    | `server.ts` Fastify + `auth-helpers` untuk dashboard                          |
+| `logger.ts`, `metrics.ts` | Logging & Prometheus                                                          |
+
 
 Di luar `src/`: `prisma/` (schema + migrasi), `test/`, `docs/` (deployment & migrasi data), `docker-compose.yml`, `Dockerfile`.
 
@@ -167,35 +177,41 @@ Di luar `src/`: `prisma/` (schema + migrasi), `test/`, `docs/` (deployment & mig
 
 ## 5. Skema database (gambaran)
 
-> **Konvensi:** Banyak field tanggal disimpan sebagai **string** (`date` `YYYY-MM-DD`) untuk keselarasan dengan logika bisnis harian; **`User.phone`** adalah **primary key** teks.
+> **Konvensi:** Banyak field tanggal disimpan sebagai **string** (`date` `YYYY-MM-DD`) untuk keselarasan dengan logika bisnis harian; `**User.phone`** adalah **primary key** teks.
 
 ### 5.1 Entitas inti
 
-| Model (tabel) | Peran singkat |
-|---------------|---------------|
-| **User** (`users`) | Pegawai: nomor HP PK, jadwal pagi/sore, hari kerja (JSON), `max_followups`, role |
-| **ReminderDefinition** (`reminder_definitions`) | Definisi reminder: judul, jam, hari (JSON), template pesan, target, aktif |
-| **ReminderDelivery** (`reminder_deliveries`) | Satu upaya kirim: jenis `INITIAL`/`FOLLOWUP`, status antrian, link opsional ke Bull job |
-| **ReminderCompletion** | Konfirmasi selesai per `(phone, date, reminderId)` |
-| **AttendanceLog** | Log kehadiran/aksi terkait absensi (composite id) |
+
+| Model (tabel)                                   | Peran singkat                                                                           |
+| ----------------------------------------------- | --------------------------------------------------------------------------------------- |
+| **User** (`users`)                              | Pegawai: nomor HP PK, jadwal pagi/sore, hari kerja (JSON), `max_followups`, role        |
+| **ReminderDefinition** (`reminder_definitions`) | Definisi reminder: judul, jam, hari (JSON), template pesan, target, aktif               |
+| **ReminderDelivery** (`reminder_deliveries`)    | Satu upaya kirim: jenis `INITIAL`/`FOLLOWUP`, status antrian, link opsional ke Bull job |
+| **ReminderCompletion**                          | Konfirmasi selesai per `(phone, date, reminderId)`                                      |
+| **AttendanceLog**                               | Log kehadiran/aksi terkait absensi (composite id)                                       |
+
 
 ### 5.2 Status & alur percakapan
 
-| Model | Peran |
-|-------|--------|
-| **FlowState** | State mesin alur (mis. registrasi) per `phone` |
-| **PendingReminderContext** | Konteks reminder yang menunggu balasan cepat |
-| **AutoResendState** | State follow-up otomatis per `(phone, date, reminderId)` |
+
+| Model                      | Peran                                                    |
+| -------------------------- | -------------------------------------------------------- |
+| **FlowState**              | State mesin alur (mis. registrasi) per `phone`           |
+| **PendingReminderContext** | Konteks reminder yang menunggu balasan cepat             |
+| **AutoResendState**        | State follow-up otomatis per `(phone, date, reminderId)` |
+
 
 ### 5.3 Operasional & admin
 
-| Model | Peran |
-|-------|--------|
-| **LeaveRequest** | Pengajuan izin/cuti |
-| **Holiday** | Kalender libur |
-| **RateLimit** | Throttle aktivitas per nomor |
-| **Setting** | Key-value global (mis. default jam reminder) |
-| **SentMessageLog** | Idempotensi pengiriman (`idempotency_key`) |
+
+| Model              | Peran                                        |
+| ------------------ | -------------------------------------------- |
+| **LeaveRequest**   | Pengajuan izin/cuti                          |
+| **Holiday**        | Kalender libur                               |
+| **RateLimit**      | Throttle aktivitas per nomor                 |
+| **Setting**        | Key-value global (mis. default jam reminder) |
+| **SentMessageLog** | Idempotensi pengiriman (`idempotency_key`)   |
+
 
 ### 5.4 Relasi (ER ringkas)
 
@@ -228,7 +244,9 @@ erDiagram
   }
 ```
 
-> **Tanpa FK eksplisit di Prisma:** `ReminderCompletion`, `AttendanceLog`, `FlowState`, `PendingReminderContext`, `AutoResendState`, `LeaveRequest`, `RateLimit` menghubungkan ke user lewat **`phone`** (dan kunci komposit lain) **tanpa** relasi `@relation` ke `User` di skema — integritas banyak mengandalkan aplikasi.
+
+
+> **Tanpa FK eksplisit di Prisma:** `ReminderCompletion`, `AttendanceLog`, `FlowState`, `PendingReminderContext`, `AutoResendState`, `LeaveRequest`, `RateLimit` menghubungkan ke user lewat `**phone`** (dan kunci komposit lain) **tanpa** relasi `@relation` ke `User` di skema — integritas banyak mengandalkan aplikasi.
 
 ---
 
@@ -240,3 +258,4 @@ erDiagram
 - Migrasi data: `docs/data-migration.md`
 
 ---
+

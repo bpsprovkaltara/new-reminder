@@ -11,23 +11,29 @@ Two authentication methods are accepted for API endpoints:
 ### Cookie session (admin dashboard)
 
 Login via `POST /api/v1/auth/login`. The server sets three cookies:
+
 - `web_access` — HttpOnly JWT access token (15 min TTL)
 - `web_refresh` — HttpOnly refresh token (7 day TTL)
 - `web_csrf` — readable by JavaScript, value must be sent as `X-CSRF-Token` header on all mutating requests
 
 **CSRF requirement**: all `POST`, `PATCH`, `DELETE` requests authenticated by cookie session must include:
+
 ```
 X-CSRF-Token: <value of web_csrf cookie>
 ```
+
 Requests missing this header will be rejected with `403 Forbidden`.
 
 ### API key
 
 Include in every request as either:
+
 ```
 Authorization: Bearer nrk_<base64url>
 ```
+
 or:
+
 ```
 X-Api-Key: nrk_<base64url>
 ```
@@ -43,6 +49,7 @@ API keys have scopes: `read` (GET endpoints) and `write` (all methods). API key 
 Liveness probe. No auth required.
 
 **Response 200:**
+
 ```json
 { "status": "live", "role": "all" }
 ```
@@ -58,6 +65,7 @@ curl http://localhost:3000/livez
 Readiness probe. Checks DB and Redis connectivity. On `worker` and `all` roles, also checks WhatsApp connection. No auth required.
 
 **Response 200:**
+
 ```json
 {
   "status": "ready",
@@ -71,6 +79,7 @@ Readiness probe. Checks DB and Redis connectivity. On `worker` and `all` roles, 
 ```
 
 **Response 503** (any check failed):
+
 ```json
 {
   "status": "not_ready",
@@ -96,6 +105,7 @@ Full health detail including scheduler state. Optionally protected by `HEALTH_TO
 **Auth:** `Authorization: Bearer <HEALTH_TOKEN>` (required only if `HEALTH_TOKEN` is set)
 
 **Response 200:**
+
 ```json
 {
   "status": "ok",
@@ -129,11 +139,13 @@ curl http://localhost:3000/metrics
 Rate-limited (default: 20 requests per 60 s per IP). Sets `web_access`, `web_refresh`, and `web_csrf` cookies.
 
 **Request body:**
+
 ```json
 { "email": "admin@example.com", "password": "StrongPassword123!" }
 ```
 
 **Response 200:**
+
 ```json
 { "ok": true }
 ```
@@ -155,6 +167,7 @@ Rotates the refresh token using the `web_refresh` cookie. Issues new `web_access
 **Auth:** `web_refresh` cookie (HttpOnly, set by login)
 
 **Response 200:**
+
 ```json
 { "ok": true }
 ```
@@ -175,6 +188,7 @@ Revokes the current refresh token and clears all auth cookies.
 **CSRF:** `X-CSRF-Token` header required
 
 **Response 200:**
+
 ```json
 { "ok": true }
 ```
@@ -193,6 +207,7 @@ Returns the identity of the currently authenticated admin.
 **Auth:** cookie session or API key
 
 **Response 200:**
+
 ```json
 {
   "id": "cuid_abc123",
@@ -215,6 +230,7 @@ List all reminder definitions.
 **Auth:** cookie session or API key (`read`)
 
 **Response 200:**
+
 ```json
 [
   {
@@ -245,6 +261,7 @@ Single reminder definition including participants list.
 **Auth:** cookie session or API key (`read`)
 
 **Response 200:**
+
 ```json
 {
   "id": "pagi",
@@ -274,6 +291,7 @@ Create or upsert a reminder definition.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Request body:**
+
 ```json
 {
   "id": "sore",
@@ -307,6 +325,7 @@ Partial update of a reminder definition.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Request body** (any subset):
+
 ```json
 { "is_active": false, "max_followups": 3 }
 ```
@@ -329,6 +348,7 @@ Toggle a reminder's active state.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Request body:**
+
 ```json
 { "isActive": true }
 ```
@@ -351,6 +371,7 @@ List phone numbers enrolled as custom participants for a reminder.
 **Auth:** cookie session or API key (`read`)
 
 **Response 200:**
+
 ```json
 { "phones": ["628120000001", "628120000002"] }
 ```
@@ -368,11 +389,13 @@ Add phone numbers as custom participants.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Request body:**
+
 ```json
 { "phones": ["628120000001", "628120000002"] }
 ```
 
 **Response 200:**
+
 ```json
 { "added": 2 }
 ```
@@ -393,6 +416,7 @@ Remove a single phone from a reminder's participant list.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Response 200:**
+
 ```json
 { "ok": true }
 ```
@@ -412,11 +436,13 @@ Enqueue an ad-hoc test reminder job for a specific phone number.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Request body:**
+
 ```json
 { "phone": "628120000001" }
 ```
 
 **Response 200:**
+
 ```json
 { "jobId": "initial|628120000001|sore|2026-05-02" }
 ```
@@ -440,13 +466,16 @@ List users with optional search and pagination.
 
 **Query params:**
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `q` | string | Search by name or phone (optional) |
-| `take` | integer | Page size, max 200 (default 50) |
-| `skip` | integer | Offset for pagination (default 0) |
+
+| Param  | Type    | Description                        |
+| ------ | ------- | ---------------------------------- |
+| `q`    | string  | Search by name or phone (optional) |
+| `take` | integer | Page size, max 200 (default 50)    |
+| `skip` | integer | Offset for pagination (default 0)  |
+
 
 **Response 200:**
+
 ```json
 [
   {
@@ -476,6 +505,7 @@ Create a new user.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Request body:**
+
 ```json
 {
   "phone": "628120000001",
@@ -504,6 +534,7 @@ Partially update a user.
 **Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
 
 **Request body** (any subset):
+
 ```json
 {
   "name": "Budi S.",
@@ -537,18 +568,21 @@ List delivery records with filters and cursor-based pagination.
 
 **Query params:**
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `date` | string (YYYY-MM-DD) | Filter by exact date |
-| `dateFrom` | string (YYYY-MM-DD) | Start of date range |
-| `dateTo` | string (YYYY-MM-DD) | End of date range |
-| `reminderId` | string | Filter by reminder definition ID |
-| `phone` | string | Filter by phone number |
-| `status` | string | `QUEUED`, `SENT`, `FAILED`, `SKIPPED`, or `EXPIRED` |
-| `take` | integer | Page size (default 50) |
-| `cursor` | string | Cursor from previous response for next page |
+
+| Param        | Type                | Description                                         |
+| ------------ | ------------------- | --------------------------------------------------- |
+| `date`       | string (YYYY-MM-DD) | Filter by exact date                                |
+| `dateFrom`   | string (YYYY-MM-DD) | Start of date range                                 |
+| `dateTo`     | string (YYYY-MM-DD) | End of date range                                   |
+| `reminderId` | string              | Filter by reminder definition ID                    |
+| `phone`      | string              | Filter by phone number                              |
+| `status`     | string              | `QUEUED`, `SENT`, `FAILED`, `SKIPPED`, or `EXPIRED` |
+| `take`       | integer             | Page size (default 50)                              |
+| `cursor`     | string              | Cursor from previous response for next page         |
+
 
 **Response 200:**
+
 ```json
 {
   "items": [
@@ -585,6 +619,7 @@ Returns today's active reminder definitions.
 **Auth:** cookie session or API key (`read`)
 
 **Response 200:**
+
 ```json
 [
   {
@@ -614,6 +649,7 @@ Returns the last 100 audit log entries.
 **Auth:** cookie session only
 
 **Response 200:**
+
 ```json
 [
   {
@@ -642,6 +678,7 @@ List active (non-revoked) API keys.
 **Auth:** cookie session only
 
 **Response 200:**
+
 ```json
 [
   {
@@ -667,6 +704,7 @@ Create a new API key. The full key is returned only once — store it immediatel
 **Auth:** cookie session (`X-CSRF-Token` required)
 
 **Request body:**
+
 ```json
 { "name": "CI integration", "scopes": ["read"] }
 ```
@@ -674,6 +712,7 @@ Create a new API key. The full key is returned only once — store it immediatel
 Field `scopes` is optional (default: `["read"]`). Valid values: `"read"`, `"write"`.
 
 **Response 201:**
+
 ```json
 {
   "id": "clbbb",
@@ -700,6 +739,7 @@ Revoke an API key immediately.
 **Auth:** cookie session (`X-CSRF-Token` required)
 
 **Response 200:**
+
 ```json
 { "ok": true }
 ```
@@ -718,16 +758,21 @@ Dashboard summary: date, statistics, active reminders, delivery counts by status
 **Auth:** cookie session or API key (`read`)
 
 **Response 200:**
+
 ```json
 {
   "date": "2026-05-02",
   "stats": {
     "totalUsers": 120,
-    "activeUsers": 115
+    "activeUsers": 115,
+    "onLeaveToday": 2,
+    "completionSummary": [{ "reminderId": "pagi", "title": "Reminder Pagi", "count": 40 }]
   },
   "activeReminders": [
-    { "id": "pagi", "title": "Reminder Pagi", "time": "07:25" }
+    { "id": "pagi", "title": "Reminder Pagi", "time": "07:25", "target": "all_active" }
   ],
+  "inactiveReminderCount": 1,
+  "totalReminders": 3,
   "deliveryCounts": {
     "QUEUED": 0,
     "SENT": 98,
@@ -739,10 +784,12 @@ Dashboard summary: date, statistics, active reminders, delivery counts by status
     {
       "id": "clxxx",
       "phone": "628120000099",
-      "reminder_id": "pagi",
+      "date": "2026-05-02",
+      "reminderId": "pagi",
       "status": "FAILED",
-      "last_error": "WhatsApp not connected",
-      "created_at": "2026-05-02T00:26:00.000Z"
+      "lastError": "WhatsApp not connected",
+      "skipReason": null,
+      "updatedAt": "2026-05-02T00:26:00.000Z"
     }
   ]
 }
@@ -751,3 +798,4 @@ Dashboard summary: date, statistics, active reminders, delivery counts by status
 ```bash
 curl -b cookies.txt http://localhost:3000/api/v1/overview
 ```
+

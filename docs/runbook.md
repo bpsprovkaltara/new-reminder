@@ -75,21 +75,21 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
 **Steps**:
 
 1. Check worker logs for the disconnect reason:
-   ```bash
+  ```bash
    docker compose logs --tail=100 reminder-worker | grep -i "connection\|close\|logout"
-   ```
+  ```
 2. If reason is `loggedOut` — the session was terminated from the phone. Re-link is required:
-   ```bash
+  ```bash
    docker compose stop reminder-worker
    docker volume rm new-reminder_baileys_auth
    docker compose start reminder-worker
    docker compose logs -f reminder-worker   # scan the new QR
-   ```
+  ```
 3. If reason is a transient network error — the worker auto-reconnects. Wait 60 s and recheck `/readyz`.
 4. If the worker is crash-looping — check for OOM or a fatal startup error in logs, then restart:
-   ```bash
+  ```bash
    docker compose restart reminder-worker
-   ```
+  ```
 5. BullMQ jobs active when the connection dropped are retried automatically. Jobs past their SLA are marked `EXPIRED` — this is expected data loss during downtime.
 
 ---
@@ -101,24 +101,24 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
 **Steps**:
 
 1. Confirm the worker is running and healthy:
-   ```bash
+  ```bash
    curl http://localhost:3001/readyz
    docker compose ps reminder-worker
-   ```
+  ```
 2. Check worker logs for processing errors:
-   ```bash
+  ```bash
    docker compose logs --tail=200 reminder-worker | grep -i "error\|fail"
-   ```
+  ```
 3. Check outbound throttle — if `THROTTLE_MIN_MS` is high and `OUTBOUND_CONCURRENCY` is low, high message volume creates a natural backlog. Adjust these values if the queue does not drain before SLA.
 4. Query the most common failure reasons:
-   ```sql
+  ```sql
    SELECT last_error, COUNT(*)
    FROM reminder_deliveries
    WHERE status = 'FAILED'
      AND created_at > NOW() - INTERVAL '1 hour'
    GROUP BY last_error
    ORDER BY COUNT(*) DESC;
-   ```
+  ```
 5. If jobs are past SLA for the current day, `EXPIRED` rows are expected — no manual action needed. Fix the root cause before the next send window.
 
 ---
@@ -130,29 +130,29 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
 **Steps**:
 
 1. Check PostgreSQL container:
-   ```bash
+  ```bash
    docker compose ps postgres
    docker compose logs --tail=50 postgres
-   ```
+  ```
 2. If stopped, restart:
-   ```bash
+  ```bash
    docker compose start postgres
-   ```
+  ```
 3. Check disk space — PostgreSQL stops if the data volume is full:
-   ```bash
+  ```bash
    df -h
    docker system df
-   ```
+  ```
 4. If the DB is running but connections are refused, check active connection count:
-   ```bash
+  ```bash
    docker compose exec postgres psql -U reminder -c \
      "SELECT count(*) FROM pg_stat_activity;"
-   ```
+  ```
 5. After the DB is reachable, application roles reconnect automatically via Prisma's connection pool. Verify:
-   ```bash
+  ```bash
    curl http://localhost:3000/readyz
    curl http://localhost:3001/readyz
-   ```
+  ```
 6. For any reminder windows missed during the outage, use `/api/v1/reminders/:id/test` to manually enqueue critical users.
 
 ---
@@ -164,20 +164,20 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
 **Steps**:
 
 1. Check Redis container:
-   ```bash
+  ```bash
    docker compose ps redis
    docker compose logs --tail=50 redis
-   ```
+  ```
 2. Restart if stopped:
-   ```bash
+  ```bash
    docker compose start redis
-   ```
+  ```
 3. Redis uses AOF persistence — on restart it replays the AOF log. Wait for `Ready to accept connections` in the Redis logs before proceeding.
 4. After Redis is reachable, BullMQ reconnects automatically. The scheduler resumes enqueuing on the next tick (up to 60 s). Verify:
-   ```bash
+  ```bash
    redis-cli -u "$REDIS_URL" ping   # should return PONG
    curl http://localhost:3000/readyz
-   ```
+  ```
 5. Jobs in-flight when Redis went down may be requeued as duplicates. BullMQ job ID deduplication (`initial|{phone}|{reminderId}|{date}`) prevents double-sends within the same day.
 
 ---
@@ -189,7 +189,7 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
 **Steps**:
 
 1. Query the most common failure reasons:
-   ```sql
+  ```sql
    SELECT last_error, COUNT(*)
    FROM reminder_deliveries
    WHERE status = 'FAILED'
@@ -197,7 +197,7 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
    GROUP BY last_error
    ORDER BY COUNT(*) DESC
    LIMIT 10;
-   ```
+  ```
 2. If error is `WhatsApp not connected` — follow the **WhatsApp disconnected** playbook.
 3. If error is a Baileys send error (`not-authorized`, `rate-limit`) — the account may be restricted. Lower `THROTTLE_MIN_MS` and `OUTBOUND_CONCURRENCY`, or pause sending for a cooldown period.
 4. If error is a DB write error — follow the **DB unreachable** playbook.
@@ -207,14 +207,16 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
 
 ## Escalation path
 
-| Severity | Condition | First responder | Escalate to |
-|----------|-----------|----------------|-------------|
-| P1 — Critical | WhatsApp cannot re-link; DB down > 15 min | On-call operator | Team lead + bot account owner |
-| P2 — High | Queue backed up > 30 min; failure rate > 20% | On-call operator | Team lead |
-| P3 — Medium | Slow scheduler tick; isolated delivery failures | On-call operator | — |
-| P4 — Low | Single user not receiving reminders | Team member | — |
 
-Contact: **izzudin609@gmail.com**
+| Severity      | Condition                                       | First responder  | Escalate to                   |
+| ------------- | ----------------------------------------------- | ---------------- | ----------------------------- |
+| P1 — Critical | WhatsApp cannot re-link; DB down > 15 min       | On-call operator | Team lead + bot account owner |
+| P2 — High     | Queue backed up > 30 min; failure rate > 20%    | On-call operator | Team lead                     |
+| P3 — Medium   | Slow scheduler tick; isolated delivery failures | On-call operator | —                             |
+| P4 — Low      | Single user not receiving reminders             | Team member      | —                             |
+
+
+Contact: **[izzudin609@gmail.com](mailto:izzudin609@gmail.com)**
 
 ---
 
@@ -222,24 +224,25 @@ Contact: **izzudin609@gmail.com**
 
 Perform monthly, or before any major deployment or schema change.
 
-- [ ] Review `reminder_deliveries` table size — archive rows older than 90 days if the table is large
-- [ ] Review `admin_audit_logs` for unexpected admin or API key actions
-- [ ] Rotate `WEB_JWT_ACCESS_SECRET` and `WEB_JWT_REFRESH_SECRET` — update `.env`, restart web role (all active sessions are invalidated)
-- [ ] Rotate `HEALTH_TOKEN` — update `.env` and any monitoring scrape configuration
-- [ ] Revoke unused API keys via `POST /api/v1/api-keys/:id/revoke`
-- [ ] Verify holiday data is current:
+- Review `reminder_deliveries` table size — archive rows older than 90 days if the table is large
+- Review `admin_audit_logs` for unexpected admin or API key actions
+- Rotate `WEB_JWT_ACCESS_SECRET` and `WEB_JWT_REFRESH_SECRET` — update `.env`, restart web role (all active sessions are invalidated)
+- Rotate `HEALTH_TOKEN` — update `.env` and any monitoring scrape configuration
+- Revoke unused API keys via `POST /api/v1/api-keys/:id/revoke`
+- Verify holiday data is current:
   ```sql
   SELECT date, name FROM holidays
   WHERE date >= CURRENT_DATE
   ORDER BY date
   LIMIT 10;
   ```
-- [ ] Run `npm outdated` and plan dependency updates per `CONTRIBUTING.md`
-- [ ] Pull latest base images for security patches:
+- Run `npm outdated` and plan dependency updates per `CONTRIBUTING.md`
+- Pull latest base images for security patches:
   ```bash
   docker compose pull postgres redis
   ```
-- [ ] Check host disk space: `df -h`
-- [ ] Verify `/readyz` passes on all three roles
-- [ ] Review Sentry (if configured) for unacknowledged errors
-- [ ] Confirm Prometheus alert rules are firing correctly with a test incident
+- Check host disk space: `df -h`
+- Verify `/readyz` passes on all three roles
+- Review Sentry (if configured) for unacknowledged errors
+- Confirm Prometheus alert rules are firing correctly with a test incident
+

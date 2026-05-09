@@ -727,13 +727,40 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     const r = req as WebRequest;
     if (!(await requireRead(r, reply))) return;
     const date = getCurrentDate();
-    const [stats, defs, counts, failures] = await Promise.all([
+    const [stats, allDefs, counts, failures] = await Promise.all([
       db.getUserStatsForDate(date),
-      db.listReminderDefinitions(false),
+      db.listReminderDefinitions(true),
       db.countDeliveriesByDateStatus(date),
       db.listRecentDeliveryFailures(20),
     ]);
-    reply.send({ date, stats, activeReminders: defs.length, deliveryCounts: counts, recentFailures: failures });
+    const activeList = allDefs.filter((d) => d.is_active);
+    const deliveryCounts: Record<string, number> = {};
+    for (const row of counts) {
+      deliveryCounts[row.status] = row.count;
+    }
+    reply.send({
+      date,
+      stats,
+      activeReminders: activeList.map((d) => ({
+        id: d.id,
+        title: d.title,
+        time: d.time,
+        target: d.target,
+      })),
+      inactiveReminderCount: allDefs.filter((d) => !d.is_active).length,
+      totalReminders: allDefs.length,
+      deliveryCounts,
+      recentFailures: failures.map((f) => ({
+        id: f.id,
+        phone: f.phone,
+        date: f.date,
+        reminderId: f.reminderId,
+        status: f.status,
+        lastError: f.lastError,
+        skipReason: f.skipReason,
+        updatedAt: f.updatedAt,
+      })),
+    });
   });
 
   const dist = dashboardDir();

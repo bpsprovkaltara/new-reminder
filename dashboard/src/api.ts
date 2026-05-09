@@ -1,0 +1,70 @@
+export function getCookie(name: string): string | undefined {
+  const m = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]*)`));
+  return m ? decodeURIComponent(m[1]) : undefined;
+}
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly body: unknown,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  const csrf = getCookie('web_csrf');
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    ...(init?.headers as Record<string, string>),
+  };
+  const method = (init?.method ?? 'GET').toUpperCase();
+  if (csrf && method !== 'GET' && method !== 'HEAD') {
+    headers['x-csrf-token'] = csrf;
+  }
+  const res = await fetch(path, { ...init, headers, credentials: 'include' });
+  const text = await res.text();
+  let body: unknown = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    body = { raw: text };
+  }
+  if (!res.ok) {
+    throw new ApiError(`${res.status}: ${JSON.stringify(body)}`, res.status, body);
+  }
+  return body as T;
+}
+
+export function parseDaysJson(days: string | unknown): number[] {
+  if (Array.isArray(days)) return days.map(Number).filter((n) => !Number.isNaN(n));
+  if (typeof days !== 'string') return [1, 2, 3, 4, 5];
+  try {
+    const v = JSON.parse(days) as unknown;
+    return Array.isArray(v) ? v.map(Number).filter((n) => !Number.isNaN(n)) : [1, 2, 3, 4, 5];
+  } catch {
+    return [1, 2, 3, 4, 5];
+  }
+}
+
+/** Weekday 0–6 (Sun–Sat), Asia/Makassar — matches scheduler `getCurrentDay`. */
+export function weekdayMakassar(d: Date): number {
+  const w = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Makassar', weekday: 'short' }).format(d);
+  const map: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return map[w] ?? 0;
+}
+
+export function addDaysYmd(ymd: string, delta: number): string {
+  const [y, m, day] = ymd.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, day + delta));
+  const yy = dt.getUTCFullYear();
+  const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export function previewTemplate(template: string, name: string): string {
+  return template.replace(/\{name\}/g, name);
+}

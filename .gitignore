@@ -31,6 +31,7 @@ yarn-error.log*
 pnpm-debug.log*
 .baileys_auth/
 
-# Temporary files
+# Temporary file
 tmp/
 temp/
+skills/

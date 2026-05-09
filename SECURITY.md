@@ -2,16 +2,19 @@
 
 ## Supported versions
 
+
 | Version | Supported |
-|---------|-----------|
-| 0.1.x | Yes |
-| < 0.1.0 | No |
+| ------- | --------- |
+| 0.1.x   | Yes       |
+| < 0.1.0 | No        |
+
 
 ## Reporting a vulnerability
 
-Email: **izzudin609@gmail.com**
+Email: **[izzudin609@gmail.com](mailto:izzudin609@gmail.com)**
 
 Please include:
+
 - A description of the vulnerability and its potential impact.
 - Steps to reproduce or a proof-of-concept.
 - Any suggested mitigations.
@@ -90,3 +93,4 @@ The web dashboard uses a double-submit cookie pattern:
 - If a previously used token in a family is presented again (replay attack), the entire family is immediately revoked, invalidating all sessions for that admin.
 - Refresh tokens are stored as SHA-256 hashes (`token_hash`) in `admin_refresh_tokens`. The plaintext token is never persisted.
 - Tokens expire after `WEB_REFRESH_TOKEN_TTL_SECONDS` (default 604 800 s = 7 days). In high-security environments, reduce this value.
+

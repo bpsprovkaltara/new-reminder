@@ -6,11 +6,13 @@ Dokumen ini mencakup cara mengelola migrasi skema database dengan Prisma di proy
 
 ## Skema saat ini
 
-| Migrasi | Keterangan |
-|---------|------------|
-| `20250430100000_baseline` | Baseline — memetakan seluruh tabel operasional yang sudah ada (`users`, `reminder_definitions`, `reminder_completion`, `flow_state`, dll.) |
-| `20250430110000_reminder_deliveries` | Tabel baru `reminder_deliveries` untuk audit status pengiriman outbound |
-| `20260502120000_reminder_operations_dashboard` | Admin users, refresh tokens, API keys, audit log, `reminder_participants` (target `custom`) |
+
+| Migrasi                                        | Keterangan                                                                                                                                 |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `20250430100000_baseline`                      | Baseline — memetakan seluruh tabel operasional yang sudah ada (`users`, `reminder_definitions`, `reminder_completion`, `flow_state`, dll.) |
+| `20250430110000_reminder_deliveries`           | Tabel baru `reminder_deliveries` untuk audit status pengiriman outbound                                                                    |
+| `20260502120000_reminder_operations_dashboard` | Admin users, refresh tokens, API keys, audit log, `reminder_participants` (target `custom`)                                                |
+
 
 `reminder_deliveries` adalah tabel **baru** — tidak ada data historis yang perlu di-backfill. Baris baru muncul sejak fitur ini aktif.
 
@@ -83,4 +85,5 @@ Perintah ini **menghapus seluruh data** dan menerapkan ulang semua migrasi dari 
 
 - Skema Prisma: `prisma/schema.prisma`
 - File migrasi: `prisma/migrations/`
-- Dokumentasi Prisma Migrate: https://www.prisma.io/docs/orm/prisma-migrate
+- Dokumentasi Prisma Migrate: [https://www.prisma.io/docs/orm/prisma-migrate](https://www.prisma.io/docs/orm/prisma-migrate)
+

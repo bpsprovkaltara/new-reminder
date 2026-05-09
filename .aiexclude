@@ -1,0 +1,23 @@
+# Mengabaikan folder dan file berukuran masif agar tidak diproses oleh Agent AI
+node_modules/
+dist/
+.git/
+.baileys_auth/
+
+# Mengabaikan file yang terlalu besar untuk context window
+package-lock.json
+database_pegawai.csv
+
+# Mengabaikan log dan temporary files
+*.log
+tmp/
+temp/
+coverage/
+
+# Mengabaikan konfigurasi agent lain untuk menghindari konflik
+.claude/
+.cursor/
+.windsurf/
+.trae/
+.agents/
+.factory/

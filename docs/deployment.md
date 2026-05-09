@@ -2,11 +2,13 @@
 
 ## Environments
 
-| Environment | Infrastructure | Notes |
-|------------|---------------|-------|
-| Local | Single machine, `npm run dev` monolith | Uses `.env`, Baileys QR in terminal |
-| Staging | Docker Compose on a VPS | Mirrors production config; used for testing migrations and new features |
-| Production | Docker Compose on a VPS (or equivalent) | All roles separated; TLS via reverse proxy; `WEB_COOKIE_SECURE=true` |
+
+| Environment | Infrastructure                          | Notes                                                                   |
+| ----------- | --------------------------------------- | ----------------------------------------------------------------------- |
+| Local       | Single machine, `npm run dev` monolith  | Uses `.env`, Baileys QR in terminal                                     |
+| Staging     | Docker Compose on a VPS                 | Mirrors production config; used for testing migrations and new features |
+| Production  | Docker Compose on a VPS (or equivalent) | All roles separated; TLS via reverse proxy; `WEB_COOKIE_SECURE=true`    |
+
 
 ## Docker Compose full deploy
 
@@ -69,38 +71,38 @@ docker compose exec reminder-web \
 
 ### All roles (required)
 
-- [ ] `DATABASE_URL` — PostgreSQL connection string
-- [ ] `REDIS_URL` — Redis URL
-- [ ] `NODE_ENV=production`
-- [ ] `LOG_LEVEL=info`
+- `DATABASE_URL` — PostgreSQL connection string
+- `REDIS_URL` — Redis URL
+- `NODE_ENV=production`
+- `LOG_LEVEL=info`
 
 ### scheduler role
 
-- [ ] `REMINDER_ROLE=scheduler`
-- [ ] `PRIMARY_ADMIN` — for health report delivery
-- [ ] `HEALTH_REPORT_HOUR` / `HEALTH_REPORT_MINUTE`
-- [ ] `HOLIDAY_SYNC_ENABLED=true`
-- [ ] `REMINDER_SLA_MINUTES`
+- `REMINDER_ROLE=scheduler`
+- `PRIMARY_ADMIN` — for health report delivery
+- `HEALTH_REPORT_HOUR` / `HEALTH_REPORT_MINUTE`
+- `HOLIDAY_SYNC_ENABLED=true`
+- `REMINDER_SLA_MINUTES`
 
 ### worker role
 
-- [ ] `REMINDER_ROLE=worker`
-- [ ] `PRIMARY_ADMIN`
-- [ ] `BAILEYS_AUTH_DIR` — must match the mounted volume path
-- [ ] `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run only)
-- [ ] `THROTTLE_PROFILE` / `THROTTLE_MIN_MS` / `THROTTLE_JITTER_MS`
-- [ ] `OUTBOUND_CONCURRENCY`
-- [ ] `ALERT_WEBHOOK_URL` (optional, for disconnect alerts)
+- `REMINDER_ROLE=worker`
+- `PRIMARY_ADMIN`
+- `BAILEYS_AUTH_DIR` — must match the mounted volume path
+- `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run only)
+- `THROTTLE_PROFILE` / `THROTTLE_MIN_MS` / `THROTTLE_JITTER_MS`
+- `OUTBOUND_CONCURRENCY`
+- `ALERT_WEBHOOK_URL` (optional, for disconnect alerts)
 
 ### web role
 
-- [ ] `REMINDER_ROLE=web`
-- [ ] `WEB_JWT_ACCESS_SECRET` (≥32 chars)
-- [ ] `WEB_JWT_REFRESH_SECRET` (≥32 chars, different from access secret)
-- [ ] `WEB_COOKIE_SECURE=true`
-- [ ] `WEB_TRUST_PROXY=true` (when behind nginx/Caddy)
-- [ ] `WEB_LOGIN_RATE_MAX` (suggest 5–10 in production)
-- [ ] `SENTRY_DSN_WEB` (optional)
+- `REMINDER_ROLE=web`
+- `WEB_JWT_ACCESS_SECRET` (≥32 chars)
+- `WEB_JWT_REFRESH_SECRET` (≥32 chars, different from access secret)
+- `WEB_COOKIE_SECURE=true`
+- `WEB_TRUST_PROXY=true` (when behind nginx/Caddy)
+- `WEB_LOGIN_RATE_MAX` (suggest 5–10 in production)
+- `SENTRY_DSN_WEB` (optional)
 
 ## First-run WhatsApp QR scan procedure
 
@@ -257,3 +259,4 @@ Set in `.env`:
 WEB_COOKIE_SECURE=true
 WEB_TRUST_PROXY=true
 ```
+

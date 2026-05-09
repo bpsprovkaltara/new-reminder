@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ### Added
 
+- **SPA dashboard (MVP UI)**: navigasi hash, ringkasan (`/overview`), CRUD/filter reminder, detail (peserta kustom, preview template, tes kirim), user, riwayat pengiriman, jadwal hari ini/besok, audit log, manajemen API key (`dashboard/src/`).
 - **Reminder operations dashboard** (`REMINDER_ROLE=web`): Fastify REST `/api/v1/*`, JWT admin + refresh cookie + CSRF mutasi, API key (`read`/`write`), SPA Vite di `dashboard/`, metrik `web_http_requests`, enqueue uji `enqueueInitialReminderAdhoc`, target reminder **`custom`** + tabel `ReminderParticipant`; skrip `npm run web:bootstrap-admin`.
 - **Antrian BullMQ** (`src/queues/reminder-queue.ts`): pengiriman reminder melalui Redis queue dengan payload `initial` dan `followup`; worker outbound dengan konkurensi dan throttle terkonfigurasi.
 - **Tabel `reminder_deliveries`** (Prisma `ReminderDelivery`): audit status outbound per pengiriman — `QUEUED`, `SENT`, `FAILED`, `SKIPPED`, `EXPIRED`; scheduler menulis baris sebelum enqueue; worker memperbarui sesuai hasil job.
