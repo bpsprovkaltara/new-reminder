@@ -8,6 +8,7 @@
 | Local       | Single machine, `npm run dev` monolith  | Uses `.env`, Baileys QR in terminal                                     |
 | Staging     | Docker Compose on a VPS                 | Mirrors production config; used for testing migrations and new features |
 | Production  | Docker Compose on a VPS (or equivalent) | All roles separated; TLS via reverse proxy; `WEB_COOKIE_SECURE=true`    |
+| Coolify     | `docker-compose.coolify.yml` + managed Postgres/Redis in the same project | See [`docker-deployment.md`](docker-deployment.md#9-coolify-postgresql--redis-terpisah) § 9 |
 
 
 ## Docker Compose full deploy

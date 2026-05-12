@@ -116,6 +116,8 @@ Services and ports:
 
 See [`docs/deployment.md`](docs/deployment.md) for the full Docker deployment guide including QR scan procedure and rolling updates.
 
+For **Coolify** (or any external Postgres/Redis), use [`docker-compose.coolify.yml`](docker-compose.coolify.yml) and [`docs/docker-deployment.md`](docs/docker-deployment.md#9-coolify-postgresql--redis-terpisah) § Coolify.
+
 ## NPM scripts
 
 | Script | Description |

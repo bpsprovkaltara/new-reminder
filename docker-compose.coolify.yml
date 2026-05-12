@@ -1,0 +1,130 @@
+# Compose ringkas untuk Coolify (atau stack lain) di mana PostgreSQL dan Redis
+# sudah disediakan sebagai service terpisah — bukan container dari repo ini.
+#
+# Wajib: DATABASE_URL dan REDIS_URL (hostname harus bisa di-resolve dari container
+# ini, biasanya hostname internal resource Postgres/Redis di project Coolify).
+# Variabel lain: sama seperti .env.example — beri melalui berkas .env di sisi deploy
+# atau injeksi environment Coolify (pastikan container tetap menerima nilainya).
+#
+# Jalankan:
+#   docker compose -f docker-compose.coolify.yml up -d --build
+#
+# Lihat: docs/docker-deployment.md § Coolify
+
+x-common-env: &common-env
+  NODE_ENV: ${NODE_ENV:-production}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  SERVICE_NAME: ${SERVICE_NAME:-reminder}
+  HEALTH_BIND: ${HEALTH_BIND:-0.0.0.0}
+  HEALTH_TOKEN: ${HEALTH_TOKEN:-}
+  PRIMARY_ADMIN: ${PRIMARY_ADMIN}
+  BOT_PHONE: ${BOT_PHONE:-}
+  DATABASE_URL: ${DATABASE_URL}
+  REDIS_URL: ${REDIS_URL}
+  BAILEYS_AUTH_DIR: ${BAILEYS_AUTH_DIR:-.baileys_auth}
+  BAILEYS_PRINT_QR_IN_TERMINAL: ${BAILEYS_PRINT_QR_IN_TERMINAL:-true}
+  THROTTLE_PROFILE: ${THROTTLE_PROFILE:-default}
+  THROTTLE_MIN_MS: ${THROTTLE_MIN_MS:-3000}
+  THROTTLE_JITTER_MS: ${THROTTLE_JITTER_MS:-2000}
+  THROTTLE_MIN_MS_TRUSTED: ${THROTTLE_MIN_MS_TRUSTED:-1000}
+  THROTTLE_JITTER_MS_TRUSTED: ${THROTTLE_JITTER_MS_TRUSTED:-500}
+  REMINDER_SLA_MINUTES: ${REMINDER_SLA_MINUTES:-15}
+  ALERT_WEBHOOK_URL: ${ALERT_WEBHOOK_URL:-}
+  SEND_MESSAGE_MAX_RETRIES: ${SEND_MESSAGE_MAX_RETRIES:-3}
+  SEND_MESSAGE_RETRY_BASE_MS: ${SEND_MESSAGE_RETRY_BASE_MS:-1000}
+  OUTBOUND_CONCURRENCY: ${OUTBOUND_CONCURRENCY:-2}
+  OUTBOUND_MIN_DELAY_MS: ${OUTBOUND_MIN_DELAY_MS:-250}
+  OUTBOUND_JITTER_MS: ${OUTBOUND_JITTER_MS:-250}
+  HEALTH_REPORT_HOUR: ${HEALTH_REPORT_HOUR:-6}
+  HEALTH_REPORT_MINUTE: ${HEALTH_REPORT_MINUTE:-0}
+  HOLIDAY_SYNC_ENABLED: ${HOLIDAY_SYNC_ENABLED:-true}
+  HOLIDAY_SYNC_HOUR: ${HOLIDAY_SYNC_HOUR:-3}
+  HOLIDAY_SYNC_MINUTE: ${HOLIDAY_SYNC_MINUTE:-0}
+
+x-web-env: &web-env
+  WEB_JWT_ACCESS_SECRET: ${WEB_JWT_ACCESS_SECRET}
+  WEB_JWT_REFRESH_SECRET: ${WEB_JWT_REFRESH_SECRET}
+  WEB_ACCESS_TOKEN_TTL_SECONDS: ${WEB_ACCESS_TOKEN_TTL_SECONDS:-900}
+  WEB_REFRESH_TOKEN_TTL_SECONDS: ${WEB_REFRESH_TOKEN_TTL_SECONDS:-604800}
+  WEB_DASHBOARD_STATIC_DIR: ${WEB_DASHBOARD_STATIC_DIR:-}
+  WEB_COOKIE_SECURE: ${WEB_COOKIE_SECURE:-true}
+  WEB_LOGIN_RATE_MAX: ${WEB_LOGIN_RATE_MAX:-20}
+  WEB_LOGIN_RATE_TIME_WINDOW_MS: ${WEB_LOGIN_RATE_TIME_WINDOW_MS:-60000}
+  SENTRY_DSN_WEB: ${SENTRY_DSN_WEB:-}
+
+services:
+  reminder-scheduler:
+    container_name: reminder-scheduler
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      <<: *common-env
+      REMINDER_ROLE: scheduler
+    expose:
+      - "3000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"require('http').get('http://127.0.0.1:3000/readyz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  reminder-worker:
+    container_name: reminder-worker
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      <<: *common-env
+      REMINDER_ROLE: worker
+    expose:
+      - "3000"
+    volumes:
+      - baileys_auth:/app/.baileys_auth
+    depends_on:
+      reminder-scheduler:
+        condition: service_started
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"require('http').get('http://127.0.0.1:3000/readyz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+
+  reminder-web:
+    container_name: reminder-web
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      <<: [*common-env, *web-env]
+      REMINDER_ROLE: web
+      WEB_TRUST_PROXY: "true"
+      WORKER_HEALTH_URL: http://reminder-worker:3000
+    expose:
+      - "3000"
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "node -e \"require('http').get('http://127.0.0.1:3000/readyz',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\"",
+        ]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+volumes:
+  baileys_auth:

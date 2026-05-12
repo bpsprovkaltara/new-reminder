@@ -183,7 +183,57 @@ docker run --rm \
 
 ---
 
-## 9. Jalankan lokal tanpa Docker (split proses)
+## 9. Coolify (PostgreSQL & Redis terpisah)
+
+Gunakan [`docker-compose.coolify.yml`](../docker-compose.coolify.yml) bila Postgres dan Redis **bukan** service di `docker-compose.yml`, melainkan resource terpisah di Coolify (atau host lain) dalam **project / jaringan Docker yang sama** sehingga hostname di connection string bisa dijangkau dari container `reminder-scheduler`, `reminder-worker`, dan `reminder-web`.
+
+### 9.1. Resource di Coolify
+
+1. Dalam satu project, buat **PostgreSQL** dan **Redis** (resource bawaan Coolify).
+2. Buat resource **Docker Compose** → arahkan ke repo ini.
+3. Set **Compose file** ke `docker-compose.coolify.yml` (bukan `docker-compose.yml` default).
+
+### 9.2. Environment & `.env`
+
+- Isi **DATABASE_URL** dan **REDIS_URL** dengan connection string **internal** dari dashboard Coolify (host biasanya nama service Postgres/Redis di jaringan project, bukan `postgres` / `redis` dari compose lama).
+- Variabel lain mengikuti `.env.example` (`PRIMARY_ADMIN`, `WEB_JWT_*`, `HEALTH_TOKEN`, `WEB_COOKIE_SECURE=true` di belakang HTTPS, `BAILEYS_PRINT_QR_IN_TERMINAL=true`, dll.).
+- `docker-compose.coolify.yml` memetakan variabel penting secara eksplisit dengan `${VAR}` sehingga nilai dari UI/secret Coolify ikut masuk ke container tanpa bergantung pada `env_file: .env`.
+- Untuk uji lokal di luar Coolify, Anda tetap bisa menyimpan nilai yang sama di `.env`; Docker Compose akan membaca `.env` di direktori kerja untuk substitusi `${VAR}`.
+- Pastikan **ketiga** service aplikasi memakai **URL yang sama** ke satu Postgres dan satu Redis (satu database logic untuk scheduler, worker, dan web).
+
+### 9.3. Jaringan & urutan start
+
+- Resource Compose harus **terhubung** ke jaringan yang sama dengan Postgres/Redis (di Coolify biasanya otomatis dalam satu project; jika tidak, ikuti dokumentasi Coolify untuk “linked database” / network bersama).
+- Tidak ada `depends_on` ke Postgres/Redis: deploy dulu DB + Redis, lalu stack aplikasi; `restart: unless-stopped` membantu jika aplikasi start sedikit lebih dulu dari DB.
+- `reminder-scheduler` dan `reminder-worker` sengaja hanya `expose` port `3000` secara internal. Publish ke internet cukup untuk `reminder-web` lewat ingress/domain Coolify.
+
+### 9.4. Migrasi & admin web
+
+```bash
+docker compose -f docker-compose.coolify.yml exec reminder-scheduler npx prisma migrate deploy
+docker compose -f docker-compose.coolify.yml exec reminder-web \
+  node dist/src/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
+```
+
+Sesuaikan perintah jika Coolify menjalankan compose dari path lain (gunakan UI **Execute Command** pada container yang setara). Di Coolify, domain publik biasanya diarahkan hanya ke service `reminder-web` pada port container `3000`.
+
+### 9.5. Volume & backup
+
+- Volume **`baileys_auth`** tetap hanya pada worker — backup/restore session WhatsApp sama seperti [§ 7](#7-backup--restore-session-whatsapp); ganti prefix volume jika nama project/stack Coolify berbeda (`docker volume ls`).
+- Data Postgres/Redis dikelola Coolify — backup lewat fitur backup resource Coolify, bukan volume `postgres_data` / `redis_data` dari compose default.
+
+### 9.6. Uji lokal (opsional)
+
+Dengan Postgres & Redis sudah jalan dan `DATABASE_URL` / `REDIS_URL` di `.env` mengarah ke mereka:
+
+```bash
+docker compose -f docker-compose.coolify.yml up -d --build
+docker compose -f docker-compose.coolify.yml ps
+```
+
+---
+
+## 10. Jalankan lokal tanpa Docker (split proses)
 
 Pastikan Postgres dan Redis sudah berjalan lokal, lalu:
 
