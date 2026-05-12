@@ -272,7 +272,8 @@ export async function enqueueInitialReminder(params: {
     expiresAtMs: planned + reminderSlaMs(),
     deliveryId: params.deliveryId,
   };
-  const jobId = `initial|${params.phone}|${params.reminderId}|${date}`;
+  const safePhone = params.phone.replace(/:/g, '_');
+  const jobId = `initial|${safePhone}|${params.reminderId}|${date}`;
   await getReminderQueue().add('send', payload, { jobId });
 }
 
@@ -298,7 +299,8 @@ export async function enqueueInitialReminderAdhoc(params: {
     deliveryId: params.deliveryId,
   };
   const suffix = randomBytes(8).toString('hex');
-  const jobId = `initial|${params.phone}|${params.reminderId}|${date}|adhoc:${suffix}`;
+  const safePhone = params.phone.replace(/:/g, '_');
+  const jobId = `initial|${safePhone}|${params.reminderId}|${date}|adhoc_${suffix}`;
   await getReminderQueue().add('send', payload, { jobId });
 }
 
@@ -329,6 +331,6 @@ export async function enqueueFollowupReminder(params: {
     prevFollowupCount: params.prevFollowupCount,
     deliveryId: params.deliveryId,
   };
-  const jobId = params.idempotencyKey;
+  const jobId = params.idempotencyKey.replace(/:/g, '_');
   await getReminderQueue().add('send', payload, { jobId });
 }

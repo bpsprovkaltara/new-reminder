@@ -1,4 +1,35 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  BpsDataStatePanel,
+  BpsPageHeader,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  StatusBadge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@bpsprovkaltara/design-system';
+import { Plus } from 'lucide-react';
 import { api, parseDaysJson } from '../api';
 
 export type UserRow = {
@@ -22,6 +53,7 @@ export function UsersPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<UserRow | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [newPhone, setNewPhone] = useState('');
   const [newName, setNewName] = useState('');
 
@@ -56,6 +88,7 @@ export function UsersPage() {
       });
       setNewPhone('');
       setNewName('');
+      setSheetOpen(false);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -65,78 +98,107 @@ export function UsersPage() {
   }
 
   return (
-    <div>
-      <h1>Pengguna</h1>
-      <div className="row">
-        <div>
-          <label>Cari nama / nomor</label>
-          <input value={q} onChange={(ev) => setQ(ev.target.value)} placeholder="Opsional" />
+    <div className="space-y-6">
+      <BpsPageHeader
+        title="Pengguna"
+        description="Kelola data pengguna"
+        action={
+          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+            <SheetTrigger asChild>
+              <Button type="button">
+                <Plus className="mr-2 h-4 w-4" />
+                Tambah User
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="w-full sm:max-w-md">
+              <SheetHeader>
+                <SheetTitle>Tambah user baru</SheetTitle>
+              </SheetHeader>
+              <form className="mt-4 space-y-3" onSubmit={(e) => void onCreate(e)}>
+                {error && sheetOpen ? <p className="text-sm text-destructive">{error}</p> : null}
+                <div className="space-y-2">
+                  <Label>Nomor (tanpa +)</Label>
+                  <Input type="tel" inputMode="numeric" value={newPhone} onChange={(ev) => setNewPhone(ev.target.value)} required />
+                </div>
+                <div className="space-y-2">
+                  <Label>Nama</Label>
+                  <Input value={newName} onChange={(ev) => setNewName(ev.target.value)} required />
+                </div>
+                <Button type="submit" disabled={busy}>
+                  Simpan
+                </Button>
+              </form>
+            </SheetContent>
+          </Sheet>
+        }
+      />
+
+      <form
+        className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]"
+        onSubmit={(e) => { e.preventDefault(); setSkip(0); }}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="users-search">Cari nama / nomor</Label>
+          <Input id="users-search" value={q} onChange={(ev) => setQ(ev.target.value)} placeholder="Opsional" />
         </div>
-        <div style={{ flex: 0 }}>
-          <label>&nbsp;</label>
-          <button type="button" onClick={() => setSkip(0)}>
+        <div className="flex items-end">
+          <Button type="submit" disabled={busy}>
             Cari
-          </button>
+          </Button>
         </div>
-      </div>
-      <div style={{ marginBottom: 8 }}>
-        <button type="button" disabled={busy || skip < take} onClick={() => setSkip((s) => Math.max(0, s - take))}>
-          ← Prev
-        </button>{' '}
-        <button type="button" disabled={busy || users.length < take} onClick={() => setSkip((s) => s + take)}>
-          Next →
-        </button>
-        <span className="muted" style={{ marginLeft: 8 }}>
-          offset {skip}
+      </form>
+      <div className="flex items-center gap-2">
+        <Button type="button" variant="outline" disabled={busy || skip < take} onClick={() => setSkip((s) => Math.max(0, s - take))}>
+          ← Sebelumnya
+        </Button>
+        <Button type="button" variant="outline" disabled={busy || users.length < take} onClick={() => setSkip((s) => s + take)}>
+          Berikutnya →
+        </Button>
+        <span className="text-sm text-muted-foreground">
+          {users.length > 0
+            ? `Menampilkan ${skip + 1}–${skip + users.length}`
+            : 'Tidak ada data'}
         </span>
       </div>
-      {error ? <p className="err">{error}</p> : null}
+      {error && !sheetOpen ? <p className="text-sm text-destructive">{error}</p> : null}
 
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>Nomor</th>
-              <th>Nama</th>
-              <th>Role</th>
-              <th>Aktif</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {users.map((u) => (
-              <tr key={u.phone}>
-                <td>{u.phone}</td>
-                <td>{u.name}</td>
-                <td>{u.role}</td>
-                <td>{u.is_active ? 'Ya' : 'Tidak'}</td>
-                <td>
-                  <button type="button" onClick={() => setEdit(u)}>
-                    Edit
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <h2>Tambah user</h2>
-      <form className="card" onSubmit={(e) => void onCreate(e)}>
-        <div className="row">
-          <div>
-            <label>Nomor (tanpa +)</label>
-            <input value={newPhone} onChange={(ev) => setNewPhone(ev.target.value)} required />
-          </div>
-          <div>
-            <label>Nama</label>
-            <input value={newName} onChange={(ev) => setNewName(ev.target.value)} required />
-          </div>
-        </div>
-        <button type="submit" className="primary" disabled={busy}>
-          Simpan
-        </button>
-      </form>
+      <Card>
+        <CardContent className="p-0">
+          <BpsDataStatePanel
+            state={busy && users.length === 0 ? 'loading' : 'ready'}
+            title=""
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nomor</TableHead>
+                  <TableHead>Nama</TableHead>
+                  <TableHead>Role</TableHead>
+                  <TableHead>Aktif</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {users.map((u) => (
+                  <TableRow key={u.phone}>
+                    <TableCell>{u.phone}</TableCell>
+                    <TableCell>{u.name}</TableCell>
+                    <TableCell>{u.role}</TableCell>
+                    <TableCell>
+                      <StatusBadge status={u.is_active ? 'approved' : 'rejected'}>{u.is_active ? 'Ya' : 'Tidak'}</StatusBadge>
+                    </TableCell>
+                    <TableCell>
+                      <Button type="button" variant="outline" size="sm" onClick={() => setEdit(u)}>
+                        Edit
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </BpsDataStatePanel>
+        </CardContent>
+      </Card>
 
       {edit ? (
         <UserEditModal
@@ -200,63 +262,88 @@ function UserEditModal({
   }
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        background: 'rgba(0,0,0,0.6)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 16,
-        zIndex: 50,
-      }}
-    >
-      <div className="card" style={{ maxWidth: 480, width: '100%', maxHeight: '90vh', overflow: 'auto' }}>
-        <h2 style={{ marginTop: 0 }}>Edit {user.phone}</h2>
-        {err ? <p className="err">{err}</p> : null}
-        <label>Nama</label>
-        <input value={name} onChange={(ev) => setName(ev.target.value)} />
-        <label style={{ marginTop: 8 }}>Role</label>
-        <select value={role} onChange={(ev) => setRole(ev.target.value)}>
-          <option value="user">user</option>
-          <option value="admin">admin</option>
-        </select>
-        <label style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-          <input type="checkbox" checked={isActive} onChange={(ev) => setIsActive(ev.target.checked)} />
-          Aktif
-        </label>
-        <label style={{ marginTop: 8 }}>Jam reminder pagi</label>
-        <input value={reminderPagi} onChange={(ev) => setReminderPagi(ev.target.value)} placeholder="07:25" />
-        <label style={{ marginTop: 8 }}>Jam reminder sore</label>
-        <input value={reminderSore} onChange={(ev) => setReminderSore(ev.target.value)} placeholder="16:05" />
-        <label style={{ marginTop: 8 }}>Max follow-up</label>
-        <input
-          type="number"
-          min={0}
-          value={maxFollowups}
-          onChange={(ev) => setMaxFollowups(Number.parseInt(ev.target.value, 10) || 0)}
-        />
-        <div style={{ marginTop: 8 }}>
-          <label>Hari kerja</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
-            {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-              <label key={d} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-                <input type="checkbox" checked={dayBits.includes(d)} onChange={() => toggleDay(d)} />
-                {DAY_LABELS[d]}
-              </label>
-            ))}
+    <Dialog open onOpenChange={(open) => (!open ? onClose() : null)}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Edit {user.phone}</DialogTitle>
+        </DialogHeader>
+        <div className="space-y-3">
+          {err ? <p className="text-sm text-destructive">{err}</p> : null}
+          <div className="space-y-2">
+            <Label>Nama</Label>
+            <Input value={name} onChange={(ev) => setName(ev.target.value)} />
+          </div>
+          <div className="space-y-2">
+            <Label>Role</Label>
+            <Select value={role} onValueChange={setRole}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="user">user</SelectItem>
+                <SelectItem value="admin">admin</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">Status:</span>
+            <Button
+              type="button"
+              variant={isActive ? 'outline' : 'default'}
+              size="sm"
+              onClick={() => setIsActive((prev) => !prev)}
+            >
+              {isActive ? 'Nonaktifkan' : 'Aktifkan'}
+            </Button>
+            <span className="text-sm">
+              {isActive ? '(sekarang: Aktif)' : '(sekarang: Nonaktif)'}
+            </span>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="space-y-2">
+              <Label>Jam reminder pagi</Label>
+              <Input value={reminderPagi} onChange={(ev) => setReminderPagi(ev.target.value)} placeholder="07:25" />
+            </div>
+            <div className="space-y-2">
+              <Label>Jam reminder sore</Label>
+              <Input value={reminderSore} onChange={(ev) => setReminderSore(ev.target.value)} placeholder="16:05" />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Label>Max follow-up</Label>
+            <Input
+              type="number"
+              min={0}
+              value={maxFollowups}
+              onChange={(ev) => setMaxFollowups(Number.parseInt(ev.target.value, 10) || 0)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label>Hari kerja</Label>
+            <div className="flex flex-wrap gap-2">
+              {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                <Button
+                  key={d}
+                  type="button"
+                  size="sm"
+                  variant={dayBits.includes(d) ? 'default' : 'outline'}
+                  onClick={() => toggleDay(d)}
+                >
+                  {DAY_LABELS[d]}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="flex gap-2">
+            <Button type="button" disabled={busy} onClick={() => void save()}>
+              Simpan
+            </Button>
+            <Button type="button" variant="outline" disabled={busy} onClick={onClose}>
+              Batal
+            </Button>
           </div>
         </div>
-        <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
-          <button type="button" className="primary" disabled={busy} onClick={() => void save()}>
-            Simpan
-          </button>
-          <button type="button" disabled={busy} onClick={onClose}>
-            Batal
-          </button>
-        </div>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

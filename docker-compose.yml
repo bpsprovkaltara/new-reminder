@@ -106,6 +106,7 @@ services:
       REDIS_URL: redis://redis:6379
       REMINDER_ROLE: web
       WEB_TRUST_PROXY: "true"
+      WORKER_HEALTH_URL: http://reminder-worker:3000
     ports:
       - "3002:3000"
     depends_on:

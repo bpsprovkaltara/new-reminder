@@ -763,6 +763,28 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     });
   });
 
+  app.get('/api/v1/status', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    try {
+      const res = await fetch(`${env.WORKER_HEALTH_URL}/health`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      const body = (await res.json()) as {
+        whatsapp?: string;
+        reconnectAttempts?: number;
+        adminPhone?: string | null;
+      };
+      reply.send({
+        whatsapp: body.whatsapp ?? 'unknown',
+        reconnectAttempts: body.reconnectAttempts ?? 0,
+        adminPhone: body.adminPhone ?? null,
+      });
+    } catch {
+      reply.send({ whatsapp: 'unreachable', reconnectAttempts: 0, adminPhone: null });
+    }
+  });
+
   const dist = dashboardDir();
   if (fs.existsSync(dist)) {
     await app.register(staticFiles, { root: dist, prefix: '/', decorateReply: false });

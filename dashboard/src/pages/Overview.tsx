@@ -1,5 +1,31 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  BpsDataStatePanel,
+  BpsKpiCard,
+  BpsPageHeader,
+  Button,
+  Card,
+  CardContent,
+  EmptyState,
+  StatusBadge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@bpsprovkaltara/design-system';
+import { Activity, RefreshCcw, Send, Users } from 'lucide-react';
+import { cn } from '@bpsprovkaltara/design-system';
 import { api } from '../api';
+
+const STATUS_LABEL: Record<string, string> = {
+  QUEUED: 'Antrian',
+  SENT: 'Terkirim',
+  FAILED: 'Gagal',
+  SKIPPED: 'Dilewati',
+  EXPIRED: 'Kadaluarsa',
+};
 
 type OverviewData = {
   date: string;
@@ -46,145 +72,182 @@ export function OverviewPage({ onOpenReminder }: { onOpenReminder: (id: string) 
     void load();
   }, [load]);
 
-  if (error) return <p className="err">{error}</p>;
-  if (!data) return <p className="muted">{busy ? 'Memuat…' : 'Tidak ada data.'}</p>;
+  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (!data) {
+    return (
+      <div className="space-y-6">
+        <BpsPageHeader title="Ringkasan" description="Ikhtisar operasional hari ini" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <BpsDataStatePanel state="loading" title="">{null}</BpsDataStatePanel>
+          <BpsDataStatePanel state="loading" title="">{null}</BpsDataStatePanel>
+          <BpsDataStatePanel state="loading" title="">{null}</BpsDataStatePanel>
+        </div>
+      </div>
+    );
+  }
 
   const statuses = ['QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'EXPIRED'];
 
   return (
-    <div>
-      <h1>Ringkasan</h1>
-      <p className="muted">
-        Tanggal operasi: <strong>{data.date}</strong>
-      </p>
-      <div className="grid2">
-        <div className="card">
-          <div className="muted">Pengguna</div>
-          <div>
-            Aktif: <strong>{data.stats.activeUsers}</strong> / {data.stats.totalUsers}
-          </div>
-          <div className="muted">Cuti hari ini: {data.stats.onLeaveToday}</div>
-        </div>
-        <div className="card">
-          <div className="muted">Reminder</div>
-          <div>
-            Aktif: <strong>{data.activeReminders.length}</strong>
-          </div>
-          <div>
-            Nonaktif: <strong>{data.inactiveReminderCount}</strong> (total definisi: {data.totalReminders})
-          </div>
-        </div>
+    <div className="space-y-6">
+      <BpsPageHeader
+        title="Ringkasan"
+        description={`Tanggal operasi: ${data.date}`}
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
+            <RefreshCcw className={cn('mr-2 h-4 w-4', busy && 'animate-spin')} />
+            Muat ulang
+          </Button>
+        }
+      />
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <BpsKpiCard
+          title="Pengguna Aktif"
+          value={String(data.stats.activeUsers)}
+          helper={`Total ${data.stats.totalUsers} • Cuti hari ini: ${data.stats.onLeaveToday}`}
+          icon={<Users className="h-4 w-4" />}
+        />
+        <BpsKpiCard
+          title="Reminder Aktif"
+          value={String(data.activeReminders.length)}
+          helper={`Nonaktif ${data.inactiveReminderCount} • Total ${data.totalReminders} definisi`}
+          icon={<Activity className="h-4 w-4" />}
+        />
+        <BpsKpiCard
+          title="Delivery SENT"
+          value={String(data.deliveryCounts.SENT ?? 0)}
+          helper="Pesan terkirim hari ini"
+          icon={<Send className="h-4 w-4" />}
+        />
       </div>
 
-      <h2>Pengiriman hari ini (per status)</h2>
-      <div className="card">
-        <table>
-          <tbody>
+      <Card>
+        <CardContent className="p-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-56">Status</TableHead>
+                <TableHead>Jumlah</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
             {statuses.map((s) => (
-              <tr key={s}>
-                <th>{s}</th>
-                <td>{data.deliveryCounts[s] ?? 0}</td>
-              </tr>
+              <TableRow key={s}>
+                <TableCell>{STATUS_LABEL[s] ?? s}</TableCell>
+                <TableCell>{data.deliveryCounts[s] ?? 0}</TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
-      </div>
+            </TableBody>
+          </Table>
+        </CardContent>
+      </Card>
 
-      <h2>Konfirmasi hadir hari ini</h2>
-      <div className="card">
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h3 className="text-lg font-semibold">Konfirmasi hadir hari ini</h3>
         {data.stats.completionSummary.length === 0 ? (
-          <p className="muted">Belum ada data.</p>
+          <EmptyState title="Belum ada data." />
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Reminder</th>
-                <th>Jumlah</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Reminder</TableHead>
+                <TableHead>Jumlah</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {data.stats.completionSummary.map((r) => (
-                <tr key={r.reminderId}>
-                  <td>{r.title}</td>
-                  <td>{r.count}</td>
-                </tr>
+                <TableRow key={r.reminderId}>
+                  <TableCell>{r.title}</TableCell>
+                  <TableCell>{r.count}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+        </CardContent>
+      </Card>
 
-      <h2>Reminder aktif</h2>
-      <div className="card">
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h3 className="text-lg font-semibold">Reminder aktif</h3>
         {data.activeReminders.length === 0 ? (
-          <p className="muted">Tidak ada reminder aktif.</p>
+          <EmptyState title="Tidak ada reminder aktif." />
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Judul</th>
-                <th>Jam</th>
-                <th>Target</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>ID</TableHead>
+                <TableHead>Judul</TableHead>
+                <TableHead>Jam</TableHead>
+                <TableHead>Target</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {data.activeReminders.map((r) => (
-                <tr key={r.id}>
-                  <td>
-                    <a
-                      href={`#reminder/${encodeURIComponent(r.id)}`}
-                      onClick={(ev) => {
-                        ev.preventDefault();
-                        onOpenReminder(r.id);
-                      }}
-                    >
+                <TableRow key={r.id}>
+                  <TableCell>
+                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenReminder(r.id)}>
                       {r.id}
-                    </a>
-                  </td>
-                  <td>{r.title}</td>
-                  <td>{r.time}</td>
-                  <td>{r.target}</td>
-                </tr>
+                    </Button>
+                  </TableCell>
+                  <TableCell>{r.title}</TableCell>
+                  <TableCell>{r.time}</TableCell>
+                  <TableCell>{r.target}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+        </CardContent>
+      </Card>
 
-      <h2>Kegagalan / skip terbaru</h2>
-      <div className="card">
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <h3 className="text-lg font-semibold">Kegagalan / skip terbaru</h3>
         {data.recentFailures.length === 0 ? (
-          <p className="muted">Tidak ada baris gagal/skip terbaru.</p>
+          <EmptyState title="Tidak ada baris gagal/skip terbaru." />
         ) : (
-          <table>
-            <thead>
-              <tr>
-                <th>Waktu</th>
-                <th>Status</th>
-                <th>Nomor</th>
-                <th>Reminder</th>
-                <th>Alasan</th>
-              </tr>
-            </thead>
-            <tbody>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Waktu</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead>Nomor</TableHead>
+                <TableHead>Reminder</TableHead>
+                <TableHead>Alasan</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
               {data.recentFailures.map((f) => (
-                <tr key={f.id}>
-                  <td style={{ whiteSpace: 'nowrap' }}>{new Date(f.updatedAt).toLocaleString('id-ID')}</td>
-                  <td>{f.status}</td>
-                  <td>{f.phone}</td>
-                  <td>{f.reminderId}</td>
-                  <td>{f.lastError || f.skipReason || '—'}</td>
-                </tr>
+                <TableRow key={f.id}>
+                  <TableCell className="whitespace-nowrap">{new Date(f.updatedAt).toLocaleString('id-ID')}</TableCell>
+                  <TableCell>
+                    <StatusBadge
+                      status={
+                        f.status === 'SENT'
+                          ? 'approved'
+                          : f.status === 'FAILED'
+                            ? 'rejected'
+                            : f.status === 'EXPIRED'
+                              ? 'rework'
+                              : 'pending'
+                      }
+                    >
+                      {STATUS_LABEL[f.status] ?? f.status}
+                    </StatusBadge>
+                  </TableCell>
+                  <TableCell>{f.phone}</TableCell>
+                  <TableCell>{f.reminderId}</TableCell>
+                  <TableCell>{f.lastError || f.skipReason || '—'}</TableCell>
+                </TableRow>
               ))}
-            </tbody>
-          </table>
+            </TableBody>
+          </Table>
         )}
-      </div>
+        </CardContent>
+      </Card>
 
-      <button type="button" className="primary" onClick={() => void load()} disabled={busy}>
-        Muat ulang
-      </button>
     </div>
   );
 }

@@ -1,4 +1,19 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  BpsDataStatePanel,
+  BpsPageHeader,
+  Button,
+  Card,
+  CardContent,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@bpsprovkaltara/design-system';
+import { RefreshCcw } from 'lucide-react';
+import { cn } from '@bpsprovkaltara/design-system';
 import { api } from '../api';
 
 type LogRow = {
@@ -35,36 +50,48 @@ export function AuditPage() {
     void load();
   }, [load]);
 
-  if (error) return <p className="err">{error}</p>;
-
   return (
-    <div>
-      <h1>Audit log</h1>
-      <button type="button" style={{ marginBottom: 12 }} onClick={() => void load()} disabled={busy}>
-        Refresh
-      </button>
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>Waktu</th>
-              <th>Aksi</th>
-              <th>Target</th>
-              <th>ID target</th>
-            </tr>
-          </thead>
-          <tbody>
-            {logs.map((l) => (
-              <tr key={l.id}>
-                <td style={{ whiteSpace: 'nowrap' }}>{new Date(l.createdAt).toLocaleString('id-ID')}</td>
-                <td>{l.action}</td>
-                <td>{l.targetType}</td>
-                <td>{l.targetId ?? '—'}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+    <div className="space-y-6">
+      <BpsPageHeader
+        title="Audit Log"
+        description={logs.length > 0 ? `${logs.length} entri` : 'Log perubahan sistem'}
+        action={
+          <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
+            <RefreshCcw className={cn('mr-2 h-4 w-4', busy && 'animate-spin')} />
+            Refresh
+          </Button>
+        }
+      />
+      <Card>
+        <CardContent className="p-0">
+          <BpsDataStatePanel
+            state={busy && logs.length === 0 ? 'loading' : error ? 'error' : 'ready'}
+            title={error ?? 'Gagal memuat log'}
+            onRetry={load}
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Waktu</TableHead>
+                  <TableHead>Aksi</TableHead>
+                  <TableHead>Target</TableHead>
+                  <TableHead>ID target</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {logs.map((l) => (
+                  <TableRow key={l.id}>
+                    <TableCell className="whitespace-nowrap">{new Date(l.createdAt).toLocaleString('id-ID')}</TableCell>
+                    <TableCell>{l.action}</TableCell>
+                    <TableCell>{l.targetType}</TableCell>
+                    <TableCell>{l.targetId ?? '—'}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </BpsDataStatePanel>
+        </CardContent>
+      </Card>
     </div>
   );
 }

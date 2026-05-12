@@ -8,6 +8,9 @@ const root = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   plugins: [react()],
   root,
+  resolve: {
+    dedupe: ['react', 'react-dom'],
+  },
   build: {
     outDir: path.join(root, 'dist'),
     emptyOutDir: true,
@@ -16,9 +19,9 @@ export default defineConfig({
   server: {
     port: 5173,
     proxy: {
-      '/api': { target: 'http://127.0.0.1:3000', changeOrigin: true },
-      '/livez': { target: 'http://127.0.0.1:3000', changeOrigin: true },
-      '/readyz': { target: 'http://127.0.0.1:3000', changeOrigin: true },
+      '/api': { target: 'http://127.0.0.1:3002', changeOrigin: true },
+      '/livez': { target: 'http://127.0.0.1:3002', changeOrigin: true },
+      '/readyz': { target: 'http://127.0.0.1:3002', changeOrigin: true },
     },
   },
 });

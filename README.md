@@ -28,7 +28,7 @@ WhatsApp attendance reminder bot for BPS employees. Sends scheduled morning and 
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
 | `@sentry/node` ^10.50.0 | Error tracking (optional) |
-| `react` ^19.2.5 + `vite` ^8.0.10 | SPA dashboard |
+| `react` ^18.3.1 + `vite` ^8.0.10 | SPA dashboard + design system host |
 | `typescript` ^5.8.3 + `tsx` ^4.20.3 | Runtime + compilation |
 
 **Runtime:** Node.js 22, TypeScript 5 (CommonJS)
@@ -90,6 +90,9 @@ npm run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 
 # Build the SPA
 npm run build:dashboard
+
+# Dashboard now uses @bpsprovkaltara/design-system (Tailwind + shadcn/ui)
+# and loads Fraunces + IBM Plex fonts from Google Fonts.
 
 # Start web role
 npm run start:web

@@ -1,4 +1,30 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
+  BpsDataStatePanel,
+  BpsPageHeader,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Label,
+  Separator,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@bpsprovkaltara/design-system';
+import { Plus, RefreshCcw } from 'lucide-react';
+import { cn } from '@bpsprovkaltara/design-system';
 import { api } from '../api';
 
 type KeyRow = { id: string; name: string; keyPrefix: string; scopes: unknown; createdAt: string };
@@ -11,6 +37,7 @@ export function SettingsPage() {
   const [scopeRead, setScopeRead] = useState(true);
   const [scopeWrite, setScopeWrite] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -48,6 +75,7 @@ export function SettingsPage() {
       });
       setRevealed(res.key);
       setNewName('');
+      setSheetOpen(false);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -70,73 +98,108 @@ export function SettingsPage() {
     }
   }
 
-  if (error && keys.length === 0 && !busy) return <p className="err">{error}</p>;
-
   return (
-    <div>
-      <h1>Pengaturan — API keys</h1>
-      {error ? <p className="err">{error}</p> : null}
+    <div className="space-y-6">
+      <BpsPageHeader
+        title="API Keys"
+        description="Kelola akses API untuk integrasi eksternal"
+        action={
+          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+            <SheetTrigger asChild>
+              <Button type="button">
+                <Plus className="mr-2 h-4 w-4" />
+                Buat API Key
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="w-full sm:max-w-md">
+              <SheetHeader>
+                <SheetTitle>Buat API key baru</SheetTitle>
+              </SheetHeader>
+              <form className="mt-4 space-y-3" onSubmit={(e) => void onCreate(e)}>
+                {error && sheetOpen ? <p className="text-sm text-destructive">{error}</p> : null}
+                <div className="space-y-2">
+                  <Label>Nama</Label>
+                  <Input value={newName} onChange={(ev) => setNewName(ev.target.value)} required />
+                </div>
+                <div className="space-y-2">
+                  <Label>Scopes</Label>
+                  <div className="flex flex-wrap gap-2">
+                    <Button type="button" variant={scopeRead ? 'default' : 'outline'} size="sm" onClick={() => setScopeRead((v) => !v)}>
+                      read
+                    </Button>
+                    <Button type="button" variant={scopeWrite ? 'default' : 'outline'} size="sm" onClick={() => setScopeWrite((v) => !v)}>
+                      write
+                    </Button>
+                  </div>
+                </div>
+                <Button type="submit" disabled={busy}>
+                  Buat
+                </Button>
+              </form>
+            </SheetContent>
+          </Sheet>
+        }
+      />
+
+      {error && !sheetOpen ? <p className="text-sm text-destructive">{error}</p> : null}
+
       {revealed ? (
-        <div className="card err">
-          <strong>Simpan sekarang — hanya ditampilkan sekali:</strong>
-          <pre style={{ wordBreak: 'break-all', marginTop: 8 }}>{revealed}</pre>
-          <button type="button" onClick={() => setRevealed(null)}>
-            Saya sudah menyalin
-          </button>
-        </div>
+        <Alert className="border-amber-300 bg-amber-50">
+          <AlertTitle>Simpan sekarang — hanya ditampilkan sekali</AlertTitle>
+          <AlertDescription className="space-y-2">
+            <pre className="mt-1 break-all rounded-md bg-muted p-3 text-sm">{revealed}</pre>
+            <Button type="button" variant="outline" size="sm" onClick={() => setRevealed(null)}>
+              Saya sudah menyalin
+            </Button>
+          </AlertDescription>
+        </Alert>
       ) : null}
 
-      <h2>Buat API key</h2>
-      <form className="card" onSubmit={(e) => void onCreate(e)}>
-        <label>Nama</label>
-        <input value={newName} onChange={(ev) => setNewName(ev.target.value)} required />
-        <div style={{ marginTop: 8 }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input type="checkbox" checked={scopeRead} onChange={(ev) => setScopeRead(ev.target.checked)} />
-            read
-          </label>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input type="checkbox" checked={scopeWrite} onChange={(ev) => setScopeWrite(ev.target.checked)} />
-            write
-          </label>
-        </div>
-        <button type="submit" className="primary" style={{ marginTop: 12 }} disabled={busy}>
-          Buat
-        </button>
-      </form>
+      <Separator />
 
-      <h2>Key aktif</h2>
-      <div className="card">
-        <button type="button" onClick={() => void load()} disabled={busy}>
+      <div className="flex items-center justify-between">
+        <p className="text-sm font-medium text-muted-foreground">Key aktif ({keys.length})</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => void load()} disabled={busy}>
+          <RefreshCcw className={cn('mr-2 h-4 w-4', busy && 'animate-spin')} />
           Refresh
-        </button>
-        <table style={{ marginTop: 12 }}>
-          <thead>
-            <tr>
-              <th>Nama</th>
-              <th>Prefix</th>
-              <th>Scopes</th>
-              <th>Dibuat</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {keys.map((k) => (
-              <tr key={k.id}>
-                <td>{k.name}</td>
-                <td>{k.keyPrefix}</td>
-                <td>{JSON.stringify(k.scopes)}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>{new Date(k.createdAt).toLocaleString('id-ID')}</td>
-                <td>
-                  <button type="button" disabled={busy} onClick={() => void revoke(k.id)}>
-                    Cabut
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        </Button>
       </div>
+
+      <Card>
+        <CardContent className="p-0">
+          <BpsDataStatePanel
+            state={busy && keys.length === 0 ? 'loading' : 'ready'}
+            title=""
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Nama</TableHead>
+                  <TableHead>Prefix</TableHead>
+                  <TableHead>Scopes</TableHead>
+                  <TableHead>Dibuat</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {keys.map((k) => (
+                  <TableRow key={k.id}>
+                    <TableCell>{k.name}</TableCell>
+                    <TableCell>{k.keyPrefix}</TableCell>
+                    <TableCell>{JSON.stringify(k.scopes)}</TableCell>
+                    <TableCell className="whitespace-nowrap">{new Date(k.createdAt).toLocaleString('id-ID')}</TableCell>
+                    <TableCell>
+                      <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void revoke(k.id)}>
+                        Cabut
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </BpsDataStatePanel>
+        </CardContent>
+      </Card>
     </div>
   );
 }

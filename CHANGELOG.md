@@ -34,6 +34,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ### Changed
 
+- Dashboard web UI dimigrasikan ke `@bpsprovkaltara/design-system` (Tailwind + shadcn/ui) dengan shell/layout baru, komponen tabel/form/badge konsisten, dan typography Fraunces + IBM Plex.
 - **Deployment mode**: Docker Compose dipisah menjadi service `reminder-scheduler` (enqueue + HTTP) dan `reminder-worker` (Baileys + konsumer); volume Baileys auth hanya dipasang pada worker.
 - **NPM scripts**: tambah `start:scheduler`, `start:worker`, `test:integration` untuk operasional terpisah secara lokal.
 - **Outbound throttle**: dipindah dari `Map` in-memory ke Redis agar konsisten di multi-instance.

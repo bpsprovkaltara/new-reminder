@@ -1,4 +1,33 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import {
+  BpsDataStatePanel,
+  BpsPageHeader,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+  StatusBadge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  Textarea,
+} from '@bpsprovkaltara/design-system';
+import { Plus, RefreshCcw } from 'lucide-react';
+import { cn } from '@bpsprovkaltara/design-system';
 import { api, parseDaysJson } from '../api';
 
 export type ReminderRow = {
@@ -20,6 +49,7 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
   const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const [newId, setNewId] = useState('');
   const [newTitle, setNewTitle] = useState('');
@@ -71,6 +101,7 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
       });
       setNewId('');
       setNewTitle('');
+      setSheetOpen(false);
       await load();
       onOpenReminder(createdId);
     } catch (err) {
@@ -87,116 +118,155 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
   });
 
   return (
-    <div>
-      <h1>Reminder</h1>
-      <div className="row">
-        <div>
-          <label>Filter status</label>
-          <select value={filter} onChange={(ev) => setFilter(ev.target.value as typeof filter)}>
-            <option value="all">Semua</option>
-            <option value="active">Aktif</option>
-            <option value="inactive">Nonaktif</option>
-          </select>
+    <div className="space-y-6">
+      <BpsPageHeader
+        title="Reminder"
+        description="Kelola definisi reminder"
+        action={
+          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
+            <SheetTrigger asChild>
+              <Button type="button">
+                <Plus className="mr-2 h-4 w-4" />
+                Buat Reminder
+              </Button>
+            </SheetTrigger>
+            <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+              <SheetHeader>
+                <SheetTitle>Buat reminder baru</SheetTitle>
+              </SheetHeader>
+              <form className="mt-4 space-y-4" onSubmit={(e) => void onCreate(e)}>
+                {error ? <p className="text-sm text-destructive">{error}</p> : null}
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>ID (unik, tanpa spasi)</Label>
+                    <Input value={newId} onChange={(ev) => setNewId(ev.target.value)} required placeholder="contoh_custom" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Judul</Label>
+                    <Input value={newTitle} onChange={(ev) => setNewTitle(ev.target.value)} required />
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>Jam (HH:MM)</Label>
+                    <Input value={newTime} onChange={(ev) => setNewTime(ev.target.value)} required pattern="\d{2}:\d{2}" />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Target</Label>
+                    <Select value={newTarget} onValueChange={(v) => setNewTarget(v as 'all_active' | 'custom')}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all_active">Semua user aktif</SelectItem>
+                        <SelectItem value="custom">Kustom (peserta)</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Hari (timezone Asia/Makassar)</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {[0, 1, 2, 3, 4, 5, 6].map((d) => (
+                      <Button
+                        key={d}
+                        type="button"
+                        variant={dayBits.includes(d) ? 'default' : 'outline'}
+                        size="sm"
+                        onClick={() => toggleDay(d)}
+                      >
+                        {DAY_LABELS[d]}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <Label>Template pesan</Label>
+                  <Textarea rows={3} value={newTemplate} onChange={(ev) => setNewTemplate(ev.target.value)} required />
+                  <p className="text-xs text-muted-foreground">
+                    Variabel: <code>{'{name}'}</code>, <code>{'{title}'}</code>, <code>{'{maxpengingat}'}</code>
+                  </p>
+                </div>
+                <Button type="submit" disabled={busy || dayBits.length === 0}>
+                  Simpan reminder
+                </Button>
+              </form>
+            </SheetContent>
+          </Sheet>
+        }
+      />
+
+      <div className="grid gap-3 md:grid-cols-[200px_auto]">
+        <div className="space-y-2">
+          <Label>Filter status</Label>
+          <Select value={filter} onValueChange={(v) => setFilter(v as typeof filter)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua</SelectItem>
+              <SelectItem value="active">Aktif</SelectItem>
+              <SelectItem value="inactive">Nonaktif</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
-        <div style={{ flex: 0 }}>
-          <label>&nbsp;</label>
-          <button type="button" onClick={() => void load()} disabled={busy}>
+        <div className="flex items-end">
+          <Button type="button" variant="outline" onClick={() => void load()} disabled={busy}>
+            <RefreshCcw className={cn('mr-2 h-4 w-4', busy && 'animate-spin')} />
             Refresh
-          </button>
+          </Button>
         </div>
       </div>
-      {error ? <p className="err">{error}</p> : null}
+      {error && !sheetOpen ? <p className="text-sm text-destructive">{error}</p> : null}
 
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>ID</th>
-              <th>Judul</th>
-              <th>Jam</th>
-              <th>Hari</th>
-              <th>Target</th>
-              <th>Status</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((r) => (
-              <tr key={r.id}>
-                <td>
-                  <a
-                    href={`#reminder/${encodeURIComponent(r.id)}`}
-                    onClick={(ev) => {
-                      ev.preventDefault();
-                      onOpenReminder(r.id);
-                    }}
-                  >
-                    {r.id}
-                  </a>
-                </td>
-                <td>{r.title}</td>
-                <td>{r.time}</td>
-                <td className="muted">{parseDaysJson(r.days).map((d) => DAY_LABELS[d]).join(', ')}</td>
-                <td>
-                  {r.target}
-                  {r.target === 'custom' && r.participantCount != null ? ` (${r.participantCount})` : ''}
-                </td>
-                <td>{r.isActive ? 'Aktif' : 'Off'}</td>
-                <td>
-                  <button type="button" onClick={() => onOpenReminder(r.id)}>
-                    Detail
-                  </button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      <h2>Buat reminder baru</h2>
-      <form className="card" onSubmit={(e) => void onCreate(e)}>
-        <div className="row">
-          <div>
-            <label>ID (unik, tanpa spasi)</label>
-            <input value={newId} onChange={(ev) => setNewId(ev.target.value)} required placeholder="contoh_custom" />
-          </div>
-          <div>
-            <label>Judul</label>
-            <input value={newTitle} onChange={(ev) => setNewTitle(ev.target.value)} required />
-          </div>
-        </div>
-        <div className="row">
-          <div>
-            <label>Jam (HH:MM)</label>
-            <input value={newTime} onChange={(ev) => setNewTime(ev.target.value)} required pattern="\d{2}:\d{2}" />
-          </div>
-          <div>
-            <label>Target</label>
-            <select value={newTarget} onChange={(ev) => setNewTarget(ev.target.value as 'all_active' | 'custom')}>
-              <option value="all_active">Semua user aktif</option>
-              <option value="custom">Kustom (peserta)</option>
-            </select>
-          </div>
-        </div>
-        <div style={{ marginBottom: 12 }}>
-          <label>Hari (timezone Asia/Makassar, 0=Min … 6=Sab)</label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 6 }}>
-            {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-              <label key={d} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-                <input type="checkbox" checked={dayBits.includes(d)} onChange={() => toggleDay(d)} />
-                {DAY_LABELS[d]}
-              </label>
-            ))}
-          </div>
-        </div>
-        <label>Template pesan (gunakan {'{name}'})</label>
-        <textarea rows={3} value={newTemplate} onChange={(ev) => setNewTemplate(ev.target.value)} required />
-        <div style={{ marginTop: 12 }}>
-          <button type="submit" className="primary" disabled={busy || dayBits.length === 0}>
-            Simpan reminder
-          </button>
-        </div>
-      </form>
+      <Card>
+        <CardContent className="p-0">
+          <BpsDataStatePanel
+            state={busy && rows.length === 0 ? 'loading' : 'ready'}
+            title=""
+          >
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>ID</TableHead>
+                  <TableHead>Judul</TableHead>
+                  <TableHead>Jam</TableHead>
+                  <TableHead>Hari</TableHead>
+                  <TableHead>Target</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {filtered.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenReminder(r.id)}>
+                        {r.id}
+                      </Button>
+                    </TableCell>
+                    <TableCell>{r.title}</TableCell>
+                    <TableCell>{r.time}</TableCell>
+                    <TableCell className="text-muted-foreground">{parseDaysJson(r.days).map((d) => DAY_LABELS[d]).join(', ')}</TableCell>
+                    <TableCell>
+                      {r.target}
+                      {r.target === 'custom' && r.participantCount != null ? ` (${r.participantCount})` : ''}
+                    </TableCell>
+                    <TableCell>
+                      <StatusBadge status={r.isActive ? 'approved' : 'rejected'}>{r.isActive ? 'Aktif' : 'Off'}</StatusBadge>
+                    </TableCell>
+                    <TableCell>
+                      <Button type="button" variant="outline" size="sm" onClick={() => onOpenReminder(r.id)}>
+                        Detail
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </BpsDataStatePanel>
+        </CardContent>
+      </Card>
     </div>
   );
 }

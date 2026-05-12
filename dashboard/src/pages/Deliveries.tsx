@@ -1,5 +1,35 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BpsDataStatePanel,
+  BpsPageHeader,
+  Button,
+  Card,
+  CardContent,
+  Input,
+  Label,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Separator,
+  StatusBadge,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@bpsprovkaltara/design-system';
 import { api } from '../api';
+
+const STATUS_LABEL: Record<string, string> = {
+  QUEUED: 'Antrian',
+  SENT: 'Terkirim',
+  FAILED: 'Gagal',
+  SKIPPED: 'Dilewati',
+  EXPIRED: 'Kadaluarsa',
+};
 
 type DeliveryItem = {
   id: string;
@@ -54,82 +84,131 @@ export function DeliveriesPage({ reminderIds }: { reminderIds: string[] }) {
   }, [date, status, reminderId, fetchPage]);
 
   return (
-    <div>
-      <h1>Riwayat pengiriman</h1>
-      <div className="card">
-        <div className="row">
-          <div>
-            <label>Tanggal (YYYY-MM-DD)</label>
-            <input value={date} onChange={(ev) => setDate(ev.target.value)} placeholder="2026-05-02" />
+    <div className="space-y-6">
+      <BpsPageHeader
+        title="Riwayat Pengiriman"
+        description={items.length > 0 ? `${items.length} catatan` : 'Log pengiriman WhatsApp'}
+      />
+      <Card>
+        <CardContent className="space-y-3 p-4">
+          <div className="grid gap-3 md:grid-cols-3">
+            <div className="space-y-2">
+              <Label>Tanggal</Label>
+              <Input type="date" value={date} onChange={(ev) => setDate(ev.target.value)} />
+            </div>
+            <div className="space-y-2">
+              <Label>Status</Label>
+              <Select value={status || '__all'} onValueChange={(v) => setStatus(v === '__all' ? '' : v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all">Semua</SelectItem>
+                  <SelectItem value="QUEUED">Antrian</SelectItem>
+                  <SelectItem value="SENT">Terkirim</SelectItem>
+                  <SelectItem value="FAILED">Gagal</SelectItem>
+                  <SelectItem value="SKIPPED">Dilewati</SelectItem>
+                  <SelectItem value="EXPIRED">Kadaluarsa</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Reminder</Label>
+              <Select value={reminderId || '__all'} onValueChange={(v) => setReminderId(v === '__all' ? '' : v)}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="__all">Semua</SelectItem>
+                  {reminderIds.map((id) => (
+                    <SelectItem key={id} value={id}>
+                      {id}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
-          <div>
-            <label>Status</label>
-            <select value={status} onChange={(ev) => setStatus(ev.target.value)}>
-              <option value="">Semua</option>
-              <option value="QUEUED">QUEUED</option>
-              <option value="SENT">SENT</option>
-              <option value="FAILED">FAILED</option>
-              <option value="SKIPPED">SKIPPED</option>
-              <option value="EXPIRED">EXPIRED</option>
-            </select>
+          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+            <div className="space-y-2">
+              <Label>Nomor</Label>
+              <Input type="tel" inputMode="numeric" value={phone} onChange={(ev) => setPhone(ev.target.value)} />
+            </div>
+            <div className="flex items-end">
+              <Button type="button" onClick={() => void fetchPage(null, false)} disabled={busy}>
+                Terapkan
+              </Button>
+            </div>
+            <div className="flex items-end">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => { setDate(''); setStatus(''); setReminderId(''); setPhone(''); }}
+              >
+                Reset
+              </Button>
+            </div>
           </div>
-          <div>
-            <label>Reminder</label>
-            <select value={reminderId} onChange={(ev) => setReminderId(ev.target.value)}>
-              <option value="">Semua</option>
-              {reminderIds.map((id) => (
-                <option key={id} value={id}>
-                  {id}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="row">
-          <div>
-            <label>Nomor</label>
-            <input value={phone} onChange={(ev) => setPhone(ev.target.value)} />
-          </div>
-          <div style={{ flex: 0 }}>
-            <label>&nbsp;</label>
-            <button type="button" onClick={() => void fetchPage(null, false)}>
-              Terapkan
-            </button>
-          </div>
-        </div>
-      </div>
-      {error ? <p className="err">{error}</p> : null}
-      <div className="card">
-        <table>
-          <thead>
-            <tr>
-              <th>Tanggal</th>
-              <th>Status</th>
-              <th>Nomor</th>
-              <th>Reminder</th>
-              <th>Slot</th>
-              <th>Dibuat</th>
-            </tr>
-          </thead>
-          <tbody>
-            {items.map((it) => (
-              <tr key={it.id}>
-                <td>{it.date}</td>
-                <td>{it.status}</td>
-                <td>{it.phone}</td>
-                <td>{it.reminderId}</td>
-                <td>{it.slotTime}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>{new Date(it.createdAt).toLocaleString('id-ID')}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {nextCursor ? (
-          <button type="button" style={{ marginTop: 8 }} disabled={busy} onClick={() => void fetchPage(nextCursor, true)}>
-            Muat lebih banyak
-          </button>
-        ) : null}
-      </div>
+        </CardContent>
+      </Card>
+      <Separator />
+      <Card>
+        <CardContent className="p-0">
+          <BpsDataStatePanel
+            state={busy && items.length === 0 ? 'loading' : error ? 'error' : 'ready'}
+            title={error ?? ''}
+            onRetry={() => void fetchPage(null, false)}
+          >
+          <>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Tanggal</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Nomor</TableHead>
+                  <TableHead>Reminder</TableHead>
+                  <TableHead>Slot</TableHead>
+                  <TableHead>Dibuat</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {items.map((it) => (
+                  <TableRow key={it.id}>
+                    <TableCell>{it.date}</TableCell>
+                    <TableCell>
+                      <StatusBadge
+                        status={
+                          it.status === 'SENT'
+                            ? 'approved'
+                            : it.status === 'FAILED'
+                              ? 'rejected'
+                              : it.status === 'EXPIRED'
+                                ? 'rework'
+                                : 'pending'
+                        }
+                      >
+                        {STATUS_LABEL[it.status] ?? it.status}
+                      </StatusBadge>
+                    </TableCell>
+                    <TableCell>{it.phone}</TableCell>
+                    <TableCell>{it.reminderId}</TableCell>
+                    <TableCell>{it.slotTime}</TableCell>
+                    <TableCell className="whitespace-nowrap">{new Date(it.createdAt).toLocaleString('id-ID')}</TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+            {nextCursor ? (
+              <div className="p-4">
+                <Button type="button" variant="outline" disabled={busy} onClick={() => void fetchPage(nextCursor, true)}>
+                  Muat lebih banyak
+                </Button>
+              </div>
+            ) : null}
+          </>
+          </BpsDataStatePanel>
+        </CardContent>
+      </Card>
     </div>
   );
 }
