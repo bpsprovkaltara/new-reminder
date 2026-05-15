@@ -10,6 +10,7 @@ WhatsApp attendance reminder bot for BPS employees. Sends scheduled morning and 
 - Delivery audit trail: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`
 - Fibonacci follow-up sequence: 5, 8, 13, 21, 34 … minutes after initial send
 - REST API + React/Vite SPA dashboard (`REMINDER_ROLE=web`)
+- Work teams (`tim kerja`): kelompokkan pegawai M:N, reminder dapat menarget `all_active`, satu tim, atau daftar nomor kustom
 - Health endpoints (`/livez`, `/readyz`, `/health`) and Prometheus metrics (`/metrics`)
 - Four deployment roles: monolith, scheduler-only, worker-only, web-only
 - Automatic holiday sync from public API
@@ -130,6 +131,8 @@ For **Coolify** (or any external Postgres/Redis), use [`docker-compose.coolify.y
 | `npm run start:scheduler` | Scheduler role only |
 | `npm run start:worker` | Worker role only (Baileys + queue consumer) |
 | `npm run start:web` | Web role — Fastify REST API + SPA |
+| `npm run dev:dashboard` | Vite dev server (default `http://localhost:5173`); proxies `/api`, `/livez`, `/readyz` to `http://127.0.0.1:$PORT` from repo `.env` |
+| `npm run dev:dashboard:stack` | Runs `start:web` and `dev:dashboard` in one terminal; waits until `PORT` accepts TCP before starting Vite (reduces proxy `ECONNREFUSED` races) |
 | `npm run build:dashboard` | Build React/Vite SPA to `dashboard/dist` |
 | `npm run build` | Build dashboard then compile TypeScript to `dist/` |
 | `npm run lint` | Type-check without emit (`tsc --noEmit`) |
@@ -188,6 +191,12 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `HOLIDAY_SYNC_ENABLED` | | `true` | Enable automatic holiday sync |
 | `HOLIDAY_SYNC_HOUR` | | `3` | Hour to run holiday sync |
 | `HOLIDAY_SYNC_MINUTE` | | `0` | Minute to run holiday sync |
+| `HOLIDAY_API_URL` | | `https://libur.deno.dev/api` | National holiday API base URL |
+| `HOLIDAY_API_TIMEOUT_MS` | | `10000` | Per-request timeout (ms) for holiday API |
+| `HOLIDAY_API_RETRY_MAX` | | `3` | Max retry attempts on 5xx/429/network |
+| `HOLIDAY_API_RETRY_BASE_MS` | | `500` | Exponential backoff base delay (ms) |
+| `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` | | `true` | Commit only if all target years fetched OK |
+| `HOLIDAY_SYNC_MAX_AGE_HOURS` | | `26` | Run startup sync if last success older than this |
 | `ALERT_WEBHOOK_URL` | | — | Webhook URL for critical WhatsApp disconnect alerts |
 | `WEB_JWT_ACCESS_SECRET` | **yes** (web) | — | JWT access token secret (≥32 chars in production) |
 | `WEB_JWT_REFRESH_SECRET` | **yes** (web) | — | JWT refresh token secret (≥32 chars in production) |
@@ -226,6 +235,7 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `#setdefault` | Set default reminder times |
 | `#statuspegawai` | View employee attendance status |
 | `#libur` | Manage holidays |
+| `#syncholiday` | Force sync national holidays from libur.deno.dev |
 | `#test` | Send a test message |
 | `#reminderlist` | List reminder definitions |
 | `#reminderadd` | Add a reminder definition |

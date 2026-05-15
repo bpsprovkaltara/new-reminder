@@ -18,7 +18,9 @@
     "postinstall": "prisma generate",
     "users:import": "tsx src/scripts/import-users.ts",
     "web:bootstrap-admin": "tsx src/scripts/bootstrap-web-admin.ts",
-    "build:dashboard": "vite build --config dashboard/vite.config.ts"
+    "build:dashboard": "vite build --config dashboard/vite.config.ts",
+    "dev:dashboard": "vite --config dashboard/vite.config.ts",
+    "dev:dashboard:stack": "concurrently -k -n web,vite -c blue,magenta \"npm run start:web\" \"node scripts/wait-dashboard-api.cjs && npm run dev:dashboard\""
   },
   "dependencies": {
     "@bpsprovkaltara/design-system": "github:bpsprovkaltara/design-system",
@@ -51,6 +53,7 @@
     "@types/react-dom": "^18.3.7",
     "@vitejs/plugin-react": "^6.0.1",
     "autoprefixer": "^10.5.0",
+    "concurrently": "^9.2.1",
     "postcss": "^8.5.14",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
@@ -58,5 +61,6 @@
     "tsx": "^4.20.3",
     "typescript": "^5.8.3",
     "vite": "^8.0.10"
-  }
+  },
+  "packageManager": "pnpm@10.30.0+sha512.2b5753de015d480eeb88f5b5b61e0051f05b4301808a82ec8b840c9d2adf7748eb352c83f5c1593ca703ff1017295bc3fdd3119abb9686efc96b9fcb18200937"
 }

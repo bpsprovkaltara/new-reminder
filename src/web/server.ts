@@ -18,6 +18,7 @@ import { getCurrentDate } from '../config/time';
 import { enqueueInitialReminderAdhoc } from '../queues/reminder-queue';
 import { hashApiKey } from '../repositories/api-key.repository';
 import { hasReadScope, hasWriteScope, parseScopes } from './auth-helpers';
+import { parseCsvRows, dedupeByPhone } from '../services/user-import.service';
 
 const COOKIE_ACCESS = 'web_access';
 const COOKIE_REFRESH = 'web_refresh';
@@ -43,6 +44,17 @@ function dashboardDir(): string {
   const d = env.WEB_DASHBOARD_STATIC_DIR.trim();
   if (d) return path.resolve(d);
   return path.join(process.cwd(), 'dashboard', 'dist');
+}
+
+/** Avoid stale SPA shell after deploy; hashed `/assets/*` can stay long-cache. */
+function setDashboardStaticHeaders(res: { setHeader: (name: string, value: string) => void }, filePath: string): void {
+  const base = path.basename(filePath);
+  const inAssets = filePath.includes(`${path.sep}assets${path.sep}`);
+  if (base === 'index.html' || (base.endsWith('.html') && !inAssets)) {
+    res.setHeader('Cache-Control', 'no-cache');
+  } else if (inAssets) {
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+  }
 }
 
 function setAuthCookies(reply: FastifyReply, accessToken: string, refreshRaw: string, csrf: string): void {
@@ -152,9 +164,15 @@ function mapReminderOut(d: ReminderDefinition) {
     days: d.days,
     messageTemplate: d.message_template,
     target: d.target,
+    teamId: d.team_id ?? null,
     maxFollowups: d.max_followups,
     isActive: d.is_active,
   };
+}
+
+function normalizeTarget(t: unknown): 'all_active' | 'team' | 'custom' | null {
+  if (t === 'all_active' || t === 'team' || t === 'custom') return t;
+  return null;
 }
 
 export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
@@ -361,18 +379,216 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       return;
     }
     const participants = d.target === 'custom' ? await db.listReminderParticipantPhones(id) : [];
-    reply.send({ reminder: mapReminderOut(d), participants });
+    const team = d.target === 'team' && d.team_id ? await db.getTeam(d.team_id) : null;
+    reply.send({ reminder: mapReminderOut(d), participants, team });
+  });
+
+  app.get('/api/v1/teams', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    reply.send({ teams: await db.listTeams() });
+  });
+
+  app.get('/api/v1/teams/:id', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    const { id } = req.params as { id: string };
+    const team = await db.getTeam(id);
+    if (!team) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    const members = await db.listTeamMembers(id);
+    reply.send({ team, members });
+  });
+
+  app.post('/api/v1/teams', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const body = req.body as { id?: string; name?: string };
+    const id = body?.id?.trim();
+    const name = body?.name?.trim();
+    if (!id || !name) {
+      reply.code(400).send({ error: 'missing_fields' });
+      return;
+    }
+    if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) {
+      reply.code(400).send({ error: 'invalid_id' });
+      return;
+    }
+    const team = await db.upsertTeam({ id, name });
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'team_upsert',
+      targetType: 'team',
+      targetId: id,
+      metadata: { name },
+    });
+    reply.send({ ok: true, team });
+  });
+
+  app.patch('/api/v1/teams/:id', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const { id } = req.params as { id: string };
+    const body = req.body as { name?: string };
+    const name = body?.name?.trim();
+    if (!name) {
+      reply.code(400).send({ error: 'name_required' });
+      return;
+    }
+    const team = await db.updateTeamName(id, name);
+    if (!team) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'team_patch',
+      targetType: 'team',
+      targetId: id,
+      metadata: { name },
+    });
+    reply.send({ ok: true, team });
+  });
+
+  app.delete('/api/v1/teams/:id', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const { id } = req.params as { id: string };
+    const ok = await db.deleteTeam(id);
+    if (!ok) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'team_delete',
+      targetType: 'team',
+      targetId: id,
+      metadata: {},
+    });
+    reply.send({ ok: true });
+  });
+
+  app.get('/api/v1/teams/:id/members', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    const { id } = req.params as { id: string };
+    reply.send({ members: await db.listTeamMembers(id) });
+  });
+
+  app.post('/api/v1/teams/:id/members', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const { id } = req.params as { id: string };
+    const body = req.body as { phones?: string[] };
+    if (!Array.isArray(body?.phones) || body.phones.length === 0) {
+      reply.code(400).send({ error: 'phones_required' });
+      return;
+    }
+    const team = await db.getTeam(id);
+    if (!team) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    for (const phone of body.phones) {
+      const u = await db.getUser(phone);
+      if (!u) {
+        reply.code(400).send({ error: 'unknown_user', phone });
+        return;
+      }
+    }
+    const result = await db.addTeamMembers(id, body.phones);
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'team_members_add',
+      targetType: 'team',
+      targetId: id,
+      metadata: { count: body.phones.length, added: result.added },
+    });
+    reply.send({ ok: true, ...result });
+  });
+
+  app.put('/api/v1/teams/:id/members', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const { id } = req.params as { id: string };
+    const body = req.body as { phones?: string[] };
+    if (!Array.isArray(body?.phones)) {
+      reply.code(400).send({ error: 'phones_required' });
+      return;
+    }
+    const team = await db.getTeam(id);
+    if (!team) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    for (const phone of body.phones) {
+      const u = await db.getUser(phone);
+      if (!u) {
+        reply.code(400).send({ error: 'unknown_user', phone });
+        return;
+      }
+    }
+    const result = await db.replaceTeamMembers(id, body.phones);
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'team_members_replace',
+      targetType: 'team',
+      targetId: id,
+      metadata: { count: result.count },
+    });
+    reply.send({ ok: true, ...result });
+  });
+
+  app.delete('/api/v1/teams/:id/members/:phone', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const { id, phone } = req.params as { id: string; phone: string };
+    const decodedPhone = decodeURIComponent(phone);
+    const ok = await db.removeTeamMember(id, decodedPhone);
+    if (!ok) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'team_members_remove',
+      targetType: 'team',
+      targetId: id,
+      metadata: { phone: decodedPhone },
+    });
+    reply.send({ ok: true });
   });
 
   app.post('/api/v1/reminders', async (req, reply) => {
     const r = req as WebRequest;
     if (!(await requireWrite(r, reply))) return;
-    const body = req.body as Partial<ReminderDefinition> & { id?: string };
+    const body = req.body as Partial<ReminderDefinition> & { id?: string; team_id?: string | null; teamId?: string | null };
     if (!body?.id || !body.title || !body.time || !body.days || !body.message_template) {
       reply.code(400).send({ error: 'missing_fields' });
       return;
     }
-    const target = body.target === 'custom' ? 'custom' : 'all_active';
+    const target = normalizeTarget(body.target) ?? 'all_active';
+    const teamId = (body.team_id ?? body.teamId ?? null) || null;
+    if (target === 'team') {
+      if (!teamId) {
+        reply.code(400).send({ error: 'team_id_required' });
+        return;
+      }
+      const team = await db.getTeam(teamId);
+      if (!team) {
+        reply.code(400).send({ error: 'unknown_team' });
+        return;
+      }
+    }
     const rem: ReminderDefinition = {
       id: body.id,
       title: body.title,
@@ -380,6 +596,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       days: typeof body.days === 'string' ? body.days : JSON.stringify(body.days),
       message_template: body.message_template,
       target,
+      team_id: target === 'team' ? teamId : null,
       max_followups: body.max_followups ?? 1,
       is_active: body.is_active !== false,
     };
@@ -404,14 +621,29 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       reply.code(404).send({ error: 'not_found' });
       return;
     }
-    const body = req.body as Partial<ReminderDefinition>;
+    const body = req.body as Partial<ReminderDefinition> & { team_id?: string | null; teamId?: string | null };
+    const nextTarget = normalizeTarget(body.target) ?? existing.target;
+    const nextTeamIdRaw = body.team_id !== undefined ? body.team_id : body.teamId !== undefined ? body.teamId : existing.team_id ?? null;
+    const nextTeamId = nextTarget === 'team' ? (nextTeamIdRaw ?? null) : null;
+    if (nextTarget === 'team') {
+      if (!nextTeamId) {
+        reply.code(400).send({ error: 'team_id_required' });
+        return;
+      }
+      const team = await db.getTeam(nextTeamId);
+      if (!team) {
+        reply.code(400).send({ error: 'unknown_team' });
+        return;
+      }
+    }
     const merged: ReminderDefinition = {
       ...existing,
       title: body.title ?? existing.title,
       time: body.time ?? existing.time,
       days: body.days != null ? (typeof body.days === 'string' ? body.days : JSON.stringify(body.days)) : existing.days,
       message_template: body.message_template ?? existing.message_template,
-      target: body.target === 'custom' ? 'custom' : body.target === 'all_active' ? 'all_active' : existing.target,
+      target: nextTarget,
+      team_id: nextTeamId,
       max_followups: body.max_followups ?? existing.max_followups,
       is_active: body.is_active ?? existing.is_active,
     };
@@ -596,6 +828,72 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       metadata: {},
     });
     reply.send({ ok: true });
+  });
+
+  app.delete('/api/v1/users/:phone', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const phone = decodeURIComponent((req.params as { phone: string }).phone);
+    const deleted = await db.removeUser(phone);
+    if (!deleted) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'user_delete',
+      targetType: 'user',
+      targetId: phone,
+      metadata: {},
+    });
+    reply.send({ ok: true });
+  });
+
+  app.post('/api/v1/users/bulk', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const body = req.body as { csv?: string };
+    const csv = typeof body?.csv === 'string' ? body.csv : '';
+    if (!csv.trim()) {
+      reply.code(400).send({ error: 'csv_required' });
+      return;
+    }
+    if (csv.length > 65536) {
+      reply.code(413).send({ error: 'csv_too_large' });
+      return;
+    }
+    const { rows, skipped } = parseCsvRows(csv, 'phone,name');
+    const deduped = dedupeByPhone(rows);
+    const result = await db.bulkUpsertUsers(deduped.map((row) => ({ phone: row.phone, name: row.name })));
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'user_bulk_upsert',
+      targetType: 'user',
+      targetId: null,
+      metadata: {
+        total: rows.length,
+        unique: deduped.length,
+        inserted: result.inserted,
+        updated: result.updated,
+        skipped: skipped.length,
+        failed: result.errors.length,
+      },
+    });
+    reply.send({
+      ok: true,
+      summary: {
+        total: rows.length,
+        unique: deduped.length,
+        inserted: result.inserted,
+        updated: result.updated,
+        skipped: skipped.length,
+        failed: result.errors.length,
+        skippedRows: skipped,
+        errors: result.errors,
+      },
+    });
   });
 
   app.get('/api/v1/deliveries', async (req, reply) => {
@@ -787,15 +1085,21 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
 
   const dist = dashboardDir();
   if (fs.existsSync(dist)) {
-    await app.register(staticFiles, { root: dist, prefix: '/', decorateReply: false });
+    await app.register(staticFiles, {
+      root: dist,
+      prefix: '/',
+      decorateReply: false,
+      setHeaders: setDashboardStaticHeaders,
+    });
     app.setNotFoundHandler((req, reply) => {
       if (req.url.startsWith('/api/')) {
         reply.code(404).send({ error: 'not_found' });
         return;
       }
       const index = path.join(dist, 'index.html');
-      if (fs.existsSync(index)) reply.type('text/html').send(fs.readFileSync(index, 'utf8'));
-      else reply.code(404).send('Dashboard build missing');
+      if (fs.existsSync(index)) {
+        reply.header('Cache-Control', 'no-cache').type('text/html').send(fs.readFileSync(index, 'utf8'));
+      } else reply.code(404).send('Dashboard build missing');
     });
   } else {
     app.get('/', async (_req, reply) => {

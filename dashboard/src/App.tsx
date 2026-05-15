@@ -3,6 +3,8 @@ import React, {
   type ErrorInfo,
   type ReactNode,
   type FormEvent,
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useMemo,
@@ -49,7 +51,15 @@ import {
   CardTitle,
   Input,
   Label,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Separator,
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  StatusBadge,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
@@ -65,19 +75,28 @@ import {
   ListChecks,
   LogOut,
   Menu,
+  MessageCircleMore,
+  RefreshCcw,
   ShieldCheck,
+  TriangleAlert,
   Users,
+  UsersRound,
+  Wifi,
+  WifiOff,
   X,
 } from 'lucide-react';
 import { api } from './api';
-import { AuditPage } from './pages/Audit';
-import { DeliveriesPage } from './pages/Deliveries';
-import { OverviewPage } from './pages/Overview';
-import { ReminderDetailPage } from './pages/ReminderDetail';
-import { RemindersPage } from './pages/Reminders';
-import { SchedulePage } from './pages/Schedule';
-import { SettingsPage } from './pages/Settings';
-import { UsersPage } from './pages/Users';
+
+const AuditPage          = lazy(() => import('./pages/Audit').then(m => ({ default: m.AuditPage })));
+const DeliveriesPage     = lazy(() => import('./pages/Deliveries').then(m => ({ default: m.DeliveriesPage })));
+const OverviewPage       = lazy(() => import('./pages/Overview').then(m => ({ default: m.OverviewPage })));
+const ReminderDetailPage = lazy(() => import('./pages/ReminderDetail').then(m => ({ default: m.ReminderDetailPage })));
+const RemindersPage      = lazy(() => import('./pages/Reminders').then(m => ({ default: m.RemindersPage })));
+const SchedulePage       = lazy(() => import('./pages/Schedule').then(m => ({ default: m.SchedulePage })));
+const SettingsPage       = lazy(() => import('./pages/Settings').then(m => ({ default: m.SettingsPage })));
+const UsersPage          = lazy(() => import('./pages/Users').then(m => ({ default: m.UsersPage })));
+const TeamsPage          = lazy(() => import('./pages/Teams').then(m => ({ default: m.TeamsPage })));
+const TeamDetailPage     = lazy(() => import('./pages/TeamDetail').then(m => ({ default: m.TeamDetailPage })));
 
 type Me = { kind: 'admin'; id?: string; email?: string } | { kind: 'apiKey'; keyId?: string };
 
@@ -86,33 +105,95 @@ type Route =
   | { view: 'reminders' }
   | { view: 'reminder'; id: string }
   | { view: 'users' }
+  | { view: 'teams' }
+  | { view: 'team'; id: string }
   | { view: 'deliveries' }
   | { view: 'schedule' }
   | { view: 'audit' }
   | { view: 'settings' };
 
-type NavItem = { key: string; label: string; icon: React.ElementType };
+type NavView = Exclude<Route['view'], 'reminder' | 'team'>;
+
+type NavItem = { key: NavView; href: `#${string}`; label: string; icon: React.ElementType };
+type WhatsAppStatus = 'connected' | 'disconnected' | 'unreachable' | null;
 
 const PAGE_LABELS: Record<string, string> = {
   overview: 'Ringkasan',
   reminders: 'Reminder',
   reminder: 'Detail Reminder',
   users: 'Pengguna',
+  teams: 'Tim Kerja',
+  team: 'Detail Tim',
   deliveries: 'Riwayat Pengiriman',
   schedule: 'Jadwal',
   audit: 'Audit Log',
   settings: 'API Keys',
 };
 
+function formatStatusTime(value: Date | null) {
+  if (!value) return 'Belum pernah dicek';
+  return value.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+function getWhatsAppStatusMeta(status: WhatsAppStatus) {
+  if (status === 'connected') {
+    return {
+      label: 'Tersambung',
+      shortLabel: 'WA Aktif',
+      description: 'Worker web berhasil membaca koneksi WhatsApp dan bot sedang online.',
+      tone: 'approved' as const,
+      dotClassName: 'bg-emerald-500',
+      Icon: Wifi,
+    };
+  }
+
+  if (status === 'disconnected') {
+    return {
+      label: 'Terputus',
+      shortLabel: 'WA Off',
+      description: 'Server merespons, tetapi koneksi WhatsApp bot sedang tidak aktif atau logout.',
+      tone: 'rejected' as const,
+      dotClassName: 'bg-rose-500',
+      Icon: WifiOff,
+    };
+  }
+
+  if (status === 'unreachable') {
+    return {
+      label: 'Tidak terjangkau',
+      shortLabel: 'WA Gangguan',
+      description: 'Status WhatsApp tidak bisa dipastikan karena endpoint status gagal dihubungi.',
+      tone: 'pending' as const,
+      dotClassName: 'bg-amber-500',
+      Icon: TriangleAlert,
+    };
+  }
+
+  return {
+    label: 'Memeriksa',
+    shortLabel: 'WA…',
+    description: 'Dashboard belum selesai memuat status WhatsApp terbaru.',
+    tone: 'default' as const,
+    dotClassName: 'bg-slate-300',
+    Icon: MessageCircleMore,
+  };
+}
+
 function parseRoute(): Route {
   const raw = (window.location.hash.slice(1) || 'overview').replace(/^\/+/, '');
   const parts = raw.split('/').filter(Boolean);
   if (parts[0] === 'reminder' && parts[1]) return { view: 'reminder', id: decodeURIComponent(parts[1]) };
+  if (parts[0] === 'team' && parts[1]) return { view: 'team', id: decodeURIComponent(parts[1]) };
   const v = parts[0] ?? 'overview';
   if (
     v === 'overview' ||
     v === 'reminders' ||
     v === 'users' ||
+    v === 'teams' ||
     v === 'deliveries' ||
     v === 'schedule' ||
     v === 'audit' ||
@@ -126,20 +207,23 @@ function SidebarNavItem({
   item,
   isActive,
   collapsed,
-  onClick,
+  onNavigate,
 }: {
   item: NavItem;
   isActive: boolean;
   collapsed: boolean;
-  onClick: () => void;
+  onNavigate?: () => void;
 }) {
   const Icon = item.icon;
-  const btn = (
-    <button
-      type="button"
-      onClick={onClick}
+  const link = (
+    <a
+      href={item.href}
+      onClick={onNavigate}
+      aria-current={isActive ? 'page' : undefined}
+      aria-label={collapsed ? item.label : undefined}
       className={cn(
-        'flex w-full items-center rounded-md text-sm font-medium transition-colors',
+        'flex w-full items-center rounded-md text-sm font-medium transition-colors outline-none',
+        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
         collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2',
         isActive
           ? 'bg-primary text-primary-foreground'
@@ -148,19 +232,19 @@ function SidebarNavItem({
     >
       <Icon className="h-4 w-4 shrink-0" />
       {!collapsed && item.label}
-    </button>
+    </a>
   );
   if (collapsed) {
     return (
       <Tooltip>
-        <TooltipTrigger asChild>{btn}</TooltipTrigger>
+        <TooltipTrigger asChild>{link}</TooltipTrigger>
         <TooltipContent side="right" sideOffset={8}>
           {item.label}
         </TooltipContent>
       </Tooltip>
     );
   }
-  return btn;
+  return link;
 }
 
 type SidebarContentProps = {
@@ -191,7 +275,7 @@ function SidebarContent({
   onClose,
 }: SidebarContentProps) {
   return (
-    <>
+    <div className="grid h-full min-h-0 flex-1 grid-rows-[auto,minmax(0,1fr),auto] overflow-hidden">
       {/* Brand header */}
       <div
         className={cn(
@@ -199,7 +283,11 @@ function SidebarContent({
           collapsed ? 'justify-center px-2' : 'justify-between px-4',
         )}
       >
-        {!collapsed && (
+        {collapsed ? (
+          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-xs font-bold text-primary">
+            RO
+          </span>
+        ) : (
           <span className="font-display text-base font-semibold tracking-tight text-primary">
             Reminder Ops
           </span>
@@ -229,7 +317,7 @@ function SidebarContent({
       </div>
 
       {/* Nav groups */}
-      <nav className="flex flex-1 flex-col overflow-y-auto px-2 py-3">
+      <nav className="min-h-0 overflow-y-auto px-2 py-3" aria-label="Navigasi utama">
         <div className="space-y-0.5">
           {!collapsed && (
             <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">
@@ -242,7 +330,7 @@ function SidebarContent({
               item={item}
               isActive={route.view === item.key}
               collapsed={collapsed}
-              onClick={() => onNavigate(item.key)}
+              onNavigate={() => onNavigate(item.key)}
             />
           ))}
         </div>
@@ -259,9 +347,13 @@ function SidebarContent({
             <SidebarNavItem
               key={item.key}
               item={item}
-              isActive={route.view === item.key || (item.key === 'reminders' && route.view === 'reminder')}
+              isActive={
+                route.view === item.key
+                || (item.key === 'reminders' && route.view === 'reminder')
+                || (item.key === 'teams' && route.view === 'team')
+              }
               collapsed={collapsed}
-              onClick={() => onNavigate(item.key)}
+              onNavigate={() => onNavigate(item.key)}
             />
           ))}
         </div>
@@ -275,36 +367,48 @@ function SidebarContent({
               {userInitial}
             </div>
             <span className="flex-1 truncate text-xs text-muted-foreground">{userLabel}</span>
-            <button
-              type="button"
-              onClick={onLogout}
-              disabled={busy}
-              className="rounded p-1 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
-              aria-label="Keluar"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-            </button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  disabled={busy}
+                  className="rounded p-1 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
+                  aria-label="Keluar"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>
+                Keluar
+              </TooltipContent>
+            </Tooltip>
           </div>
         ) : (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <button
-                type="button"
-                onClick={onLogout}
-                disabled={busy}
-                className="flex w-full items-center justify-center rounded-md py-2 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive disabled:opacity-50"
-                aria-label="Keluar"
-              >
-                <LogOut className="h-4 w-4" />
-              </button>
-            </TooltipTrigger>
-            <TooltipContent side="right" sideOffset={8}>
-              Keluar
-            </TooltipContent>
-          </Tooltip>
+          <div className="flex flex-col items-center gap-1">
+            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+              {userInitial}
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  disabled={busy}
+                  className="flex w-full items-center justify-center rounded-md py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive disabled:opacity-50"
+                  aria-label="Keluar"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="right" sideOffset={8}>
+                {userLabel} · Keluar
+              </TooltipContent>
+            </Tooltip>
+          </div>
         )}
       </div>
-    </>
+    </div>
   );
 }
 
@@ -316,8 +420,9 @@ export function App() {
   const [me, setMe] = useState<Me | null>(null);
   const [route, setRoute] = useState<Route>(() => parseRoute());
   const [reminderIds, setReminderIds] = useState<string[]>([]);
-  const [waStatus, setWaStatus] = useState<'connected' | 'disconnected' | 'unreachable' | null>(null);
+  const [waStatus, setWaStatus] = useState<WhatsAppStatus>(null);
   const [waCheckedAt, setWaCheckedAt] = useState<Date | null>(null);
+  const [waRefreshing, setWaRefreshing] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -339,6 +444,19 @@ export function App() {
     }
   }, []);
 
+  const refreshWhatsAppStatus = useCallback(async () => {
+    setWaRefreshing(true);
+    try {
+      const s = await api<{ whatsapp: string }>('/api/v1/status');
+      setWaStatus(s.whatsapp as WhatsAppStatus);
+    } catch {
+      setWaStatus('unreachable');
+    } finally {
+      setWaCheckedAt(new Date());
+      setWaRefreshing(false);
+    }
+  }, []);
+
   useEffect(() => {
     void refreshMe();
   }, [refreshMe]);
@@ -349,24 +467,31 @@ export function App() {
 
   useEffect(() => {
     if (!me) return;
-    const fetch = async () => {
-      try {
-        const s = await api<{ whatsapp: string }>('/api/v1/status');
-        setWaStatus(s.whatsapp as 'connected' | 'disconnected' | 'unreachable');
-      } catch {
-        setWaStatus('unreachable');
-      }
-      setWaCheckedAt(new Date());
-    };
-    void fetch();
-    const id = setInterval(() => void fetch(), 30_000);
+    void refreshWhatsAppStatus();
+    const id = setInterval(() => void refreshWhatsAppStatus(), 30_000);
     return () => clearInterval(id);
-  }, [me]);
+  }, [me, refreshWhatsAppStatus]);
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute());
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 768px)');
+    const onChange = (event: MediaQueryListEvent | MediaQueryList) => {
+      if (event.matches) setMobileSidebarOpen(false);
+    };
+
+    onChange(media);
+    if (typeof media.addEventListener === 'function') {
+      media.addEventListener('change', onChange);
+      return () => media.removeEventListener('change', onChange);
+    }
+
+    media.addListener(onChange);
+    return () => media.removeListener(onChange);
   }, []);
 
   function navigateHash(h: string) {
@@ -408,65 +533,85 @@ export function App() {
 
   const monitoringItems = useMemo<NavItem[]>(
     () => [
-      { key: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
-      { key: 'deliveries', label: 'Pengiriman', icon: ClipboardList },
-      { key: 'schedule', label: 'Jadwal', icon: Clock3 },
-      ...(isAdmin ? [{ key: 'audit', label: 'Audit', icon: ShieldCheck }] : []),
+      { key: 'overview', href: '#overview', label: 'Ringkasan', icon: LayoutDashboard },
+      { key: 'deliveries', href: '#deliveries', label: 'Pengiriman', icon: ClipboardList },
+      { key: 'schedule', href: '#schedule', label: 'Jadwal', icon: Clock3 },
+      ...(isAdmin ? [{ key: 'audit' as const, href: '#audit', label: 'Audit', icon: ShieldCheck }] : []),
     ],
     [isAdmin],
   );
 
   const operationalItems = useMemo<NavItem[]>(
     () => [
-      { key: 'reminders', label: 'Reminder', icon: ListChecks },
-      { key: 'users', label: 'Pengguna', icon: Users },
-      ...(isAdmin ? [{ key: 'settings', label: 'API Keys', icon: KeyRound }] : []),
+      { key: 'reminders', href: '#reminders', label: 'Reminder', icon: ListChecks },
+      { key: 'users', href: '#users', label: 'Pengguna', icon: Users },
+      { key: 'teams', href: '#teams', label: 'Tim Kerja', icon: UsersRound },
+      ...(isAdmin ? [{ key: 'settings' as const, href: '#settings', label: 'API Keys', icon: KeyRound }] : []),
     ],
     [isAdmin],
   );
 
   if (!me) {
+    const loginInputClass =
+      'rounded-lg border-border/60 shadow-sm shadow-black/[0.06] transition-shadow duration-300 focus-visible:shadow-md focus-visible:shadow-black/[0.08]';
+
     return (
-      <div className="flex min-h-screen items-center justify-center bg-muted/30 p-4">
-        <Card className="w-full max-w-md shadow-sm">
-          <CardHeader>
-            <CardTitle className="font-display text-2xl text-primary">Reminder Ops</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={(e) => void onLogin(e)} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  value={email}
-                  onChange={(ev) => setEmail(ev.target.value)}
-                  type="email"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <Input
-                  id="password"
-                  value={password}
-                  onChange={(ev) => setPassword(ev.target.value)}
-                  type="password"
-                  required
-                />
-              </div>
-              <Button type="submit" className="w-full" disabled={busy}>
-                {busy ? 'Memproses…' : 'Login'}
-              </Button>
-            </form>
-            {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
-          </CardContent>
-        </Card>
-      </div>
+      <main className="login-screen w-full bg-gradient-to-br from-stone-50 via-background to-muted/25 p-4 sm:p-6">
+        <div className="w-full max-w-sm">
+          <Card className="login-card w-full rounded-2xl border border-border/50 bg-card/95 shadow-lg shadow-black/[0.07] backdrop-blur-[2px]">
+            <CardHeader className="space-y-1 px-6 pb-4 pt-6 text-center sm:px-8 sm:pb-5 sm:pt-8">
+              <CardTitle className="font-display text-2xl text-primary">Reminder Ops</CardTitle>
+              <p className="text-sm text-muted-foreground">Masuk untuk mengelola pengingat</p>
+            </CardHeader>
+            <CardContent className="px-6 pb-6 pt-0 sm:px-8 sm:pb-8">
+              <form
+                onSubmit={(e) => void onLogin(e)}
+                className="flex flex-col gap-5"
+                aria-label="Form login"
+              >
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={email}
+                    onChange={(ev) => setEmail(ev.target.value)}
+                    className={loginInputClass}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="password">Password</Label>
+                  <Input
+                    id="password"
+                    type="password"
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(ev) => setPassword(ev.target.value)}
+                    className={loginInputClass}
+                  />
+                </div>
+                {error ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {error}
+                  </p>
+                ) : null}
+                <Button type="submit" className="w-full rounded-lg shadow-sm" disabled={busy}>
+                  {busy ? 'Memproses…' : 'Login'}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      </main>
     );
   }
 
   const userInitial = (me.kind === 'admin' ? me.email?.[0] : 'K')?.toUpperCase() ?? '?';
   const userLabel = me.kind === 'admin' ? (me.email ?? '') : `key ${me.keyId ?? ''}`;
+  const waMeta = getWhatsAppStatusMeta(waStatus);
 
   const sharedSidebarProps = {
     monitoringItems,
@@ -480,113 +625,181 @@ export function App() {
   };
 
   return (
-    <div className="flex min-h-dvh bg-muted/30">
-      {/* ── Desktop sidebar — sticky in flex flow, pushes content ── */}
-      <aside
-        style={{
-          width: sidebarCollapsed ? '4rem' : '16rem',
-          transition: 'width 300ms ease-in-out',
-        }}
-        className="hidden lg:sticky lg:top-0 lg:flex lg:h-dvh lg:shrink-0 lg:flex-col lg:border-r lg:bg-background"
-      >
-        <SidebarContent
-          {...sharedSidebarProps}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
-        />
-      </aside>
-
-      {/* ── Mobile sidebar — overlay ── */}
-      {mobileSidebarOpen && (
-        <>
-          <div
-            className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
-            onClick={() => setMobileSidebarOpen(false)}
-          />
-          <aside className="fixed inset-y-0 left-0 z-50 flex w-72 flex-col border-r bg-background shadow-xl lg:hidden">
+    <>
+      {/* ── Mobile sidebar drawer (below md only) ── */}
+      <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
+        <SheetContent side="left" className="flex w-72 flex-col border-r bg-background p-0 shadow-xl md:hidden">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Navigasi utama</SheetTitle>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col">
             <SidebarContent
               {...sharedSidebarProps}
               collapsed={false}
               onClose={() => setMobileSidebarOpen(false)}
             />
-          </aside>
-        </>
-      )}
+          </div>
+        </SheetContent>
+      </Sheet>
 
-      {/* ── Content shell ── */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Topbar */}
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:px-6">
-          <button
-            type="button"
-            onClick={() => setMobileSidebarOpen(true)}
-            className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted lg:hidden"
-            aria-label="Buka menu"
+      <div
+        className={cn(
+          'dashboard-shell flex min-h-dvh flex-col bg-background',
+          sidebarCollapsed
+            ? 'dashboard-shell--sidebar-collapsed'
+            : 'dashboard-shell--sidebar-expanded',
+        )}
+      >
+        <div
+          className={cn(
+            'flex min-h-dvh flex-1 flex-col',
+            'md:h-dvh md:min-h-0 md:max-h-dvh md:flex-row md:overflow-hidden',
+          )}
+        >
+          <aside
+            className={cn(
+              'dashboard-shell__sidebar',
+              'hidden md:sticky md:top-0 md:flex md:h-dvh md:min-h-0 md:shrink-0 md:flex-col md:self-start md:overflow-hidden',
+              'border-r border-border/50 bg-muted/30',
+              'ease-in-out [transition-duration:300ms] [transition-property:width]',
+              sidebarCollapsed ? 'md:w-16' : 'md:w-64',
+            )}
           >
-            <Menu className="h-5 w-5" />
-          </button>
+            <SidebarContent
+              {...sharedSidebarProps}
+              collapsed={sidebarCollapsed}
+              onToggleCollapse={() => setSidebarCollapsed((v) => !v)}
+            />
+          </aside>
 
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbPage className="font-medium">
-                  {PAGE_LABELS[route.view] ?? route.view}
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
+          <div
+            className={cn(
+              'dashboard-shell__main',
+              'flex min-h-0 min-w-0 flex-1 flex-col bg-background',
+            )}
+          >
+            {/* Topbar */}
+            <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-3 border-b border-border/50 bg-background/95 px-4 backdrop-blur supports-[backdrop-filter]:bg-background/80 md:px-6">
+              <button
+                type="button"
+                onClick={() => setMobileSidebarOpen(true)}
+                className="flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted md:hidden"
+                aria-label="Buka menu"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
 
-          <div className="ml-auto flex items-center gap-2">
-            <div
-              className="flex items-center gap-1.5 rounded-full border px-2.5 py-1"
-              title={waCheckedAt ? `Dicek ${waCheckedAt.toLocaleTimeString('id-ID')}` : 'Belum dicek'}
-            >
-              <span
-                className={cn('h-1.5 w-1.5 rounded-full', {
-                  'bg-green-500': waStatus === 'connected',
-                  'bg-red-500': waStatus === 'disconnected',
-                  'bg-yellow-400': waStatus === 'unreachable',
-                  'bg-gray-300': waStatus === null,
-                })}
-              />
-              <span className="text-xs text-muted-foreground">
-                {waStatus === 'connected' ? 'WA OK' : waStatus === 'disconnected' ? 'WA Off' : 'WA…'}
-              </span>
-            </div>
+              <Breadcrumb>
+                <BreadcrumbList>
+                  <BreadcrumbItem>
+                    <BreadcrumbPage className="font-medium">
+                      {PAGE_LABELS[route.view] ?? route.view}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </BreadcrumbList>
+              </Breadcrumb>
+
+              <div className="ml-auto flex items-center gap-2">
+                <Popover>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className={cn(
+                        'flex items-center gap-2 rounded-full border border-border/60 bg-card/80 px-3 py-1 text-xs font-medium text-foreground/90 transition-colors',
+                        'hover:bg-muted/40 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+                      )}
+                      aria-label={`Status WhatsApp: ${waMeta.label}`}
+                    >
+                      <span className="relative flex h-2 w-2 shrink-0">
+                        {waStatus === 'connected' && !waRefreshing ? (
+                          <span
+                            className={cn(
+                              'absolute inset-0 animate-ping rounded-full opacity-60',
+                              waMeta.dotClassName,
+                            )}
+                          />
+                        ) : null}
+                        <span className={cn('relative inline-flex h-2 w-2 rounded-full', waMeta.dotClassName)} />
+                      </span>
+                      <span>{waRefreshing ? 'Memeriksa…' : waMeta.shortLabel}</span>
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="end" className="w-72 space-y-3">
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold">Koneksi WhatsApp Bot</p>
+                      <StatusBadge status={waMeta.tone}>{waMeta.label}</StatusBadge>
+                      <p className="text-sm text-muted-foreground">{waMeta.description}</p>
+                    </div>
+
+                    <div className="rounded-lg border bg-muted/30 p-3">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-xs font-medium text-muted-foreground">Pemeriksaan terakhir</span>
+                        <span className="text-xs font-semibold">{formatStatusTime(waCheckedAt)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-end">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={waRefreshing}
+                        onClick={() => void refreshWhatsAppStatus()}
+                      >
+                        <RefreshCcw className={cn('mr-2 h-4 w-4', waRefreshing && 'animate-spin')} />
+                        {waRefreshing ? 'Memeriksa…' : 'Cek ulang'}
+                      </Button>
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              </div>
+            </header>
+
+            {/* Page content */}
+            <main className="flex-1 overflow-y-auto p-4 md:p-6">
+              <div className="mx-auto max-w-5xl">
+                <ErrorBoundary>
+                  <Suspense fallback={
+                    <div className="flex flex-1 items-center justify-center py-20">
+                      <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                    </div>
+                  }>
+                    {route.view === 'overview' ? (
+                      <OverviewPage
+                        onOpenReminder={(id) => navigateHash(`reminder/${encodeURIComponent(id)}`)}
+                      />
+                    ) : null}
+                    {route.view === 'reminders' ? (
+                      <RemindersPage
+                        onOpenReminder={(id) => navigateHash(`reminder/${encodeURIComponent(id)}`)}
+                      />
+                    ) : null}
+                    {route.view === 'reminder' ? (
+                      <ReminderDetailPage id={route.id} goList={() => navigateHash('reminders')} />
+                    ) : null}
+                    {route.view === 'users' ? <UsersPage /> : null}
+                    {route.view === 'teams' ? (
+                      <TeamsPage onOpenTeam={(id) => navigateHash(`team/${encodeURIComponent(id)}`)} />
+                    ) : null}
+                    {route.view === 'team' ? (
+                      <TeamDetailPage id={route.id} goList={() => navigateHash('teams')} />
+                    ) : null}
+                    {route.view === 'deliveries' ? (
+                      <DeliveriesPage reminderIds={reminderIds} />
+                    ) : null}
+                    {route.view === 'schedule' ? <SchedulePage /> : null}
+                    {route.view === 'audit' && isAdmin ? <AuditPage /> : null}
+                    {route.view === 'settings' && isAdmin ? <SettingsPage /> : null}
+                    {(route.view === 'audit' || route.view === 'settings') && !isAdmin ? (
+                      <p className="text-sm text-destructive">Hanya sesi admin (bukan API key).</p>
+                    ) : null}
+                  </Suspense>
+                </ErrorBoundary>
+              </div>
+            </main>
           </div>
-        </header>
-
-        {/* Page content */}
-        <main className="flex-1 p-4 lg:p-6">
-          <div className="mx-auto max-w-5xl">
-            <ErrorBoundary>
-              {route.view === 'overview' ? (
-                <OverviewPage
-                  onOpenReminder={(id) => navigateHash(`reminder/${encodeURIComponent(id)}`)}
-                />
-              ) : null}
-              {route.view === 'reminders' ? (
-                <RemindersPage
-                  onOpenReminder={(id) => navigateHash(`reminder/${encodeURIComponent(id)}`)}
-                />
-              ) : null}
-              {route.view === 'reminder' ? (
-                <ReminderDetailPage id={route.id} goList={() => navigateHash('reminders')} />
-              ) : null}
-              {route.view === 'users' ? <UsersPage /> : null}
-              {route.view === 'deliveries' ? (
-                <DeliveriesPage reminderIds={reminderIds} />
-              ) : null}
-              {route.view === 'schedule' ? <SchedulePage /> : null}
-              {route.view === 'audit' && isAdmin ? <AuditPage /> : null}
-              {route.view === 'settings' && isAdmin ? <SettingsPage /> : null}
-              {(route.view === 'audit' || route.view === 'settings') && !isAdmin ? (
-                <p className="text-sm text-destructive">Hanya sesi admin (bukan API key).</p>
-              ) : null}
-            </ErrorBoundary>
-          </div>
-        </main>
+        </div>
       </div>
-    </div>
+    </>
   );
 }

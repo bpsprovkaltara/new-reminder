@@ -16,6 +16,7 @@ import * as adminUserRepo from '../repositories/admin-user.repository';
 import * as adminRefreshRepo from '../repositories/admin-refresh-token.repository';
 import * as apiKeyRepo from '../repositories/api-key.repository';
 import * as adminAuditRepo from '../repositories/admin-audit.repository';
+import * as teamRepo from '../repositories/team.repository';
 
 export type {
   ActiveUser,
@@ -33,6 +34,8 @@ export type {
   LeaveRecord,
   DefaultReminderResult,
   UserStats,
+  TeamRecord,
+  TeamMemberRecord,
 } from './types';
 
 export type {
@@ -92,8 +95,28 @@ export async function updateUserSetting(
   await userRepo.updateUserField(p(), phone, prismaField, v);
 }
 
-export async function removeUser(phone: string): Promise<void> {
-  await userRepo.deleteUserCascade(p(), phone);
+export async function removeUser(phone: string): Promise<boolean> {
+  return userRepo.deleteUserCascade(p(), phone);
+}
+
+export async function bulkUpsertUsers(
+  rows: Array<{ phone: string; name: string }>,
+): Promise<{ inserted: number; updated: number; errors: Array<{ phone: string; reason: string }> }> {
+  let inserted = 0;
+  let updated = 0;
+  const errors: Array<{ phone: string; reason: string }> = [];
+  const prisma = p();
+  for (const row of rows) {
+    try {
+      const existing = await prisma.user.findUnique({ where: { phone: row.phone }, select: { phone: true } });
+      await userRepo.upsertUserRow(prisma, row.phone, row.name, 'user');
+      if (existing) updated += 1;
+      else inserted += 1;
+    } catch (e) {
+      errors.push({ phone: row.phone, reason: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { inserted, updated, errors };
 }
 
 export async function getAllUsers() {
@@ -137,12 +160,33 @@ export async function setPendingReminderContext(
   await pendingRepo.setPending(p(), phone, reminderId, date);
 }
 
-export async function getPendingReminderContext(phone: string, date: string) {
-  return pendingRepo.getPending(p(), phone, date);
+export async function listPendingReminders(
+  phone: string,
+  date: string,
+): Promise<Array<{ reminderId: string; createdAt: Date }>> {
+  return pendingRepo.listPending(p(), phone, date);
 }
 
-export async function clearPendingReminderContext(phone: string, date?: string): Promise<void> {
-  await pendingRepo.clearPending(p(), phone, date);
+export async function getOldestPendingReminder(
+  phone: string,
+  date: string,
+): Promise<string | null> {
+  return pendingRepo.getOldestPending(p(), phone, date);
+}
+
+export async function clearPendingReminderContext(
+  phone: string,
+  reminderId: string,
+  date: string,
+): Promise<void> {
+  await pendingRepo.clearPending(p(), phone, reminderId, date);
+}
+
+export async function clearAllPendingForPhone(
+  phone: string,
+  date: string,
+): Promise<void> {
+  await pendingRepo.clearPendingForPhoneDate(p(), phone, date);
 }
 
 export async function clearAllPendingReminderContexts(): Promise<void> {
@@ -169,6 +213,10 @@ export async function addHoliday(date: string, name: string, isNational = false)
 
 export async function replaceNationalHolidays(rows: Array<{ date: string; name: string }>): Promise<void> {
   await holidayRepo.replaceNational(p(), rows);
+}
+
+export async function countHolidays(): Promise<{ national: number; manual: number }> {
+  return holidayRepo.countByNational(p());
 }
 
 export async function getActiveLeaves(phone: string, date: string) {
@@ -513,4 +561,46 @@ export async function writeAdminAudit(params: Parameters<typeof adminAuditRepo.w
 
 export async function listAdminAuditRecent(take?: number) {
   return adminAuditRepo.listRecent(p(), take);
+}
+
+/** --- Teams (work teams) --- */
+
+export async function listTeams() {
+  return teamRepo.listTeams(p());
+}
+
+export async function getTeam(id: string) {
+  return teamRepo.getTeam(p(), id);
+}
+
+export async function upsertTeam(input: { id: string; name: string }) {
+  return teamRepo.upsertTeam(p(), input);
+}
+
+export async function updateTeamName(id: string, name: string) {
+  return teamRepo.updateTeamName(p(), id, name);
+}
+
+export async function deleteTeam(id: string): Promise<boolean> {
+  return teamRepo.deleteTeam(p(), id);
+}
+
+export async function listTeamMembers(teamId: string) {
+  return teamRepo.listTeamMembers(p(), teamId);
+}
+
+export async function listTeamMemberPhones(teamId: string): Promise<string[]> {
+  return teamRepo.listTeamMemberPhones(p(), teamId);
+}
+
+export async function addTeamMembers(teamId: string, phones: string[]) {
+  return teamRepo.addTeamMembers(p(), teamId, phones);
+}
+
+export async function removeTeamMember(teamId: string, phone: string): Promise<boolean> {
+  return teamRepo.removeTeamMember(p(), teamId, phone);
+}
+
+export async function replaceTeamMembers(teamId: string, phones: string[]) {
+  return teamRepo.replaceTeamMembers(p(), teamId, phones);
 }

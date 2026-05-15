@@ -1,4 +1,6 @@
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import { env } from './config/env';
 import { getCurrentDate, getCurrentTime } from './config/time';
 import { metrics } from './metrics';
@@ -35,6 +37,17 @@ REMINDER_ROLE:
 
 if (process.argv.includes('--help') || process.argv.includes('-h')) {
   printHelpAndExit();
+}
+
+function appendAgentDebugLog(payload: Record<string, unknown>): void {
+  const line = JSON.stringify({ sessionId: '8ff4b0', timestamp: Date.now(), ...payload }) + '\n';
+  try {
+    const p = path.join(__dirname, '..', '.cursor', 'debug-8ff4b0.log');
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.appendFileSync(p, line, 'utf8');
+  } catch {
+    /* ignore */
+  }
 }
 
 const args = process.argv.slice(2);
@@ -259,6 +272,21 @@ async function bootWebOnly(): Promise<void> {
   const { buildWebApp } = await import('./web/server');
   const app = await buildWebApp();
   await app.listen({ port: env.PORT, host: env.HEALTH_BIND });
+  const bootPayload = {
+    location: 'src/index.ts:bootWebOnly',
+    message: 'Fastify web role bound',
+    hypothesisId: 'H2',
+    runId: 'post-fix',
+    data: { port: env.PORT, host: env.HEALTH_BIND, reminderRole: env.REMINDER_ROLE },
+  };
+  appendAgentDebugLog(bootPayload);
+  // #region agent log
+  void fetch('http://127.0.0.1:7265/ingest/f2a0efde-ccfa-47b4-8115-bb8fe703d466', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Debug-Session-Id': '8ff4b0' },
+    body: JSON.stringify({ sessionId: '8ff4b0', timestamp: Date.now(), ...bootPayload }),
+  }).catch(() => {});
+  // #endregion
   console.log(`[Web] listening on ${env.HEALTH_BIND}:${env.PORT}`);
   const shutdown = async (): Promise<void> => {
     await app.close();

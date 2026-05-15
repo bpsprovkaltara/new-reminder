@@ -69,8 +69,20 @@ export async function updateUserField(
   await prisma.user.updateMany({ where: { phone }, data: data as Record<string, never> });
 }
 
-export async function deleteUserCascade(prisma: PrismaClient, phone: string): Promise<void> {
-  await prisma.user.delete({ where: { phone } });
+export async function deleteUserCascade(prisma: PrismaClient, phone: string): Promise<boolean> {
+  const exists = await prisma.user.findUnique({ where: { phone }, select: { phone: true } });
+  if (!exists) return false;
+  await prisma.$transaction([
+    prisma.attendanceLog.deleteMany({ where: { phone } }),
+    prisma.reminderCompletion.deleteMany({ where: { phone } }),
+    prisma.flowState.deleteMany({ where: { phone } }),
+    prisma.pendingReminderContext.deleteMany({ where: { phone } }),
+    prisma.autoResendState.deleteMany({ where: { phone } }),
+    prisma.leaveRequest.deleteMany({ where: { phone } }),
+    prisma.rateLimit.deleteMany({ where: { phone } }),
+    prisma.user.delete({ where: { phone } }),
+  ]);
+  return true;
 }
 
 export async function listAllUsers(prisma: PrismaClient): Promise<UserRow[]> {

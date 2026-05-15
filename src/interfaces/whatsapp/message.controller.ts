@@ -25,6 +25,7 @@ const ADMIN_COMMANDS = [
   '#reminderon',
   '#reminderoff',
   '#remindertest',
+  '#syncholiday',
 ] as const;
 
 function normalizePhone(rawPhone: string): string {
@@ -54,8 +55,8 @@ async function resolvePhone(msg: IncomingMessage): Promise<string> {
 async function shouldSkipRateLimit(phone: string, body: string): Promise<boolean> {
   if (['1', '2', '3', '4'].includes(body)) return true;
   if (/^leave_(ok|no)_\d+$/.test(body)) return true;
-  const pending = await db.getPendingReminderContext(phone, getCurrentDate());
-  if (pending) return true;
+  const pendings = await db.listPendingReminders(phone, getCurrentDate());
+  if (pendings.length > 0) return true;
   const flow = await db.getFlowState(phone);
   return flow?.kind === 'registration';
 }
@@ -74,54 +75,52 @@ async function handleRegistration(msg: IncomingMessage, phone: string, body: str
 
   await db.upsertUser(phone, name, phone === defaults.PRIMARY_ADMIN ? 'admin' : 'user');
   await db.clearFlowState(phone);
-  await msg.reply(`Pendaftaran berhasil. Selamat datang, ${name}. Ketik #help untuk panduan.`);
+  await msg.reply(`🎉 *Pendaftaran berhasil!*\n\nSelamat datang, *${name}*.\nKetik *#help* untuk melihat panduan lengkap.`);
 }
 
 async function cmdHelp(msg: IncomingMessage, phone: string): Promise<void> {
   const isAdmin = await db.isAdmin(phone);
   const lines = [
-    'Panduan Reminder Kegiatan BPS',
+    '📋 *Panduan Reminder Absensi*',
+    '─────────────────────────',
     '',
-    'Perintah user:',
-    '- #help',
-    '- #status',
-    '- #jadwal',
-    '- #setwaktu pagi/sore HH:MM (kompatibilitas)',
-    '- #hari [1,2,3,4,5]',
-    '- #maxpengingat [1-10|reset]',
-    '- #nama [Nama Baru]',
-    '- #pause',
-    '- #resume',
-    '- #riwayat',
-    '- #izin [tanggal/range] alasan',
-    '- #waktu',
-    '- #rekapmingguan',
+    '👤 *Perintah Pengguna*',
+    '• *#help* — panduan ini',
+    '• *#status* — status absen hari ini',
+    '• *#jadwal* — lihat jadwal reminder',
+    '• *#riwayat* — riwayat 14 hari terakhir',
+    '• *#nama* [Nama Baru] — ubah nama',
+    '• *#hari* [1,2,3,4,5] — atur hari kerja',
+    '• *#maxpengingat* [1-10|reset] — jumlah pengingat susulan',
+    '• *#setwaktu* pagi/sore HH:MM — atur waktu reminder',
+    '• *#izin* YYYY-MM-DD alasan — ajukan izin/cuti',
+    '• *#pause* / *#resume* — nonaktif/aktifkan reminder',
+    '• *#waktu* — cek waktu sistem',
     '',
-    'Quick reply reminder:',
-    '- 1 = Sudah selesai',
-    '- 2 = Ingatkan nanti',
-    '- 3 = Cuti',
-    '- 4 = Perjadin',
+    '⚡ *Quick Reply saat Reminder*',
+    '• *1* — Sudah absen ✅',
+    '• *2* — Ingatkan nanti ⏰',
+    '• *3* — Cuti 🏖',
+    '• *4* — Perjadin ✈️',
   ];
 
   if (isAdmin) {
     lines.push(
       '',
-      'Perintah admin:',
-      '- #users',
-      '- #adduser',
-      '- #removeuser',
-      '- #broadcast',
-      '- #setdefault',
-      '- #libur',
-      '- #statuspegawai',
-      '- #test',
-      '- #reminderlist',
-      '- #reminderadd',
-      '- #reminderedit',
-      '- #reminderon',
-      '- #reminderoff',
-      '- #remindertest',
+      '🔐 *Perintah Admin*',
+      '• *#users* — daftar semua user',
+      '• *#adduser* 628xxx Nama — tambah user',
+      '• *#removeuser* 628xxx — hapus user',
+      '• *#statuspegawai* — status absen semua pegawai',
+      '• *#broadcast* pesan — kirim pesan massal',
+      '• *#setdefault* pagi/sore HH:MM — atur waktu default',
+      '• *#libur* [YYYY-MM-DD Keterangan] — kelola hari libur',
+      '• *#syncholiday* — sinkronisasi libur nasional',
+      '• *#reminderlist* — daftar semua reminder',
+      '• *#reminderadd* — tambah reminder',
+      '• *#reminderedit* — edit reminder',
+      '• *#reminderon* / *#reminderoff* — aktif/nonaktifkan',
+      '• *#test* [reminder-id] — kirim test reminder',
     );
   }
   await msg.reply(lines.join('\n'));
@@ -144,11 +143,13 @@ async function cmdStatus(msg: IncomingMessage, phone: string): Promise<void> {
   if (holiday) {
     await msg.reply(
       [
-        'Status hari ini:',
-        `- User: ${name}`,
-        `- Tanggal: ${date}`,
-        `- Hari libur: ${holiday.name}`,
-        '- Reminder dilewati pada hari libur.',
+        '📅 *Status Hari Ini*',
+        '─────────────────────',
+        `👤 Nama: *${name}*`,
+        `📆 Tanggal: ${date}`,
+        `🏖 Hari libur: *${holiday.name}*`,
+        '',
+        '_Reminder dilewati pada hari libur._',
       ].join('\n'),
     );
     return;
@@ -157,11 +158,13 @@ async function cmdStatus(msg: IncomingMessage, phone: string): Promise<void> {
   if (leave.length > 0) {
     await msg.reply(
       [
-        'Status hari ini:',
-        `- User: ${name}`,
-        `- Tanggal: ${date}`,
-        `- Izin/Cuti: ${leave[0].reason}`,
-        '- Reminder dinonaktifkan pada periode izin yang disetujui.',
+        '📅 *Status Hari Ini*',
+        '─────────────────────',
+        `👤 Nama: *${name}*`,
+        `📆 Tanggal: ${date}`,
+        `📝 Izin/Cuti: *${leave[0].reason}*`,
+        '',
+        '_Reminder dinonaktifkan selama periode izin disetujui._',
       ].join('\n'),
     );
     return;
@@ -169,17 +172,23 @@ async function cmdStatus(msg: IncomingMessage, phone: string): Promise<void> {
 
   await msg.reply(
     [
-      'Status saat ini:',
-      `- User: ${name}`,
-      `- Tanggal: ${date}`,
-      `- Waktu: ${getCurrentTime()}`,
-      ...completionRows.map(({ definition, completion }) => `- ${definition.title}: ${completion ? `sudah (${completion.confirmed_at})` : 'belum'}`),
+      '📅 *Status Hari Ini*',
+      '─────────────────────',
+      `👤 Nama: *${name}*`,
+      `📆 Tanggal: ${date}`,
+      `🕐 Waktu: ${getCurrentTime()}`,
+      '',
+      ...completionRows.map(({ definition, completion }) =>
+        completion
+          ? `✅ ${definition.title}: sudah _(${completion.confirmed_at})_`
+          : `⏳ ${definition.title}: belum`
+      ),
     ].join('\n'),
   );
 }
 
 async function cmdWaktu(msg: IncomingMessage): Promise<void> {
-  await msg.reply(`Waktu sistem: ${getCurrentDate()} ${getCurrentTime()} WITA`);
+  await msg.reply(`🕐 *Waktu sistem:* ${getCurrentDate()} ${getCurrentTime()} WITA`);
 }
 
 async function cmdJadwal(msg: IncomingMessage, phone: string): Promise<void> {
@@ -200,9 +209,11 @@ async function cmdJadwal(msg: IncomingMessage, phone: string): Promise<void> {
   });
   await msg.reply(
     [
-      'Jadwal reminder:',
+      '🗓 *Jadwal Reminder*',
+      '─────────────────────',
       ...reminderLines,
-      `- Max pengingat susulan: ${user.max_followups ?? 1}`,
+      '',
+      `_Maks pengingat susulan: ${user.max_followups ?? 1}×_`,
     ].join('\n'),
   );
 }
@@ -270,52 +281,52 @@ async function cmdMaxPengingat(msg: IncomingMessage, phone: string, body: string
   const parts = body.split(/\s+/);
   if (parts.length < 2) {
     const user = await db.getUser(phone);
-    await msg.reply(`Max pengingat susulan saat ini: ${user?.max_followups ?? 1}`);
+    await msg.reply(`🔔 *Max pengingat susulan saat ini:* ${user?.max_followups ?? 1}×`);
     return;
   }
   const value = parts[1]?.toLowerCase();
   if (value === 'reset' || value === 'default') {
     await db.updateUserSetting(phone, 'max_followups', 1);
-    await msg.reply('Max pengingat susulan direset ke default (1).');
+    await msg.reply('✅ Max pengingat susulan direset ke default *(1×)*.');
     return;
   }
   const count = Number.parseInt(value, 10);
   if (Number.isNaN(count) || count < 1 || count > 10) {
-    await msg.reply('Nilai maxpengingat harus 1-10 atau reset.');
+    await msg.reply('❌ Nilai maxpengingat harus 1–10 atau *reset*.');
     return;
   }
   await db.updateUserSetting(phone, 'max_followups', count);
-  await msg.reply(`Max pengingat susulan diatur ke ${count}.`);
+  await msg.reply(`✅ Max pengingat susulan diatur ke *${count}×*.`);
 }
 
 async function cmdNama(msg: IncomingMessage, phone: string, body: string): Promise<void> {
   const nameInput = body.slice('#nama'.length).trim();
   if (!nameInput) {
     const user = await db.getUser(phone);
-    await msg.reply(`Nama saat ini: ${user?.name ?? '-'}`);
+    await msg.reply(`👤 *Nama saat ini:* ${user?.name ?? '-'}`);
     return;
   }
   if (nameInput.length < 2) {
-    await msg.reply('Nama minimal 2 karakter.');
+    await msg.reply('❌ Nama minimal 2 karakter.');
     return;
   }
   const user = await db.getUser(phone);
   if (!user) {
-    await msg.reply('User belum terdaftar.');
+    await msg.reply('❌ User belum terdaftar.');
     return;
   }
   await db.upsertUser(phone, nameInput, user.role);
-  await msg.reply(`Nama berhasil diubah menjadi ${nameInput}.`);
+  await msg.reply(`✅ Nama berhasil diubah menjadi *${nameInput}*. `);
 }
 
 async function cmdPause(msg: IncomingMessage, phone: string): Promise<void> {
   await db.updateUserSetting(phone, 'is_active', false);
-  await msg.reply('Reminder dinonaktifkan sementara. Gunakan #resume untuk mengaktifkan kembali.');
+  await msg.reply('⏸ *Reminder dinonaktifkan sementara.*\n\nGunakan *#resume* untuk mengaktifkan kembali.');
 }
 
 async function cmdResume(msg: IncomingMessage, phone: string): Promise<void> {
   await db.updateUserSetting(phone, 'is_active', true);
-  await msg.reply('Reminder diaktifkan kembali.');
+  await msg.reply('▶️ *Reminder diaktifkan kembali.* Kamu akan menerima pengingat seperti biasa.');
 }
 
 async function cmdRiwayat(msg: IncomingMessage, phone: string): Promise<void> {
@@ -326,9 +337,9 @@ async function cmdRiwayat(msg: IncomingMessage, phone: string): Promise<void> {
   }
   const definitions = await db.listReminderDefinitions(true);
   const titleById = new Map(definitions.map((item) => [item.id, item.title]));
-  const lines = ['Riwayat reminder:'];
+  const lines = ['📜 *Riwayat Reminder (14 hari)*', '─────────────────────'];
   rows.forEach((row, idx) => {
-    lines.push(`${idx + 1}. ${row.date} ${titleById.get(row.reminder_id) ?? row.reminder_id} - ${row.confirmed_at} (${row.method})`);
+    lines.push(`${idx + 1}. ✅ ${row.date} · *${titleById.get(row.reminder_id) ?? row.reminder_id}* · _${row.confirmed_at}_ (${row.method})`);
   });
   await msg.reply(lines.join('\n'));
 }
@@ -349,13 +360,14 @@ async function notifyLeaveRequestAdmins(
     if (admin.phone) targets.add(admin.phone);
   }
   const text = [
-    'Izin menunggu persetujuan',
-    `User: ${name} (${userPhone})`,
-    `Periode: ${startDate} s/d ${endDate}`,
-    `Alasan: ${reason}`,
+    '📋 *Permintaan Izin Baru*',
+    '─────────────────────',
+    `👤 User: *${name}* (${userPhone})`,
+    `📆 Periode: *${startDate}* s/d *${endDate}*`,
+    `📝 Alasan: ${reason}`,
     '',
-    `Balas leave_ok_${leaveId} untuk setujui`,
-    `Balas leave_no_${leaveId} untuk tolak`,
+    `✅ Setujui: \`leave_ok_${leaveId}\``,
+    `❌ Tolak: \`leave_no_${leaveId}\``,
   ].join('\n');
   for (const to of targets) {
     await baileysMessaging.sendText(to, text);
@@ -381,9 +393,9 @@ async function handleLeaveApproval(
     await db.setLeaveStatus(leaveId, 'cancelled');
     await baileysMessaging.sendText(
       row.phone,
-      `Izin ditolak admin untuk periode ${row.start_date} s/d ${row.end_date}.`,
+      `❌ *Izin ditolak* oleh admin.\n📆 Periode: ${row.start_date} s/d ${row.end_date}`,
     );
-    await msg.reply('Permintaan izin ditolak.');
+    await msg.reply('✅ Permintaan izin berhasil *ditolak*.');
     return;
   }
   await db.setLeaveStatus(leaveId, 'approved');
@@ -391,9 +403,9 @@ async function handleLeaveApproval(
   await stopAutoResend(row.phone, 'absen_sore', row.start_date);
   await baileysMessaging.sendText(
     row.phone,
-    `Izin disetujui admin untuk periode ${row.start_date} s/d ${row.end_date}.`,
+    `✅ *Izin disetujui* oleh admin.\n📆 Periode: *${row.start_date}* s/d *${row.end_date}*\n_Reminder dinonaktifkan selama periode izin._`,
   );
-  await msg.reply('Permintaan izin disetujui.');
+  await msg.reply('✅ Permintaan izin berhasil *disetujui*.');
 }
 
 async function cmdIzin(msg: IncomingMessage, phone: string, body: string): Promise<void> {
@@ -404,9 +416,11 @@ async function cmdIzin(msg: IncomingMessage, phone: string, body: string): Promi
       await msg.reply('Belum ada izin tercatat. Contoh: #izin 2026-04-25 Sakit');
       return;
     }
-    const lines = ['Riwayat izin:'];
+    const statusIcon: Record<string, string> = { approved: '✅', pending: '⏳', cancelled: '❌' };
+    const lines = ['📝 *Riwayat Izin*', '─────────────────────'];
     leaves.slice(0, 10).forEach((leave, idx) => {
-      lines.push(`${idx + 1}. ${leave.start_date} s/d ${leave.end_date} - ${leave.reason} (${leave.status})`);
+      const icon = statusIcon[leave.status] ?? '•';
+      lines.push(`${idx + 1}. ${icon} *${leave.start_date}* s/d *${leave.end_date}*\n    ${leave.reason} _[${leave.status}]_`);
     });
     await msg.reply(lines.join('\n'));
     return;
@@ -477,7 +491,14 @@ async function cmdIzin(msg: IncomingMessage, phone: string, body: string): Promi
   const leaveId = await db.addLeaveRequest(phone, startDate, endDate, reason, status);
   await notifyLeaveRequestAdmins(leaveId, phone, startDate, endDate, reason);
   await msg.reply(
-    `Permintaan izin dikirim ke admin.\nPeriode: ${startDate} s/d ${endDate}\nAlasan: ${reason}`,
+    [
+      '📋 *Permintaan izin terkirim ke admin.*',
+      '',
+      `📆 Periode: *${startDate}* s/d *${endDate}*`,
+      `📝 Alasan: ${reason}`,
+      '',
+      '_Kamu akan diberitahu setelah admin memproses permintaan._',
+    ].join('\n'),
   );
 }
 
@@ -487,9 +508,11 @@ async function cmdUsers(msg: IncomingMessage): Promise<void> {
     await msg.reply('Belum ada user terdaftar.');
     return;
   }
-  const lines = [`Daftar user (${users.length}):`];
+  const lines = [`👥 *Daftar User (${users.length})*`, '─────────────────────'];
   users.slice(0, 50).forEach((user, idx) => {
-    lines.push(`${idx + 1}. ${user.name} (${user.phone}) [${user.role}] ${user.is_active ? 'aktif' : 'nonaktif'}`);
+    const status = user.is_active ? '🟢' : '🔴';
+    const role = user.role === 'admin' ? ' 👑' : '';
+    lines.push(`${idx + 1}. ${status} *${user.name}*${role}\n    _${user.phone}_`);
   });
   await msg.reply(lines.join('\n'));
 }
@@ -508,7 +531,7 @@ async function cmdAddUser(msg: IncomingMessage, body: string): Promise<void> {
   }
   const name = parts.slice(2).join(' ');
   await db.upsertUser(phone, name, 'user');
-  await msg.reply(`User ${name} (${phone}) berhasil ditambahkan/diperbarui.`);
+  await msg.reply(`✅ User *${name}* (${phone}) berhasil ditambahkan/diperbarui.`);
 }
 
 async function cmdRemoveUser(msg: IncomingMessage, body: string): Promise<void> {
@@ -529,7 +552,7 @@ async function cmdRemoveUser(msg: IncomingMessage, body: string): Promise<void> 
     return;
   }
   await db.removeUser(phone);
-  await msg.reply(`User ${user.name} (${phone}) dihapus.`);
+  await msg.reply(`🗑 User *${user.name}* (${phone}) berhasil dihapus.`);
 }
 
 async function cmdBroadcast(msg: IncomingMessage, senderPhone: string, body: string): Promise<void> {
@@ -545,7 +568,7 @@ async function cmdBroadcast(msg: IncomingMessage, senderPhone: string, body: str
     const ok = await baileysMessaging.sendText(user.phone, `📢 *[BROADCAST]*\n\n${text}`);
     if (ok) sent += 1;
   }
-  await msg.reply(`Broadcast selesai. Terkirim ke ${sent} user.`);
+  await msg.reply(`📢 *Broadcast selesai.* Terkirim ke *${sent} user*.`);
 }
 
 async function cmdSetDefault(msg: IncomingMessage, body: string): Promise<void> {
@@ -553,7 +576,13 @@ async function cmdSetDefault(msg: IncomingMessage, body: string): Promise<void> 
   if (parts.length < 3) {
     const pagi = await db.getDefaultReminderPagi();
     const sore = await db.getDefaultReminderSore();
-    await msg.reply(`Default saat ini\n- Pagi: ${pagi}\n- Sore: ${sore}\nFormat: #setdefault <pagi|sore> <HH:MM>`);
+    await msg.reply([
+      '⏰ *Waktu Default Reminder*',
+      `• 🌅 Pagi: *${pagi}*`,
+      `• 🌇 Sore: *${sore}*`,
+      '',
+      '_Format: #setdefault <pagi|sore> <HH:MM>_',
+    ].join('\n'));
     return;
   }
   const type = parts[1].toLowerCase();
@@ -573,7 +602,7 @@ async function cmdSetDefault(msg: IncomingMessage, body: string): Promise<void> 
   if (existing) {
     await db.upsertReminderDefinition({ ...existing, time: value });
   }
-  await msg.reply(`Default ${type} diubah ${result.oldDefault} -> ${result.newDefault}.`);
+  await msg.reply(`✅ Default *${type}* diubah: ${result.oldDefault} → *${result.newDefault}*`);
 }
 
 async function cmdLibur(msg: IncomingMessage, body: string): Promise<void> {
@@ -584,9 +613,9 @@ async function cmdLibur(msg: IncomingMessage, body: string): Promise<void> {
       await msg.reply('Belum ada hari libur tercatat.');
       return;
     }
-    const lines = ['Hari libur mendatang:'];
+    const lines = ['🏖 *Hari Libur Mendatang*', '─────────────────────'];
     holidays.forEach((holiday) => {
-      lines.push(`- ${holiday.date}: ${holiday.name}`);
+      lines.push(`• *${holiday.date}* — ${holiday.name}`);
     });
     await msg.reply(lines.join('\n'));
     return;
@@ -599,7 +628,31 @@ async function cmdLibur(msg: IncomingMessage, body: string): Promise<void> {
     return;
   }
   await db.addHoliday(date, name, false);
-  await msg.reply(`Hari libur ditambahkan: ${date} - ${name}`);
+  await msg.reply(`✅ Hari libur ditambahkan: *${date}* — ${name}`);
+}
+
+async function cmdSyncHoliday(msg: IncomingMessage): Promise<void> {
+  await msg.reply('🔄 *Sinkronisasi hari libur nasional dimulai...*');
+  try {
+    const { syncNationalHolidays } = await import('../../services/holiday-sync.service');
+    const result = await syncNationalHolidays();
+    const statusIcon = result.ok ? '✅' : (result.committed ? '⚠️' : '❌');
+    const statusText = result.ok ? 'Sinkronisasi sukses.' : (result.committed ? 'Sinkronisasi sebagian.' : 'Sinkronisasi gagal (data lama dipertahankan).');
+    const lines = [
+      `${statusIcon} *${statusText}*`,
+      `• Tahun: ${result.years.join(', ')}`,
+      `• Jumlah hari libur: *${result.count}*`,
+      `• Durasi: ${result.durationMs} ms`,
+    ];
+    if (result.errors.length > 0) {
+      lines.push('• Error:');
+      for (const e of result.errors) lines.push(`  ⚠️ ${e.year}: ${e.message}`);
+    }
+    await msg.reply(lines.join('\n'));
+  } catch (error) {
+    logger.error({ error }, 'Manual holiday sync failed');
+    await msg.reply(`❌ *Sinkronisasi error:* ${error instanceof Error ? error.message : String(error)}`);
+  }
 }
 
 async function cmdStatusPegawai(msg: IncomingMessage): Promise<void> {
@@ -608,9 +661,10 @@ async function cmdStatusPegawai(msg: IncomingMessage): Promise<void> {
   const stats = await db.getUserStatsForDate(date);
   await msg.reply(
     [
-      `Status pegawai ${date}`,
-      `- Total user: ${users.length}`,
-      ...stats.completionSummary.map((item) => `- ${item.title}: ${item.count}`),
+      `📊 *Status Pegawai — ${date}*`,
+      '─────────────────────',
+      `👥 Total user: *${users.length}*`,
+      ...stats.completionSummary.map((item) => `✅ ${item.title}: *${item.count}*`),
     ].join('\n'),
   );
 }
@@ -649,16 +703,17 @@ async function cmdReminderList(msg: IncomingMessage): Promise<void> {
     await msg.reply('Belum ada reminder terdaftar.');
     return;
   }
-  const lines = ['Daftar reminder:'];
+  const lines = ['📋 *Daftar Reminder*', '─────────────────────'];
   reminders.forEach((reminder) => {
     let daysLabel = reminder.days;
     try {
       const days = JSON.parse(reminder.days) as number[];
-      daysLabel = days.map((day) => defaults.HARI_NAMES[day]).join(',');
+      daysLabel = days.map((day) => defaults.HARI_NAMES[day]).join(', ');
     } catch {
       // keep raw label
     }
-    lines.push(`- ${reminder.id} | ${reminder.title} | ${reminder.time} | ${daysLabel} | ${reminder.is_active ? 'aktif' : 'nonaktif'}`);
+    const status = reminder.is_active ? '🟢' : '🔴';
+    lines.push(`${status} *${reminder.title}* · \`${reminder.id}\`\n   ⏰ ${reminder.time} · 📅 ${daysLabel}`);
   });
   await msg.reply(lines.join('\n'));
 }
@@ -749,36 +804,51 @@ async function handleQuickReply(msg: IncomingMessage, phone: string, body: strin
   const user = await db.getUser(phone);
   const name = user?.name ?? 'kamu';
   const currentDate = getCurrentDate();
-  const reminderId = await db.getPendingReminderContext(phone, currentDate);
-  const resolvedReminderId = reminderId ?? 'absen_pagi';
+  const pendings = await db.listPendingReminders(phone, currentDate);
   const definitions = await db.listReminderDefinitions(true);
-  const reminder = definitions.find((item) => item.id === resolvedReminderId);
-  const reminderLabel = reminder?.title ?? resolvedReminderId;
+  const labelFor = (id: string): string =>
+    definitions.find((item) => item.id === id)?.title ?? id;
+
   if (body === '1') {
-    const existing = await db.getReminderCompletion(phone, resolvedReminderId, currentDate);
+    if (pendings.length === 0) {
+      await msg.reply('ℹ️ Tidak ada reminder aktif saat ini.');
+      return;
+    }
+    const targetId = pendings[0].reminderId;
+    const reminderLabel = labelFor(targetId);
+    const existing = await db.getReminderCompletion(phone, targetId, currentDate);
     if (existing) {
+      await db.clearPendingReminderContext(phone, targetId, currentDate);
       await msg.reply(
         defaults.MESSAGES.ALREADY_CONFIRMED
           .replace('{type}', reminderLabel)
           .replace('{time}', existing.confirmed_at),
       );
-      return;
+    } else {
+      const confirmed = await db.confirmReminderCompletion(
+        phone,
+        targetId,
+        'manual',
+        currentDate,
+        getCurrentTime(),
+      );
+      await db.clearPendingReminderContext(phone, targetId, currentDate);
+      await stopAutoResend(phone, targetId, currentDate);
+      await msg.reply(
+        defaults.MESSAGES.CONFIRMED
+          .replace('{type}', reminderLabel)
+          .replace('{name}', name)
+          .replace('{time}', confirmed.confirmed_at),
+      );
     }
-    const confirmed = await db.confirmReminderCompletion(
-      phone,
-      resolvedReminderId,
-      'manual',
-      currentDate,
-      getCurrentTime(),
-    );
-    await db.clearPendingReminderContext(phone, currentDate);
-    await stopAutoResend(phone, resolvedReminderId, currentDate);
-    await msg.reply(
-      defaults.MESSAGES.CONFIRMED
-        .replace('{type}', reminderLabel)
-        .replace('{name}', name)
-        .replace('{time}', confirmed.confirmed_at),
-    );
+
+    const remaining = pendings.slice(1);
+    if (remaining.length > 0) {
+      const list = remaining.map((p) => `• ${labelFor(p.reminderId)}`).join('\n');
+      await msg.reply(
+        `📋 Masih ada ${remaining.length} reminder menunggu konfirmasi:\n${list}\n\nBalas *1* lagi untuk konfirmasi berikutnya.`,
+      );
+    }
     return;
   }
   if (body === '2') {
@@ -786,10 +856,10 @@ async function handleQuickReply(msg: IncomingMessage, phone: string, body: strin
     return;
   }
   if (body === '3') {
-    await msg.reply('Flow cuti cepat diterima. Tahap leave flow detail akan diimplementasikan berikutnya.');
+    await msg.reply('🏖 *Cuti dicatat.* Gunakan *#izin* untuk mengajukan izin formal agar reminder dinonaktifkan.');
     return;
   }
-  await msg.reply('Flow perjadin cepat diterima. Tahap leave flow detail akan diimplementasikan berikutnya.');
+  await msg.reply('✈️ *Perjadin dicatat.* Gunakan *#izin* untuk mengajukan izin formal agar reminder dinonaktifkan.');
 }
 
 export async function setPendingReminder(phone: string, reminderId: string): Promise<void> {
@@ -877,6 +947,10 @@ async function handleCommand(msg: IncomingMessage, phone: string, body: string):
   }
   if (cmd === '#libur') {
     await cmdLibur(msg, body);
+    return;
+  }
+  if (cmd === '#syncholiday') {
+    await cmdSyncHoliday(msg);
     return;
   }
   if (cmd === '#statuspegawai') {

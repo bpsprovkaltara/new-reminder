@@ -7,37 +7,64 @@ export async function setPending(
   date: string,
 ): Promise<void> {
   await prisma.pendingReminderContext.upsert({
-    where: { phone },
+    where: { phone_date_reminderId: { phone, date, reminderId } },
     create: { phone, date, reminderId },
-    update: { date, reminderId },
+    update: {},
   });
 }
 
-export async function getPending(
+export async function listPending(
+  prisma: PrismaClient,
+  phone: string,
+  date: string,
+): Promise<Array<{ reminderId: string; createdAt: Date }>> {
+  return prisma.pendingReminderContext.findMany({
+    where: { phone, date },
+    orderBy: { createdAt: 'asc' },
+    select: { reminderId: true, createdAt: true },
+  });
+}
+
+export async function getOldestPending(
   prisma: PrismaClient,
   phone: string,
   date: string,
 ): Promise<string | null> {
-  const row = await prisma.pendingReminderContext.findUnique({
-    where: { phone },
+  const row = await prisma.pendingReminderContext.findFirst({
+    where: { phone, date },
+    orderBy: { createdAt: 'asc' },
+    select: { reminderId: true },
   });
-  if (!row || row.date !== date) return null;
-  return row.reminderId;
+  return row?.reminderId ?? null;
 }
 
-export async function clearPending(prisma: PrismaClient, phone: string, date?: string): Promise<void> {
-  if (date) {
-    await prisma.pendingReminderContext.deleteMany({ where: { phone, date } });
-  } else {
-    await prisma.pendingReminderContext.deleteMany({ where: { phone } });
-  }
+export async function clearPending(
+  prisma: PrismaClient,
+  phone: string,
+  reminderId: string,
+  date: string,
+): Promise<void> {
+  await prisma.pendingReminderContext.deleteMany({
+    where: { phone, date, reminderId },
+  });
+}
+
+export async function clearPendingForPhoneDate(
+  prisma: PrismaClient,
+  phone: string,
+  date: string,
+): Promise<void> {
+  await prisma.pendingReminderContext.deleteMany({ where: { phone, date } });
 }
 
 export async function clearAllPending(prisma: PrismaClient): Promise<void> {
   await prisma.pendingReminderContext.deleteMany();
 }
 
-export async function deletePendingOlderThan(prisma: PrismaClient, currentDate: string): Promise<void> {
+export async function deletePendingOlderThan(
+  prisma: PrismaClient,
+  currentDate: string,
+): Promise<void> {
   await prisma.pendingReminderContext.deleteMany({
     where: { date: { lt: currentDate } },
   });

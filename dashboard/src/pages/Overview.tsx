@@ -6,18 +6,15 @@ import {
   Button,
   Card,
   CardContent,
+  CardHeader,
+  CardTitle,
   EmptyState,
   StatusBadge,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from '@bpsprovkaltara/design-system';
 import { Activity, RefreshCcw, Send, Users } from 'lucide-react';
 import { cn } from '@bpsprovkaltara/design-system';
 import { api } from '../api';
+import { DataTable, type DataTableColumn } from '../components/data-table';
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -121,133 +118,131 @@ export function OverviewPage({ onOpenReminder }: { onOpenReminder: (id: string) 
         />
       </div>
 
-      <Card>
+      <Card className="overflow-hidden">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Status Pengiriman Hari Ini</CardTitle>
+        </CardHeader>
         <CardContent className="p-0">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-56">Status</TableHead>
-                <TableHead>Jumlah</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-            {statuses.map((s) => (
-              <TableRow key={s}>
-                <TableCell>{STATUS_LABEL[s] ?? s}</TableCell>
-                <TableCell>{data.deliveryCounts[s] ?? 0}</TableCell>
-              </TableRow>
-            ))}
-            </TableBody>
-          </Table>
+          <DataTable<string>
+            dense
+            columns={statusColumns(data.deliveryCounts)}
+            rows={statuses}
+            getRowKey={(s) => s}
+          />
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="space-y-3 p-4">
-          <h3 className="text-lg font-semibold">Konfirmasi hadir hari ini</h3>
-        {data.stats.completionSummary.length === 0 ? (
-          <EmptyState title="Belum ada data." />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Reminder</TableHead>
-                <TableHead>Jumlah</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.stats.completionSummary.map((r) => (
-                <TableRow key={r.reminderId}>
-                  <TableCell>{r.title}</TableCell>
-                  <TableCell>{r.count}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+      <Card className="overflow-hidden">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Konfirmasi Hadir Hari Ini</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <DataTable
+            dense
+            columns={completionColumns}
+            rows={data.stats.completionSummary}
+            getRowKey={(r) => r.reminderId}
+            empty={<EmptyState title="Belum ada data." />}
+          />
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="space-y-3 p-4">
-          <h3 className="text-lg font-semibold">Reminder aktif</h3>
-        {data.activeReminders.length === 0 ? (
-          <EmptyState title="Tidak ada reminder aktif." />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>ID</TableHead>
-                <TableHead>Judul</TableHead>
-                <TableHead>Jam</TableHead>
-                <TableHead>Target</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.activeReminders.map((r) => (
-                <TableRow key={r.id}>
-                  <TableCell>
-                    <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenReminder(r.id)}>
-                      {r.id}
-                    </Button>
-                  </TableCell>
-                  <TableCell>{r.title}</TableCell>
-                  <TableCell>{r.time}</TableCell>
-                  <TableCell>{r.target}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+      <Card className="overflow-hidden">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Reminder Aktif</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <DataTable
+            dense
+            columns={activeReminderColumns(onOpenReminder)}
+            rows={data.activeReminders}
+            getRowKey={(r) => r.id}
+            empty={<EmptyState title="Tidak ada reminder aktif." />}
+          />
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="space-y-3 p-4">
-          <h3 className="text-lg font-semibold">Kegagalan / skip terbaru</h3>
-        {data.recentFailures.length === 0 ? (
-          <EmptyState title="Tidak ada baris gagal/skip terbaru." />
-        ) : (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Waktu</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Nomor</TableHead>
-                <TableHead>Reminder</TableHead>
-                <TableHead>Alasan</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.recentFailures.map((f) => (
-                <TableRow key={f.id}>
-                  <TableCell className="whitespace-nowrap">{new Date(f.updatedAt).toLocaleString('id-ID')}</TableCell>
-                  <TableCell>
-                    <StatusBadge
-                      status={
-                        f.status === 'SENT'
-                          ? 'approved'
-                          : f.status === 'FAILED'
-                            ? 'rejected'
-                            : f.status === 'EXPIRED'
-                              ? 'rework'
-                              : 'pending'
-                      }
-                    >
-                      {STATUS_LABEL[f.status] ?? f.status}
-                    </StatusBadge>
-                  </TableCell>
-                  <TableCell>{f.phone}</TableCell>
-                  <TableCell>{f.reminderId}</TableCell>
-                  <TableCell>{f.lastError || f.skipReason || '—'}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
+      <Card className="overflow-hidden">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base">Kegagalan / Skip Terbaru</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <DataTable
+            dense
+            columns={failureColumns}
+            rows={data.recentFailures}
+            getRowKey={(f) => f.id}
+            empty={<EmptyState title="Tidak ada baris gagal/skip terbaru." />}
+          />
         </CardContent>
       </Card>
 
     </div>
   );
 }
+
+function failureTone(status: string) {
+  if (status === 'SENT') return 'approved' as const;
+  if (status === 'FAILED') return 'rejected' as const;
+  if (status === 'EXPIRED') return 'rework' as const;
+  return 'pending' as const;
+}
+
+function statusColumns(counts: Record<string, number>): DataTableColumn<string>[] {
+  return [
+    { key: 'status', header: 'Status', cell: (s) => STATUS_LABEL[s] ?? s, headerClassName: 'w-56' },
+    { key: 'count', header: 'Jumlah', cell: (s) => counts[s] ?? 0, align: 'right' },
+  ];
+}
+
+const completionColumns: DataTableColumn<{ reminderId: string; title: string; count: number }>[] = [
+  { key: 'title', header: 'Reminder', cell: (r) => r.title },
+  { key: 'count', header: 'Jumlah', cell: (r) => r.count, align: 'right' },
+];
+
+function activeReminderColumns(
+  onOpenReminder: (id: string) => void,
+): DataTableColumn<{ id: string; title: string; time: string; target: string }>[] {
+  return [
+    {
+      key: 'id',
+      header: 'ID',
+      cell: (r) => (
+        <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenReminder(r.id)}>
+          {r.id}
+        </Button>
+      ),
+      className: 'font-mono text-xs',
+    },
+    { key: 'title', header: 'Judul', cell: (r) => r.title },
+    { key: 'time', header: 'Jam', cell: (r) => r.time, className: 'whitespace-nowrap' },
+    { key: 'target', header: 'Target', cell: (r) => r.target },
+  ];
+}
+
+const failureColumns: DataTableColumn<{
+  id: string;
+  phone: string;
+  reminderId: string;
+  status: string;
+  lastError: string | null;
+  skipReason: string | null;
+  updatedAt: string;
+}>[] = [
+  {
+    key: 'updatedAt',
+    header: 'Waktu',
+    cell: (f) => new Date(f.updatedAt).toLocaleString('id-ID'),
+    className: 'whitespace-nowrap',
+  },
+  {
+    key: 'status',
+    header: 'Status',
+    cell: (f) => (
+      <StatusBadge status={failureTone(f.status)}>{STATUS_LABEL[f.status] ?? f.status}</StatusBadge>
+    ),
+  },
+  { key: 'phone', header: 'Nomor', cell: (f) => f.phone, className: 'font-mono text-xs' },
+  { key: 'reminderId', header: 'Reminder', cell: (f) => f.reminderId },
+  { key: 'reason', header: 'Alasan', cell: (f) => f.lastError || f.skipReason || '—' },
+];

@@ -15,6 +15,7 @@ import { enqueueFollowupReminder, enqueueInitialReminder } from '../queues/remin
 import { wa } from './whatsapp';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
 import { buildFollowupMessage } from '../services/followup-message.service';
+import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
 
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
@@ -107,6 +108,7 @@ function addMinutesToIso(iso: string, minutes: number): string {
 
 async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   const date = getCurrentDate();
+  // Hari libur nasional override `user.hari_kerja`: tidak ada reminder yang dikirim hari ini.
   if (await db.isHoliday(date)) {
     return;
   }
@@ -136,8 +138,21 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
     }
   }
 
+  const pushPhonesForReminder = (
+    reminder: db.ReminderDefinition,
+    phones: string[],
+  ): void => {
+    for (const phone of phones) {
+      const user = userByPhone.get(phone);
+      if (!user || !user.is_active) continue;
+      if (!user.phone || user.phone === defaults.BOT_PHONE) continue;
+      if (!userHasWorkingDay(user, day)) continue;
+      reminders.push({ user, reminder });
+    }
+  };
+
   for (const reminder of definitions) {
-    if (reminder.target !== 'custom') continue;
+    if (reminder.target !== 'custom' && reminder.target !== 'team') continue;
     if (reminder.time !== minuteLabel) continue;
     let days: number[];
     try {
@@ -146,13 +161,16 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
     } catch {
       continue;
     }
-    const phones = await db.listReminderParticipantPhones(reminder.id);
-    for (const phone of phones) {
-      const user = userByPhone.get(phone);
-      if (!user || !user.is_active) continue;
-      if (!user.phone || user.phone === defaults.BOT_PHONE) continue;
-      if (!userHasWorkingDay(user, day)) continue;
-      reminders.push({ user, reminder });
+    if (reminder.target === 'custom') {
+      const phones = await db.listReminderParticipantPhones(reminder.id);
+      pushPhonesForReminder(reminder, phones);
+    } else {
+      if (!reminder.team_id) {
+        logger.warn({ reminderId: reminder.id }, '[Scheduler] Skip team reminder without team_id');
+        continue;
+      }
+      const phones = await db.listTeamMemberPhones(reminder.team_id);
+      pushPhonesForReminder(reminder, phones);
     }
   }
 
@@ -250,23 +268,10 @@ async function processDueAutoResends(): Promise<void> {
 
 async function runHolidaySync(): Promise<void> {
   if (!env.HOLIDAY_SYNC_ENABLED) return;
-  const years = [new Date().getFullYear(), new Date().getFullYear() + 1];
-  const rows: Array<{ date: string; name: string }> = [];
-  for (const year of years) {
-    try {
-      const response = await fetch(`https://libur.deno.dev/api?year=${year}`);
-      if (!response.ok) continue;
-      const data = (await response.json()) as Array<{ date: string; summary: string }>;
-      for (const item of data) {
-        rows.push({ date: item.date, name: item.summary });
-      }
-    } catch (error) {
-      logger.warn({ error, year }, '[Scheduler] Holiday sync fetch failed');
-    }
-  }
-  if (rows.length > 0) {
-    await db.replaceNationalHolidays(rows);
-    logger.info({ count: rows.length }, '[Scheduler] National holidays synced');
+  try {
+    await syncNationalHolidays();
+  } catch (error) {
+    logger.error({ error }, '[Scheduler] Holiday sync unexpected error');
   }
 }
 
@@ -345,6 +350,9 @@ export function startScheduler(): void {
     ? Math.max(1000, Math.floor(60000 / speed))
     : 60000;
   void tickScheduler();
+  void syncIfStale().catch((error: unknown) => {
+    logger.warn({ error }, '[Scheduler] Startup holiday sync failed');
+  });
   timer = setInterval(() => {
     void tickScheduler().catch((error: unknown) => {
       logger.error({ error }, '[Scheduler] Tick error');
@@ -388,5 +396,6 @@ export const _test = {
   resetLastCheckedMinute: () => {
     lastCheckedMinute = null;
   },
+  dispatchRemindersForMinute,
 };
 

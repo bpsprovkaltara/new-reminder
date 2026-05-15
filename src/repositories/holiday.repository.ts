@@ -25,14 +25,27 @@ export async function upsertHoliday(
 }
 
 export async function replaceNational(prisma: PrismaClient, rows: Array<{ date: string; name: string }>): Promise<void> {
-  await prisma.holiday.deleteMany({ where: { isNational: true } });
-  for (const row of rows) {
-    await prisma.holiday.upsert({
-      where: { date: row.date },
-      create: { date: row.date, name: row.name, isNational: true },
-      update: { name: row.name, isNational: true },
-    });
-  }
+  const seen = new Set<string>();
+  const deduped = rows.filter((r) => {
+    if (seen.has(r.date)) return false;
+    seen.add(r.date);
+    return true;
+  });
+  await prisma.$transaction([
+    prisma.holiday.deleteMany({ where: { isNational: true } }),
+    prisma.holiday.createMany({
+      data: deduped.map((r) => ({ date: r.date, name: r.name, isNational: true })),
+      skipDuplicates: true,
+    }),
+  ]);
+}
+
+export async function countByNational(prisma: PrismaClient): Promise<{ national: number; manual: number }> {
+  const [national, manual] = await Promise.all([
+    prisma.holiday.count({ where: { isNational: true } }),
+    prisma.holiday.count({ where: { isNational: false } }),
+  ]);
+  return { national, manual };
 }
 
 export async function listUpcoming(prisma: PrismaClient, fromDate: string, limit: number): Promise<Array<{ date: string; name: string; is_national: boolean }>> {

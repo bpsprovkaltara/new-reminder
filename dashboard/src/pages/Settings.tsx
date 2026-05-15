@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Alert,
   AlertDescription,
@@ -16,16 +16,16 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  useToast,
 } from '@bpsprovkaltara/design-system';
-import { Plus, RefreshCcw } from 'lucide-react';
+import { Check, Copy, Plus, RefreshCcw } from 'lucide-react';
 import { cn } from '@bpsprovkaltara/design-system';
 import { api } from '../api';
+import { DataTable, type DataTableColumn } from '../components/data-table';
+import { DataTablePager } from '../components/data-table-pager';
+import { RowActionDelete } from '../components/row-actions';
+
+const PAGE_SIZE = 10;
 
 type KeyRow = { id: string; name: string; keyPrefix: string; scopes: unknown; createdAt: string };
 
@@ -38,6 +38,36 @@ export function SettingsPage() {
   const [scopeWrite, setScopeWrite] = useState(false);
   const [revealed, setRevealed] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [page, setPage] = useState(0);
+  const { toast: showToast } = useToast();
+
+  useEffect(() => {
+    setPage(0);
+  }, [keys]);
+
+  const usePager = keys.length > PAGE_SIZE;
+  const pageRows = usePager ? keys.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : keys;
+
+  const columns: DataTableColumn<KeyRow>[] = useMemo(
+    () => [
+      { key: 'name', header: 'Nama', cell: (k) => k.name },
+      { key: 'prefix', header: 'Prefix', cell: (k) => k.keyPrefix, className: 'font-mono text-xs' },
+      {
+        key: 'scopes',
+        header: 'Scopes',
+        cell: (k) => JSON.stringify(k.scopes),
+        className: 'font-mono text-xs',
+      },
+      {
+        key: 'createdAt',
+        header: 'Dibuat',
+        cell: (k) => new Date(k.createdAt).toLocaleString('id-ID'),
+        className: 'whitespace-nowrap',
+      },
+    ],
+    [],
+  );
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -56,6 +86,10 @@ export function SettingsPage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  useEffect(() => {
+    setCopied(false);
+  }, [revealed]);
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
@@ -95,6 +129,20 @@ export function SettingsPage() {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function copyRevealedKey() {
+    if (!revealed) return;
+    try {
+      await navigator.clipboard.writeText(revealed);
+      setCopied(true);
+      showToast({ title: 'API key disalin.' });
+    } catch {
+      showToast({
+        title: 'Gagal menyalin API key.',
+        description: 'Salin manual dari blok teks di bawah.',
+      });
     }
   }
 
@@ -146,11 +194,27 @@ export function SettingsPage() {
       {revealed ? (
         <Alert className="border-amber-300 bg-amber-50">
           <AlertTitle>Simpan sekarang — hanya ditampilkan sekali</AlertTitle>
-          <AlertDescription className="space-y-2">
-            <pre className="mt-1 break-all rounded-md bg-muted p-3 text-sm">{revealed}</pre>
-            <Button type="button" variant="outline" size="sm" onClick={() => setRevealed(null)}>
-              Saya sudah menyalin
-            </Button>
+          <AlertDescription className="space-y-3">
+            <p className="text-sm leading-6 text-amber-950/80">
+              Gunakan key ini untuk integrasi eksternal. Setelah pesan ini ditutup, nilai penuh key tidak akan ditampilkan lagi.
+            </p>
+            <div className="rounded-lg border border-amber-200/80 bg-background/90 p-3">
+              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                API Key Baru
+              </p>
+              <code className="block break-all font-mono text-sm leading-6 text-foreground">
+                {revealed}
+              </code>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => void copyRevealedKey()}>
+                {copied ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+                {copied ? 'Tersalin' : 'Salin key'}
+              </Button>
+              <Button type="button" variant="ghost" size="sm" onClick={() => setRevealed(null)}>
+                Tutup
+              </Button>
+            </div>
           </AlertDescription>
         </Alert>
       ) : null}
@@ -165,38 +229,35 @@ export function SettingsPage() {
         </Button>
       </div>
 
-      <Card>
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
           <BpsDataStatePanel
             state={busy && keys.length === 0 ? 'loading' : 'ready'}
             title=""
           >
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Nama</TableHead>
-                  <TableHead>Prefix</TableHead>
-                  <TableHead>Scopes</TableHead>
-                  <TableHead>Dibuat</TableHead>
-                  <TableHead />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {keys.map((k) => (
-                  <TableRow key={k.id}>
-                    <TableCell>{k.name}</TableCell>
-                    <TableCell>{k.keyPrefix}</TableCell>
-                    <TableCell>{JSON.stringify(k.scopes)}</TableCell>
-                    <TableCell className="whitespace-nowrap">{new Date(k.createdAt).toLocaleString('id-ID')}</TableCell>
-                    <TableCell>
-                      <Button type="button" size="sm" variant="destructive" disabled={busy} onClick={() => void revoke(k.id)}>
-                        Cabut
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <DataTable<KeyRow>
+              columns={columns}
+              rows={pageRows}
+              loading={busy}
+              getRowKey={(k) => k.id}
+              rowActions={(k) => (
+                <RowActionDelete onClick={() => void revoke(k.id)} disabled={busy} label="Cabut" />
+              )}
+              footer={
+                usePager ? (
+                  <DataTablePager
+                    mode="offset"
+                    busy={busy}
+                    skip={page * PAGE_SIZE}
+                    take={PAGE_SIZE}
+                    currentCount={pageRows.length}
+                    hasNextOverride={(page + 1) * PAGE_SIZE < keys.length}
+                    onPrev={() => setPage((p) => Math.max(0, p - 1))}
+                    onNext={() => setPage((p) => p + 1)}
+                  />
+                ) : null
+              }
+            />
           </BpsDataStatePanel>
         </CardContent>
       </Card>

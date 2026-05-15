@@ -66,6 +66,33 @@ const schedulerTickDuration = new Histogram({
   registers: [register],
 });
 
+const holidaySyncTotal = new Counter({
+  name: 'holiday_sync_total',
+  help: 'Total holiday sync runs by result',
+  labelNames: ['result'],
+  registers: [register],
+});
+
+const holidaySyncDuration = new Histogram({
+  name: 'holiday_sync_duration_seconds',
+  help: 'Duration of holiday sync run in seconds',
+  buckets: [0.1, 0.5, 1, 2, 5, 10, 30],
+  registers: [register],
+});
+
+const holidaySyncLastSuccess = new Gauge({
+  name: 'holiday_sync_last_success_timestamp',
+  help: 'Unix timestamp of last successful holiday sync',
+  registers: [register],
+});
+
+const holidayCount = new Gauge({
+  name: 'holiday_count',
+  help: 'Total holidays in DB by source',
+  labelNames: ['is_national'],
+  registers: [register],
+});
+
 const webHttpRequests = new Counter({
   name: 'web_http_requests_total',
   help: 'HTTP requests handled by REMINDER_ROLE=web',
@@ -85,6 +112,10 @@ export const metrics = {
   rateLimitDenied,
   outboundQueueDepth,
   schedulerTickDuration,
+  holidaySyncTotal,
+  holidaySyncDuration,
+  holidaySyncLastSuccess,
+  holidayCount,
   webHttpRequests,
 } as const;
 

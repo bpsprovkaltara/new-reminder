@@ -36,6 +36,7 @@ model User {
 
   reminderDeliveries   ReminderDelivery[]
   reminderParticipants ReminderParticipant[]
+  teamMemberships      TeamMember[]
 
   @@map("users")
 }
@@ -89,14 +90,42 @@ model ReminderDefinition {
   days             Json     @map("days")
   messageTemplate  String   @map("message_template")
   target           String   @default("all_active") @map("target")
+  teamId           String?  @map("team_id")
   maxFollowups     Int      @default(1) @map("max_followups")
   isActive         Boolean  @default(true) @map("is_active")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   participants ReminderParticipant[]
+  team         Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
+  @@index([teamId], map: "idx_reminder_definitions_team")
   @@map("reminder_definitions")
+}
+
+model Team {
+  id        String   @id @map("id")
+  name      String   @map("name")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  members   TeamMember[]
+  reminders ReminderDefinition[]
+
+  @@map("teams")
+}
+
+model TeamMember {
+  teamId    String   @map("team_id")
+  phone     String   @map("phone")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [phone],  references: [phone], onDelete: Cascade)
+
+  @@id([teamId, phone])
+  @@index([phone], map: "idx_team_members_phone")
+  @@map("team_members")
 }
 
 model ReminderParticipant {
@@ -197,11 +226,14 @@ model FlowState {
 }
 
 model PendingReminderContext {
-  phone      String   @id @map("phone")
+  phone      String   @map("phone")
   date       String   @map("date")
   reminderId String   @map("reminder_id")
+  createdAt  DateTime @default(now()) @map("created_at")
   updatedAt  DateTime @updatedAt @map("updated_at")
 
+  @@id([phone, date, reminderId])
+  @@index([phone, date, createdAt], map: "idx_pending_phone_date_created")
   @@map("pending_reminder_context")
 }
 

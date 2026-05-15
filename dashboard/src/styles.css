@@ -5,7 +5,101 @@
 @tailwind utilities;
 
 @layer base {
+  html,
+  body,
+  #root {
+    @apply min-h-dvh;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
+  }
+}
+
+@layer components {
+  /**
+   * Authenticated dashboard: sidebar + main share one surface on md+.
+   * Collapse state is mirrored from React on `.dashboard-shell--sidebar-*`.
+   */
+  .dashboard-shell--sidebar-expanded .dashboard-shell__main,
+  .dashboard-shell--sidebar-collapsed .dashboard-shell__main {
+    @apply md:border-l md:border-border/40;
+  }
+
+  .dt-header {
+    @apply sticky top-0 z-10 border-b border-border bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground;
+  }
+
+  .dt-row {
+    @apply transition-colors hover:bg-muted/40 focus-within:bg-muted/40;
+  }
+
+  .dt-row--clickable {
+    @apply cursor-pointer;
+  }
+
+  .dt-cell {
+    @apply align-middle py-3 px-4;
+  }
+
+  .dt-cell--dense {
+    @apply align-middle py-2 px-3 text-sm;
+  }
+
+  .dt-card {
+    @apply rounded-lg border border-border/60 bg-card p-3 shadow-sm;
+  }
+
+  .dt-card__row {
+    @apply grid grid-cols-[minmax(0,6.5rem)_minmax(0,1fr)] items-start gap-x-3;
+  }
+
+  .dt-card__label {
+    @apply text-xs uppercase tracking-wide text-muted-foreground;
+  }
+
+  .dt-footer {
+    @apply border-t border-border/60 bg-muted/20;
+  }
+
+  .dt-pager {
+    @apply flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm;
+  }
+
+  .dt-pager__info {
+    @apply text-xs text-muted-foreground;
+  }
+
+  .dt-shell {
+    @apply overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm;
+  }
+}
+
+/**
+ * Login: Vite build can warn that Tailwind `content` is empty, so utilities like
+ * `place-items-center` / `min-h-dvh` may be missing from the emitted CSS. Keep this
+ * block outside `@layer` so Tailwind does not drop it during processing.
+ */
+.login-screen {
+  box-sizing: border-box;
+  display: flex;
+  width: 100%;
+  min-height: 100dvh;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+
+  /* Sidebar width transition stays at 300ms for clear layout feedback. */
+  .dashboard-shell__sidebar {
+    transition-duration: 300ms !important;
   }
 }

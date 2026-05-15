@@ -13,6 +13,7 @@ export function mapReminderDefinition(row: {
   days: unknown;
   messageTemplate: string;
   target: string;
+  teamId?: string | null;
   maxFollowups: number;
   isActive: boolean;
 }): ReminderDefinition {
@@ -23,6 +24,7 @@ export function mapReminderDefinition(row: {
     days: jsonToString(row.days),
     message_template: row.messageTemplate,
     target: row.target,
+    team_id: row.teamId ?? null,
     max_followups: row.maxFollowups,
     is_active: row.isActive,
   };
@@ -57,6 +59,7 @@ function parseDaysJson(days: string): object {
 
 export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderDefinition): Promise<void> {
   const daysJson = parseDaysJson(reminder.days);
+  const teamId = reminder.target === 'team' ? reminder.team_id ?? null : null;
   await prisma.reminderDefinition.upsert({
     where: { id: reminder.id },
     create: {
@@ -66,6 +69,7 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
       days: daysJson,
       messageTemplate: reminder.message_template,
       target: reminder.target,
+      teamId,
       maxFollowups: reminder.max_followups,
       isActive: reminder.is_active,
     },
@@ -75,6 +79,7 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
       days: daysJson,
       messageTemplate: reminder.message_template,
       target: reminder.target,
+      teamId,
       maxFollowups: reminder.max_followups,
       isActive: reminder.is_active,
     },

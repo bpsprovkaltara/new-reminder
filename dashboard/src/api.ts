@@ -14,7 +14,25 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+let refreshPromise: Promise<boolean> | null = null;
+
+async function tryRefresh(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = fetch('/api/v1/auth/refresh', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+    credentials: 'include',
+  })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
+}
+
+async function doFetch(path: string, init?: RequestInit): Promise<Response> {
   const csrf = getCookie('web_csrf');
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -24,7 +42,19 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (csrf && method !== 'GET' && method !== 'HEAD') {
     headers['x-csrf-token'] = csrf;
   }
-  const res = await fetch(path, { ...init, headers, credentials: 'include' });
+  return fetch(path, { ...init, headers, credentials: 'include' });
+}
+
+export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+  let res = await doFetch(path, init);
+
+  if (res.status === 401) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      res = await doFetch(path, init);
+    }
+  }
+
   const text = await res.text();
   let body: unknown = {};
   try {

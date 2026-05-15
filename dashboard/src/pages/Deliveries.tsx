@@ -14,14 +14,11 @@ import {
   SelectValue,
   Separator,
   StatusBadge,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from '@bpsprovkaltara/design-system';
 import { api } from '../api';
+import { DashboardDatePicker } from '../components/DashboardDatePicker';
+import { DataTable, type DataTableColumn } from '../components/data-table';
+import { DataTablePager } from '../components/data-table-pager';
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -43,6 +40,35 @@ type DeliveryItem = {
   sentAt: string | null;
   createdAt: string;
 };
+
+function deliveryStatusTone(status: string) {
+  if (status === 'SENT') return 'approved' as const;
+  if (status === 'FAILED') return 'rejected' as const;
+  if (status === 'EXPIRED') return 'rework' as const;
+  return 'pending' as const;
+}
+
+const DELIVERY_COLUMNS: DataTableColumn<DeliveryItem>[] = [
+  { key: 'date', header: 'Tanggal', cell: (it) => it.date, className: 'whitespace-nowrap' },
+  {
+    key: 'status',
+    header: 'Status',
+    cell: (it) => (
+      <StatusBadge status={deliveryStatusTone(it.status)}>
+        {STATUS_LABEL[it.status] ?? it.status}
+      </StatusBadge>
+    ),
+  },
+  { key: 'phone', header: 'Nomor', cell: (it) => it.phone, className: 'font-mono text-xs' },
+  { key: 'reminder', header: 'Reminder', cell: (it) => it.reminderId },
+  { key: 'slot', header: 'Slot', cell: (it) => it.slotTime, className: 'whitespace-nowrap' },
+  {
+    key: 'createdAt',
+    header: 'Dibuat',
+    cell: (it) => new Date(it.createdAt).toLocaleString('id-ID'),
+    className: 'whitespace-nowrap',
+  },
+];
 
 export function DeliveriesPage({ reminderIds }: { reminderIds: string[] }) {
   const [date, setDate] = useState('');
@@ -92,10 +118,12 @@ export function DeliveriesPage({ reminderIds }: { reminderIds: string[] }) {
       <Card>
         <CardContent className="space-y-3 p-4">
           <div className="grid gap-3 md:grid-cols-3">
-            <div className="space-y-2">
-              <Label>Tanggal</Label>
-              <Input type="date" value={date} onChange={(ev) => setDate(ev.target.value)} />
-            </div>
+            <DashboardDatePicker
+              label="Tanggal"
+              value={date}
+              onChange={setDate}
+              disabled={busy}
+            />
             <div className="space-y-2">
               <Label>Status</Label>
               <Select value={status || '__all'} onValueChange={(v) => setStatus(v === '__all' ? '' : v)}>
@@ -152,60 +180,28 @@ export function DeliveriesPage({ reminderIds }: { reminderIds: string[] }) {
         </CardContent>
       </Card>
       <Separator />
-      <Card>
+      <Card className="overflow-hidden">
         <CardContent className="p-0">
           <BpsDataStatePanel
             state={busy && items.length === 0 ? 'loading' : error ? 'error' : 'ready'}
             title={error ?? ''}
             onRetry={() => void fetchPage(null, false)}
           >
-          <>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Tanggal</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Nomor</TableHead>
-                  <TableHead>Reminder</TableHead>
-                  <TableHead>Slot</TableHead>
-                  <TableHead>Dibuat</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {items.map((it) => (
-                  <TableRow key={it.id}>
-                    <TableCell>{it.date}</TableCell>
-                    <TableCell>
-                      <StatusBadge
-                        status={
-                          it.status === 'SENT'
-                            ? 'approved'
-                            : it.status === 'FAILED'
-                              ? 'rejected'
-                              : it.status === 'EXPIRED'
-                                ? 'rework'
-                                : 'pending'
-                        }
-                      >
-                        {STATUS_LABEL[it.status] ?? it.status}
-                      </StatusBadge>
-                    </TableCell>
-                    <TableCell>{it.phone}</TableCell>
-                    <TableCell>{it.reminderId}</TableCell>
-                    <TableCell>{it.slotTime}</TableCell>
-                    <TableCell className="whitespace-nowrap">{new Date(it.createdAt).toLocaleString('id-ID')}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {nextCursor ? (
-              <div className="p-4">
-                <Button type="button" variant="outline" disabled={busy} onClick={() => void fetchPage(nextCursor, true)}>
-                  Muat lebih banyak
-                </Button>
-              </div>
-            ) : null}
-          </>
+            <DataTable<DeliveryItem>
+              columns={DELIVERY_COLUMNS}
+              rows={items}
+              loading={busy}
+              getRowKey={(it) => it.id}
+              footer={
+                <DataTablePager
+                  mode="cursor"
+                  busy={busy}
+                  hasMore={Boolean(nextCursor)}
+                  onLoadMore={() => void fetchPage(nextCursor, true)}
+                  showingCount={items.length}
+                />
+              }
+            />
           </BpsDataStatePanel>
         </CardContent>
       </Card>

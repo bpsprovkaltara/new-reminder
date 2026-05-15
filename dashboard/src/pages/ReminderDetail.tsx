@@ -17,10 +17,6 @@ import {
   SelectValue,
   Separator,
   StatusBadge,
-  Table,
-  TableBody,
-  TableCell,
-  TableRow,
   Tabs,
   TabsContent,
   TabsList,
@@ -31,6 +27,8 @@ import {
 import { ChevronLeft, RefreshCcw } from 'lucide-react';
 import { cn } from '@bpsprovkaltara/design-system';
 import { api, parseDaysJson, previewTemplate } from '../api';
+import { DataTable, type DataTableColumn } from '../components/data-table';
+import { RowActionDelete } from '../components/row-actions';
 
 type ReminderDetail = {
   id: string;
@@ -39,11 +37,18 @@ type ReminderDetail = {
   days: string;
   messageTemplate: string;
   target: string;
+  teamId?: string | null;
   maxFollowups: number;
   isActive: boolean;
 };
 
+type TeamOption = { id: string; name: string };
+
 const DAY_LABELS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+
+const PARTICIPANT_COLUMNS: DataTableColumn<string>[] = [
+  { key: 'phone', header: 'Nomor', cell: (p) => p, className: 'font-mono text-xs' },
+];
 
 export function ReminderDetailPage({
   id,
@@ -59,7 +64,10 @@ export function ReminderDetailPage({
   const [title, setTitle] = useState('');
   const [time, setTime] = useState('');
   const [messageTemplate, setMessageTemplate] = useState('');
-  const [target, setTarget] = useState<'all_active' | 'custom'>('all_active');
+  const [target, setTarget] = useState<'all_active' | 'team' | 'custom'>('all_active');
+  const [teamId, setTeamId] = useState<string>('');
+  const [teams, setTeams] = useState<TeamOption[]>([]);
+  const [teamInfo, setTeamInfo] = useState<TeamOption | null>(null);
   const [maxFollowups, setMaxFollowups] = useState(1);
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5]);
   const [phonesToAdd, setPhonesToAdd] = useState('');
@@ -71,7 +79,7 @@ export function ReminderDetailPage({
     setBusy(true);
     setError(null);
     try {
-      const res = await api<{ reminder: ReminderDetail; participants: string[] }>(
+      const res = await api<{ reminder: ReminderDetail; participants: string[]; team: TeamOption | null }>(
         `/api/v1/reminders/${encodeURIComponent(id)}`,
       );
       const r = res.reminder;
@@ -80,7 +88,11 @@ export function ReminderDetailPage({
       setTitle(r.title);
       setTime(r.time);
       setMessageTemplate(r.messageTemplate);
-      setTarget(r.target === 'custom' ? 'custom' : 'all_active');
+      const t: 'all_active' | 'team' | 'custom' =
+        r.target === 'team' ? 'team' : r.target === 'custom' ? 'custom' : 'all_active';
+      setTarget(t);
+      setTeamId(r.teamId ?? '');
+      setTeamInfo(res.team ?? null);
       setMaxFollowups(r.maxFollowups);
       setDayBits(parseDaysJson(r.days));
     } catch (e) {
@@ -95,6 +107,17 @@ export function ReminderDetailPage({
     void load();
   }, [load]);
 
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await api<{ teams: TeamOption[] }>('/api/v1/teams');
+        setTeams(res.teams);
+      } catch {
+        setTeams([]);
+      }
+    })();
+  }, []);
+
   function toggleDay(d: number) {
     setDayBits((prev) => (prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d].sort((a, b) => a - b)));
   }
@@ -102,6 +125,10 @@ export function ReminderDetailPage({
   async function onSave(e: FormEvent) {
     e.preventDefault();
     if (!reminder) return;
+    if (target === 'team' && !teamId) {
+      setError('Pilih tim terlebih dahulu');
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -113,6 +140,7 @@ export function ReminderDetailPage({
           days: dayBits,
           message_template: messageTemplate,
           target,
+          team_id: target === 'team' ? teamId : null,
           max_followups: maxFollowups,
         }),
       });
@@ -271,12 +299,13 @@ export function ReminderDetailPage({
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="space-y-2">
                       <Label>Target</Label>
-                      <Select value={target} onValueChange={(v) => setTarget(v as 'all_active' | 'custom')}>
+                      <Select value={target} onValueChange={(v) => setTarget(v as 'all_active' | 'team' | 'custom')}>
                         <SelectTrigger>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="all_active">Semua user aktif</SelectItem>
+                          <SelectItem value="team">Tim kerja</SelectItem>
                           <SelectItem value="custom">Kustom (peserta)</SelectItem>
                         </SelectContent>
                       </Select>
@@ -291,6 +320,24 @@ export function ReminderDetailPage({
                       />
                     </div>
                   </div>
+                  {target === 'team' ? (
+                    <div className="space-y-2">
+                      <Label>Tim kerja</Label>
+                      <Select value={teamId} onValueChange={setTeamId}>
+                        <SelectTrigger>
+                          <SelectValue placeholder={teams.length === 0 ? 'Belum ada tim' : 'Pilih tim'} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {teams.map((t) => (
+                            <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {teamInfo ? (
+                        <p className="text-xs text-muted-foreground">Tim aktif: {teamInfo.name}</p>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <div className="space-y-2">
                     <Label>Hari (Asia/Makassar)</Label>
                     <div className="flex flex-wrap gap-2">
@@ -341,24 +388,16 @@ export function ReminderDetailPage({
                 <p className="text-sm text-muted-foreground">Ubah target ke &quot;Kustom&quot; lalu simpan.</p>
               ) : (
                 <>
-                  {participants.length === 0 ? (
-                    <EmptyState title="Belum ada peserta." />
-                  ) : (
-                    <Table>
-                      <TableBody>
-                        {participants.map((p) => (
-                          <TableRow key={p}>
-                            <TableCell>{p}</TableCell>
-                            <TableCell className="text-right">
-                              <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => void removeParticipant(p)}>
-                                Hapus
-                              </Button>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
-                  )}
+                  <DataTable<string>
+                    dense
+                    columns={PARTICIPANT_COLUMNS}
+                    rows={participants}
+                    getRowKey={(p) => p}
+                    empty={<EmptyState title="Belum ada peserta." />}
+                    rowActions={(p) => (
+                      <RowActionDelete onClick={() => void removeParticipant(p)} disabled={busy} label="Hapus peserta" />
+                    )}
+                  />
                   <Separator />
                   <div className="space-y-2">
                     <Label>Tambah nomor (pisahkan koma/spasi)</Label>

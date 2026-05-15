@@ -26,8 +26,21 @@ export type ReminderDefinition = {
   days: string;
   message_template: string;
   target: string;
+  team_id?: string | null;
   max_followups: number;
   is_active: boolean;
+};
+export type TeamRecord = {
+  id: string;
+  name: string;
+  member_count?: number;
+  created_at?: string;
+  updated_at?: string;
+};
+export type TeamMemberRecord = {
+  team_id: string;
+  phone: string;
+  name?: string;
 };
 export type ReminderCompletionRecord = {
   phone: string;
