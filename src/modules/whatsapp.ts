@@ -180,7 +180,14 @@ function normalizeIncomingMessage(m: WAMessage): IncomingMessage {
   // Resolve @lid to a phone-based JID using contacts.upsert cache.
   // `from` is used for routing and phone extraction; `replyJid` keeps the original
   // so Baileys routes replies back through the correct transport.
-  const from = rawFrom.endsWith('@lid') ? (lidToJidMap.get(rawFrom) ?? rawFrom) : rawFrom;
+  const resolvedFromLid = rawFrom.endsWith('@lid') ? lidToJidMap.get(rawFrom) : undefined;
+  if (rawFrom.endsWith('@lid')) {
+    logger.info(
+      { rawFrom, mapSize: lidToJidMap.size, resolved: resolvedFromLid ?? null },
+      '[WhatsApp] @lid resolution',
+    );
+  }
+  const from = resolvedFromLid ?? rawFrom;
   const fromPhone = jidToPhone(from);
   const replyJid = rawFrom;
 
@@ -311,6 +318,11 @@ async function connectSocket(): Promise<WASocket> {
   });
 
   sock.ev.on('contacts.upsert', (contacts) => {
+    const withLid = contacts.filter((c) => c.lid);
+    logger.info(
+      { total: contacts.length, withLid: withLid.length, sample: withLid.slice(0, 3).map((c) => ({ id: c.id, lid: c.lid })) },
+      '[WhatsApp] contacts.upsert',
+    );
     for (const contact of contacts) {
       if (contact.lid && contact.id) {
         lidToJidMap.set(contact.lid, contact.id);
