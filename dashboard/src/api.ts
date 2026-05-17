@@ -95,6 +95,12 @@ export function addDaysYmd(ymd: string, delta: number): string {
   return `${yy}-${mm}-${dd}`;
 }
 
-export function previewTemplate(template: string, name: string): string {
-  return template.replace(/\{name\}/g, name);
+export function previewTemplate(
+  template: string,
+  values: { name: string; title: string; maxFollowups: number },
+): string {
+  return template
+    .replace(/\{name\}/g, values.name)
+    .replace(/\{title\}/g, values.title)
+    .replace(/\{maxpengingat\}/g, String(values.maxFollowups));
 }

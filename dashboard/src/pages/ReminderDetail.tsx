@@ -29,6 +29,7 @@ import { cn } from '@bpsprovkaltara/design-system';
 import { api, parseDaysJson, previewTemplate } from '../api';
 import { DataTable, type DataTableColumn } from '../components/data-table';
 import { RowActionDelete } from '../components/row-actions';
+import { WhatsAppMessagePreview } from '../components/WhatsAppMessagePreview';
 
 type ReminderDetail = {
   id: string;
@@ -388,9 +389,13 @@ export function ReminderDetailPage({
             <BpsFormSection title="Preview pesan" description="Tampilan pesan dengan nama contoh">
               <Label>Nama contoh</Label>
               <Input value={previewName} onChange={(ev) => setPreviewName(ev.target.value)} />
-              <pre className="whitespace-pre-wrap rounded-md bg-muted p-3 text-sm">
-                {previewTemplate(messageTemplate, previewName)}
-              </pre>
+              <WhatsAppMessagePreview
+                text={previewTemplate(messageTemplate, {
+                  name: previewName,
+                  title,
+                  maxFollowups,
+                })}
+              />
             </BpsFormSection>
           </div>
         </TabsContent>

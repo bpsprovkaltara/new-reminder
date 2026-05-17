@@ -417,6 +417,7 @@ export function App() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [authChecked, setAuthChecked] = useState(false);
   const [me, setMe] = useState<Me | null>(null);
   const [route, setRoute] = useState<Route>(() => parseRoute());
   const [reminderIds, setReminderIds] = useState<string[]>([]);
@@ -432,6 +433,8 @@ export function App() {
       setMe(m);
     } catch {
       setMe(null);
+    } finally {
+      setAuthChecked(true);
     }
   }, []);
 
@@ -550,6 +553,17 @@ export function App() {
     ],
     [isAdmin],
   );
+
+  if (!authChecked) {
+    return (
+      <main className="login-screen w-full bg-gradient-to-br from-stone-50 via-background to-muted/25 p-4 sm:p-6">
+        <div className="flex items-center gap-3 rounded-2xl border border-border/50 bg-card/95 px-5 py-4 text-sm text-muted-foreground shadow-lg shadow-black/[0.07] backdrop-blur-[2px]">
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+          <span>Memuat sesi dashboard…</span>
+        </div>
+      </main>
+    );
+  }
 
   if (!me) {
     const loginInputClass =

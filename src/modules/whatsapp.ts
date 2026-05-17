@@ -36,6 +36,9 @@ let socketGeneration = 0;
 let outboundActive = 0;
 let outboundLastRunAt = 0;
 const outboundQueue: Array<() => void> = [];
+// Maps @lid JID → phone-based JID (e.g. "62xxx@s.whatsapp.net").
+// Populated from contacts.upsert events; survives reconnects within the same process.
+const lidToJidMap = new Map<string, string>();
 type WaVersion = [number, number, number];
 
 async function postLogoutAlert(message: string): Promise<void> {
@@ -169,19 +172,21 @@ function mapMessageType(m: WAMessage): string {
 }
 
 function normalizeIncomingMessage(m: WAMessage): IncomingMessage {
-  // Keep `from` as `remoteJid` for routing logic in the handler (e.g. skip `@g.us`).
-  // But derive the "sender phone" from `participant` when present.
-  // For some Baileys/JID types (e.g. `@lid`), `remoteJid` is not the actual phone number.
   const remoteJid = m.key.remoteJid ?? '';
   const participantJid = m.key.participant ?? null;
   // If the sender comes in as `@lid`, prefer `participant` as the sender JID.
-  // Otherwise keep `remoteJid` so the handler can still skip group messages (`@g.us`).
-  const from = (remoteJid.endsWith('@lid') && participantJid) ? participantJid : remoteJid;
+  const rawFrom = (remoteJid.endsWith('@lid') && participantJid) ? participantJid : remoteJid;
+
+  // Resolve @lid to a phone-based JID using contacts.upsert cache.
+  // `from` is used for routing and phone extraction; `replyJid` keeps the original
+  // so Baileys routes replies back through the correct transport.
+  const from = rawFrom.endsWith('@lid') ? (lidToJidMap.get(rawFrom) ?? rawFrom) : rawFrom;
   const fromPhone = jidToPhone(from);
+  const replyJid = rawFrom;
+
   const interactiveId = extractInteractiveIdFromBaileysMessage(m);
   const textBody = extractTextFromBaileysMessage(m);
   const body = interactiveId ?? textBody;
-  const replyJid = from;
 
   return {
     id: m.key.id ?? '',
@@ -195,8 +200,6 @@ function normalizeIncomingMessage(m: WAMessage): IncomingMessage {
       number: fromPhone,
       id: { user: fromPhone },
     }),
-    // Reply should target the *incoming JID domain* (e.g. `@s.whatsapp.net`, `@lid`)
-    // rather than assuming `phone@ s.whatsapp.net`.
     reply: async (text: string) => sendMessage(replyJid, text, { quoted: m }),
   };
 }
@@ -305,6 +308,14 @@ async function connectSocket(): Promise<WASocket> {
   sock.ev.on('creds.update', async () => {
     if (generation !== socketGeneration) return;
     if (saveCredsRef) await saveCredsRef();
+  });
+
+  sock.ev.on('contacts.upsert', (contacts) => {
+    for (const contact of contacts) {
+      if (contact.lid && contact.id) {
+        lidToJidMap.set(contact.lid, contact.id);
+      }
+    }
   });
 
   sock.ev.on('connection.update', async (update) => {
