@@ -230,6 +230,21 @@ export function ReminderDetailPage({
     }
   }
 
+  async function deleteReminder() {
+    if (!reminder) return;
+    if (!window.confirm(`Hapus reminder "${reminder.title}"? Jadwal ini tidak akan berjalan lagi.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/v1/reminders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+      showToast({ title: 'Reminder dihapus.' });
+      goList();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+      setBusy(false);
+    }
+  }
+
   if (error && !reminder) return <p className="text-sm text-destructive">{error}</p>;
   if (!reminder) return <p className="text-sm text-muted-foreground">{busy ? 'Memuat…' : '—'}</p>;
 
@@ -252,6 +267,9 @@ export function ReminderDetailPage({
             )}
             <Button type="button" variant="ghost" size="sm" onClick={() => void load()} disabled={busy}>
               <RefreshCcw className={cn('h-4 w-4', busy && 'animate-spin')} />
+            </Button>
+            <Button type="button" variant="destructive" size="sm" disabled={busy} onClick={() => void deleteReminder()}>
+              Hapus
             </Button>
           </div>
         }

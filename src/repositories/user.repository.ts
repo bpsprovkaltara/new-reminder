@@ -45,7 +45,6 @@ export async function findUserByPhone(prisma: PrismaClient, phone: string): Prom
   return row ? mapUserRow(row) : null;
 }
 
-/** Legacy: ON CONFLICT only updates name; role fixed at insert time. */
 export async function upsertUserRow(
   prisma: PrismaClient,
   phone: string,
@@ -55,7 +54,7 @@ export async function upsertUserRow(
   await prisma.user.upsert({
     where: { phone },
     create: { phone, name, role, isActive: true },
-    update: { name },
+    update: { name, role },
   });
 }
 

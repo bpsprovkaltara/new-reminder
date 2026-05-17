@@ -94,6 +94,18 @@ export async function setDefinitionActive(prisma: PrismaClient, id: string, isAc
   return result.count > 0;
 }
 
+export async function deleteDefinition(prisma: PrismaClient, id: string): Promise<boolean> {
+  const existing = await prisma.reminderDefinition.findUnique({ where: { id }, select: { id: true } });
+  if (!existing) return false;
+
+  await prisma.$transaction([
+    prisma.pendingReminderContext.deleteMany({ where: { reminderId: id } }),
+    prisma.autoResendState.deleteMany({ where: { reminderId: id } }),
+    prisma.reminderDefinition.delete({ where: { id } }),
+  ]);
+  return true;
+}
+
 export async function findCompletion(
   prisma: PrismaClient,
   phone: string,

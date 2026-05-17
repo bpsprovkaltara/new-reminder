@@ -325,6 +325,10 @@ export async function setReminderDefinitionActive(id: string, isActive: boolean)
   return reminderRepo.setDefinitionActive(p(), id, isActive);
 }
 
+export async function deleteReminderDefinition(id: string): Promise<boolean> {
+  return reminderRepo.deleteDefinition(p(), id);
+}
+
 export async function getReminderCompletion(phone: string, reminderId: string, date: string) {
   return reminderRepo.findCompletion(p(), phone, reminderId, date);
 }

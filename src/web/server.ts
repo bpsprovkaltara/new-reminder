@@ -668,7 +668,11 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       reply.code(400).send({ error: 'isActive_required' });
       return;
     }
-    await db.setReminderDefinitionActive(id, body.isActive);
+    const ok = await db.setReminderDefinitionActive(id, body.isActive);
+    if (!ok) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
     await db.writeAdminAudit({
       actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
       actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
@@ -680,10 +684,35 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     reply.send({ ok: true });
   });
 
+  app.delete('/api/v1/reminders/:id', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const { id } = req.params as { id: string };
+    const ok = await db.deleteReminderDefinition(id);
+    if (!ok) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+      action: 'reminder_delete',
+      targetType: 'reminder',
+      targetId: id,
+      metadata: {},
+    });
+    reply.send({ ok: true });
+  });
+
   app.get('/api/v1/reminders/:id/participants', async (req, reply) => {
     const r = req as WebRequest;
     if (!(await requireRead(r, reply))) return;
     const { id } = req.params as { id: string };
+    const reminder = await db.getReminderDefinitionById(id);
+    if (!reminder) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
     reply.send({ phones: await db.listReminderParticipantPhones(id) });
   });
 
@@ -694,6 +723,11 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     const body = req.body as { phones?: string[] };
     if (!body?.phones?.length) {
       reply.code(400).send({ error: 'phones_required' });
+      return;
+    }
+    const reminder = await db.getReminderDefinitionById(id);
+    if (!reminder) {
+      reply.code(404).send({ error: 'not_found' });
       return;
     }
     const adminId = r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null;
@@ -720,14 +754,24 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     const r = req as WebRequest;
     if (!(await requireWrite(r, reply))) return;
     const { id, phone } = req.params as { id: string; phone: string };
-    await db.removeReminderParticipant(id, decodeURIComponent(phone));
+    const decodedPhone = decodeURIComponent(phone);
+    const reminder = await db.getReminderDefinitionById(id);
+    if (!reminder) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    const ok = await db.removeReminderParticipant(id, decodedPhone);
+    if (!ok) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
     await db.writeAdminAudit({
       actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
       actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
       action: 'participants_remove',
       targetType: 'reminder',
       targetId: id,
-      metadata: { phone },
+      metadata: { phone: decodedPhone },
     });
     reply.send({ ok: true });
   });

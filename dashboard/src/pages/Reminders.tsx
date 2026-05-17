@@ -25,7 +25,7 @@ import { cn } from '@bpsprovkaltara/design-system';
 import { api, parseDaysJson } from '../api';
 import { DataTable, type DataTableColumn } from '../components/data-table';
 import { DataTablePager } from '../components/data-table-pager';
-import { RowActionDetail } from '../components/row-actions';
+import { RowActionDelete, RowActionDetail } from '../components/row-actions';
 
 const PAGE_SIZE = 10;
 
@@ -127,6 +127,20 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
       setSheetOpen(false);
       await load();
       onOpenReminder(createdId);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function onDelete(reminder: ReminderRow) {
+    if (!window.confirm(`Hapus reminder "${reminder.title}"? Jadwal ini tidak akan berjalan lagi.`)) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/api/v1/reminders/${encodeURIComponent(reminder.id)}`, { method: 'DELETE' });
+      await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -319,7 +333,10 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
               loading={busy}
               getRowKey={(r) => r.id}
               rowActions={(r) => (
-                <RowActionDetail onClick={() => onOpenReminder(r.id)} />
+                <>
+                  <RowActionDetail onClick={() => onOpenReminder(r.id)} />
+                  <RowActionDelete onClick={() => void onDelete(r)} disabled={busy} label="Hapus reminder" />
+                </>
               )}
               footer={
                 usePager ? (
