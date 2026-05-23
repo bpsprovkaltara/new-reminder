@@ -1116,14 +1116,31 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
         whatsapp?: string;
         reconnectAttempts?: number;
         adminPhone?: string | null;
+        pairing?: {
+          enabled?: boolean;
+          phone?: string | null;
+          code?: string | null;
+          generatedAt?: string | null;
+        };
       };
       reply.send({
         whatsapp: body.whatsapp ?? 'unknown',
         reconnectAttempts: body.reconnectAttempts ?? 0,
         adminPhone: body.adminPhone ?? null,
+        pairing: {
+          enabled: body.pairing?.enabled ?? false,
+          phone: body.pairing?.phone ?? null,
+          code: body.pairing?.code ?? null,
+          generatedAt: body.pairing?.generatedAt ?? null,
+        },
       });
     } catch {
-      reply.send({ whatsapp: 'unreachable', reconnectAttempts: 0, adminPhone: null });
+      reply.send({
+        whatsapp: 'unreachable',
+        reconnectAttempts: 0,
+        adminPhone: null,
+        pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+      });
     }
   });
 

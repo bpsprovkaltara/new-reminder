@@ -120,6 +120,15 @@ docker compose logs -f reminder-worker
 4. Scan the QR code. The log shows `WhatsApp connection open` on success.
 5. Session credentials are written to the `baileys_auth` Docker volume and persist across container restarts.
 
+Alternative login without scanning a QR:
+
+```env
+BAILEYS_PAIRING_CODE=true
+BAILEYS_PAIRING_PHONE=628xxxxxxxxxx
+```
+
+Restart the worker and watch its logs. The worker prints a `pairingCode` value when no valid session exists. On the phone, open **Linked Devices → Link with phone number**, then enter the code from the worker log.
+
 If the QR expires before scanning, restart the worker to generate a new one:
 
 ```bash
@@ -133,6 +142,65 @@ docker compose stop reminder-worker
 docker volume rm new-reminder_baileys_auth
 docker compose start reminder-worker
 # Then scan the new QR printed in the logs
+```
+
+## Persisting WhatsApp session across redeploys
+
+The WhatsApp session lives in `BAILEYS_AUTH_DIR` inside the worker container. In Docker, that path must be backed by persistent storage. If the storage is recreated on each CI/CD deployment, Baileys will generate a new QR or pairing code every time.
+
+Recommended default:
+
+```yaml
+services:
+  reminder-worker:
+    environment:
+      BAILEYS_AUTH_DIR: .baileys_auth
+    volumes:
+      - baileys_auth:/app/.baileys_auth
+
+volumes:
+  baileys_auth:
+```
+
+Operational rules:
+
+- Do not run `docker compose down -v` during normal deployments. The `-v` flag deletes named volumes, including `baileys_auth`.
+- Keep the Compose project/stack name stable. Docker Compose prefixes named volumes with the project name, so changing the stack name creates a different auth volume.
+- Mount `baileys_auth` only on `reminder-worker`. Scheduler and web roles do not need WhatsApp credentials.
+- Back up the volume before moving hosts or recreating the stack.
+
+For CI/CD systems that recreate the Compose project name, use an external named volume:
+
+```bash
+docker volume create new_reminder_baileys_auth
+```
+
+```yaml
+services:
+  reminder-worker:
+    volumes:
+      - new_reminder_baileys_auth:/app/.baileys_auth
+
+volumes:
+  new_reminder_baileys_auth:
+    external: true
+```
+
+For single-server deployments, a host bind mount is also acceptable:
+
+```yaml
+services:
+  reminder-worker:
+    volumes:
+      - /opt/new-reminder/baileys_auth:/app/.baileys_auth
+```
+
+Create and restrict the directory on the host:
+
+```bash
+sudo mkdir -p /opt/new-reminder/baileys_auth
+sudo chown -R 1000:1000 /opt/new-reminder/baileys_auth
+sudo chmod 700 /opt/new-reminder/baileys_auth
 ```
 
 ## Rolling update procedure
@@ -260,4 +328,3 @@ Set in `.env`:
 WEB_COOKIE_SECURE=true
 WEB_TRUST_PROXY=true
 ```
-

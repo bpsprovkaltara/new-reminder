@@ -43,6 +43,23 @@ test('fetchHolidaysForYear: parses valid items and drops invalid', async () => {
   );
 });
 
+test('fetchHolidaysForYear: accepts name field and skips non-national when flagged', async () => {
+  await withFetch(
+    async () =>
+      jsonResponse([
+        { date: '2026-01-01', name: 'Tahun Baru', is_national_holiday: true },
+        { date: '2026-02-16', name: 'Cuti Bersama', is_national_holiday: false },
+        { date: '2026-05-01', name: 'Hari Buruh', is_national_holiday: true },
+      ]),
+    async () => {
+      const rows = await fetchHolidaysForYear(2026);
+      assert.equal(rows.length, 2);
+      assert.deepEqual(rows[0], { date: '2026-01-01', name: 'Tahun Baru' });
+      assert.deepEqual(rows[1], { date: '2026-05-01', name: 'Hari Buruh' });
+    },
+  );
+});
+
 test('fetchHolidaysForYear: retries on 5xx then succeeds', async () => {
   let calls = 0;
   await withFetch(

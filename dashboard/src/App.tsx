@@ -70,6 +70,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock3,
+  Copy,
   KeyRound,
   LayoutDashboard,
   ListChecks,
@@ -115,7 +116,18 @@ type Route =
 type NavView = Exclude<Route['view'], 'reminder' | 'team'>;
 
 type NavItem = { key: NavView; href: `#${string}`; label: string; icon: React.ElementType };
-type WhatsAppStatus = 'connected' | 'disconnected' | 'unreachable' | null;
+type WhatsAppStatus = 'connected' | 'disconnected' | 'unreachable' | 'unknown' | null;
+type WhatsAppStatusDetail = {
+  whatsapp: WhatsAppStatus;
+  reconnectAttempts: number;
+  adminPhone: string | null;
+  pairing: {
+    enabled: boolean;
+    phone: string | null;
+    code: string | null;
+    generatedAt: string | null;
+  };
+};
 
 const PAGE_LABELS: Record<string, string> = {
   overview: 'Ringkasan',
@@ -133,6 +145,18 @@ const PAGE_LABELS: Record<string, string> = {
 function formatStatusTime(value: Date | null) {
   if (!value) return 'Belum pernah dicek';
   return value.toLocaleTimeString('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+}
+
+function formatDateTime(value: string | null) {
+  if (!value) return '-';
+  return new Date(value).toLocaleString('id-ID', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
     second: '2-digit',
@@ -167,6 +191,17 @@ function getWhatsAppStatusMeta(status: WhatsAppStatus) {
       label: 'Tidak terjangkau',
       shortLabel: 'WA Gangguan',
       description: 'Status WhatsApp tidak bisa dipastikan karena endpoint status gagal dihubungi.',
+      tone: 'pending' as const,
+      dotClassName: 'bg-amber-500',
+      Icon: TriangleAlert,
+    };
+  }
+
+  if (status === 'unknown') {
+    return {
+      label: 'Tidak diketahui',
+      shortLabel: 'WA Unknown',
+      description: 'Worker merespons, tetapi format status WhatsApp belum dikenali.',
       tone: 'pending' as const,
       dotClassName: 'bg-amber-500',
       Icon: TriangleAlert,
@@ -422,8 +457,10 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute());
   const [reminderIds, setReminderIds] = useState<string[]>([]);
   const [waStatus, setWaStatus] = useState<WhatsAppStatus>(null);
+  const [waDetail, setWaDetail] = useState<WhatsAppStatusDetail | null>(null);
   const [waCheckedAt, setWaCheckedAt] = useState<Date | null>(null);
   const [waRefreshing, setWaRefreshing] = useState(false);
+  const [waCodeCopied, setWaCodeCopied] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -450,10 +487,17 @@ export function App() {
   const refreshWhatsAppStatus = useCallback(async () => {
     setWaRefreshing(true);
     try {
-      const s = await api<{ whatsapp: string }>('/api/v1/status');
-      setWaStatus(s.whatsapp as WhatsAppStatus);
+      const s = await api<WhatsAppStatusDetail>('/api/v1/status');
+      setWaStatus(s.whatsapp);
+      setWaDetail(s);
     } catch {
       setWaStatus('unreachable');
+      setWaDetail({
+        whatsapp: 'unreachable',
+        reconnectAttempts: 0,
+        adminPhone: null,
+        pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+      });
     } finally {
       setWaCheckedAt(new Date());
       setWaRefreshing(false);
@@ -474,6 +518,18 @@ export function App() {
     const id = setInterval(() => void refreshWhatsAppStatus(), 30_000);
     return () => clearInterval(id);
   }, [me, refreshWhatsAppStatus]);
+
+  const copyPairingCode = useCallback(async () => {
+    const code = waDetail?.pairing.code;
+    if (!code) return;
+    try {
+      await navigator.clipboard.writeText(code);
+      setWaCodeCopied(true);
+      window.setTimeout(() => setWaCodeCopied(false), 1500);
+    } catch {
+      setWaCodeCopied(false);
+    }
+  }, [waDetail?.pairing.code]);
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute());
@@ -738,19 +794,53 @@ export function App() {
                       <span>{waRefreshing ? 'Memeriksa…' : waMeta.shortLabel}</span>
                     </button>
                   </PopoverTrigger>
-                  <PopoverContent align="end" className="w-72 space-y-3">
+                  <PopoverContent align="end" className="w-80 space-y-3">
                     <div className="space-y-1">
                       <p className="text-sm font-semibold">Koneksi WhatsApp Bot</p>
                       <StatusBadge status={waMeta.tone}>{waMeta.label}</StatusBadge>
                       <p className="text-sm text-muted-foreground">{waMeta.description}</p>
                     </div>
 
-                    <div className="rounded-lg border bg-muted/30 p-3">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-xs font-medium text-muted-foreground">Pemeriksaan terakhir</span>
-                        <span className="text-xs font-semibold">{formatStatusTime(waCheckedAt)}</span>
+                    <div className="rounded-lg border bg-muted/30 p-3 text-xs">
+                      <div className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-2">
+                        <span className="font-medium text-muted-foreground">Nomor bot</span>
+                        <span className="font-semibold">{waDetail?.adminPhone ?? waDetail?.pairing.phone ?? '-'}</span>
+                        <span className="font-medium text-muted-foreground">Reconnect</span>
+                        <span className="font-semibold">{waDetail?.reconnectAttempts ?? 0}x</span>
+                        <span className="font-medium text-muted-foreground">Terakhir dicek</span>
+                        <span className="font-semibold">{formatStatusTime(waCheckedAt)}</span>
                       </div>
                     </div>
+
+                    {waDetail?.pairing.enabled ? (
+                      <>
+                        <Separator />
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs font-medium text-muted-foreground">Pairing code</p>
+                              <p className="text-xs text-muted-foreground">
+                                Dibuat {formatDateTime(waDetail.pairing.generatedAt)}
+                              </p>
+                            </div>
+                            {waDetail.pairing.code ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => void copyPairingCode()}
+                              >
+                                <Copy className="mr-2 h-4 w-4" />
+                                {waCodeCopied ? 'Tersalin' : 'Salin'}
+                              </Button>
+                            ) : null}
+                          </div>
+                          <div className="rounded-md border bg-background px-3 py-2 font-mono text-lg font-semibold">
+                            {waDetail.pairing.code ?? 'Belum tersedia'}
+                          </div>
+                        </div>
+                      </>
+                    ) : null}
 
                     <div className="flex items-center justify-end">
                       <Button

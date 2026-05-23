@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ### Changed
 
+- **`docker-compose.yml`** — hapus Postgres/Redis lokal; app services join `storage_internal` dan memakai shared `postgres` + `redis` dari repo `infrastructure`. `DATABASE_URL` / `REDIS_URL` dari `.env` (lihat `.env.docker.example`).
 - **Pending reminder context kini multi-row per nomor** (`prisma/migrations/20260515130000_pending_multi_row`): PK lama tunggal `phone` diganti composite `(phone, date, reminder_id)` + kolom `created_at` untuk audit urutan. Sebelumnya, kalau dua reminder aktif di hari sama pada nomor yang sama, baris kedua menimpa baris pertama sehingga balasan `1` selalu mengonfirmasi reminder paling akhir terkirim. Sekarang setiap reminder yang dikirim menyimpan baris terpisah, sehingga balasan `1` mengikuti FIFO (paling lama belum dijawab). Reply bot menyebut reminder yang dikonfirmasi dan menampilkan daftar pending tersisa beserta instruksi membalas `1` lagi. Saat tidak ada pending sama sekali, bot membalas "Tidak ada reminder aktif saat ini." (fallback `absen_pagi` dihilangkan).
 - **`db.clearPendingReminderContext(phone, reminderId, date)` breaking signature**: parameter `reminderId` kini wajib agar penghapusan tertarget pada baris yang benar; helper baru `db.listPendingReminders(phone, date)`, `db.getOldestPendingReminder(phone, date)`, `db.clearAllPendingForPhone(phone, date)` ditambahkan; `db.getPendingReminderContext()` dihapus.
 

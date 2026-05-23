@@ -1,35 +1,6 @@
+# Shared Postgres + Redis: infrastructure repo on network `storage_internal`.
+# Start storage first: cd ../infrastructure && make up-storage
 services:
-  redis:
-    image: redis:7-alpine
-    container_name: reminder-redis
-    command: redis-server --appendonly yes --maxmemory-policy noeviction
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  postgres:
-    image: postgres:16-alpine
-    container_name: reminder-postgres
-    environment:
-      POSTGRES_USER: reminder
-      POSTGRES_PASSWORD: reminder
-      POSTGRES_DB: new_reminder
-    ports:
-      - "5432:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U reminder -d new_reminder"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   reminder-scheduler:
     container_name: reminder-scheduler
     build:
@@ -38,16 +9,14 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://reminder:reminder@postgres:5432/new_reminder
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
       REMINDER_ROLE: scheduler
     ports:
       - "3000:3000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    networks:
+      - default
+      - storage_internal
     restart: unless-stopped
     healthcheck:
       test:
@@ -68,18 +37,17 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://reminder:reminder@postgres:5432/new_reminder
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
       REMINDER_ROLE: worker
     ports:
       - "3001:3000"
     volumes:
       - baileys_auth:/app/.baileys_auth
+    networks:
+      - default
+      - storage_internal
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
       reminder-scheduler:
         condition: service_started
     restart: unless-stopped
@@ -102,18 +70,16 @@ services:
     env_file:
       - .env
     environment:
-      DATABASE_URL: postgresql://reminder:reminder@postgres:5432/new_reminder
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: ${DATABASE_URL}
+      REDIS_URL: ${REDIS_URL}
       REMINDER_ROLE: web
       WEB_TRUST_PROXY: "true"
       WORKER_HEALTH_URL: http://reminder-worker:3000
     ports:
       - "3002:3000"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
+    networks:
+      - default
+      - storage_internal
     restart: unless-stopped
     healthcheck:
       test:
@@ -126,7 +92,9 @@ services:
       retries: 5
       start_period: 40s
 
+networks:
+  storage_internal:
+    external: true
+
 volumes:
   baileys_auth:
-  postgres_data:
-  redis_data:

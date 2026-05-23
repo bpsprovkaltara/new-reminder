@@ -21,8 +21,23 @@ export interface HolidaySyncResult {
 
 interface RawHolidayItem {
   date?: unknown;
+  /** Legacy libur.deno.dev field */
   summary?: unknown;
+  /** Current libur.deno.dev field */
+  name?: unknown;
+  is_national_holiday?: unknown;
   [k: string]: unknown;
+}
+
+function parseHolidayName(item: RawHolidayItem): string {
+  if (typeof item.name === 'string') return item.name.trim();
+  if (typeof item.summary === 'string') return item.summary.trim();
+  return '';
+}
+
+function isNationalHolidayItem(item: RawHolidayItem): boolean {
+  if (typeof item.is_national_holiday === 'boolean') return item.is_national_holiday;
+  return true;
 }
 
 function sleep(ms: number): Promise<void> {
@@ -75,12 +90,12 @@ export async function fetchHolidaysForYear(year: number): Promise<Array<{ date: 
       let dropped = 0;
       for (const item of data as RawHolidayItem[]) {
         const date = typeof item?.date === 'string' ? item.date : '';
-        const summary = typeof item?.summary === 'string' ? item.summary.trim() : '';
-        if (!DATE_RE.test(date) || !summary) {
+        const name = parseHolidayName(item);
+        if (!DATE_RE.test(date) || !name || !isNationalHolidayItem(item)) {
           dropped += 1;
           continue;
         }
-        rows.push({ date, name: summary });
+        rows.push({ date, name });
       }
       if (dropped > 0) {
         logger.warn({ year, dropped, kept: rows.length }, 'dropped invalid items in API response');

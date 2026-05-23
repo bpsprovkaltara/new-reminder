@@ -175,6 +175,8 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `BOT_PHONE` | | — | Bot's own number (optional, for self-message filter) |
 | `BAILEYS_AUTH_DIR` | | `.baileys_auth` | WhatsApp session directory |
 | `BAILEYS_PRINT_QR_IN_TERMINAL` | | `true` | Print QR code in terminal on startup |
+| `BAILEYS_PAIRING_CODE` | | `false` | Generate a WhatsApp pairing code instead of using QR when no session exists |
+| `BAILEYS_PAIRING_PHONE` | | — | Bot phone number for pairing code; falls back to `BOT_PHONE` |
 | `THROTTLE_PROFILE` | | `default` | `default` \| `trusted` |
 | `THROTTLE_MIN_MS` | | `3000` | Min delay between messages to same number (ms) |
 | `THROTTLE_JITTER_MS` | | `2000` | Random jitter added to throttle (ms) |

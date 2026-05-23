@@ -132,6 +132,10 @@ function createHealthServer(role: ReadinessRole): http.Server {
           whatsapp: waReady ? 'connected' : 'disconnected',
           reconnectAttempts: role === 'scheduler' || role === 'web' ? 0 : wa.getReconnectAttempts(),
           outboundQueueDepth: role === 'scheduler' || role === 'web' ? 0 : wa.getOutboundQueueDepth(),
+          adminPhone: role === 'scheduler' || role === 'web' ? null : wa.getAdminPhone(),
+          pairing: role === 'scheduler' || role === 'web'
+            ? { enabled: false, phone: null, code: null, generatedAt: null }
+            : wa.getPairingStatus(),
           scheduler: getSchedulerHealth(),
           time: getCurrentTime(),
           date: getCurrentDate(),

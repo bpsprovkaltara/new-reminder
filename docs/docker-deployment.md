@@ -1,6 +1,6 @@
 # Docker Deployment (VPS)
 
-Panduan ini menjalankan stack reminder dengan `docker compose`: PostgreSQL, Redis, **scheduler** (enqueue + HTTP), **worker** (Baileys + konsumer antrian), dan opsional **reminder-web** (Fastify + SPA statis). Volume session WhatsApp **hanya** dipasang pada worker.
+Panduan ini menjalankan stack reminder dengan `docker compose`: **scheduler** (enqueue + HTTP), **worker** (Baileys + konsumer antrian), dan **reminder-web** (Fastify + SPA statis). PostgreSQL dan Redis memakai instance bersama di repo `infrastructure` (`storage_internal`). Volume session WhatsApp **hanya** dipasang pada worker.
 
 ---
 
@@ -11,14 +11,29 @@ Panduan ini menjalankan stack reminder dengan `docker compose`: PostgreSQL, Redi
   - `3000` → scheduler health endpoint
   - `3001` → worker health endpoint (dipetakan dari container port `3000`)
   - `3002` → **reminder-web** (dashboard + REST, container port `3000`)
-- Untuk PostgreSQL eksternal, hapus service `postgres` dari compose dan override `DATABASE_URL` ke host eksternal.
+- Postgres/Redis eksternal lain: set `DATABASE_URL` / `REDIS_URL` di `.env` (lihat `docker-compose.coolify.yml` untuk pola serupa).
 
 ---
 
-## 2. Siapkan environment file
+## 2. Shared storage (infrastructure)
 
 ```bash
-cp .env.example .env
+docker network create storage_internal   # sekali saja
+cd ../infrastructure
+cp storage/postgres/.env.example storage/postgres/.env   # jika belum
+cp storage/redis/.env.example storage/redis/.env
+# Samakan REDIS_PASSWORD di storage/redis/.env dengan REDIS_URL di app
+make up-storage
+```
+
+Database `new_reminder` dan role `new_reminder` dibuat lewat `POSTGRES_MULTIPLE_DATABASES` / `POSTGRES_APP_USERS` di `storage/postgres/.env`. Jika volume Postgres sudah ada sebelumnya, buat manual: `make postgres-psql` → `CREATE DATABASE new_reminder;` (+ role jika perlu).
+
+---
+
+## 3. Siapkan environment file
+
+```bash
+cp .env.docker.example .env
 ```
 
 Edit `.env` dan isi minimal:
@@ -28,18 +43,16 @@ Edit `.env` dan isi minimal:
 | `PRIMARY_ADMIN` | Nomor WhatsApp admin utama (format `628xxxx`) |
 | `BOT_PHONE` | Nomor bot (opsional, tapi direkomendasikan) |
 | `HEALTH_TOKEN` | Token untuk mengamankan endpoint health di produksi |
-| `DATABASE_URL` | Diabaikan untuk container — di-override dari `docker-compose.yml` |
-| `REDIS_URL` | Diabaikan untuk container — di-override ke `redis://redis:6379` |
+| `DATABASE_URL` | `postgresql://new_reminder:reminder@postgres:5432/new_reminder` (host `postgres` = shared di Docker) |
+| `REDIS_URL` | `redis://:<password>@redis:6379/2` — password sama dengan `storage/redis/.env`; DB index `2` khusus app ini |
 | `WEB_JWT_ACCESS_SECRET` / `WEB_JWT_REFRESH_SECRET` | **Wajib** jika menjalankan `reminder-web` — masing-masing ≥32 karakter |
 | `WEB_TRUST_PROXY` | `true` di compose untuk web (reverse proxy) |
-
-> **Kredensial database compose:** `docker-compose.yml` menggunakan `postgresql://reminder:reminder@postgres:5432/new_reminder`. Variabel `DATABASE_URL` dan `REDIS_URL` di `.env` hanya berlaku saat menjalankan lokal tanpa Docker.
 
 Variabel `REMINDER_ROLE` sudah diset per service di compose (`scheduler` / `worker` / `web`); tidak perlu di `.env`.
 
 ---
 
-## 3. Build dan jalankan
+## 4. Build dan jalankan
 
 ```bash
 docker compose up -d --build
@@ -67,12 +80,72 @@ docker compose logs -f reminder-worker
    docker compose logs -f reminder-worker
    ```
 2. QR code muncul di log — scan dengan WhatsApp yang akan dipakai sebagai bot.
+   Jika memakai pairing code, set `BAILEYS_PAIRING_CODE=true` dan `BAILEYS_PAIRING_PHONE=628...`, lalu masukkan field `pairingCode` dari log di WhatsApp **Linked Devices → Link with phone number**.
 3. Session auth tersimpan di volume `baileys_auth` yang **hanya** dipasang pada worker.
 4. Setelah scan berhasil, `/readyz` worker akan mengembalikan `200`.
 
 ---
 
-## 5. Operasional harian
+## 5. Persistensi session WhatsApp
+
+Path auth Baileys di container adalah `/app/.baileys_auth` saat `BAILEYS_AUTH_DIR=.baileys_auth`. Path ini wajib dipasang ke storage persisten. Jika storage berubah atau terhapus setiap redeploy, worker akan meminta QR/pairing code lagi.
+
+Compose default sudah memakai named volume:
+
+```yaml
+services:
+  reminder-worker:
+    volumes:
+      - baileys_auth:/app/.baileys_auth
+
+volumes:
+  baileys_auth:
+```
+
+Checklist deployment:
+
+- Jangan gunakan `docker compose down -v` untuk update rutin. Flag `-v` menghapus volume auth.
+- Jangan mengganti nama project/stack Compose tanpa restore volume lama. Nama volume biasanya memakai prefix project, misalnya `new-reminder_baileys_auth`.
+- Pastikan volume hanya dipasang di `reminder-worker`, bukan scheduler atau web.
+- Backup volume sebelum migrasi server.
+
+Jika CI/CD sering membuat nama stack baru, gunakan external volume yang namanya tetap:
+
+```bash
+docker volume create new_reminder_baileys_auth
+```
+
+```yaml
+services:
+  reminder-worker:
+    volumes:
+      - new_reminder_baileys_auth:/app/.baileys_auth
+
+volumes:
+  new_reminder_baileys_auth:
+    external: true
+```
+
+Untuk single server, bind mount host juga bisa dipakai:
+
+```yaml
+services:
+  reminder-worker:
+    volumes:
+      - /opt/new-reminder/baileys_auth:/app/.baileys_auth
+```
+
+Siapkan direktori host:
+
+```bash
+sudo mkdir -p /opt/new-reminder/baileys_auth
+sudo chown -R 1000:1000 /opt/new-reminder/baileys_auth
+sudo chmod 700 /opt/new-reminder/baileys_auth
+```
+
+---
+
+## 6. Operasional harian
 
 Restart layanan (mis. setelah update config):
 
@@ -99,9 +172,11 @@ Stop dan hapus semua data (termasuk volume):
 docker compose down -v
 ```
 
+Perintah `down -v` juga menghapus session WhatsApp. Gunakan hanya jika memang ingin login ulang.
+
 ---
 
-## 6. Health check dan observability
+## 7. Health check dan observability
 
 | URL | Keterangan |
 |-----|------------|
@@ -138,7 +213,7 @@ Hentikan: `docker compose down`.
 
 ---
 
-## 7. Backup & restore session WhatsApp
+## 8. Backup & restore session WhatsApp
 
 Volume penting: `baileys_auth` (hanya worker), `postgres_data`, `redis_data`.
 
@@ -164,7 +239,7 @@ docker run --rm \
 
 ---
 
-## 8. Troubleshooting
+## 9. Troubleshooting
 
 **Worker terus restart / tidak pernah ready:**
 - Pastikan QR sudah di-scan. Cek log: `docker compose logs -f reminder-worker`.
@@ -172,6 +247,7 @@ docker run --rm \
 
 **QR tidak muncul di log:**
 - Pastikan `BAILEYS_PRINT_QR_IN_TERMINAL=true` di `.env`.
+- Jika memakai pairing code, set `BAILEYS_PAIRING_CODE=true` dan `BAILEYS_PAIRING_PHONE=628...`; lalu cek field `pairingCode` di log worker.
 - Hapus volume auth lama jika session korup: `docker volume rm new-reminder_baileys_auth` lalu `docker compose up -d`.
 
 **Database migration gagal saat startup:**
@@ -183,17 +259,17 @@ docker run --rm \
 
 ---
 
-## 9. Coolify (PostgreSQL & Redis terpisah)
+## 10. Coolify (PostgreSQL & Redis terpisah)
 
 Gunakan [`docker-compose.coolify.yml`](../docker-compose.coolify.yml) bila Postgres dan Redis **bukan** service di `docker-compose.yml`, melainkan resource terpisah di Coolify (atau host lain) dalam **project / jaringan Docker yang sama** sehingga hostname di connection string bisa dijangkau dari container `reminder-scheduler`, `reminder-worker`, dan `reminder-web`.
 
-### 9.1. Resource di Coolify
+### 10.1. Resource di Coolify
 
 1. Dalam satu project, buat **PostgreSQL** dan **Redis** (resource bawaan Coolify).
 2. Buat resource **Docker Compose** → arahkan ke repo ini.
 3. Set **Compose file** ke `docker-compose.coolify.yml` (bukan `docker-compose.yml` default).
 
-### 9.2. Environment & `.env`
+### 10.2. Environment & `.env`
 
 - Isi **DATABASE_URL** dan **REDIS_URL** dengan connection string **internal** dari dashboard Coolify (host biasanya nama service Postgres/Redis di jaringan project, bukan `postgres` / `redis` dari compose lama).
 - Variabel lain mengikuti `.env.example` (`PRIMARY_ADMIN`, `WEB_JWT_*`, `HEALTH_TOKEN`, `WEB_COOKIE_SECURE=true` di belakang HTTPS, `BAILEYS_PRINT_QR_IN_TERMINAL=true`, dll.).
@@ -201,13 +277,13 @@ Gunakan [`docker-compose.coolify.yml`](../docker-compose.coolify.yml) bila Postg
 - Untuk uji lokal di luar Coolify, Anda tetap bisa menyimpan nilai yang sama di `.env`; Docker Compose akan membaca `.env` di direktori kerja untuk substitusi `${VAR}`.
 - Pastikan **ketiga** service aplikasi memakai **URL yang sama** ke satu Postgres dan satu Redis (satu database logic untuk scheduler, worker, dan web).
 
-### 9.3. Jaringan & urutan start
+### 10.3. Jaringan & urutan start
 
 - Resource Compose harus **terhubung** ke jaringan yang sama dengan Postgres/Redis (di Coolify biasanya otomatis dalam satu project; jika tidak, ikuti dokumentasi Coolify untuk “linked database” / network bersama).
 - Tidak ada `depends_on` ke Postgres/Redis: deploy dulu DB + Redis, lalu stack aplikasi; `restart: unless-stopped` membantu jika aplikasi start sedikit lebih dulu dari DB.
 - `reminder-scheduler` dan `reminder-worker` sengaja hanya `expose` port `3000` secara internal. Publish ke internet cukup untuk `reminder-web` lewat ingress/domain Coolify.
 
-### 9.4. Migrasi & admin web
+### 10.4. Migrasi & admin web
 
 ```bash
 docker compose -f docker-compose.coolify.yml exec reminder-scheduler npx prisma migrate deploy
@@ -217,12 +293,12 @@ docker compose -f docker-compose.coolify.yml exec reminder-web \
 
 Sesuaikan perintah jika Coolify menjalankan compose dari path lain (gunakan UI **Execute Command** pada container yang setara). Di Coolify, domain publik biasanya diarahkan hanya ke service `reminder-web` pada port container `3000`.
 
-### 9.5. Volume & backup
+### 10.5. Volume & backup
 
-- Volume **`baileys_auth`** tetap hanya pada worker — backup/restore session WhatsApp sama seperti [§ 7](#7-backup--restore-session-whatsapp); ganti prefix volume jika nama project/stack Coolify berbeda (`docker volume ls`).
+- Volume **`baileys_auth`** tetap hanya pada worker — backup/restore session WhatsApp sama seperti [§ 8](#8-backup--restore-session-whatsapp); ganti prefix volume jika nama project/stack Coolify berbeda (`docker volume ls`).
 - Data Postgres/Redis dikelola Coolify — backup lewat fitur backup resource Coolify, bukan volume `postgres_data` / `redis_data` dari compose default.
 
-### 9.6. Uji lokal (opsional)
+### 10.6. Uji lokal (opsional)
 
 Dengan Postgres & Redis sudah jalan dan `DATABASE_URL` / `REDIS_URL` di `.env` mengarah ke mereka:
 
@@ -233,7 +309,7 @@ docker compose -f docker-compose.coolify.yml ps
 
 ---
 
-## 10. Jalankan lokal tanpa Docker (split proses)
+## 11. Jalankan lokal tanpa Docker (split proses)
 
 Pastikan Postgres dan Redis sudah berjalan lokal, lalu:
 

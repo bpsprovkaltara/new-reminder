@@ -213,7 +213,7 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
     },
     {
       connection: duplicateRedis(),
-      concurrency: 1,
+      concurrency: Math.max(1, env.OUTBOUND_CONCURRENCY),
     },
   );
   workerInstance.on('failed', (job, err) => {

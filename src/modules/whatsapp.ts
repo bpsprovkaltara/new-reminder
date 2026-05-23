@@ -30,6 +30,9 @@ const BASE_RECONNECT_MS = 15000;
 let reconnectTimer: NodeJS.Timeout | null = null;
 let reconnectBusy = false;
 let saveCredsRef: (() => Promise<void>) | null = null;
+let lastPairingCode: string | null = null;
+let lastPairingPhone: string | null = null;
+let lastPairingGeneratedAt: string | null = null;
 const readyCallbacks = new Set<() => Promise<void> | void>();
 const messageCallbacks = new Set<(message: IncomingMessage) => Promise<void> | void>();
 let socketGeneration = 0;
@@ -68,6 +71,21 @@ function outboundJitterMs(): number {
   const max = Math.max(0, env.OUTBOUND_JITTER_MS);
   if (max === 0) return 0;
   return Math.floor(Math.random() * (max + 1));
+}
+
+function normalizePairingPhone(phone: string): string | null {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return null;
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  return digits;
+}
+
+function getPairingPhone(): string | null {
+  return normalizePairingPhone(env.BAILEYS_PAIRING_PHONE || env.BOT_PHONE);
+}
+
+function shouldRequestPairingCode(): boolean {
+  return env.BAILEYS_PAIRING_CODE && getPairingPhone() !== null;
 }
 
 function runOutboundQueue(): void {
@@ -334,12 +352,15 @@ async function connectSocket(): Promise<WASocket> {
     if (generation !== socketGeneration) return;
     const { connection, lastDisconnect, qr } = update;
 
-    if (qr && env.BAILEYS_PRINT_QR_IN_TERMINAL) {
+    if (qr && env.BAILEYS_PRINT_QR_IN_TERMINAL && !shouldRequestPairingCode()) {
       qrcode.generate(qr, { small: true });
     }
 
     if (connection === 'open') {
       isReady = true;
+      lastPairingCode = null;
+      lastPairingPhone = null;
+      lastPairingGeneratedAt = null;
       reconnectAttempts = 0;
       reconnectBusy = false;
       metrics.reconnectSuccess.inc();
@@ -415,6 +436,28 @@ async function connectSocket(): Promise<WASocket> {
       }
     }
   });
+
+  if (env.BAILEYS_PAIRING_CODE && !sock.authState.creds.registered) {
+    const phone = getPairingPhone();
+    if (!phone) {
+      logger.warn(
+        '[WhatsApp] BAILEYS_PAIRING_CODE enabled but BAILEYS_PAIRING_PHONE/BOT_PHONE is empty; QR login remains available when enabled',
+      );
+    } else {
+      try {
+        const pairingCode = await sock.requestPairingCode(phone);
+        lastPairingCode = pairingCode;
+        lastPairingPhone = phone;
+        lastPairingGeneratedAt = new Date().toISOString();
+        logger.warn(
+          { phone, pairingCode },
+          '[WhatsApp] Pairing code generated; open WhatsApp Linked Devices > Link with phone number',
+        );
+      } catch (error) {
+        logger.error({ error, phone }, '[WhatsApp] Failed requesting pairing code; QR login remains available when enabled');
+      }
+    }
+  }
 
   return sock;
 }
@@ -546,6 +589,20 @@ function getOutboundQueueDepth(): number {
   return outboundQueue.length;
 }
 
+function getPairingStatus(): {
+  enabled: boolean;
+  phone: string | null;
+  code: string | null;
+  generatedAt: string | null;
+} {
+  return {
+    enabled: env.BAILEYS_PAIRING_CODE,
+    phone: lastPairingPhone ?? getPairingPhone(),
+    code: lastPairingCode,
+    generatedAt: lastPairingGeneratedAt,
+  };
+}
+
 async function shutdown(): Promise<void> {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;
@@ -572,6 +629,7 @@ export const wa = {
   getReconnectAttempts,
   getOutboundQueueDepth,
   getAdminPhone,
+  getPairingStatus,
   sendMessage,
   sendStatus,
   sendToAdmins,
@@ -583,4 +641,3 @@ export const _test = {
   reconnectDelayMs,
   getSocketGeneration: () => socketGeneration,
 };
-
