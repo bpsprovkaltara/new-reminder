@@ -103,8 +103,10 @@ BullMQ stores jobs in Redis, giving durable, at-least-once delivery semantics. J
 Splitting scheduler, worker, and web into independent processes allows each to scale horizontally on its own axis:
 
 - The scheduler is a single-leader process (only one instance should enqueue per minute to avoid duplicate jobs; BullMQ job ID deduplication provides a safety net).
-- Multiple worker instances can run in parallel — the Redis-backed throttle ensures per-phone ordering is respected across instances.
+- Queue processing is designed for multiple worker instances, and the Redis-backed throttle preserves per-phone ordering across processes. In production with a single WhatsApp bot account, run only one Baileys-owning `reminder-worker` unless each worker has a separate auth directory and WhatsApp account.
 - The web role is stateless and can be scaled or deployed independently of the WhatsApp connection.
+
+The WhatsApp Baileys session is the exception to stateless worker design. Only one process should own the mounted auth directory at `/app/.baileys_auth`, and that directory must be backed by persistent storage so redeploys do not force QR/pairing login again.
 
 ### Why Prisma
 

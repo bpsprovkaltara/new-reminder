@@ -81,7 +81,7 @@ docker compose logs -f reminder-worker
    ```
 2. QR code muncul di log — scan dengan WhatsApp yang akan dipakai sebagai bot.
    Jika memakai pairing code, set `BAILEYS_PAIRING_CODE=true` dan `BAILEYS_PAIRING_PHONE=628...`, lalu masukkan field `pairingCode` dari log di WhatsApp **Linked Devices → Link with phone number**.
-3. Session auth tersimpan di volume `baileys_auth` yang **hanya** dipasang pada worker.
+3. Session auth tersimpan di storage yang dipasang ke `/app/.baileys_auth` dan **hanya** dipasang pada worker.
 4. Setelah scan berhasil, `/readyz` worker akan mengembalikan `200`.
 
 ---
@@ -126,7 +126,7 @@ volumes:
     external: true
 ```
 
-Untuk single server, bind mount host juga bisa dipakai:
+Untuk single server dan Coolify, bind mount host lebih stabil karena path host tidak bergantung pada prefix nama stack Compose:
 
 ```yaml
 services:
@@ -139,9 +139,36 @@ Siapkan direktori host:
 
 ```bash
 sudo mkdir -p /opt/new-reminder/baileys_auth
-sudo chown -R 1000:1000 /opt/new-reminder/baileys_auth
 sudo chmod 700 /opt/new-reminder/baileys_auth
 ```
+
+Image saat ini menjalankan proses Node sebagai `root`, jadi direktori `root:root` dengan mode `700` cukup. Jika Dockerfile nanti memakai `USER node`, tambahkan:
+
+```bash
+sudo chown -R 1000:1000 /opt/new-reminder/baileys_auth
+```
+
+Jika session lama sudah ada di named volume, migrasikan dulu sebelum mengganti compose ke bind mount:
+
+```bash
+docker volume ls | grep baileys
+docker compose stop reminder-worker
+sudo mkdir -p /opt/new-reminder/baileys_auth
+docker run --rm \
+  -v new-reminder_baileys_auth:/from:ro \
+  -v /opt/new-reminder/baileys_auth:/to \
+  alpine sh -c "cd /from && tar cf - . | tar xf - -C /to"
+sudo chmod 700 /opt/new-reminder/baileys_auth
+docker compose up -d --build reminder-worker
+```
+
+Ganti `new-reminder_baileys_auth` dengan nama volume nyata dari `docker volume ls`. Setelah deploy, cek isi mount:
+
+```bash
+docker compose exec reminder-worker sh -c "ls -la /app/.baileys_auth"
+```
+
+Jika QR muncul lagi setelah migrasi, biasanya folder host kosong, path mount salah, atau worker berjalan sebelum isi volume lama disalin.
 
 ---
 
@@ -215,7 +242,7 @@ Hentikan: `docker compose down`.
 
 ## 8. Backup & restore session WhatsApp
 
-Volume penting: `baileys_auth` (hanya worker), `postgres_data`, `redis_data`.
+Volume penting: `baileys_auth` (hanya worker), `postgres_data`, `redis_data`. Jika memakai bind mount host untuk WhatsApp, backup path host `/opt/new-reminder/baileys_auth` sebagai pengganti volume `baileys_auth`.
 
 **Backup session WhatsApp:**
 
@@ -237,6 +264,20 @@ docker run --rm \
 
 > **Prefix volume:** Sesuaikan `new-reminder_` jika nama direktori project berbeda — Docker Compose menggunakan nama direktori sebagai prefix volume secara default. Cek dengan `docker volume ls`.
 
+**Backup bind mount host:**
+
+```bash
+sudo tar czf baileys_auth_backup.tar.gz -C /opt/new-reminder/baileys_auth .
+```
+
+**Restore bind mount host:**
+
+```bash
+sudo mkdir -p /opt/new-reminder/baileys_auth
+sudo tar xzf baileys_auth_backup.tar.gz -C /opt/new-reminder/baileys_auth
+sudo chmod 700 /opt/new-reminder/baileys_auth
+```
+
 ---
 
 ## 9. Troubleshooting
@@ -248,7 +289,7 @@ docker run --rm \
 **QR tidak muncul di log:**
 - Pastikan `BAILEYS_PRINT_QR_IN_TERMINAL=true` di `.env`.
 - Jika memakai pairing code, set `BAILEYS_PAIRING_CODE=true` dan `BAILEYS_PAIRING_PHONE=628...`; lalu cek field `pairingCode` di log worker.
-- Hapus volume auth lama jika session korup: `docker volume rm new-reminder_baileys_auth` lalu `docker compose up -d`.
+- Hapus storage auth lama hanya jika session korup atau memang ingin login ulang: `docker volume rm new-reminder_baileys_auth` untuk named volume, atau kosongkan `/opt/new-reminder/baileys_auth` untuk bind mount host, lalu `docker compose up -d`.
 
 **Database migration gagal saat startup:**
 - Jalankan migrasi manual: `docker compose exec reminder-scheduler npx prisma migrate deploy`
@@ -295,7 +336,10 @@ Sesuaikan perintah jika Coolify menjalankan compose dari path lain (gunakan UI *
 
 ### 10.5. Volume & backup
 
-- Volume **`baileys_auth`** tetap hanya pada worker — backup/restore session WhatsApp sama seperti [§ 8](#8-backup--restore-session-whatsapp); ganti prefix volume jika nama project/stack Coolify berbeda (`docker volume ls`).
+- Storage session WhatsApp tetap hanya pada worker. Untuk Coolify, rekomendasi produksi adalah bind mount host: source `/opt/new-reminder/baileys_auth`, destination `/app/.baileys_auth`, mode read-write.
+- Jika memakai storage UI Coolify, buat persistent storage pada service `reminder-worker` saja. Jangan pasang ke `reminder-scheduler` atau `reminder-web`.
+- Jika sebelumnya memakai named volume **`baileys_auth`**, migrasikan isinya ke bind mount host dengan langkah di [§ 5](#5-persistensi-session-whatsapp) sebelum deploy ulang.
+- Backup/restore session WhatsApp sama seperti [§ 8](#8-backup--restore-session-whatsapp). Untuk named volume, ganti prefix volume jika nama project/stack Coolify berbeda (`docker volume ls`). Untuk bind mount host, backup `/opt/new-reminder/baileys_auth`.
 - Data Postgres/Redis dikelola Coolify — backup lewat fitur backup resource Coolify, bukan volume `postgres_data` / `redis_data` dari compose default.
 
 ### 10.6. Uji lokal (opsional)

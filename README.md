@@ -118,9 +118,9 @@ Services and ports:
 | `reminder-worker` | 3001 | Baileys + queue consumer |
 | `reminder-web` | 3002 | Fastify REST API + SPA |
 
-See [`docs/deployment.md`](docs/deployment.md) for the full Docker deployment guide including QR scan procedure and rolling updates.
+See [`docs/deployment.md`](docs/deployment.md) for the full Docker deployment guide including QR scan procedure, persistent WhatsApp session storage, and rolling updates.
 
-For **Coolify** (or any external Postgres/Redis), use [`docker-compose.coolify.yml`](docker-compose.coolify.yml) and [`docs/docker-deployment.md`](docs/docker-deployment.md#9-coolify-postgresql--redis-terpisah) § Coolify.
+For **Coolify** (or any external Postgres/Redis), use [`docker-compose.coolify.yml`](docker-compose.coolify.yml) and [`docs/docker-deployment.md`](docs/docker-deployment.md#10-coolify-postgresql--redis-terpisah) § Coolify. For production Coolify deploys, mount a host directory such as `/opt/new-reminder/baileys_auth` to `/app/.baileys_auth` on `reminder-worker` so the WhatsApp session survives rebuilds and stack recreation.
 
 ## NPM scripts
 
@@ -173,7 +173,7 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `REMINDER_ROLE` | | `all` | `all` \| `scheduler` \| `worker` \| `web` |
 | `PRIMARY_ADMIN` | **yes** | — | Admin WhatsApp number (`62xxx` format) |
 | `BOT_PHONE` | | — | Bot's own number (optional, for self-message filter) |
-| `BAILEYS_AUTH_DIR` | | `.baileys_auth` | WhatsApp session directory |
+| `BAILEYS_AUTH_DIR` | | `.baileys_auth` | WhatsApp session directory inside the worker container; mount it to persistent storage, usually `/app/.baileys_auth` |
 | `BAILEYS_PRINT_QR_IN_TERMINAL` | | `true` | Print QR code in terminal on startup |
 | `BAILEYS_PAIRING_CODE` | | `false` | Generate a WhatsApp pairing code instead of using QR when no session exists |
 | `BAILEYS_PAIRING_PHONE` | | — | Bot phone number for pairing code; falls back to `BOT_PHONE` |

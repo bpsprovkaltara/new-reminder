@@ -8,7 +8,7 @@
 | Local       | Single machine, `npm run dev` monolith  | Uses `.env`, Baileys QR in terminal                                     |
 | Staging     | Docker Compose on a VPS                 | Mirrors production config; used for testing migrations and new features |
 | Production  | Docker Compose on a VPS (or equivalent) | All roles separated; TLS via reverse proxy; `WEB_COOKIE_SECURE=true`    |
-| Coolify     | `docker-compose.coolify.yml` + managed Postgres/Redis in the same project | See [`docker-deployment.md`](docker-deployment.md#9-coolify-postgresql--redis-terpisah) § 9 |
+| Coolify     | `docker-compose.coolify.yml` + managed Postgres/Redis in the same project | See [`docker-deployment.md`](docker-deployment.md#10-coolify-postgresql--redis-terpisah) § 10 |
 
 
 ## Docker Compose full deploy
@@ -89,7 +89,7 @@ docker compose exec reminder-web \
 
 - `REMINDER_ROLE=worker`
 - `PRIMARY_ADMIN`
-- `BAILEYS_AUTH_DIR` — must match the mounted volume path
+- `BAILEYS_AUTH_DIR` — keep `.baileys_auth` unless the mounted path changes; this resolves to `/app/.baileys_auth` inside the container
 - `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run only)
 - `THROTTLE_PROFILE` / `THROTTLE_MIN_MS` / `THROTTLE_JITTER_MS`
 - `OUTBOUND_CONCURRENCY`
@@ -118,7 +118,7 @@ docker compose logs -f reminder-worker
 2. Open WhatsApp on the phone that will act as the bot account.
 3. Go to **Linked Devices → Link a Device**.
 4. Scan the QR code. The log shows `WhatsApp connection open` on success.
-5. Session credentials are written to the `baileys_auth` Docker volume and persist across container restarts.
+5. Session credentials are written to the mounted auth directory (`/app/.baileys_auth` when `BAILEYS_AUTH_DIR=.baileys_auth`) and persist across container restarts as long as the backing volume or bind mount is preserved.
 
 Alternative login without scanning a QR:
 
@@ -135,7 +135,7 @@ If the QR expires before scanning, restart the worker to generate a new one:
 docker compose restart reminder-worker
 ```
 
-To re-link (e.g., after a session reset), delete the auth volume and restart:
+To re-link after a confirmed session reset or compromise, delete the auth storage and restart. Do not run this during normal updates because it intentionally removes the existing WhatsApp session.
 
 ```bash
 docker compose stop reminder-worker
@@ -146,7 +146,9 @@ docker compose start reminder-worker
 
 ## Persisting WhatsApp session across redeploys
 
-The WhatsApp session lives in `BAILEYS_AUTH_DIR` inside the worker container. In Docker, that path must be backed by persistent storage. If the storage is recreated on each CI/CD deployment, Baileys will generate a new QR or pairing code every time.
+The WhatsApp session lives in `BAILEYS_AUTH_DIR` inside the worker container. With the default `BAILEYS_AUTH_DIR=.baileys_auth` and Docker `WORKDIR=/app`, the effective container path is `/app/.baileys_auth`.
+
+That path must be backed by persistent storage. If the storage is recreated on each CI/CD deployment, Baileys will generate a new QR or pairing code every time.
 
 Recommended default:
 
@@ -186,7 +188,7 @@ volumes:
     external: true
 ```
 
-For single-server deployments, a host bind mount is also acceptable:
+For single-server deployments and Coolify, prefer a host bind mount with a stable path. This avoids surprises when Compose or Coolify changes the generated volume prefix:
 
 ```yaml
 services:
@@ -199,9 +201,43 @@ Create and restrict the directory on the host:
 
 ```bash
 sudo mkdir -p /opt/new-reminder/baileys_auth
-sudo chown -R 1000:1000 /opt/new-reminder/baileys_auth
 sudo chmod 700 /opt/new-reminder/baileys_auth
 ```
+
+The current image runs the Node process as `root`, so the commands above are sufficient. If the Dockerfile is later changed to run as the `node` user, also set ownership to UID/GID `1000`:
+
+```bash
+sudo chown -R 1000:1000 /opt/new-reminder/baileys_auth
+```
+
+To migrate an existing session from the old named volume to the host bind mount, stop the worker, copy the volume contents, then redeploy with the bind mount:
+
+```bash
+docker compose stop reminder-worker
+sudo mkdir -p /opt/new-reminder/baileys_auth
+docker run --rm \
+  -v new-reminder_baileys_auth:/from:ro \
+  -v /opt/new-reminder/baileys_auth:/to \
+  alpine sh -c "cd /from && tar cf - . | tar xf - -C /to"
+sudo chmod 700 /opt/new-reminder/baileys_auth
+docker compose up -d --build reminder-worker
+```
+
+Replace `new-reminder_baileys_auth` with the real volume name from `docker volume ls`. Verify the session files are visible inside the worker:
+
+```bash
+docker compose exec reminder-worker sh -c "ls -la /app/.baileys_auth"
+```
+
+For Coolify UI storage, configure a persistent storage entry on the `reminder-worker` service only:
+
+| Field | Value |
+| --- | --- |
+| Source / host path | `/opt/new-reminder/baileys_auth` |
+| Destination / container path | `/app/.baileys_auth` |
+| Mode | Read-write |
+
+Do not attach this storage to `reminder-scheduler` or `reminder-web`.
 
 ## Rolling update procedure
 

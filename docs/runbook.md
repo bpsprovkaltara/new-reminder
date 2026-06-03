@@ -78,10 +78,17 @@ Total HTTP requests to the web role, labeled by `method`, `route`, and `status_c
   ```bash
    docker compose logs --tail=100 reminder-worker | grep -i "connection\|close\|logout"
   ```
-2. If reason is `loggedOut` — the session was terminated from the phone. Re-link is required:
+2. If reason is `loggedOut` — the session was terminated from the phone. Re-link is required. Remove only the WhatsApp auth storage, not database or Redis volumes:
   ```bash
    docker compose stop reminder-worker
    docker volume rm new-reminder_baileys_auth
+   docker compose start reminder-worker
+   docker compose logs -f reminder-worker   # scan the new QR
+  ```
+  If production uses the host bind mount, clear that directory instead of removing a Docker volume:
+  ```bash
+   docker compose stop reminder-worker
+   sudo find /opt/new-reminder/baileys_auth -mindepth 1 -maxdepth 1 -exec rm -rf {} +
    docker compose start reminder-worker
    docker compose logs -f reminder-worker   # scan the new QR
   ```
@@ -245,4 +252,3 @@ Perform monthly, or before any major deployment or schema change.
 - Verify `/readyz` passes on all three roles
 - Review Sentry (if configured) for unacknowledged errors
 - Confirm Prometheus alert rules are firing correctly with a test incident
-

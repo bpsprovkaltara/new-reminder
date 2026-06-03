@@ -58,9 +58,9 @@ npm run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 
 The Baileys auth directory (`BAILEYS_AUTH_DIR`, default `.baileys_auth`) contains session credentials that identify the bot's WhatsApp account. If this directory is leaked, an attacker can impersonate the bot.
 
-- In Docker, the auth directory is mounted as a named volume (`baileys_auth`) accessible only to the worker container.
+- In Docker, the auth directory is mounted as persistent storage accessible only to the worker container. Production Coolify/single-server deploys should prefer a stable host bind mount such as `/opt/new-reminder/baileys_auth:/app/.baileys_auth`; named volumes are acceptable only when the Compose project/stack name is stable.
 - Never commit `.baileys_auth/` — it is listed in `.gitignore`.
-- Restrict filesystem permissions: the directory should be readable only by the user running the worker process.
+- Restrict filesystem permissions: the directory should be readable only by the user running the worker process. For the current Docker image, `chmod 700 /opt/new-reminder/baileys_auth` is sufficient; if the container is changed to run as `node`, set ownership to UID/GID `1000`.
 - If the session is compromised, log out from WhatsApp linked devices and delete the auth directory to force a new QR scan.
 
 ### Rate limiting
@@ -93,4 +93,3 @@ The web dashboard uses a double-submit cookie pattern:
 - If a previously used token in a family is presented again (replay attack), the entire family is immediately revoked, invalidating all sessions for that admin.
 - Refresh tokens are stored as SHA-256 hashes (`token_hash`) in `admin_refresh_tokens`. The plaintext token is never persisted.
 - Tokens expire after `WEB_REFRESH_TOKEN_TTL_SECONDS` (default 604 800 s = 7 days). In high-security environments, reduce this value.
-

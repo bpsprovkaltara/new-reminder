@@ -111,6 +111,8 @@ Entry: `src/index.ts`.
   - `**worker**`: Baileys + `**startReminderWorker**` setelah `**onReady**`.
   - `**web**`: `**bootWebOnly()**` — Fastify di `src/web/server.ts` (REST `/api/v1/*`, cookie JWT admin, API key, CSRF untuk mutasi admin); readiness **PostgreSQL + Redis** saja (tanpa Baileys).
 
+Session Baileys dibaca dari `BAILEYS_AUTH_DIR` (`.baileys_auth` secara default). Di Docker, path efektifnya adalah `/app/.baileys_auth`; path ini harus dipasang ke storage persisten dan hanya dimiliki oleh satu proses `worker`.
+
 ### 3.2 Alur pesan masuk (WhatsApp → database)
 
 ```mermaid
@@ -258,4 +260,3 @@ erDiagram
 - Migrasi data: `docs/data-migration.md`
 
 ---
-

@@ -156,6 +156,17 @@ docker compose start reminder-worker
 docker compose logs -f reminder-worker   # wait for QR
 ```
 
+If the environment uses a host bind mount for the session, clear the mounted directory instead of removing a Docker volume:
+
+```bash
+docker compose stop reminder-worker
+sudo find /opt/new-reminder/baileys_auth -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+docker compose start reminder-worker
+docker compose logs -f reminder-worker   # wait for QR
+```
+
+Do not clear `.baileys_auth`, `baileys_auth`, or `/opt/new-reminder/baileys_auth` during a normal rebuild. Those paths contain the WhatsApp linked-device session.
+
 ### Checking BullMQ queue state
 
 Use `redis-cli` to inspect the queue directly:

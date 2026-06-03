@@ -33,6 +33,7 @@ let saveCredsRef: (() => Promise<void>) | null = null;
 let lastPairingCode: string | null = null;
 let lastPairingPhone: string | null = null;
 let lastPairingGeneratedAt: string | null = null;
+let pairingRequestGeneration = 0;
 const readyCallbacks = new Set<() => Promise<void> | void>();
 const messageCallbacks = new Set<(message: IncomingMessage) => Promise<void> | void>();
 let socketGeneration = 0;
@@ -86,6 +87,51 @@ function getPairingPhone(): string | null {
 
 function shouldRequestPairingCode(): boolean {
   return env.BAILEYS_PAIRING_CODE && getPairingPhone() !== null;
+}
+
+async function clearFailedPairingCredentials(currentSock: WASocket): Promise<void> {
+  if (currentSock.authState.creds.registered) return;
+  currentSock.authState.creds.pairingCode = undefined;
+  delete currentSock.authState.creds.me;
+  lastPairingCode = null;
+  lastPairingGeneratedAt = null;
+  pairingRequestGeneration = 0;
+  if (saveCredsRef) await saveCredsRef();
+}
+
+async function requestPairingCodeForSocket(generation: number): Promise<void> {
+  const currentSock = sock;
+  if (!currentSock || generation !== socketGeneration || currentSock.authState.creds.registered) return;
+  if (!env.BAILEYS_PAIRING_CODE || pairingRequestGeneration === generation) return;
+
+  const phone = getPairingPhone();
+  if (!phone) {
+    pairingRequestGeneration = generation;
+    logger.warn(
+      '[WhatsApp] BAILEYS_PAIRING_CODE enabled but BAILEYS_PAIRING_PHONE/BOT_PHONE is empty; QR login remains available when enabled',
+    );
+    return;
+  }
+
+  pairingRequestGeneration = generation;
+  lastPairingPhone = phone;
+  try {
+    const pairingCode = await currentSock.requestPairingCode(phone);
+    if (generation !== socketGeneration) return;
+    lastPairingCode = pairingCode;
+    lastPairingGeneratedAt = new Date().toISOString();
+    logger.warn(
+      { phone, pairingCode },
+      '[WhatsApp] Pairing code generated; open WhatsApp Linked Devices > Link with phone number',
+    );
+  } catch (error) {
+    if (generation !== socketGeneration) return;
+    lastPairingCode = null;
+    lastPairingGeneratedAt = null;
+    pairingRequestGeneration = 0;
+    await clearFailedPairingCredentials(currentSock);
+    logger.error({ error, phone }, '[WhatsApp] Failed requesting pairing code; QR login remains available when enabled');
+  }
 }
 
 function runOutboundQueue(): void {
@@ -352,8 +398,12 @@ async function connectSocket(): Promise<WASocket> {
     if (generation !== socketGeneration) return;
     const { connection, lastDisconnect, qr } = update;
 
-    if (qr && env.BAILEYS_PRINT_QR_IN_TERMINAL && !shouldRequestPairingCode()) {
-      qrcode.generate(qr, { small: true });
+    if (qr) {
+      if (shouldRequestPairingCode()) {
+        void requestPairingCodeForSocket(generation);
+      } else if (env.BAILEYS_PRINT_QR_IN_TERMINAL) {
+        qrcode.generate(qr, { small: true });
+      }
     }
 
     if (connection === 'open') {
@@ -361,6 +411,7 @@ async function connectSocket(): Promise<WASocket> {
       lastPairingCode = null;
       lastPairingPhone = null;
       lastPairingGeneratedAt = null;
+      pairingRequestGeneration = 0;
       reconnectAttempts = 0;
       reconnectBusy = false;
       metrics.reconnectSuccess.inc();
@@ -413,11 +464,20 @@ async function connectSocket(): Promise<WASocket> {
         return;
       }
       if (statusCode === DisconnectReason.loggedOut) {
+        if (env.BAILEYS_PAIRING_CODE && sock && !sock.authState.creds.registered) {
+          logger.warn({ statusCode }, '[WhatsApp] Pairing session rejected before registration; clearing stale pairing state');
+          await clearFailedPairingCredentials(sock);
+          scheduleReconnect();
+          return;
+        }
         logger.error({ statusCode }, '[WhatsApp] Logged out (401); queue worker paused; alerting');
         void postLogoutAlert(
           `WhatsApp session logged out (401) at ${getCurrentTime()}. Re-authenticate manually; auto QR is disabled.`,
         );
         return;
+      }
+      if (env.BAILEYS_PAIRING_CODE && sock && !sock.authState.creds.registered) {
+        await clearFailedPairingCredentials(sock);
       }
       scheduleReconnect();
     }
@@ -436,28 +496,6 @@ async function connectSocket(): Promise<WASocket> {
       }
     }
   });
-
-  if (env.BAILEYS_PAIRING_CODE && !sock.authState.creds.registered) {
-    const phone = getPairingPhone();
-    if (!phone) {
-      logger.warn(
-        '[WhatsApp] BAILEYS_PAIRING_CODE enabled but BAILEYS_PAIRING_PHONE/BOT_PHONE is empty; QR login remains available when enabled',
-      );
-    } else {
-      try {
-        const pairingCode = await sock.requestPairingCode(phone);
-        lastPairingCode = pairingCode;
-        lastPairingPhone = phone;
-        lastPairingGeneratedAt = new Date().toISOString();
-        logger.warn(
-          { phone, pairingCode },
-          '[WhatsApp] Pairing code generated; open WhatsApp Linked Devices > Link with phone number',
-        );
-      } catch (error) {
-        logger.error({ error, phone }, '[WhatsApp] Failed requesting pairing code; QR login remains available when enabled');
-      }
-    }
-  }
 
   return sock;
 }
