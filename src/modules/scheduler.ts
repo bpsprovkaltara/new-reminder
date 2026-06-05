@@ -199,6 +199,11 @@ async function processDueAutoResends(): Promise<void> {
   const dueRows = await db.getDueAutoResendStates(nowIso);
   for (const row of dueRows) {
     const reminderId = row.reminder_id ?? 'absen_pagi';
+    const onLeave = await db.getActiveLeaves(row.phone, row.date);
+    if (onLeave.length > 0) {
+      await db.removeAutoResendState(row.phone, row.date, reminderId);
+      continue;
+    }
     const attendance = await db.getReminderCompletion(row.phone, reminderId, row.date);
     if (attendance) {
       await db.removeAutoResendState(row.phone, row.date, reminderId);
@@ -286,7 +291,11 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
   const healthMinute = `${String(env.HEALTH_REPORT_HOUR).padStart(2, '0')}:${String(env.HEALTH_REPORT_MINUTE).padStart(2, '0')}`;
   if (currentMinute === healthMinute && lastHealthReportDate !== currentDate) {
     lastHealthReportDate = currentDate;
-    const stats = await db.getUserStatsForDate(currentDate);
+    const [stats, deliveryStats] = await Promise.all([
+      db.getUserStatsForDate(currentDate),
+      db.countDeliveriesByDateStatus(currentDate),
+    ]);
+    const deliveryMap = new Map(deliveryStats.map((d) => [d.status, d.count]));
     const report = defaults.MESSAGES.DAILY_HEALTH_REPORT
       .replace('{date}', currentDate)
       .replace('{time}', getCurrentTime())
@@ -298,6 +307,10 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
       .replace('{total_users}', String(stats.totalUsers))
       .replace('{active_users}', String(stats.activeUsers))
       .replace('{on_leave}', String(stats.onLeaveToday))
+      .replace('{sent_count}', String(deliveryMap.get('SENT') ?? 0))
+      .replace('{failed_count}', String(deliveryMap.get('FAILED') ?? 0))
+      .replace('{expired_count}', String(deliveryMap.get('EXPIRED') ?? 0))
+      .replace('{skipped_count}', String(deliveryMap.get('SKIPPED') ?? 0))
       .replace(
         '{completion_summary}',
         stats.completionSummary.length > 0

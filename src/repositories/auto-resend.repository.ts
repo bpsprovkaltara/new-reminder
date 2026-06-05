@@ -88,6 +88,17 @@ export async function removeAutoResend(
   });
 }
 
+export async function clearForPeriod(
+  prisma: PrismaClient,
+  phone: string,
+  startDate: string,
+  endDate: string,
+): Promise<void> {
+  await prisma.autoResendState.deleteMany({
+    where: { phone, date: { gte: startDate, lte: endDate } },
+  });
+}
+
 export async function deleteAutoResendOlderThan(prisma: PrismaClient, currentDate: string): Promise<void> {
   await prisma.autoResendState.deleteMany({
     where: { date: { lt: currentDate } },

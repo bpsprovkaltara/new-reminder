@@ -211,6 +211,7 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `WEB_LOGIN_RATE_TIME_WINDOW_MS` | | `60000` | Rate limit window for login (ms) |
 | `SENTRY_DSN_WEB` | | — | Sentry DSN for the web role process |
 | `WORKER_HEALTH_URL` | | `http://reminder-worker:3000` | Internal URL used by the scheduler to check worker health |
+| `FAILURE_ALERT_COOLDOWN_MS` | | `600000` | Minimum gap between delivery failure WhatsApp alerts to admin (ms) |
 
 ## WhatsApp commands
 

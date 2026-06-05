@@ -390,7 +390,7 @@ async function handleLeaveApproval(
     return;
   }
   if (action === 'leave_no') {
-    await db.setLeaveStatus(leaveId, 'cancelled');
+    await db.setLeaveStatus(leaveId, 'rejected');
     await baileysMessaging.sendText(
       row.phone,
       `❌ *Izin ditolak* oleh admin.\n📆 Periode: ${row.start_date} s/d ${row.end_date}`,
@@ -399,8 +399,7 @@ async function handleLeaveApproval(
     return;
   }
   await db.setLeaveStatus(leaveId, 'approved');
-  await stopAutoResend(row.phone, 'absen_pagi', row.start_date);
-  await stopAutoResend(row.phone, 'absen_sore', row.start_date);
+  await db.clearAutoResendForPeriod(row.phone, row.start_date, row.end_date);
   await baileysMessaging.sendText(
     row.phone,
     `✅ *Izin disetujui* oleh admin.\n📆 Periode: *${row.start_date}* s/d *${row.end_date}*\n_Reminder dinonaktifkan selama periode izin._`,
@@ -1043,8 +1042,9 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   }
 
   const user = await db.getUser(phone);
-  if (interactive && /^(leave_ok|leave_no)_\d+$/.test(interactive)) {
-    const match = /^(leave_ok|leave_no)_(\d+)$/.exec(interactive);
+  const leavePayload = interactive ?? body;
+  if (/^(leave_ok|leave_no)_\d+$/.test(leavePayload)) {
+    const match = /^(leave_ok|leave_no)_(\d+)$/.exec(leavePayload);
     if (match) {
       const action = match[1] as 'leave_ok' | 'leave_no';
       const leaveId = Number.parseInt(match[2], 10);

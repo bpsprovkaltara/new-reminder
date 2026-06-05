@@ -67,7 +67,7 @@ export type AutoResendRecord = {
   name: string;
   reminder_title?: string;
 };
-export type LeaveStatus = 'approved' | 'pending' | 'cancelled';
+export type LeaveStatus = 'approved' | 'pending' | 'cancelled' | 'rejected';
 export type LeaveRecord = {
   id: number;
   phone: string;

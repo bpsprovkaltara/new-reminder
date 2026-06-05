@@ -398,6 +398,10 @@ export async function removeAutoResendState(phone: string, date: string, reminde
   await autoResendRepo.removeAutoResend(p(), phone, date, reminderId);
 }
 
+export async function clearAutoResendForPeriod(phone: string, startDate: string, endDate: string): Promise<void> {
+  await autoResendRepo.clearForPeriod(p(), phone, startDate, endDate);
+}
+
 export async function getAllActiveUsers() {
   return userRepo.listActivePhones(p());
 }

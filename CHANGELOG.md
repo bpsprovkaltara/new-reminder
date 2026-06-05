@@ -8,6 +8,20 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added
+
+- **Eskalasi Leave Request — approval flow via WhatsApp**: saat user mengirim `#izin`, admin menerima notifikasi dengan opsi `leave_ok_<id>` (setujui) dan `leave_no_<id>` (tolak) yang dapat dikirim sebagai teks biasa maupun interactive payload. Saat disetujui, semua `AutoResendState` untuk seluruh periode cuti dihapus (`clearAutoResendForPeriod`) dan user mendapat notifikasi. Saat ditolak, status diset `rejected` dan user diberitahu.
+- **Perbaikan followup saat cuti**: `processDueAutoResends` di scheduler dan job followup di worker kini memeriksa status cuti aktif sebelum mengirim — followup tidak dikirimkan selama periode cuti yang sudah disetujui. Jika cuti disetujui saat followup sudah di-queue, job di-skip dengan status `SKIPPED/on_leave`.
+- **Notifikasi Reminder Gagal ke Admin (real-time)**: saat BullMQ job gagal setelah semua retry, admin (`PRIMARY_ADMIN` + semua user `role=admin`) menerima pesan WhatsApp dengan nomor penerima dan pesan error. Notifikasi di-rate-limit: maksimal 1 alert per `FAILURE_ALERT_COOLDOWN_MS` (default 10 menit). SLA-expiry tidak memicu alert.
+- **Delivery stats di laporan harian**: `DAILY_HEALTH_REPORT` kini menyertakan jumlah pengiriman hari ini: Terkirim, Gagal, Kadaluarsa, Dilewati — data diambil dari `reminder_deliveries` via `countDeliveriesByDateStatus`.
+- **Env baru**: `FAILURE_ALERT_COOLDOWN_MS` (default `600000` = 10 menit) — jarak minimum antar alert gagal kirim ke admin.
+
+### Fixed
+
+- **`leave_no` menggunakan status `cancelled`**: diganti menjadi `rejected` untuk membedakan antara penolakan admin dan pembatalan oleh user sendiri. `LeaveStatus` di `src/db/types.ts` kini mencakup `'rejected'`.
+- **`stopAutoResend` dengan ID hardcoded**: calls ke `stopAutoResend(phone, 'absen_pagi', ...)` dan `stopAutoResend(phone, 'absen_sore', ...)` yang tidak cocok dengan cuid reminder ID yang sebenarnya diganti dengan `db.clearAutoResendForPeriod(phone, startDate, endDate)`.
+- **`leave_ok_<id>` sebagai teks biasa tidak diproses**: routing di `handleMessage` hanya memeriksa interactive payload; kini juga memeriksa `body` sehingga admin bisa ketik `leave_ok_123` langsung.
+
 ### Changed
 
 - **`docker-compose.yml`** — hapus Postgres/Redis lokal; app services join `storage_internal` dan memakai shared `postgres` + `redis` dari repo `infrastructure`. `DATABASE_URL` / `REDIS_URL` dari `.env` (lihat `.env.docker.example`).

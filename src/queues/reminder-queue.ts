@@ -17,6 +17,33 @@ import { metrics } from '../metrics';
 
 export const REMINDER_QUEUE_NAME = 'reminder-outbound';
 
+let lastFailureAlertAt = 0;
+
+async function notifyAdminDeliveryFailure(phone: string, errorMsg: string): Promise<void> {
+  if (!wa.getIsReady()) return;
+  const now = Date.now();
+  if (now - lastFailureAlertAt < env.FAILURE_ALERT_COOLDOWN_MS) return;
+  lastFailureAlertAt = now;
+  const targets = new Set<string>();
+  if (defaults.PRIMARY_ADMIN) targets.add(defaults.PRIMARY_ADMIN);
+  try {
+    const admins = await db.getAllAdmins();
+    for (const a of admins) targets.add(a.phone);
+  } catch { /* ignore */ }
+  const text = [
+    '⚠️ *Gagal Kirim Reminder*',
+    '─────────────────────',
+    `📱 Nomor: ${phone}`,
+    `❌ Error: ${errorMsg.slice(0, 200)}`,
+    '',
+    '_Notifikasi berikutnya dikirim paling cepat 10 menit lagi._',
+  ].join('\n');
+  const { baileysMessaging } = await import('../adapters/messaging/baileys.adapter');
+  for (const to of targets) {
+    await baileysMessaging.sendText(to, text).catch(() => { /* best-effort */ });
+  }
+}
+
 export type ReminderJobPayload =
   | {
       kind: 'initial';
@@ -150,6 +177,23 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     return;
   }
 
+  const onLeaveFollowup = await db.getActiveLeaves(payload.phone, payload.date);
+  if (onLeaveFollowup.length > 0) {
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'on_leave' }),
+    );
+    await db.removeAutoResendState(payload.phone, payload.date, payload.reminderId);
+    return;
+  }
+  const existingFollowup = await db.getReminderCompletion(payload.phone, payload.reminderId, payload.date);
+  if (existingFollowup) {
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'already_completed' }),
+    );
+    await db.removeAutoResendState(payload.phone, payload.date, payload.reminderId);
+    return;
+  }
+
   await throttleSend(payload.phone);
   try {
     const sent = await wa.sendMessage(payload.phone, payload.message);
@@ -219,11 +263,15 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
   workerInstance.on('failed', (job, err) => {
     logger.error({ err, jobId: job?.id }, '[Queue] Job failed');
     const deliveryId = job?.data?.deliveryId;
+    const errMsg = err instanceof Error ? err.message : String(err);
     if (deliveryId) {
-      const msg = err instanceof Error ? err.message : String(err);
-      void db.markReminderDeliveryFailedIfStillQueued(deliveryId, msg).catch((e: unknown) => {
+      void db.markReminderDeliveryFailedIfStillQueued(deliveryId, errMsg).catch((e: unknown) => {
         logger.warn({ e, deliveryId }, '[Queue] markReminderDeliveryFailedIfStillQueued failed');
       });
+    }
+    const isSlaExpiry = errMsg.includes('sla_expired') || job?.data?.expiresAtMs != null && Date.now() > (job.data.expiresAtMs ?? 0);
+    if (!isSlaExpiry && job?.data?.phone) {
+      void notifyAdminDeliveryFailure(job.data.phone, errMsg).catch(() => { /* best-effort */ });
     }
   });
   return workerInstance;

@@ -72,4 +72,5 @@ export const env = {
   WEB_LOGIN_RATE_TIME_WINDOW_MS: toInt(process.env.WEB_LOGIN_RATE_TIME_WINDOW_MS, 60_000),
   SENTRY_DSN_WEB: process.env.SENTRY_DSN_WEB ?? '',
   WORKER_HEALTH_URL: process.env.WORKER_HEALTH_URL ?? 'http://reminder-worker:3000',
+  FAILURE_ALERT_COOLDOWN_MS: toInt(process.env.FAILURE_ALERT_COOLDOWN_MS, 10 * 60 * 1000),
 } as const;
