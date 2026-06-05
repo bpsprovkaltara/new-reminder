@@ -83,13 +83,13 @@ graph TD
 ## Data flow — reminder lifecycle
 
 1. **Cron tick**: `setInterval` fires every 60 000 ms in the scheduler role. `getMinutesSinceLastCheck` detects up to 5 missed minutes to handle restarts gracefully.
-2. **Eligibility check**: for each active `ReminderDefinition`, `ReminderEligibilityService` filters users by work day, active status, holiday, and leave request.
+2. **Eligibility check**: for each active `ReminderDefinition`, the scheduler resolves the target audience (`all_active`, `team`, or `custom`), then `ReminderEligibilityService` filters users by work day, active status, holiday, and leave request.
 3. **Enqueue**: for each eligible user, a `QUEUED` row is written to `reminder_deliveries` and a BullMQ job (`initial`) is pushed to the `reminder-outbound` queue. Job ID is `initial|{phone}|{reminderId}|{date}` — BullMQ deduplicates if the job already exists for that day.
 4. **Consume**: the worker role picks up jobs from the queue. Before sending, the outbound throttle enforces a per-phone delay (Redis key, `THROTTLE_MIN_MS` + jitter).
 5. **Send**: the Baileys adapter calls `sendMessage`. On success, the `reminder_deliveries` row is updated to `SENT` and a `SentMessageLog` idempotency record is written.
 6. **SLA expiry**: if the job is not processed within `REMINDER_SLA_MINUTES` (default 15), BullMQ marks it as failed with reason `expired`. The worker's `failed` handler marks the delivery row `EXPIRED`.
 7. **Follow-up**: if the user does not respond, the worker enqueues a `followup` job after a Fibonacci interval. Intervals in minutes: 5, 8, 13, 21, 34, 55, 89, 144, 233, 377. The sequence stops when `followup_seq` reaches the user's `max_followups`.
-8. **Quick reply**: the employee replies `1` (morning) or `2` (afternoon). The Baileys adapter emits the message to `message.controller`, which calls `QuickReplyService`. On confirmation, an `AttendanceLog` row is written, the pending reminder context is cleared, and further follow-ups are cancelled.
+8. **Quick reply**: the employee replies `1` (morning) or `2` (afternoon). The Baileys adapter emits the message to `message.controller`, which calls `QuickReplyService`. The FIFO pending context (`pending_reminder_context`, oldest `created_at` first) determines which reminder is confirmed. On confirmation, an `AttendanceLog` row is written, the pending context row is cleared, and further follow-ups for that reminder are cancelled. If other pending reminders remain, the bot lists them and prompts the user to reply `1` again.
 9. **Dashboard**: the web role reads all state from PostgreSQL via Fastify REST endpoints. Admins can view delivery counts, recent failures, and enqueue ad-hoc test reminders.
 
 ## Design decisions

@@ -28,10 +28,24 @@ erDiagram
         json days
         string message_template
         string target
+        string team_id
         int max_followups
         boolean is_active
         datetime created_at
         datetime updated_at
+    }
+
+    Team {
+        string id PK
+        string name
+        datetime created_at
+        datetime updated_at
+    }
+
+    TeamMember {
+        string team_id PK
+        string phone PK
+        datetime created_at
     }
 
     ReminderParticipant {
@@ -90,8 +104,9 @@ erDiagram
 
     PendingReminderContext {
         string phone PK
-        string date
-        string reminder_id
+        string date PK
+        string reminder_id PK
+        datetime created_at
         datetime updated_at
     }
 
@@ -188,9 +203,12 @@ erDiagram
     User ||--o{ AutoResendState : "phone"
     User ||--o{ LeaveRequest : "phone"
     User ||--o{ RateLimit : "phone"
+    User ||--o{ TeamMember : "phone"
     ReminderDefinition ||--o{ ReminderDelivery : "reminder_id"
     ReminderDefinition ||--o{ ReminderParticipant : "reminder_id"
     ReminderDefinition ||--o{ ReminderCompletion : "reminder_id"
+    ReminderDefinition }o--|| Team : "team_id"
+    Team ||--o{ TeamMember : "team_id"
     AdminUser ||--o{ AdminRefreshToken : "admin_user_id"
     AdminUser ||--o{ ApiKey : "created_by_admin_id"
     AdminUser ||--o{ AdminAuditLog : "actor_admin_id"
@@ -205,14 +223,16 @@ erDiagram
 | Table                      | Model                    | Description                                                                                                                                                                                     |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `users`                    | `User`                   | Registered employees. Stores per-user reminder times, work days (JSON array of ISO weekday numbers 1–7), and max follow-up count. Default reminder times are `07:25` (pagi) and `16:05` (sore). |
-| `reminder_definitions`     | `ReminderDefinition`     | Configured reminder schedules. `target` is `all_active` (send to all active users) or `custom` (send only to `reminder_participants`). `days` is a JSON array of weekday numbers.               |
+| `reminder_definitions`     | `ReminderDefinition`     | Configured reminder schedules. `target` is `all_active` (all active users), `team` (members of `team_id`), or `custom` (only `reminder_participants`). `days` is a JSON array of weekday numbers. |
 | `reminder_participants`    | `ReminderParticipant`    | Explicit phone enrollments for reminders with `target=custom`. Composite PK `(reminder_id, phone)`.                                                                                             |
+| `teams`                    | `Team`                   | Named work groups. Used as reminder targets when `ReminderDefinition.target = team`.                                                                                                            |
+| `team_members`             | `TeamMember`             | M:N membership between `users` and `teams`. Composite PK `(team_id, phone)`. Cascade-deleted when the user or team is removed.                                                                 |
 | `reminder_deliveries`      | `ReminderDelivery`       | Per-delivery audit log. One row per job attempt. `kind` is `INITIAL` or `FOLLOWUP`. Status transitions: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`.                                           |
 | `sent_message_log`         | `SentMessageLog`         | Idempotency store. Prevents duplicate message sends across retries. Keyed by a deterministic idempotency key.                                                                                   |
 | `attendance_log`           | `AttendanceLog`          | Records attendance confirmations. `type` distinguishes morning/afternoon. Composite PK `(phone, date, type)`.                                                                                   |
 | `reminder_completion`      | `ReminderCompletion`     | Tracks that a user completed a specific reminder on a specific date, used to halt follow-ups. Composite PK `(phone, date, reminder_id)`.                                                        |
 | `flow_state`               | `FlowState`              | Stores mid-command conversational flow state per phone (e.g., multi-step wizard). `data` is a JSON object specific to `kind`.                                                                   |
-| `pending_reminder_context` | `PendingReminderContext` | Records which reminder is currently pending for a phone, enabling quick-reply `1`/`2` to be routed to the right reminder.                                                                       |
+| `pending_reminder_context` | `PendingReminderContext` | Records pending reminders for a phone. Composite PK `(phone, date, reminder_id)` — one row per pending reminder. Quick-reply `1` is routed FIFO (oldest `created_at` first). When no rows remain, the bot replies "Tidak ada reminder aktif saat ini." |
 | `auto_resend_state`        | `AutoResendState`        | Tracks follow-up sequence state: count sent, max allowed, and when the next follow-up should run. Composite PK `(phone, date, reminder_id)`.                                                    |
 | `leave_requests`           | `LeaveRequest`           | Employee leave records. `status` values: `approved`, `pending`, `rejected`. Used in eligibility checks to skip users on approved leave.                                                         |
 | `holidays`                 | `Holiday`                | National and local holiday dates synced from `https://libur.deno.dev/api`. Used to skip reminders on holidays.                                                                                  |
@@ -232,6 +252,9 @@ erDiagram
 | `reminder_deliveries`   | `(phone, date, reminder_id)`            | Efficiently query deliveries for a user on a given day             |
 | `reminder_deliveries`   | `(status, created_at)`                  | Dashboard filtering by status with time ordering                   |
 | `reminder_participants` | `phone`                                 | Reverse lookup: find all reminders a phone is enrolled in          |
+| `reminder_definitions`  | `team_id`                               | Filter reminders by target team                                    |
+| `team_members`          | `phone`                                 | Reverse lookup: find all teams a phone belongs to                  |
+| `pending_reminder_context` | `(phone, date, created_at)`          | FIFO ordering of pending reminders per phone per day               |
 | `leave_requests`        | `(phone, status, start_date, end_date)` | Eligibility check: active leaves for a phone in a date range       |
 | `admin_refresh_tokens`  | `admin_user_id`                         | List all tokens for an admin (e.g., revoke all on password change) |
 | `admin_refresh_tokens`  | `token_hash`                            | Token lookup on refresh — exact match by hash                      |

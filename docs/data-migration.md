@@ -12,9 +12,13 @@ Dokumen ini mencakup cara mengelola migrasi skema database dengan Prisma di proy
 | `20250430100000_baseline`                      | Baseline — memetakan seluruh tabel operasional yang sudah ada (`users`, `reminder_definitions`, `reminder_completion`, `flow_state`, dll.) |
 | `20250430110000_reminder_deliveries`           | Tabel baru `reminder_deliveries` untuk audit status pengiriman outbound                                                                    |
 | `20260502120000_reminder_operations_dashboard` | Admin users, refresh tokens, API keys, audit log, `reminder_participants` (target `custom`)                                                |
+| `20260515120000_work_teams`                    | Model baru `Team` & `TeamMember` (M:N user↔tim); kolom `team_id` di `reminder_definitions` (FK `SET NULL`); target reminder `team` diaktifkan |
+| `20260515130000_pending_multi_row`             | `pending_reminder_context` diubah dari PK tunggal `phone` ke composite `(phone, date, reminder_id)` + kolom `created_at` untuk urutan FIFO |
 
 
-`reminder_deliveries` adalah tabel **baru** — tidak ada data historis yang perlu di-backfill. Baris baru muncul sejak fitur ini aktif.
+`reminder_deliveries` adalah tabel **baru** sejak `20250430110000` — tidak ada data historis yang perlu di-backfill.
+
+Migrasi `20260515130000_pending_multi_row` adalah **breaking change**: PK lama `phone` dihapus dan diganti composite `(phone, date, reminder_id)`. Fungsi `db.clearPendingReminderContext(phone, reminderId, date)` kini mewajibkan parameter `reminderId`; fungsi lama `db.getPendingReminderContext()` dihapus dan diganti `db.getOldestPendingReminder(phone, date)` dan `db.listPendingReminders(phone, date)`.
 
 ---
 

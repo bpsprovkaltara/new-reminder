@@ -210,6 +210,7 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `WEB_LOGIN_RATE_MAX` | | `20` | Max login attempts per IP per window |
 | `WEB_LOGIN_RATE_TIME_WINDOW_MS` | | `60000` | Rate limit window for login (ms) |
 | `SENTRY_DSN_WEB` | | — | Sentry DSN for the web role process |
+| `WORKER_HEALTH_URL` | | `http://reminder-worker:3000` | Internal URL used by the scheduler to check worker health |
 
 ## WhatsApp commands
 
@@ -220,11 +221,15 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `#help` | Show available commands |
 | `#status` | Show current attendance status |
 | `#jadwal` | Show your reminder schedule |
-| `#nama` | Show your registered name |
-| `#hari` | Show your configured work days |
+| `#riwayat` | Show attendance history (last 14 days) |
+| `#nama` | Show / update your registered name |
+| `#hari` | Show / set your configured work days |
 | `#setwaktu` | Set custom reminder times |
 | `#maxpengingat` | Set max follow-up count |
+| `#izin` | Submit a leave / day-off request |
 | `#pause` | Pause reminders temporarily |
+| `#resume` | Re-enable paused reminders |
+| `#waktu` | Show the current system time |
 
 ### Admin commands
 
