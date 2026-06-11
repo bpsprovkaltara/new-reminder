@@ -87,3 +87,26 @@ export type UserStats = {
   onLeaveToday: number;
   completionSummary: Array<{ reminderId: string; title: string; count: number }>;
 };
+
+export type NotificationStatus = 'QUEUED' | 'SENT' | 'FAILED';
+export type WebhookDeliveryStatus = 'PENDING' | 'DELIVERED' | 'FAILED';
+
+export type NotificationRecord = {
+  id: string;
+  apiKeyId: string | null;
+  phone: string;
+  externalId: string | null;
+  ref: string | null;
+  message: string;
+  status: NotificationStatus;
+  bullJobId: string | null;
+  lastError: string | null;
+  sentAt: Date | null;
+  webhookUrl: string | null;
+  webhookStatus: WebhookDeliveryStatus | null;
+  webhookAttempts: number;
+  webhookLastAt: Date | null;
+  webhookLastError: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+};

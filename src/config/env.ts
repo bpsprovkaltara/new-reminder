@@ -72,4 +72,12 @@ export const env = {
   WEB_LOGIN_RATE_TIME_WINDOW_MS: toInt(process.env.WEB_LOGIN_RATE_TIME_WINDOW_MS, 60_000),
   SENTRY_DSN_WEB: process.env.SENTRY_DSN_WEB ?? '',
   WORKER_HEALTH_URL: process.env.WORKER_HEALTH_URL ?? 'http://reminder-worker:3000',
+  /** API key rate limiting (sliding window per key) */
+  API_KEY_RATE_WINDOW_MS: toInt(process.env.API_KEY_RATE_WINDOW_MS, 60_000),
+  API_KEY_RATE_MAX: toInt(process.env.API_KEY_RATE_MAX, 60),
+  /** Outbound webhook delivery */
+  WEBHOOK_SECRET: process.env.WEBHOOK_SECRET ?? '',
+  WEBHOOK_MAX_RETRIES: toInt(process.env.WEBHOOK_MAX_RETRIES, 3),
+  WEBHOOK_RETRY_BASE_MS: toInt(process.env.WEBHOOK_RETRY_BASE_MS, 2000),
+  WEBHOOK_TIMEOUT_MS: toInt(process.env.WEBHOOK_TIMEOUT_MS, 5000),
 } as const;

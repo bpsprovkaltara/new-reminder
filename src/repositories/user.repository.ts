@@ -68,6 +68,14 @@ export async function updateUserField(
   await prisma.user.updateMany({ where: { phone }, data: data as Record<string, never> });
 }
 
+export async function setUserExternalId(
+  prisma: PrismaClient,
+  phone: string,
+  externalId: string | null,
+): Promise<void> {
+  await prisma.user.update({ where: { phone }, data: { externalId } });
+}
+
 export async function deleteUserCascade(prisma: PrismaClient, phone: string): Promise<boolean> {
   const exists = await prisma.user.findUnique({ where: { phone }, select: { phone: true } });
   if (!exists) return false;

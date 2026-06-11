@@ -20,11 +20,24 @@ enum ReminderDeliveryStatus {
   EXPIRED
 }
 
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+}
+
+enum WebhookStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
 model User {
   phone             String   @id @map("phone")
   name              String   @map("name")
   role              String   @default("user") @map("role")
   isActive          Boolean  @default(true) @map("is_active")
+  externalId        String?  @unique @map("external_id")
   reminderPagi      String   @default("07:25") @map("reminder_pagi")
   reminderSore      String   @default("16:05") @map("reminder_sore")
   usesDefaultPagi   Boolean  @default(true) @map("uses_default_pagi")
@@ -183,6 +196,8 @@ model ApiKey {
   revokedAt        DateTime? @map("revoked_at")
   createdByAdminId String?   @map("created_by_admin_id")
   createdAt        DateTime  @default(now()) @map("created_at")
+  lastUsedAt       DateTime? @map("last_used_at")
+  rateLimitMax     Int?      @map("rate_limit_max")
 
   createdBy AdminUser? @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
 
@@ -290,4 +305,30 @@ model Setting {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("settings")
+}
+
+model Notification {
+  id               String             @id @default(cuid()) @map("id")
+  apiKeyId         String?            @map("api_key_id")
+  phone            String             @map("phone")
+  externalId       String?            @map("external_id")
+  ref              String?            @map("ref")
+  message          String             @map("message")
+  status           NotificationStatus @default(QUEUED) @map("status")
+  bullJobId        String?            @map("bull_job_id")
+  lastError        String?            @map("last_error") @db.VarChar(4000)
+  sentAt           DateTime?          @map("sent_at")
+  webhookUrl       String?            @map("webhook_url")
+  webhookSecret    String?            @map("webhook_secret")
+  webhookStatus    WebhookStatus?     @map("webhook_status")
+  webhookAttempts  Int                @default(0) @map("webhook_attempts")
+  webhookLastAt    DateTime?          @map("webhook_last_at")
+  webhookLastError String?            @map("webhook_last_error") @db.VarChar(2000)
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  @@index([phone, createdAt], map: "idx_notifications_phone_created")
+  @@index([apiKeyId, createdAt], map: "idx_notifications_api_key_created")
+  @@index([status, createdAt], map: "idx_notifications_status_created")
+  @@map("notifications")
 }

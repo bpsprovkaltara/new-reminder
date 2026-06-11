@@ -8,6 +8,24 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added
+
+- **WhatsApp Notification API (WaaS)** — sistem kini berfungsi sebagai *WhatsApp-as-a-service* yang dapat diakses aplikasi eksternal via API key untuk mengirim notifikasi ad-hoc kapan saja.
+  - **Endpoint baru** (`REMINDER_ROLE=web`):
+    - `POST /api/v1/notifications` — kirim 1 s/d 100 notifikasi WhatsApp sekaligus; penerima diidentifikasi via `externalId` yang dipetakan ke nomor pegawai di DB. Jika ID tidak ditemukan, respons `404 unknown_recipient` dikembalikan tanpa mengirim sebagian.
+    - `GET /api/v1/notifications` — daftar notifikasi dengan filter `status`, `phone`, `dateFrom`, `dateTo`, `apiKeyId`, cursor pagination.
+    - `GET /api/v1/notifications/:id` — status pengiriman satu notifikasi.
+    - `POST /api/v1/notifications/:id/webhook/retry` — trigger ulang webhook callback yang gagal.
+  - **Scope baru `notify:send`** — API key dengan scope ini hanya bisa mengakses endpoint notifikasi (tidak bisa kelola reminder, user, atau tim). Key dengan `write` atau `*` tetap dapat mengakses semua endpoint.
+  - **Webhook callback** — saat notifikasi SENT/FAILED, sistem POST ke `webhookUrl` yang diberikan. Payload di-sign dengan `X-Signature: sha256=<hmac>` (secret per-notifikasi atau fallback `WEBHOOK_SECRET`). Retry otomatis hingga `WEBHOOK_MAX_RETRIES` kali dengan eksponensial backoff via antrian BullMQ `webhook-outbound`.
+  - **Rate limiting per API key** — sliding window Redis (sorted set), default 60 req/60 detik, dapat dikonfigurasi per key via field `rateLimitMax`. Respons `429` jika melebihi batas.
+  - **`lastUsedAt` tracking** — setiap verifikasi API key yang berhasil memperbarui `last_used_at` secara async (fire-and-forget) untuk deteksi key yang bocor/tidak aktif.
+  - **`externalId` di tabel `users`** — field baru `external_id` (unique, nullable) untuk pemetaan ID eksternal ke nomor telepon. Set via `PATCH /api/v1/users/:phone` dengan `{ "externalId": "emp-001" }`.
+  - **Antrian `notification-outbound`** (BullMQ, worker role): memproses job pengiriman notifikasi via Baileys dengan throttle per-nomor yang sama dengan antrian reminder.
+  - **Antrian `webhook-outbound`** (BullMQ, web role): mengirim HTTP callback ke URL eksternal dengan retry eksponensial tanpa memerlukan koneksi WhatsApp.
+  - **Migration DB** `prisma/migrations/20260611000000_notification_api`: tabel `notifications`, enum `NotificationStatus`/`WebhookStatus`, kolom `external_id` di `users`, kolom `last_used_at`/`rate_limit_max` di `api_keys`.
+  - **Env baru**: `API_KEY_RATE_WINDOW_MS`, `API_KEY_RATE_MAX`, `WEBHOOK_SECRET`, `WEBHOOK_MAX_RETRIES`, `WEBHOOK_RETRY_BASE_MS`, `WEBHOOK_TIMEOUT_MS`.
+
 ### Changed
 
 - **`docker-compose.yml`** — hapus Postgres/Redis lokal; app services join `storage_internal` dan memakai shared `postgres` + `redis` dari repo `infrastructure`. `DATABASE_URL` / `REDIS_URL` dari `.env` (lihat `.env.docker.example`).

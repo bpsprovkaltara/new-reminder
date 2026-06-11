@@ -17,6 +17,7 @@ import * as adminRefreshRepo from '../repositories/admin-refresh-token.repositor
 import * as apiKeyRepo from '../repositories/api-key.repository';
 import * as adminAuditRepo from '../repositories/admin-audit.repository';
 import * as teamRepo from '../repositories/team.repository';
+import * as notificationRepo from '../repositories/notification.repository';
 
 export type {
   ActiveUser,
@@ -36,6 +37,9 @@ export type {
   UserStats,
   TeamRecord,
   TeamMemberRecord,
+  NotificationRecord,
+  NotificationStatus,
+  WebhookDeliveryStatus,
 } from './types';
 
 export type {
@@ -69,6 +73,10 @@ export async function getUser(phone: string) {
 
 export async function upsertUser(phone: string, name: string, role: import('./types').Role = 'user'): Promise<void> {
   await userRepo.upsertUserRow(p(), phone, name, role);
+}
+
+export async function setUserExternalId(phone: string, externalId: string | null): Promise<void> {
+  await userRepo.setUserExternalId(p(), phone, externalId);
 }
 
 export async function updateUserSetting(
@@ -555,6 +563,12 @@ export async function verifyApiKeyRaw(rawKey: string) {
   return apiKeyRepo.findActiveByPrefixAndVerify(p(), rawKey);
 }
 
+export async function verifyApiKeyWithMeta(rawKey: string) {
+  const row = await apiKeyRepo.findActiveByPrefixAndVerifyWithMeta(p(), rawKey);
+  if (row) void apiKeyRepo.updateLastUsed(p(), row.id).catch(() => {});
+  return row;
+}
+
 export async function revokeApiKeyById(id: string) {
   return apiKeyRepo.revoke(p(), id);
 }
@@ -607,4 +621,38 @@ export async function removeTeamMember(teamId: string, phone: string): Promise<b
 
 export async function replaceTeamMembers(teamId: string, phones: string[]) {
   return teamRepo.replaceTeamMembers(p(), teamId, phones);
+}
+
+/** --- Notifications (WhatsApp-as-a-service) --- */
+
+export async function createNotification(input: notificationRepo.CreateNotificationInput) {
+  return notificationRepo.createNotification(p(), input);
+}
+
+export async function findNotificationById(id: string) {
+  return notificationRepo.findNotificationById(p(), id);
+}
+
+export async function updateNotification(id: string, data: notificationRepo.UpdateNotificationInput) {
+  return notificationRepo.updateNotification(p(), id, data);
+}
+
+export async function listNotificationsPaged(
+  filter: notificationRepo.ListNotificationsFilter,
+  take: number,
+  cursor?: string,
+) {
+  return notificationRepo.listNotificationsPaged(p(), filter, { take, cursor });
+}
+
+export async function findUserByExternalId(externalId: string) {
+  return p().user.findUnique({ where: { externalId }, select: { phone: true, name: true, externalId: true } });
+}
+
+export async function findUsersByExternalIds(externalIds: string[]) {
+  const rows = await p().user.findMany({
+    where: { externalId: { in: externalIds } },
+    select: { phone: true, name: true, externalId: true },
+  });
+  return new Map(rows.map((r) => [r.externalId!, r]));
 }

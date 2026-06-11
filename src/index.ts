@@ -12,6 +12,8 @@ import { clearPendingStates, handleMessage, setPendingReminder } from './modules
 import { getSchedulerHealth, onReminderSent, startScheduler, stopScheduler } from './modules/scheduler';
 import { configure, getStatusLabel, isSimulated } from './config/time';
 import { startReminderWorker, closeReminderQueue } from './queues/reminder-queue';
+import { startNotificationWorker, closeNotificationQueue } from './queues/notification-queue';
+import { startWebhookWorker, closeWebhookQueue } from './queues/webhook-queue';
 
 function printHelpAndExit(): void {
   console.log(`
@@ -200,11 +202,13 @@ async function bootWorkerOnly(): Promise<void> {
 
   wa.onReady(async () => {
     startReminderWorker();
+    startNotificationWorker();
     if (isSimulated()) console.log('[App] Simulation enabled.');
   });
 
   const shutdown = async (): Promise<void> => {
     await closeReminderQueue();
+    await closeNotificationQueue();
     await clearPendingStates();
     await wa.shutdown();
     await closeRedis();
@@ -242,6 +246,7 @@ async function bootMonolith(): Promise<void> {
 
   wa.onReady(async () => {
     startReminderWorker();
+    startNotificationWorker();
     startScheduler();
     if (isSimulated()) console.log('[App] Simulation enabled.');
   });
@@ -249,6 +254,7 @@ async function bootMonolith(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     stopScheduler();
     await closeReminderQueue();
+    await closeNotificationQueue();
     await clearPendingStates();
     await wa.shutdown();
     await closeRedis();
@@ -291,10 +297,12 @@ async function bootWebOnly(): Promise<void> {
     body: JSON.stringify({ sessionId: '8ff4b0', timestamp: Date.now(), ...bootPayload }),
   }).catch(() => {});
   // #endregion
+  startWebhookWorker();
   console.log(`[Web] listening on ${env.HEALTH_BIND}:${env.PORT}`);
   const shutdown = async (): Promise<void> => {
     await app.close();
     await closeReminderQueue();
+    await closeWebhookQueue();
     await closeRedis();
     await db.close();
     process.exit(0);

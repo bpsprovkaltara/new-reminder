@@ -18,6 +18,7 @@ import { getCurrentDate } from '../config/time';
 import { enqueueInitialReminderAdhoc } from '../queues/reminder-queue';
 import { hashApiKey } from '../repositories/api-key.repository';
 import { hasReadScope, hasWriteScope, parseScopes } from './auth-helpers';
+import { setupNotificationRoutes } from './notification-routes';
 import { parseCsvRows, dedupeByPhone } from '../services/user-import.service';
 
 const COOKIE_ACCESS = 'web_access';
@@ -26,7 +27,7 @@ const COOKIE_CSRF = 'web_csrf';
 
 export type WebAuth =
   | { kind: 'admin'; adminId: string; email: string }
-  | { kind: 'apiKey'; keyId: string; scopes: string[] };
+  | { kind: 'apiKey'; keyId: string; scopes: string[]; rateLimitMax?: number | null };
 
 export type WebRequest = FastifyRequest & { webAuth?: WebAuth };
 
@@ -103,12 +104,12 @@ async function requireAuth(req: WebRequest, reply: FastifyReply): Promise<void> 
         ? (req.headers['x-api-key'] as string)
         : undefined;
   if (headerKey && headerKey.length > 10) {
-    const row = await db.verifyApiKeyRaw(headerKey);
+    const row = await db.verifyApiKeyWithMeta(headerKey);
     if (!row) {
       reply.code(401).send({ error: 'invalid_api_key' });
       return;
     }
-    req.webAuth = { kind: 'apiKey', keyId: row.id, scopes: parseScopes(row.scopes) };
+    req.webAuth = { kind: 'apiKey', keyId: row.id, scopes: parseScopes(row.scopes), rateLimitMax: row.rateLimitMax };
     return;
   }
   const access = req.cookies[COOKIE_ACCESS];
@@ -849,7 +850,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     const r = req as WebRequest;
     if (!(await requireWrite(r, reply))) return;
     const { phone } = req.params as { phone: string };
-    const body = req.body as Partial<UserRow> & { name?: string; role?: Role };
+    const body = req.body as Partial<UserRow> & { name?: string; role?: Role; externalId?: string | null };
     const existing = await db.getUser(phone);
     if (!existing) {
       reply.code(404).send({ error: 'not_found' });
@@ -863,6 +864,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     if (body.hari_kerja !== undefined) await db.updateUserSetting(phone, 'hari_kerja', body.hari_kerja);
     if (body.max_followups !== undefined) await db.updateUserSetting(phone, 'max_followups', body.max_followups);
     if (body.is_active !== undefined) await db.updateUserSetting(phone, 'is_active', body.is_active);
+    if ('externalId' in body) await db.setUserExternalId(phone, body.externalId ?? null);
     await db.writeAdminAudit({
       actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
       actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
@@ -1143,6 +1145,8 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       });
     }
   });
+
+  setupNotificationRoutes(app, requireAuth);
 
   const dist = dashboardDir();
   if (fs.existsSync(dist)) {

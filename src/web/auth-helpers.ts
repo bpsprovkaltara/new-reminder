@@ -12,3 +12,13 @@ export function hasWriteScope(scopes: string[]): boolean {
 export function hasReadScope(scopes: string[]): boolean {
   return scopes.includes('*') || scopes.includes('read') || scopes.includes('read:*') || hasWriteScope(scopes);
 }
+
+/** Allows sending notifications: notify:send, write, write:*, or * */
+export function hasNotifySendScope(scopes: string[]): boolean {
+  return scopes.includes('*') || scopes.includes('notify:send') || hasWriteScope(scopes);
+}
+
+/** Allows reading notifications: any notify or read scope */
+export function hasNotifyReadScope(scopes: string[]): boolean {
+  return hasNotifySendScope(scopes) || scopes.includes('read') || scopes.includes('read:*');
+}
