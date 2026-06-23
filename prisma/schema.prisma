@@ -324,3 +324,12 @@ model Notification {
   @@index([phone, createdAt], map: "idx_notifications_phone_created")
   @@map("notifications")
 }
+
+model WhatsappAuthState {
+  sessionId String   @map("session_id")
+  key       String
+  data      String   @db.Text
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@id([sessionId, key])
+  @@map("whatsapp_auth_state")
+}

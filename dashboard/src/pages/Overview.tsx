@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   DataStatePanel,
   KpiCard,
@@ -11,9 +11,9 @@ import {
   EmptyState,
   StatusBadge,
 } from '@bpsprovkaltara/design-system';
-import { Activity, RefreshCcw, Send, Users } from 'lucide-react';
+import { Activity, RefreshCcw, Send, Users, Wifi, WifiOff } from 'lucide-react';
 import { cn } from '@bpsprovkaltara/design-system';
-import { api } from '../api';
+import { api, fetchWaQr, type WaQrData } from '../api';
 import { DataTable, type DataTableColumn } from '../components/data-table';
 
 const STATUS_LABEL: Record<string, string> = {
@@ -118,6 +118,8 @@ export function OverviewPage({ onOpenReminder }: { onOpenReminder: (id: string) 
         />
       </div>
 
+      <WaConnectionCard />
+
       <Card className="overflow-hidden">
         <CardHeader className="pb-2">
           <CardTitle className="text-base">Status Pengiriman Hari Ini</CardTitle>
@@ -218,6 +220,86 @@ function activeReminderColumns(
     { key: 'time', header: 'Jam', cell: (r) => r.time, className: 'whitespace-nowrap' },
     { key: 'target', header: 'Target', cell: (r) => r.target },
   ];
+}
+
+export function WaConnectionCard() {
+  const [data, setData] = useState<WaQrData | null>(null);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+
+  const poll = async () => {
+    try {
+      const d = await fetchWaQr();
+      setData(d);
+    } catch {
+      // silently ignore
+    }
+  };
+
+  useEffect(() => {
+    void poll();
+    timerRef.current = setInterval(() => {
+      void poll();
+    }, 4000);
+    return () => {
+      if (timerRef.current) clearInterval(timerRef.current);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Stop polling once connected
+  useEffect(() => {
+    if (data?.connected && timerRef.current) {
+      clearInterval(timerRef.current);
+      timerRef.current = null;
+    }
+  }, [data?.connected]);
+
+  const connected = data?.connected ?? false;
+  const pairingCode = data?.pairing?.code ?? null;
+
+  return (
+    <Card>
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          {connected ? (
+            <Wifi className="h-4 w-4 text-green-500" />
+          ) : (
+            <WifiOff className="h-4 w-4 text-muted-foreground" />
+          )}
+          Koneksi WhatsApp
+        </CardTitle>
+      </CardHeader>
+      <CardContent>
+        {connected ? (
+          <p className="text-sm text-green-600 font-medium">Tersambung</p>
+        ) : data?.dataUrl ? (
+          <div className="space-y-2">
+            <p className="text-sm text-muted-foreground">Scan QR untuk menghubungkan:</p>
+            <img src={data.dataUrl} alt="WhatsApp QR Code" className="w-48 h-48 rounded" />
+            {data.generatedAt && (
+              <p className="text-xs text-muted-foreground">
+                Dibuat: {new Date(data.generatedAt).toLocaleString('id-ID')}
+              </p>
+            )}
+          </div>
+        ) : pairingCode ? (
+          <div className="space-y-1">
+            <p className="text-sm text-muted-foreground">Kode pairing:</p>
+            <p className="font-mono text-2xl font-bold tracking-widest">{pairingCode}</p>
+            {data?.pairing?.generatedAt && (
+              <p className="text-xs text-muted-foreground">
+                Dibuat: {new Date(data.pairing.generatedAt).toLocaleString('id-ID')}
+              </p>
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            {data ? 'Belum tersambung. Menunggu QR...' : 'Memuat status...'}
+          </p>
+        )}
+      </CardContent>
+    </Card>
+  );
 }
 
 const failureColumns: DataTableColumn<{

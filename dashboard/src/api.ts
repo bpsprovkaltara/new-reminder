@@ -104,3 +104,20 @@ export function previewTemplate(
     .replace(/\{title\}/g, values.title)
     .replace(/\{maxpengingat\}/g, String(values.maxFollowups));
 }
+
+export type WaQrData = {
+  connected: boolean;
+  qr: string | null;
+  dataUrl: string | null;
+  generatedAt: string | null;
+  pairing: {
+    enabled: boolean;
+    phone: string | null;
+    code: string | null;
+    generatedAt: string | null;
+  };
+};
+
+export async function fetchWaQr(): Promise<WaQrData> {
+  return api<WaQrData>('/api/v1/wa/qr');
+}
