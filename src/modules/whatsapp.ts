@@ -423,6 +423,12 @@ async function connectSocket(): Promise<WASocket> {
       } catch (error) {
         logger.warn({ error }, '[WhatsApp] resumeReminderWorker skipped');
       }
+      try {
+        const { resumeNotificationWorker } = await import('../queues/notification-queue');
+        await resumeNotificationWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] resumeNotificationWorker skipped');
+      }
       await notifyAdmins('BOT_STARTED');
       for (const callback of readyCallbacks) {
         await callback();
@@ -439,6 +445,12 @@ async function connectSocket(): Promise<WASocket> {
         await pauseReminderWorker();
       } catch (error) {
         logger.warn({ error }, '[WhatsApp] pauseReminderWorker skipped');
+      }
+      try {
+        const { pauseNotificationWorker } = await import('../queues/notification-queue');
+        await pauseNotificationWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] pauseNotificationWorker skipped');
       }
 
       const statusCode = getDisconnectStatusCode(lastDisconnect?.error);

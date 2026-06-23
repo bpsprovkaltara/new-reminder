@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  BpsDataStatePanel,
-  BpsPageHeader,
+  DataStatePanel,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -111,7 +111,7 @@ export function DeliveriesPage({ reminderIds }: { reminderIds: string[] }) {
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="Riwayat Pengiriman"
         description={items.length > 0 ? `${items.length} catatan` : 'Log pengiriman WhatsApp'}
       />
@@ -182,7 +182,7 @@ export function DeliveriesPage({ reminderIds }: { reminderIds: string[] }) {
       <Separator />
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <BpsDataStatePanel
+          <DataStatePanel
             state={busy && items.length === 0 ? 'loading' : error ? 'error' : 'ready'}
             title={error ?? ''}
             onRetry={() => void fetchPage(null, false)}
@@ -202,7 +202,7 @@ export function DeliveriesPage({ reminderIds }: { reminderIds: string[] }) {
                 />
               }
             />
-          </BpsDataStatePanel>
+          </DataStatePanel>
         </CardContent>
       </Card>
     </div>

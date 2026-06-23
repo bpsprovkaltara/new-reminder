@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv, type Plugin, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 /** Monorepo root (`.env` lives here); `dashboard/` is `root`. */
@@ -107,7 +108,7 @@ export default defineConfig(({ mode }) => {
   // #endregion
 
   return {
-    plugins: [react(), createApiLivezProbePlugin(apiPort)],
+    plugins: [react(), tailwindcss(), createApiLivezProbePlugin(apiPort)],
     root,
     resolve: {
       dedupe: ['react', 'react-dom'],

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  BpsDataStatePanel,
-  BpsPageHeader,
+  DataStatePanel,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -52,7 +52,7 @@ export function AuditPage() {
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="Audit Log"
         description={logs.length > 0 ? `${logs.length} entri` : 'Log perubahan sistem'}
         action={
@@ -64,7 +64,7 @@ export function AuditPage() {
       />
       <Card>
         <CardContent className="p-0">
-          <BpsDataStatePanel
+          <DataStatePanel
             state={busy && logs.length === 0 ? 'loading' : error ? 'error' : 'ready'}
             title={error ?? 'Gagal memuat log'}
             onRetry={load}
@@ -89,7 +89,7 @@ export function AuditPage() {
                 ))}
               </TableBody>
             </Table>
-          </BpsDataStatePanel>
+          </DataStatePanel>
         </CardContent>
       </Card>
     </div>

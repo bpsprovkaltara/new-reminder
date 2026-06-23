@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  BpsDataStatePanel,
-  BpsPageHeader,
+  DataStatePanel,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -57,20 +57,20 @@ export function SchedulePage() {
   if (!serverDate && !error) {
     return (
       <div className="space-y-6">
-        <BpsPageHeader title="Jadwal (hari aktif)" description="Reminder yang aktif hari ini dan besok" />
+        <PageHeader title="Jadwal (hari aktif)" description="Reminder yang aktif hari ini dan besok" />
         <div className="grid gap-4 lg:grid-cols-2">
           <Card>
             <CardContent className="p-0">
-              <BpsDataStatePanel state="loading" title="">
+              <DataStatePanel state="loading" title="">
                 {null}
-              </BpsDataStatePanel>
+              </DataStatePanel>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="p-0">
-              <BpsDataStatePanel state="loading" title="">
+              <DataStatePanel state="loading" title="">
                 {null}
-              </BpsDataStatePanel>
+              </DataStatePanel>
             </CardContent>
           </Card>
         </div>
@@ -95,7 +95,7 @@ export function SchedulePage() {
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="Jadwal (hari aktif)"
         description={`Server: ${serverDate} — besok: ${tomorrowYmd}`}
         action={

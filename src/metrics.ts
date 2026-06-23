@@ -100,6 +100,20 @@ const webHttpRequests = new Counter({
   registers: [register],
 });
 
+const notificationsSent = new Counter({
+  name: 'notifications_sent_total',
+  help: 'Total ad-hoc notifications processed by status',
+  labelNames: ['status'],
+  registers: [register],
+});
+
+const notificationWebhook = new Counter({
+  name: 'notification_webhook_total',
+  help: 'Notification webhook delivery attempts by result',
+  labelNames: ['result'],
+  registers: [register],
+});
+
 export const metrics = {
   register,
   messagesFailed,
@@ -117,5 +131,7 @@ export const metrics = {
   holidaySyncLastSuccess,
   holidayCount,
   webHttpRequests,
+  notificationsSent,
+  notificationWebhook,
 } as const;
 

@@ -12,6 +12,11 @@ import { clearPendingStates, handleMessage, setPendingReminder } from './modules
 import { getSchedulerHealth, onReminderSent, startScheduler, stopScheduler } from './modules/scheduler';
 import { configure, getStatusLabel, isSimulated } from './config/time';
 import { startReminderWorker, closeReminderQueue } from './queues/reminder-queue';
+import {
+  startNotificationWorker,
+  startNotificationWebhookWorker,
+  closeNotificationQueue,
+} from './queues/notification-queue';
 
 function printHelpAndExit(): void {
   console.log(`
@@ -200,11 +205,14 @@ async function bootWorkerOnly(): Promise<void> {
 
   wa.onReady(async () => {
     startReminderWorker();
+    startNotificationWorker();
+    startNotificationWebhookWorker();
     if (isSimulated()) console.log('[App] Simulation enabled.');
   });
 
   const shutdown = async (): Promise<void> => {
     await closeReminderQueue();
+    await closeNotificationQueue();
     await clearPendingStates();
     await wa.shutdown();
     await closeRedis();
@@ -242,6 +250,8 @@ async function bootMonolith(): Promise<void> {
 
   wa.onReady(async () => {
     startReminderWorker();
+    startNotificationWorker();
+    startNotificationWebhookWorker();
     startScheduler();
     if (isSimulated()) console.log('[App] Simulation enabled.');
   });
@@ -249,6 +259,7 @@ async function bootMonolith(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     stopScheduler();
     await closeReminderQueue();
+    await closeNotificationQueue();
     await clearPendingStates();
     await wa.shutdown();
     await closeRedis();
@@ -295,6 +306,7 @@ async function bootWebOnly(): Promise<void> {
   const shutdown = async (): Promise<void> => {
     await app.close();
     await closeReminderQueue();
+    await closeNotificationQueue();
     await closeRedis();
     await db.close();
     process.exit(0);

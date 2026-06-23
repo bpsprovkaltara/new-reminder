@@ -148,6 +148,7 @@ npm run users:import -- <csv>  # Import massal pegawai dari CSV
 ## Dokumentasi Referensi
 
 - `README.md` — dokumentasi umum & cara penggunaan
+- `docs/notification-integration-guide.md` — pedoman integrasi notifikasi WhatsApp untuk aplikasi lain
 - `docs/docker-deployment.md` — deployment di VPS dengan Docker
 - `docs/data-migration.md` — catatan migrasi skema Prisma
 - `docs/technical-architecture.md` — arsitektur teknis detail

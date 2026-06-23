@@ -3,8 +3,8 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  BpsDataStatePanel,
-  BpsPageHeader,
+  DataStatePanel,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -148,7 +148,7 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="API Keys"
         description="Kelola akses API untuk integrasi eksternal"
         action={
@@ -231,7 +231,7 @@ export function SettingsPage() {
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <BpsDataStatePanel
+          <DataStatePanel
             state={busy && keys.length === 0 ? 'loading' : 'ready'}
             title=""
           >
@@ -258,7 +258,7 @@ export function SettingsPage() {
                 ) : null
               }
             />
-          </BpsDataStatePanel>
+          </DataStatePanel>
         </CardContent>
       </Card>
     </div>

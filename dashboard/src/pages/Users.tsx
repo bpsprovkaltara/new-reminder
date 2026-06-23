@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import {
-  BpsDataStatePanel,
-  BpsPageHeader,
+  DataStatePanel,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -138,7 +138,7 @@ export function UsersPage() {
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="Pengguna"
         description="Kelola data pengguna. Reminder otomatis tidak akan dikirim pada hari libur nasional, walaupun hari tersebut termasuk hari kerja pengguna."
         action={
@@ -196,7 +196,7 @@ export function UsersPage() {
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <BpsDataStatePanel
+          <DataStatePanel
             state={busy && users.length === 0 ? 'loading' : 'ready'}
             title=""
           >
@@ -223,7 +223,7 @@ export function UsersPage() {
                 />
               }
             />
-          </BpsDataStatePanel>
+          </DataStatePanel>
         </CardContent>
       </Card>
 

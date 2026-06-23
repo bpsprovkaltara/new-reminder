@@ -53,6 +53,11 @@ export const env = {
   THROTTLE_MIN_MS_TRUSTED: toInt(process.env.THROTTLE_MIN_MS_TRUSTED, 1000),
   THROTTLE_JITTER_MS_TRUSTED: toInt(process.env.THROTTLE_JITTER_MS_TRUSTED, 500),
   REMINDER_SLA_MINUTES: toInt(process.env.REMINDER_SLA_MINUTES, 15),
+  NOTIFY_SLA_MINUTES: toInt(process.env.NOTIFY_SLA_MINUTES, 15),
+  NOTIFY_WEBHOOK_SECRET: process.env.NOTIFY_WEBHOOK_SECRET ?? '',
+  NOTIFY_WEBHOOK_MAX_ATTEMPTS: toInt(process.env.NOTIFY_WEBHOOK_MAX_ATTEMPTS, 5),
+  NOTIFY_MESSAGE_MAX_LENGTH: toInt(process.env.NOTIFY_MESSAGE_MAX_LENGTH, 4096),
+  NOTIFY_DEFAULT_CALLBACK_URL: process.env.NOTIFY_DEFAULT_CALLBACK_URL ?? '',
   ALERT_WEBHOOK_URL: process.env.ALERT_WEBHOOK_URL ?? '',
   /** `all` = monolith (dev). `scheduler` = enqueue only + HTTP. `worker` = Baileys + queue consumer. `web` = dashboard + public API. */
   REMINDER_ROLE: ((): 'all' | 'scheduler' | 'worker' | 'web' => {

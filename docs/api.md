@@ -799,3 +799,155 @@ Dashboard summary: date, statistics, active reminders, delivery counts by status
 curl -b cookies.txt http://localhost:3000/api/v1/overview
 ```
 
+---
+
+## Notifications
+
+Ad-hoc WhatsApp text messages to **registered users** only. Delivery is async via BullMQ; the worker role sends through the connected WhatsApp session.
+
+**Integration guide (recommended for external apps):** [notification-integration-guide.md](notification-integration-guide.md)
+
+### POST /api/v1/notifications
+
+Enqueue a notification.
+
+**Auth:** API key (`write`) or cookie session + CSRF
+
+**Request body:**
+
+```json
+{
+  "phone": "628120000001",
+  "message": "Pengajuan Anda telah disetujui.",
+  "idempotencyKey": "my-app:req-123:approved",
+  "callbackUrl": "https://your-app.example/webhooks/whatsapp"
+}
+```
+
+| Field | Required | Description |
+| --- | --- | --- |
+| `phone` | yes | Recipient phone (`08…`, `62…`, or `+62…`) |
+| `message` | yes | Plain text (max `NOTIFY_MESSAGE_MAX_LENGTH`, default 4096) |
+| `idempotencyKey` | no | Global unique key; duplicate returns existing notification |
+| `callbackUrl` | no | HTTPS webhook; falls back to server `NOTIFY_DEFAULT_CALLBACK_URL` if set |
+
+**Response 200:**
+
+```json
+{
+  "ok": true,
+  "notification": {
+    "id": "clxxx",
+    "phone": "628120000001",
+    "message": "Pengajuan Anda telah disetujui.",
+    "status": "QUEUED",
+    "sentAt": null,
+    "lastError": null,
+    "idempotencyKey": "my-app:req-123:approved",
+    "callbackUrl": "https://your-app.example/webhooks/whatsapp",
+    "callbackStatus": null,
+    "callbackAttempts": 0,
+    "callbackedAt": null,
+    "createdAt": "2026-06-20T04:00:00.000Z",
+    "updatedAt": "2026-06-20T04:00:00.000Z"
+  }
+}
+```
+
+**Errors:** `400 phone_message_required`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`; `503 enqueue_failed`
+
+```bash
+curl -X POST http://localhost:3000/api/v1/notifications \
+  -H "Authorization: Bearer nrk_<key>" \
+  -H "Content-Type: application/json" \
+  -d '{"phone":"628120000001","message":"Halo dari integrasi."}'
+```
+
+---
+
+### GET /api/v1/notifications/:id
+
+Get notification status by ID.
+
+**Auth:** API key (`read`) or cookie session
+
+**Response 200:**
+
+```json
+{
+  "notification": {
+    "id": "clxxx",
+    "status": "SENT",
+    "sentAt": "2026-06-20T04:00:05.000Z",
+    "...": "..."
+  }
+}
+```
+
+**Response 404:** `not_found`
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/notifications/clxxx
+```
+
+---
+
+### GET /api/v1/notifications
+
+List notifications with optional filters and cursor pagination.
+
+**Auth:** API key (`read`) or cookie session
+
+**Query params:**
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `phone` | string | Filter by phone |
+| `status` | string | `QUEUED`, `SENT`, `FAILED`, `EXPIRED` |
+| `take` | integer | Page size, max 200 (default 50) |
+| `cursor` | string | Cursor from previous `nextCursor` |
+
+**Response 200:**
+
+```json
+{
+  "items": [ { "id": "clxxx", "status": "SENT", "...": "..." } ],
+  "nextCursor": "clyyy"
+}
+```
+
+```bash
+curl -H "Authorization: Bearer nrk_<key>" \
+  "http://localhost:3000/api/v1/notifications?status=FAILED&take=20"
+```
+
+---
+
+### Webhook callback
+
+When delivery reaches a terminal state (`SENT`, `FAILED`, `EXPIRED`), the worker POSTs to `callbackUrl`:
+
+**Headers:**
+
+```
+Content-Type: application/json
+X-Signature: sha256=<hmac_sha256_hex>
+X-Notification-Id: <notification id>
+```
+
+**Body example:**
+
+```json
+{
+  "id": "clxxx",
+  "phone": "628120000001",
+  "status": "SENT",
+  "event": "notification.sent",
+  "sentAt": "2026-06-20T04:00:05.000Z",
+  "error": null,
+  "timestamp": "2026-06-20T04:00:05.100Z"
+}
+```
+
+Verify `X-Signature` with `NOTIFY_WEBHOOK_SECRET` (HMAC-SHA256 over the raw JSON body). See [notification-integration-guide.md](notification-integration-guide.md) for code examples.
+

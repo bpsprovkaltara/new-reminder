@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useState } from 'react';
 import {
-  BpsFormSection,
-  BpsPageHeader,
+  FormSection,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -253,7 +253,7 @@ export function ReminderDetailPage({
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title={`Reminder: ${reminder.id}`}
         action={
           <div className="flex items-center gap-2">
@@ -303,7 +303,7 @@ export function ReminderDetailPage({
         {/* Tab Konfigurasi */}
         <TabsContent value="konfigurasi" className="mt-4">
           <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
-            <BpsFormSection title="Konfigurasi" description="Atur jadwal, target, dan template pesan">
+            <FormSection title="Konfigurasi" description="Atur jadwal, target, dan template pesan">
               <form className="space-y-4" onSubmit={(e) => void onSave(e)}>
                   <div className="grid gap-3 md:grid-cols-2">
                     <div className="space-y-2">
@@ -384,9 +384,9 @@ export function ReminderDetailPage({
                     Simpan perubahan
                   </Button>
                 </form>
-            </BpsFormSection>
+            </FormSection>
 
-            <BpsFormSection title="Preview pesan" description="Tampilan pesan dengan nama contoh">
+            <FormSection title="Preview pesan" description="Tampilan pesan dengan nama contoh">
               <Label>Nama contoh</Label>
               <Input value={previewName} onChange={(ev) => setPreviewName(ev.target.value)} />
               <WhatsAppMessagePreview
@@ -396,7 +396,7 @@ export function ReminderDetailPage({
                   maxFollowups,
                 })}
               />
-            </BpsFormSection>
+            </FormSection>
           </div>
         </TabsContent>
 

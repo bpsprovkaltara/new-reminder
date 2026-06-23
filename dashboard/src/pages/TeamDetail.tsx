@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BpsFormSection,
-  BpsPageHeader,
+  FormSection,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -130,7 +130,7 @@ export function TeamDetailPage({ id, goList }: { id: string; goList: () => void 
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title={`Tim: ${team.name}`}
         description={`ID: ${team.id} · ${members.length} anggota`}
         action={
@@ -148,7 +148,7 @@ export function TeamDetailPage({ id, goList }: { id: string; goList: () => void 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
 
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <BpsFormSection title="Anggota" description="Centang user untuk masuk tim. Klik Simpan untuk menerapkan perubahan.">
+        <FormSection title="Anggota" description="Centang user untuk masuk tim. Klik Simpan untuk menerapkan perubahan.">
           <div className="space-y-3">
             <Input
               placeholder="Cari nama atau nomor…"
@@ -197,10 +197,10 @@ export function TeamDetailPage({ id, goList }: { id: string; goList: () => void 
               </Button>
             </div>
           </div>
-        </BpsFormSection>
+        </FormSection>
 
         <div className="space-y-4">
-          <BpsFormSection title="Pengaturan tim">
+          <FormSection title="Pengaturan tim">
             <form className="space-y-3" onSubmit={(e) => void onRename(e)}>
               <div className="space-y-2">
                 <Label>Nama tim</Label>
@@ -208,7 +208,7 @@ export function TeamDetailPage({ id, goList }: { id: string; goList: () => void 
               </div>
               <Button type="submit" disabled={busy} variant="outline">Simpan nama</Button>
             </form>
-          </BpsFormSection>
+          </FormSection>
 
           <Card>
             <CardHeader>

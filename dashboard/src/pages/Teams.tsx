@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BpsDataStatePanel,
-  BpsPageHeader,
+  DataStatePanel,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -141,7 +141,7 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="Tim Kerja"
         description="Kelompokkan pegawai menjadi tim agar reminder dapat menarget satu tim sekaligus."
         action={
@@ -202,7 +202,7 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <BpsDataStatePanel state={busy && rows.length === 0 ? 'loading' : 'ready'} title="">
+          <DataStatePanel state={busy && rows.length === 0 ? 'loading' : 'ready'} title="">
             <DataTable<TeamRow>
               columns={columns}
               rows={pageRows}
@@ -229,7 +229,7 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
                 ) : null
               }
             />
-          </BpsDataStatePanel>
+          </DataStatePanel>
         </CardContent>
       </Card>
     </div>

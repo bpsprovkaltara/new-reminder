@@ -1,8 +1,6 @@
-@import '@bpsprovkaltara/design-system/styles.css';
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@import "@bpsprovkaltara/design-system/tokens.css";
+@source "../../node_modules/@bpsprovkaltara/design-system/dist";
 
 @layer base {
   html,

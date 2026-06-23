@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  BpsDataStatePanel,
-  BpsKpiCard,
-  BpsPageHeader,
+  DataStatePanel,
+  KpiCard,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -73,11 +73,11 @@ export function OverviewPage({ onOpenReminder }: { onOpenReminder: (id: string) 
   if (!data) {
     return (
       <div className="space-y-6">
-        <BpsPageHeader title="Ringkasan" description="Ikhtisar operasional hari ini" />
+        <PageHeader title="Ringkasan" description="Ikhtisar operasional hari ini" />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <BpsDataStatePanel state="loading" title="">{null}</BpsDataStatePanel>
-          <BpsDataStatePanel state="loading" title="">{null}</BpsDataStatePanel>
-          <BpsDataStatePanel state="loading" title="">{null}</BpsDataStatePanel>
+          <DataStatePanel state="loading" title="">{null}</DataStatePanel>
+          <DataStatePanel state="loading" title="">{null}</DataStatePanel>
+          <DataStatePanel state="loading" title="">{null}</DataStatePanel>
         </div>
       </div>
     );
@@ -87,7 +87,7 @@ export function OverviewPage({ onOpenReminder }: { onOpenReminder: (id: string) 
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="Ringkasan"
         description={`Tanggal operasi: ${data.date}`}
         action={
@@ -98,19 +98,19 @@ export function OverviewPage({ onOpenReminder }: { onOpenReminder: (id: string) 
         }
       />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <BpsKpiCard
+        <KpiCard
           title="Pengguna Aktif"
           value={String(data.stats.activeUsers)}
           helper={`Total ${data.stats.totalUsers} • Cuti hari ini: ${data.stats.onLeaveToday}`}
           icon={<Users className="h-4 w-4" />}
         />
-        <BpsKpiCard
+        <KpiCard
           title="Reminder Aktif"
           value={String(data.activeReminders.length)}
           helper={`Nonaktif ${data.inactiveReminderCount} • Total ${data.totalReminders} definisi`}
           icon={<Activity className="h-4 w-4" />}
         />
-        <BpsKpiCard
+        <KpiCard
           title="Delivery SENT"
           value={String(data.deliveryCounts.SENT ?? 0)}
           helper="Pesan terkirim hari ini"

@@ -7,7 +7,7 @@ import staticFiles from '@fastify/static';
 import rateLimit from '@fastify/rate-limit';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
-import type { ReminderDeliveryStatus } from '@prisma/client';
+import type { ReminderDeliveryStatus, NotificationStatus } from '@prisma/client';
 import { env } from '../config/env';
 import { metrics } from '../metrics';
 import { getPrisma } from '../infra/prisma';
@@ -16,9 +16,11 @@ import * as db from '../db/database';
 import type { ReminderDefinition, Role, UserRow } from '../db/types';
 import { getCurrentDate } from '../config/time';
 import { enqueueInitialReminderAdhoc } from '../queues/reminder-queue';
+import { enqueueNotification } from '../queues/notification-queue';
 import { hashApiKey } from '../repositories/api-key.repository';
 import { hasReadScope, hasWriteScope, parseScopes } from './auth-helpers';
-import { parseCsvRows, dedupeByPhone } from '../services/user-import.service';
+import { parseCsvRows, dedupeByPhone, normalizePhone } from '../services/user-import.service';
+import { isValidCallbackUrl } from '../services/notification-webhook.service';
 
 const COOKIE_ACCESS = 'web_access';
 const COOKIE_REFRESH = 'web_refresh';
@@ -173,6 +175,38 @@ function mapReminderOut(d: ReminderDefinition) {
 function normalizeTarget(t: unknown): 'all_active' | 'team' | 'custom' | null {
   if (t === 'all_active' || t === 'team' || t === 'custom') return t;
   return null;
+}
+
+function mapNotificationOut(row: {
+  id: string;
+  phone: string;
+  message: string;
+  status: NotificationStatus;
+  lastError: string | null;
+  sentAt: Date | null;
+  idempotencyKey: string | null;
+  callbackUrl: string | null;
+  callbackStatus: string | null;
+  callbackAttempts: number;
+  callbackedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    id: row.id,
+    phone: row.phone,
+    message: row.message,
+    status: row.status,
+    lastError: row.lastError,
+    sentAt: row.sentAt,
+    idempotencyKey: row.idempotencyKey,
+    callbackUrl: row.callbackUrl,
+    callbackStatus: row.callbackStatus,
+    callbackAttempts: row.callbackAttempts,
+    callbackedAt: row.callbackedAt,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
 }
 
 export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
@@ -968,6 +1002,102 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       q.cursor,
     );
     reply.send({ items, nextCursor });
+  });
+
+  app.post('/api/v1/notifications', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    const body = req.body as { phone?: string; message?: string; callbackUrl?: string; idempotencyKey?: string };
+    const rawPhone = body?.phone?.trim();
+    const message = body?.message?.trim();
+    if (!rawPhone || !message) {
+      reply.code(400).send({ error: 'phone_message_required' });
+      return;
+    }
+    if (message.length > env.NOTIFY_MESSAGE_MAX_LENGTH) {
+      reply.code(400).send({ error: 'message_too_long', maxLength: env.NOTIFY_MESSAGE_MAX_LENGTH });
+      return;
+    }
+    const phone = normalizePhone(rawPhone);
+    if (!phone) {
+      reply.code(400).send({ error: 'invalid_phone' });
+      return;
+    }
+    const user = await db.getUser(phone);
+    if (!user) {
+      reply.code(400).send({ error: 'unknown_user' });
+      return;
+    }
+    const idempotencyKey = body?.idempotencyKey?.trim() || null;
+    if (idempotencyKey) {
+      const existing = await db.getNotificationByIdempotencyKey(idempotencyKey);
+      if (existing) {
+        reply.send({ ok: true, notification: mapNotificationOut(existing), deduplicated: true });
+        return;
+      }
+    }
+    const callbackUrlRaw = body?.callbackUrl?.trim() || env.NOTIFY_DEFAULT_CALLBACK_URL.trim() || null;
+    if (callbackUrlRaw && !isValidCallbackUrl(callbackUrlRaw)) {
+      reply.code(400).send({ error: 'invalid_callback_url' });
+      return;
+    }
+    const createdByApiKeyId = r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null;
+    const row = await db.createNotificationQueued({
+      phone,
+      message,
+      idempotencyKey,
+      callbackUrl: callbackUrlRaw,
+      createdByApiKeyId,
+    });
+    try {
+      await enqueueNotification({
+        notificationId: row.id,
+        phone,
+        message,
+        callbackUrl: callbackUrlRaw,
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      await db.markNotificationFailedEnqueue(row.id, msg);
+      reply.code(503).send({ error: 'enqueue_failed', id: row.id });
+      return;
+    }
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+      actorApiKeyId: createdByApiKeyId,
+      action: 'notification_create',
+      targetType: 'notification',
+      targetId: row.id,
+      metadata: { phone },
+    });
+    const notification = await db.getNotification(row.id);
+    reply.send({ ok: true, notification: notification ? mapNotificationOut(notification) : { id: row.id, status: 'QUEUED' } });
+  });
+
+  app.get('/api/v1/notifications/:id', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    const { id } = req.params as { id: string };
+    const notification = await db.getNotification(id);
+    if (!notification) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
+    reply.send({ notification: mapNotificationOut(notification) });
+  });
+
+  app.get('/api/v1/notifications', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    const q = req.query as { phone?: string; status?: string; take?: string; cursor?: string };
+    const take = Math.min(200, Math.max(1, Number.parseInt(q.take ?? '50', 10) || 50));
+    const st = q.status as NotificationStatus | undefined;
+    const { items, nextCursor } = await db.listNotificationsPaged(
+      { phone: q.phone, status: st },
+      take,
+      q.cursor,
+    );
+    reply.send({ items: items.map(mapNotificationOut), nextCursor });
   });
 
   app.get('/api/v1/schedule/today', async (req, reply) => {

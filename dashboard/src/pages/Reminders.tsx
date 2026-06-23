@@ -1,7 +1,7 @@
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  BpsDataStatePanel,
-  BpsPageHeader,
+  DataStatePanel,
+  PageHeader,
   Button,
   Card,
   CardContent,
@@ -205,7 +205,7 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
 
   return (
     <div className="space-y-6">
-      <BpsPageHeader
+      <PageHeader
         title="Reminder"
         description="Kelola definisi reminder"
         action={
@@ -323,7 +323,7 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <BpsDataStatePanel
+          <DataStatePanel
             state={busy && rows.length === 0 ? 'loading' : 'ready'}
             title=""
           >
@@ -353,7 +353,7 @@ export function RemindersPage({ onOpenReminder }: { onOpenReminder: (id: string)
                 ) : null
               }
             />
-          </BpsDataStatePanel>
+          </DataStatePanel>
         </CardContent>
       </Card>
     </div>

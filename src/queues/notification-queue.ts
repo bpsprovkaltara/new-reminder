@@ -1,0 +1,316 @@
+import { randomBytes } from 'node:crypto';
+import { Queue, Worker, type Job } from 'bullmq';
+import { duplicateRedis } from '../infra/redis';
+import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
+import { env } from '../config/env';
+import * as db from '../db/database';
+import { wa } from '../modules/whatsapp';
+import { logQueue as logger } from '../logger';
+import { metrics } from '../metrics';
+import {
+  buildNotificationWebhookPayload,
+  signNotificationWebhookBody,
+} from '../services/notification-webhook.service';
+
+export const NOTIFICATION_QUEUE_NAME = 'notification-outbound';
+export const NOTIFICATION_WEBHOOK_QUEUE_NAME = 'notification-webhook';
+
+export type NotificationJobPayload = {
+  notificationId: string;
+  phone: string;
+  message: string;
+  expiresAtMs: number;
+  callbackUrl?: string | null;
+};
+
+export type NotificationWebhookJobPayload = {
+  notificationId: string;
+  phone: string;
+  status: 'SENT' | 'FAILED' | 'EXPIRED';
+  callbackUrl: string;
+  sentAtIso?: string | null;
+  error?: string | null;
+};
+
+function throttleMs(): number {
+  if (env.THROTTLE_PROFILE === 'trusted') {
+    return env.THROTTLE_MIN_MS_TRUSTED + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS_TRUSTED + 1));
+  }
+  return env.THROTTLE_MIN_MS + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS + 1));
+}
+
+async function throttleSend(phone: string): Promise<void> {
+  await throttleOutboundPerPhone(phone, throttleMs());
+}
+
+async function touchNotification(
+  notificationId: string,
+  fn: (id: string) => Promise<void>,
+): Promise<void> {
+  try {
+    await fn(notificationId);
+  } catch (err) {
+    logger.warn({ err, notificationId }, '[NotificationQueue] Status update failed');
+  }
+}
+
+function notificationSlaMs(): number {
+  return env.NOTIFY_SLA_MINUTES * 60 * 1000;
+}
+
+let notificationQueueInstance: Queue<NotificationJobPayload> | null = null;
+let notificationWorkerInstance: Worker<NotificationJobPayload> | null = null;
+let webhookQueueInstance: Queue<NotificationWebhookJobPayload> | null = null;
+let webhookWorkerInstance: Worker<NotificationWebhookJobPayload> | null = null;
+
+export function getNotificationQueue(): Queue<NotificationJobPayload> {
+  if (!notificationQueueInstance) {
+    notificationQueueInstance = new Queue<NotificationJobPayload>(NOTIFICATION_QUEUE_NAME, {
+      connection: duplicateRedis(),
+    });
+  }
+  return notificationQueueInstance;
+}
+
+function getWebhookQueue(): Queue<NotificationWebhookJobPayload> {
+  if (!webhookQueueInstance) {
+    webhookQueueInstance = new Queue<NotificationWebhookJobPayload>(NOTIFICATION_WEBHOOK_QUEUE_NAME, {
+      connection: duplicateRedis(),
+    });
+  }
+  return webhookQueueInstance;
+}
+
+export async function enqueueNotificationWebhook(params: NotificationWebhookJobPayload): Promise<void> {
+  const jobId = `webhook|${params.notificationId}|${params.status}`;
+  await getWebhookQueue().add('deliver', params, {
+    jobId,
+    attempts: Math.max(1, env.NOTIFY_WEBHOOK_MAX_ATTEMPTS),
+    backoff: { type: 'exponential', delay: 5000 },
+  });
+}
+
+async function processNotificationJob(job: Job<NotificationJobPayload>): Promise<void> {
+  const payload = job.data;
+  const bullJobId = job.id != null ? String(job.id) : undefined;
+  if (bullJobId) {
+    await touchNotification(payload.notificationId, (id) => db.setNotificationBullJobId(id, bullJobId));
+  }
+
+  if (Date.now() > payload.expiresAtMs) {
+    logger.warn({ jobId: job.id, notificationId: payload.notificationId }, '[NotificationQueue] Job expired (SLA)');
+    await touchNotification(payload.notificationId, (id) =>
+      db.updateNotification(id, { status: 'EXPIRED', lastError: 'sla_expired' }),
+    );
+    metrics.notificationsSent.inc({ status: 'EXPIRED' });
+    if (payload.callbackUrl) {
+      await enqueueNotificationWebhook({
+        notificationId: payload.notificationId,
+        phone: payload.phone,
+        status: 'EXPIRED',
+        callbackUrl: payload.callbackUrl,
+        error: 'sla_expired',
+      });
+    }
+    return;
+  }
+
+  if (!wa.getIsReady()) {
+    throw new Error('WhatsApp not ready');
+  }
+
+  await throttleSend(payload.phone);
+  try {
+    const sent = await wa.sendMessage(payload.phone, payload.message);
+    if (!sent) throw new Error('WhatsApp send failed');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    await touchNotification(payload.notificationId, (id) =>
+      db.updateNotification(id, { status: 'FAILED', lastError: msg.slice(0, 4000) }),
+    );
+    metrics.notificationsSent.inc({ status: 'FAILED' });
+    if (payload.callbackUrl) {
+      await enqueueNotificationWebhook({
+        notificationId: payload.notificationId,
+        phone: payload.phone,
+        status: 'FAILED',
+        callbackUrl: payload.callbackUrl,
+        error: msg.slice(0, 4000),
+      });
+    }
+    throw err;
+  }
+
+  const sentAt = new Date();
+  await touchNotification(payload.notificationId, (id) =>
+    db.updateNotification(id, { status: 'SENT', sentAt }),
+  );
+  metrics.notificationsSent.inc({ status: 'SENT' });
+
+  if (payload.callbackUrl) {
+    await enqueueNotificationWebhook({
+      notificationId: payload.notificationId,
+      phone: payload.phone,
+      status: 'SENT',
+      callbackUrl: payload.callbackUrl,
+      sentAtIso: sentAt.toISOString(),
+    });
+  }
+}
+
+async function processNotificationWebhookJob(job: Job<NotificationWebhookJobPayload>): Promise<void> {
+  const payload = job.data;
+  const secret = env.NOTIFY_WEBHOOK_SECRET.trim();
+  if (!secret) {
+    logger.warn({ notificationId: payload.notificationId }, '[NotificationWebhook] NOTIFY_WEBHOOK_SECRET empty; skipping');
+    return;
+  }
+
+  const bodyPayload = buildNotificationWebhookPayload({
+    id: payload.notificationId,
+    phone: payload.phone,
+    status: payload.status,
+    sentAt: payload.sentAtIso ? new Date(payload.sentAtIso) : null,
+    error: payload.error ?? null,
+  });
+  const body = JSON.stringify(bodyPayload);
+  const signature = signNotificationWebhookBody(body, secret);
+  const attempt = (job.attemptsMade ?? 0) + 1;
+
+  let callbackStatus = 'failed';
+  try {
+    const res = await fetch(payload.callbackUrl, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Signature': signature,
+        'X-Notification-Id': payload.notificationId,
+      },
+      body,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) {
+      callbackStatus = 'delivered';
+      metrics.notificationWebhook.inc({ result: 'delivered' });
+    } else {
+      metrics.notificationWebhook.inc({ result: 'http_error' });
+      throw new Error(`Webhook HTTP ${res.status}`);
+    }
+  } catch (err) {
+    metrics.notificationWebhook.inc({ result: 'failed' });
+    await db.recordNotificationWebhookResult(payload.notificationId, {
+      callbackStatus,
+      callbackAttempts: attempt,
+    });
+    throw err;
+  }
+
+  await db.recordNotificationWebhookResult(payload.notificationId, {
+    callbackStatus,
+    callbackAttempts: attempt,
+    callbackedAt: new Date(),
+  });
+}
+
+export function startNotificationWorker(): Worker<NotificationJobPayload> {
+  if (notificationWorkerInstance) return notificationWorkerInstance;
+  notificationWorkerInstance = new Worker<NotificationJobPayload>(
+    NOTIFICATION_QUEUE_NAME,
+    async (job) => {
+      await processNotificationJob(job);
+    },
+    {
+      connection: duplicateRedis(),
+      concurrency: Math.max(1, env.OUTBOUND_CONCURRENCY),
+    },
+  );
+  notificationWorkerInstance.on('failed', (job, err) => {
+    logger.error({ err, jobId: job?.id }, '[NotificationQueue] Job failed');
+    const payload = job?.data;
+    if (!payload?.notificationId) return;
+    const msg = err instanceof Error ? err.message : String(err);
+    void (async () => {
+      await db.markNotificationFailedIfStillQueued(payload.notificationId, msg).catch((e: unknown) => {
+        logger.warn({ e, notificationId: payload.notificationId }, '[NotificationQueue] markNotificationFailedIfStillQueued failed');
+      });
+      if (!payload.callbackUrl) return;
+      const row = await db.getNotification(payload.notificationId);
+      if (!row || row.status !== 'FAILED') return;
+      await enqueueNotificationWebhook({
+        notificationId: payload.notificationId,
+        phone: payload.phone,
+        status: 'FAILED',
+        callbackUrl: payload.callbackUrl,
+        error: row.lastError ?? msg.slice(0, 4000),
+      });
+    })();
+  });
+  return notificationWorkerInstance;
+}
+
+export function startNotificationWebhookWorker(): Worker<NotificationWebhookJobPayload> {
+  if (webhookWorkerInstance) return webhookWorkerInstance;
+  webhookWorkerInstance = new Worker<NotificationWebhookJobPayload>(
+    NOTIFICATION_WEBHOOK_QUEUE_NAME,
+    async (job) => {
+      await processNotificationWebhookJob(job);
+    },
+    {
+      connection: duplicateRedis(),
+      concurrency: 2,
+    },
+  );
+  webhookWorkerInstance.on('failed', (job, err) => {
+    logger.error({ err, jobId: job?.id }, '[NotificationWebhook] Job failed');
+  });
+  return webhookWorkerInstance;
+}
+
+export async function closeNotificationQueue(): Promise<void> {
+  if (notificationWorkerInstance) {
+    await notificationWorkerInstance.close();
+    notificationWorkerInstance = null;
+  }
+  if (webhookWorkerInstance) {
+    await webhookWorkerInstance.close();
+    webhookWorkerInstance = null;
+  }
+  if (notificationQueueInstance) {
+    await notificationQueueInstance.close();
+    notificationQueueInstance = null;
+  }
+  if (webhookQueueInstance) {
+    await webhookQueueInstance.close();
+    webhookQueueInstance = null;
+  }
+}
+
+export async function pauseNotificationWorker(): Promise<void> {
+  if (notificationWorkerInstance) await notificationWorkerInstance.pause();
+  if (webhookWorkerInstance) await webhookWorkerInstance.pause();
+}
+
+export async function resumeNotificationWorker(): Promise<void> {
+  if (notificationWorkerInstance) await notificationWorkerInstance.resume();
+  if (webhookWorkerInstance) await webhookWorkerInstance.resume();
+}
+
+export async function enqueueNotification(params: {
+  notificationId: string;
+  phone: string;
+  message: string;
+  callbackUrl?: string | null;
+}): Promise<void> {
+  const planned = Date.now();
+  const payload: NotificationJobPayload = {
+    notificationId: params.notificationId,
+    phone: params.phone,
+    message: params.message,
+    expiresAtMs: planned + notificationSlaMs(),
+    callbackUrl: params.callbackUrl ?? null,
+  };
+  const suffix = randomBytes(8).toString('hex');
+  const safePhone = params.phone.replace(/:/g, '_');
+  const jobId = `notify|${safePhone}|${params.notificationId}|${suffix}`;
+  await getNotificationQueue().add('send', payload, { jobId });
+}

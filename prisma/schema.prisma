@@ -20,6 +20,13 @@ enum ReminderDeliveryStatus {
   EXPIRED
 }
 
+enum NotificationStatus {
+  QUEUED
+  SENT
+  FAILED
+  EXPIRED
+}
+
 model User {
   phone             String   @id @map("phone")
   name              String   @map("name")
@@ -37,6 +44,7 @@ model User {
   reminderDeliveries   ReminderDelivery[]
   reminderParticipants ReminderParticipant[]
   teamMemberships      TeamMember[]
+  notifications        Notification[]
 
   @@map("users")
 }
@@ -290,4 +298,28 @@ model Setting {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("settings")
+}
+
+model Notification {
+  id                 String             @id @default(cuid())
+  phone              String             @map("phone")
+  message            String             @map("message")
+  status             NotificationStatus @default(QUEUED) @map("status")
+  bullJobId          String?            @map("bull_job_id")
+  lastError          String?            @map("last_error")
+  sentAt             DateTime?          @map("sent_at")
+  idempotencyKey     String?            @unique @map("idempotency_key")
+  callbackUrl        String?            @map("callback_url")
+  callbackStatus     String?            @map("callback_status")
+  callbackAttempts   Int                @default(0) @map("callback_attempts")
+  callbackedAt       DateTime?          @map("callbacked_at")
+  createdByApiKeyId  String?            @map("created_by_api_key_id")
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+
+  user User @relation(fields: [phone], references: [phone], onDelete: Cascade)
+
+  @@index([status, createdAt], map: "idx_notifications_status_created")
+  @@index([phone, createdAt], map: "idx_notifications_phone_created")
+  @@map("notifications")
 }

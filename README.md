@@ -120,6 +120,35 @@ Services and ports:
 
 See [`docs/deployment.md`](docs/deployment.md) for the full Docker deployment guide including QR scan procedure, persistent WhatsApp session storage, and rolling updates.
 
+## Notification API (WhatsApp ad-hoc)
+
+External apps can send one-off text notifications to **registered users** via the web role REST API, using the same WhatsApp session as scheduled reminders (worker must be connected).
+
+Create an API key in the dashboard (Settings → API keys) with `write` scope, then:
+
+```bash
+curl -sS -X POST http://localhost:3000/api/v1/notifications \
+  -H "Authorization: Bearer nrk_..." \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone": "6281234567890",
+    "message": "Pengajuan Anda telah disetujui.",
+    "idempotencyKey": "app-123-approve",
+    "callbackUrl": "https://your-app.example/webhooks/whatsapp"
+  }'
+```
+
+Poll status:
+
+```bash
+curl -sS http://localhost:3000/api/v1/notifications/<id> \
+  -H "Authorization: Bearer nrk_..."
+```
+
+When delivery completes (`SENT`, `FAILED`, or `EXPIRED`), the worker POSTs a JSON payload to `callbackUrl` with header `X-Signature: sha256=<hmac>` where the HMAC is `sha256(NOTIFY_WEBHOOK_SECRET, rawBody)`. Verify the signature on your side before trusting the payload.
+
+**Pedoman lengkap untuk tim integrasi:** [`docs/notification-integration-guide.md`](docs/notification-integration-guide.md)
+
 For **Coolify** (or any external Postgres/Redis), use [`docker-compose.coolify.yml`](docker-compose.coolify.yml) and [`docs/docker-deployment.md`](docs/docker-deployment.md#10-coolify-postgresql--redis-terpisah) § Coolify. For production Coolify deploys, mount a host directory such as `/opt/new-reminder/baileys_auth` to `/app/.baileys_auth` on `reminder-worker` so the WhatsApp session survives rebuilds and stack recreation.
 
 ## NPM scripts
@@ -183,6 +212,11 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `THROTTLE_MIN_MS_TRUSTED` | | `1000` | Min delay for trusted profile (ms) |
 | `THROTTLE_JITTER_MS_TRUSTED` | | `500` | Jitter for trusted profile (ms) |
 | `REMINDER_SLA_MINUTES` | | `15` | Job expires if not delivered within this window |
+| `NOTIFY_SLA_MINUTES` | | `15` | Notification job SLA (minutes) |
+| `NOTIFY_WEBHOOK_SECRET` | **yes** (webhooks) | — | HMAC secret for `X-Signature` on notification callbacks |
+| `NOTIFY_WEBHOOK_MAX_ATTEMPTS` | | `5` | Max webhook delivery retries |
+| `NOTIFY_MESSAGE_MAX_LENGTH` | | `4096` | Max notification message length (chars) |
+| `NOTIFY_DEFAULT_CALLBACK_URL` | | — | Default webhook URL when caller omits `callbackUrl` |
 | `OUTBOUND_CONCURRENCY` | | `2` | BullMQ worker concurrency |
 | `OUTBOUND_MIN_DELAY_MS` | | `250` | Min delay between job processing (ms) |
 | `OUTBOUND_JITTER_MS` | | `250` | Jitter for job processing delay (ms) |
@@ -291,6 +325,7 @@ test/                           Unit + integration tests
 
 - [Architecture](docs/architecture.md)
 - [API reference](docs/api.md)
+- [Pedoman integrasi notifikasi WhatsApp (aplikasi lain)](docs/notification-integration-guide.md)
 - [Database schema](docs/database.md)
 - [Deployment guide](docs/deployment.md)
 - [Development guide](docs/development.md)

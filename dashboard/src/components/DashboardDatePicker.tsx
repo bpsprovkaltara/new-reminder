@@ -1,4 +1,4 @@
-import { BpsDatePicker, Button, Label, cn } from '@bpsprovkaltara/design-system';
+import { DatePicker, Button, Label, cn } from '@bpsprovkaltara/design-system';
 
 type DashboardDatePickerProps = {
   label?: string;
@@ -43,7 +43,7 @@ export function DashboardDatePicker({
   return (
     <div className={cn('space-y-2', className)}>
       {label ? <Label>{label}</Label> : null}
-      <BpsDatePicker
+      <DatePicker
         date={selectedDate}
         onChange={(date) => onChange(formatDateValue(date))}
         placeholder={placeholder}
