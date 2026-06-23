@@ -23,7 +23,6 @@
     "dev:dashboard:stack": "concurrently -k -n web,vite -c blue,magenta \"npm run start:web\" \"node scripts/wait-dashboard-api.cjs && npm run dev:dashboard\""
   },
   "dependencies": {
-    "@bpsprovkaltara/design-system": "github:bpsprovkaltara/design-system#v4.2.0",
     "@emnapi/core": "^1.10.0",
     "@emnapi/runtime": "^1.10.0",
     "@fastify/cookie": "^11.0.2",
@@ -47,6 +46,7 @@
     "qrcode-terminal": "^0.12.0"
   },
   "devDependencies": {
+    "@bpsprovkaltara/design-system": "github:bpsprovkaltara/design-system#v4.2.0",
     "@tailwindcss/vite": "^4",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.15.19",
