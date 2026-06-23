@@ -103,8 +103,8 @@ Authorization: Bearer nrk_<key>
 | --- | --- | --- |
 | `phone` | ya | Nomor penerima (format di bawah) |
 | `message` | ya | Isi pesan teks |
-| `idempotencyKey` | tidak | Kunci unik global; permintaan ulang dengan key sama mengembalikan notifikasi yang sudah ada |
-| `callbackUrl` | tidak | URL webhook; jika kosong, dipakai `NOTIFY_DEFAULT_CALLBACK_URL` server (jika di-set) |
+| `idempotencyKey` | tidak | Kunci unik **per API key Anda** (bukan global); permintaan ulang dengan key sama mengembalikan notifikasi yang sudah ada. Key milik aplikasi lain tidak pernah terlihat/bertabrakan dengan milik Anda |
+| `callbackUrl` | tidak | URL webhook (`http`/`https`, tanpa kredensial di URL); jika kosong, dipakai `NOTIFY_DEFAULT_CALLBACK_URL` server (jika di-set). Host yang resolve ke alamat privat/loopback/link-local (mis. `127.0.0.1`, `169.254.169.254`, `10.x`, `192.168.x`) **ditolak** demi proteksi SSRF |
 
 ### Format nomor telepon
 
@@ -196,6 +196,8 @@ Authorization: Bearer nrk_<key>
 | `status` | `QUEUED`, `SENT`, `FAILED`, `EXPIRED` |
 | `take` | 1–200, default 50 |
 | `cursor` | Pagination (dari `nextCursor` response sebelumnya) |
+
+> **Isolasi data:** dengan API key, endpoint `GET /api/v1/notifications` dan `GET /api/v1/notifications/:id` hanya mengembalikan notifikasi yang **dibuat oleh API key Anda sendiri**. Notifikasi milik aplikasi/admin lain mengembalikan `404 not_found`.
 
 ### Siklus status
 
@@ -329,7 +331,7 @@ Server mencoba ulang webhook hingga `NOTIFY_WEBHOOK_MAX_ATTEMPTS` (default 5) de
 | 400 | `message_too_long` | Melebihi `NOTIFY_MESSAGE_MAX_LENGTH` |
 | 400 | `invalid_phone` | Format nomor tidak valid |
 | 400 | `unknown_user` | Nomor belum terdaftar di `users` |
-| 400 | `invalid_callback_url` | `callbackUrl` bukan http(s) valid |
+| 400 | `invalid_callback_url` | `callbackUrl` bukan http(s) valid, memuat kredensial, atau host resolve ke alamat privat/internal (proteksi SSRF) |
 | 401 | `invalid_api_key` | API key salah atau dicabut |
 | 403 | `forbidden` | Scope API key tidak cukup |
 | 404 | `not_found` | ID notifikasi tidak ada |

@@ -1,9 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  assertPublicHttpUrl,
   buildNotificationWebhookPayload,
+  isBlockedAddress,
   isValidCallbackUrl,
   signNotificationWebhookBody,
+  UnsafeCallbackUrlError,
 } from '../../src/services/notification-webhook.service';
 
 test('buildNotificationWebhookPayload maps status to event', () => {
@@ -44,9 +47,50 @@ test('signNotificationWebhookBody produces stable HMAC signature', () => {
   assert.notEqual(signNotificationWebhookBody(body, 'other-secret'), sig1);
 });
 
-test('isValidCallbackUrl accepts http(s) only', () => {
+test('isValidCallbackUrl accepts http(s) only and rejects embedded credentials', () => {
   assert.equal(isValidCallbackUrl('https://example.com/hook'), true);
   assert.equal(isValidCallbackUrl('http://127.0.0.1:8080/callback'), true);
   assert.equal(isValidCallbackUrl('ftp://example.com/hook'), false);
   assert.equal(isValidCallbackUrl('not-a-url'), false);
+  assert.equal(isValidCallbackUrl('https://user:pass@example.com/hook'), false);
+});
+
+test('isBlockedAddress flags non-routable ranges incl. IPv4-mapped IPv6', () => {
+  assert.equal(isBlockedAddress('127.0.0.1', 4), true);
+  assert.equal(isBlockedAddress('169.254.169.254', 4), true); // cloud metadata
+  assert.equal(isBlockedAddress('10.1.2.3', 4), true);
+  assert.equal(isBlockedAddress('172.16.0.1', 4), true);
+  assert.equal(isBlockedAddress('192.168.1.1', 4), true);
+  assert.equal(isBlockedAddress('100.64.0.1', 4), true); // CGNAT
+  assert.equal(isBlockedAddress('::1', 6), true);
+  assert.equal(isBlockedAddress('fd00::1', 6), true); // ULA
+  assert.equal(isBlockedAddress('::ffff:127.0.0.1', 6), true);
+  assert.equal(isBlockedAddress('1.1.1.1', 4), false);
+  assert.equal(isBlockedAddress('8.8.8.8', 4), false);
+});
+
+test('assertPublicHttpUrl rejects SSRF targets (IP literals)', async () => {
+  const cases: Array<[string, string]> = [
+    ['http://127.0.0.1/cb', 'blocked_ip'],
+    ['http://169.254.169.254/latest/meta-data', 'blocked_ip'],
+    ['http://10.0.0.5/cb', 'blocked_ip'],
+    ['http://[::1]/cb', 'blocked_ip'],
+    ['https://user:pass@1.1.1.1/cb', 'userinfo_forbidden'],
+    ['ftp://1.1.1.1/cb', 'invalid_protocol'],
+    ['not-a-url', 'invalid_url'],
+  ];
+  for (const [url, reason] of cases) {
+    await assert.rejects(
+      assertPublicHttpUrl(url),
+      (err: unknown) => err instanceof UnsafeCallbackUrlError && err.reason === reason,
+      `expected ${url} -> ${reason}`,
+    );
+  }
+});
+
+test('assertPublicHttpUrl allows public IP literals and honors allowPrivate', async () => {
+  const ok = await assertPublicHttpUrl('https://1.1.1.1/cb');
+  assert.equal(ok.hostname, '1.1.1.1');
+  const bypass = await assertPublicHttpUrl('http://127.0.0.1/cb', true);
+  assert.equal(bypass.hostname, '127.0.0.1');
 });

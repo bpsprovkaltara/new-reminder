@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Security
+
+- **Notification API SSRF/IDOR hardening** (notification API untuk aplikasi eksternal):
+  - **SSRF guard webhook**: `callbackUrl` kini divalidasi resolusi DNS-nya; host yang menunjuk ke alamat loopback/privat/link-local (termasuk metadata cloud `169.254.169.254`), CGNAT, multicast, dan padanan IPv6 (ULA/link-local/loopback) ditolak. Kredensial di URL (`user:pass@`) ditolak. Worker memvalidasi ulang sebelum `fetch` (payload BullMQ bisa di-replay) dan tidak mengikuti redirect (`redirect: 'manual'`) untuk menutup bypass via `Location`. Opt-out operator via `NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS=true` untuk callback internal yang disengaja.
+  - **Idempotency key per-principal**: `idempotency_key` tidak lagi unik global; constraint diganti composite `(created_by_api_key_id, idempotency_key)` (`prisma/migrations/20260623100000_notif_idem_actor_scope`). Lookup dedup discope ke pembuat, mencegah kebocoran lintas-aktor / collision.
+  - **Isolasi baca notifikasi**: `GET /api/v1/notifications` dan `GET /api/v1/notifications/:id` dengan API key hanya mengembalikan notifikasi milik key tersebut; baris milik aktor lain → `404`. Admin tetap melihat semua.
+  - Env baru: `NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS` (default `false`).
+
 ### Changed
 
 - **`docker-compose.yml`** — hapus Postgres/Redis lokal; app services join `storage_internal` dan memakai shared `postgres` + `redis` dari repo `infrastructure`. `DATABASE_URL` / `REDIS_URL` dari `.env` (lihat `.env.docker.example`).

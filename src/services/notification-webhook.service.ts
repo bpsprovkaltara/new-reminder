@@ -1,4 +1,6 @@
 import { createHmac } from 'node:crypto';
+import net from 'node:net';
+import { lookup } from 'node:dns/promises';
 
 export type NotificationWebhookPayload = {
   id: string;
@@ -39,11 +41,111 @@ export function signNotificationWebhookBody(body: string, secret: string): strin
   return `sha256=${digest}`;
 }
 
+/**
+ * Cheap, synchronous shape check for a callback URL (no DNS). Accepts only
+ * http(s) and forbids embedded credentials. Use this for fast request-time
+ * rejection; SSRF safety against private targets is enforced separately by
+ * {@link assertPublicHttpUrl}, which must run again inside the worker.
+ */
 export function isValidCallbackUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
-    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Non-routable / internal IP ranges a webhook must never be sent to. Blocks the
+ * classic SSRF targets: loopback, RFC1918 private, link-local (incl. the cloud
+ * metadata endpoint 169.254.169.254), CGNAT, multicast, reserved, and the IPv6
+ * equivalents (ULA, link-local, loopback).
+ */
+const blockedRanges = (() => {
+  const bl = new net.BlockList();
+  bl.addSubnet('0.0.0.0', 8, 'ipv4');
+  bl.addSubnet('10.0.0.0', 8, 'ipv4');
+  bl.addSubnet('100.64.0.0', 10, 'ipv4');
+  bl.addSubnet('127.0.0.0', 8, 'ipv4');
+  bl.addSubnet('169.254.0.0', 16, 'ipv4');
+  bl.addSubnet('172.16.0.0', 12, 'ipv4');
+  bl.addSubnet('192.0.0.0', 24, 'ipv4');
+  bl.addSubnet('192.0.2.0', 24, 'ipv4');
+  bl.addSubnet('192.168.0.0', 16, 'ipv4');
+  bl.addSubnet('198.18.0.0', 15, 'ipv4');
+  bl.addSubnet('198.51.100.0', 24, 'ipv4');
+  bl.addSubnet('203.0.113.0', 24, 'ipv4');
+  bl.addSubnet('224.0.0.0', 4, 'ipv4');
+  bl.addSubnet('240.0.0.0', 4, 'ipv4');
+  bl.addAddress('::', 'ipv6');
+  bl.addAddress('::1', 'ipv6');
+  bl.addSubnet('64:ff9b::', 96, 'ipv6');
+  bl.addSubnet('fc00::', 7, 'ipv6');
+  bl.addSubnet('fe80::', 10, 'ipv6');
+  bl.addSubnet('ff00::', 8, 'ipv6');
+  bl.addSubnet('2001:db8::', 32, 'ipv6');
+  return bl;
+})();
+
+export function isBlockedAddress(address: string, family: number): boolean {
+  // Normalize IPv4-mapped IPv6 (e.g. ::ffff:127.0.0.1) to its embedded IPv4.
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(address);
+  if (mapped && net.isIPv4(mapped[1])) return blockedRanges.check(mapped[1], 'ipv4');
+  return blockedRanges.check(address, family === 6 ? 'ipv6' : 'ipv4');
+}
+
+export class UnsafeCallbackUrlError extends Error {
+  constructor(public readonly reason: string) {
+    super(`unsafe callback url: ${reason}`);
+    this.name = 'UnsafeCallbackUrlError';
+  }
+}
+
+/**
+ * Resolve a callback URL's host and reject it if the host (literal IP) or any
+ * resolved A/AAAA record falls in a non-routable range — the core SSRF guard.
+ * Throws {@link UnsafeCallbackUrlError} on any violation; returns the parsed URL
+ * otherwise. Must be called both at request time and again in the worker, since
+ * BullMQ payloads can be replayed and DNS can change between checks.
+ *
+ * Residual risk: Node's fetch re-resolves DNS on connect, so a TOCTOU/DNS-rebind
+ * window remains. `allowPrivate` (operator opt-in) bypasses the check for
+ * intentional internal callback hosts.
+ */
+export async function assertPublicHttpUrl(url: string, allowPrivate = false): Promise<URL> {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    throw new UnsafeCallbackUrlError('invalid_url');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new UnsafeCallbackUrlError('invalid_protocol');
+  }
+  if (parsed.username || parsed.password) {
+    throw new UnsafeCallbackUrlError('userinfo_forbidden');
+  }
+  if (allowPrivate) return parsed;
+
+  const host = parsed.hostname.replace(/^\[|\]$/g, '');
+  const literal = net.isIP(host);
+  if (literal) {
+    if (isBlockedAddress(host, literal)) throw new UnsafeCallbackUrlError('blocked_ip');
+    return parsed;
+  }
+
+  let records: Array<{ address: string; family: number }>;
+  try {
+    records = await lookup(host, { all: true, verbatim: true });
+  } catch {
+    throw new UnsafeCallbackUrlError('dns_failed');
+  }
+  if (records.length === 0) throw new UnsafeCallbackUrlError('dns_empty');
+  for (const r of records) {
+    if (isBlockedAddress(r.address, r.family)) throw new UnsafeCallbackUrlError('blocked_ip');
+  }
+  return parsed;
 }

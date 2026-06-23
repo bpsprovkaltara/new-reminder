@@ -308,7 +308,7 @@ model Notification {
   bullJobId          String?            @map("bull_job_id")
   lastError          String?            @map("last_error")
   sentAt             DateTime?          @map("sent_at")
-  idempotencyKey     String?            @unique @map("idempotency_key")
+  idempotencyKey     String?            @map("idempotency_key")
   callbackUrl        String?            @map("callback_url")
   callbackStatus     String?            @map("callback_status")
   callbackAttempts   Int                @default(0) @map("callback_attempts")
@@ -319,6 +319,7 @@ model Notification {
 
   user User @relation(fields: [phone], references: [phone], onDelete: Cascade)
 
+  @@unique([createdByApiKeyId, idempotencyKey], map: "uq_notifications_actor_idem")
   @@index([status, createdAt], map: "idx_notifications_status_created")
   @@index([phone, createdAt], map: "idx_notifications_phone_created")
   @@map("notifications")

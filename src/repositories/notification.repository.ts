@@ -30,8 +30,18 @@ export async function findById(prisma: PrismaClient, id: string) {
   return prisma.notification.findUnique({ where: { id } });
 }
 
-export async function findByIdempotencyKey(prisma: PrismaClient, idempotencyKey: string) {
-  return prisma.notification.findUnique({ where: { idempotencyKey } });
+/**
+ * Idempotency lookup is scoped to the creating principal so one caller's key can
+ * never resolve to (or collide with) another caller's notification. `null`
+ * createdByApiKeyId is the admin/session actor; those rows are matched only
+ * against other admin-created rows.
+ */
+export async function findByIdempotencyKey(
+  prisma: PrismaClient,
+  idempotencyKey: string,
+  createdByApiKeyId: string | null,
+) {
+  return prisma.notification.findFirst({ where: { idempotencyKey, createdByApiKeyId } });
 }
 
 export type UpdateNotificationInput = {
@@ -103,6 +113,7 @@ export async function recordWebhookResult(
 export type ListNotificationsFilter = {
   phone?: string;
   status?: NotificationStatus;
+  createdByApiKeyId?: string;
 };
 
 export async function listPaged(
@@ -113,6 +124,7 @@ export async function listPaged(
   const where: Prisma.NotificationWhereInput = {};
   if (filter.phone) where.phone = filter.phone;
   if (filter.status) where.status = filter.status;
+  if (filter.createdByApiKeyId) where.createdByApiKeyId = filter.createdByApiKeyId;
 
   const rows = await prisma.notification.findMany({
     where,

@@ -1028,9 +1028,11 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       reply.code(400).send({ error: 'unknown_user' });
       return;
     }
+    const createdByApiKeyId = r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null;
     const idempotencyKey = body?.idempotencyKey?.trim() || null;
     if (idempotencyKey) {
-      const existing = await db.getNotificationByIdempotencyKey(idempotencyKey);
+      // Scope dedup to the caller so one actor's key can't surface another's row.
+      const existing = await db.getNotificationByIdempotencyKey(idempotencyKey, createdByApiKeyId);
       if (existing) {
         reply.send({ ok: true, notification: mapNotificationOut(existing), deduplicated: true });
         return;
@@ -1041,7 +1043,6 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       reply.code(400).send({ error: 'invalid_callback_url' });
       return;
     }
-    const createdByApiKeyId = r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null;
     const row = await db.createNotificationQueued({
       phone,
       message,
@@ -1083,6 +1084,11 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
       reply.code(404).send({ error: 'not_found' });
       return;
     }
+    // API-key callers may only read their own notifications; admins see all.
+    if (r.webAuth?.kind === 'apiKey' && notification.createdByApiKeyId !== r.webAuth.keyId) {
+      reply.code(404).send({ error: 'not_found' });
+      return;
+    }
     reply.send({ notification: mapNotificationOut(notification) });
   });
 
@@ -1092,8 +1098,10 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     const q = req.query as { phone?: string; status?: string; take?: string; cursor?: string };
     const take = Math.min(200, Math.max(1, Number.parseInt(q.take ?? '50', 10) || 50));
     const st = q.status as NotificationStatus | undefined;
+    // API-key callers are confined to their own notifications; admins list all.
+    const scopedApiKeyId = r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : undefined;
     const { items, nextCursor } = await db.listNotificationsPaged(
-      { phone: q.phone, status: st },
+      { phone: q.phone, status: st, createdByApiKeyId: scopedApiKeyId },
       take,
       q.cursor,
     );

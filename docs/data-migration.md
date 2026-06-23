@@ -13,6 +13,7 @@ Dokumen ini mencakup cara mengelola migrasi skema database dengan Prisma di proy
 | `20250430110000_reminder_deliveries`           | Tabel baru `reminder_deliveries` untuk audit status pengiriman outbound                                                                    |
 | `20260502120000_reminder_operations_dashboard` | Admin users, refresh tokens, API keys, audit log, `reminder_participants` (target `custom`)                                                |
 | `20260620120000_notifications`                 | Tabel `notifications` untuk layanan notifikasi WhatsApp ad-hoc (status, idempotency, webhook callback)                                     |
+| `20260623100000_notif_idem_actor_scope`        | Idempotency per-principal: ganti unique global `idempotency_key` → composite unique `(created_by_api_key_id, idempotency_key)` (hardening IDOR) |
 
 
 `reminder_deliveries` adalah tabel **baru** — tidak ada data historis yang perlu di-backfill. Baris baru muncul sejak fitur ini aktif.

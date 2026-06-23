@@ -217,6 +217,7 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `NOTIFY_WEBHOOK_MAX_ATTEMPTS` | | `5` | Max webhook delivery retries |
 | `NOTIFY_MESSAGE_MAX_LENGTH` | | `4096` | Max notification message length (chars) |
 | `NOTIFY_DEFAULT_CALLBACK_URL` | | — | Default webhook URL when caller omits `callbackUrl` |
+| `NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS` | | `false` | Allow webhook callbacks to private/loopback/link-local hosts. Keep `false` (SSRF guard); set `true` only for intentional internal callback hosts |
 | `OUTBOUND_CONCURRENCY` | | `2` | BullMQ worker concurrency |
 | `OUTBOUND_MIN_DELAY_MS` | | `250` | Min delay between job processing (ms) |
 | `OUTBOUND_JITTER_MS` | | `250` | Jitter for job processing delay (ms) |

@@ -58,6 +58,7 @@ export const env = {
   NOTIFY_WEBHOOK_MAX_ATTEMPTS: toInt(process.env.NOTIFY_WEBHOOK_MAX_ATTEMPTS, 5),
   NOTIFY_MESSAGE_MAX_LENGTH: toInt(process.env.NOTIFY_MESSAGE_MAX_LENGTH, 4096),
   NOTIFY_DEFAULT_CALLBACK_URL: process.env.NOTIFY_DEFAULT_CALLBACK_URL ?? '',
+  NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS: toBool(process.env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS, false),
   ALERT_WEBHOOK_URL: process.env.ALERT_WEBHOOK_URL ?? '',
   /** `all` = monolith (dev). `scheduler` = enqueue only + HTTP. `worker` = Baileys + queue consumer. `web` = dashboard + public API. */
   REMINDER_ROLE: ((): 'all' | 'scheduler' | 'worker' | 'web' => {

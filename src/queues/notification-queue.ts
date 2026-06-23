@@ -8,8 +8,10 @@ import { wa } from '../modules/whatsapp';
 import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
 import {
+  assertPublicHttpUrl,
   buildNotificationWebhookPayload,
   signNotificationWebhookBody,
+  UnsafeCallbackUrlError,
 } from '../services/notification-webhook.service';
 
 export const NOTIFICATION_QUEUE_NAME = 'notification-outbound';
@@ -177,9 +179,32 @@ async function processNotificationWebhookJob(job: Job<NotificationWebhookJobPayl
   const signature = signNotificationWebhookBody(body, secret);
   const attempt = (job.attemptsMade ?? 0) + 1;
 
+  // SSRF guard: re-validate at delivery time (payloads can be replayed and DNS
+  // can change since the request was accepted). A blocked target is permanent —
+  // record it and return without throwing so BullMQ does not retry.
+  let target: URL;
+  try {
+    target = await assertPublicHttpUrl(payload.callbackUrl, env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS);
+  } catch (err) {
+    if (err instanceof UnsafeCallbackUrlError) {
+      metrics.notificationWebhook.inc({ result: 'blocked' });
+      logger.warn(
+        { notificationId: payload.notificationId, reason: err.reason },
+        '[NotificationWebhook] blocked unsafe callback url',
+      );
+      await db.recordNotificationWebhookResult(payload.notificationId, {
+        callbackStatus: 'blocked',
+        callbackAttempts: (job.attemptsMade ?? 0) + 1,
+        callbackedAt: new Date(),
+      });
+      return;
+    }
+    throw err;
+  }
+
   let callbackStatus = 'failed';
   try {
-    const res = await fetch(payload.callbackUrl, {
+    const res = await fetch(target, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -187,6 +212,9 @@ async function processNotificationWebhookJob(job: Job<NotificationWebhookJobPayl
         'X-Notification-Id': payload.notificationId,
       },
       body,
+      // Never follow redirects — a 3xx Location is an SSRF bypass. A redirect
+      // response is not res.ok, so the check below treats it as a failure.
+      redirect: 'manual',
       signal: AbortSignal.timeout(10_000),
     });
     if (res.ok) {

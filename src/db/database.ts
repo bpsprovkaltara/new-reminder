@@ -626,8 +626,11 @@ export async function getNotification(id: string) {
   return notificationRepo.findById(p(), id);
 }
 
-export async function getNotificationByIdempotencyKey(idempotencyKey: string) {
-  return notificationRepo.findByIdempotencyKey(p(), idempotencyKey);
+export async function getNotificationByIdempotencyKey(
+  idempotencyKey: string,
+  createdByApiKeyId: string | null,
+) {
+  return notificationRepo.findByIdempotencyKey(p(), idempotencyKey, createdByApiKeyId);
 }
 
 export async function updateNotification(id: string, data: notificationRepo.UpdateNotificationInput) {
