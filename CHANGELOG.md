@@ -8,6 +8,17 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Added
+
+- **Baileys auth state migrated to Postgres** (`whatsapp_auth_state` table, migration `20260623110000_whatsapp_auth_state`): auth creds and Signal keys are persisted via `useDBAuthState` in `src/adapters/messaging/db-auth-state.ts` instead of the filesystem. Sessions now survive container redeploys without bind mounts.
+- New `BAILEYS_SESSION_ID` env var to identify the WhatsApp auth session in the DB (default: `default`). Safe for multi-instance setups with distinct IDs.
+- On logout (401), auth state rows for the session are deleted from the DB automatically.
+- `/wa/qr` endpoint on the worker health server: returns QR code as a base64 data URL (`dataUrl`), raw QR string, `generatedAt`, `connected`, and full pairing status. Polls at 4-second intervals until connected.
+- `/api/v1/wa/qr` web API endpoint (auth required) that proxies the worker QR state for the dashboard.
+- **"Koneksi WhatsApp" card** on the dashboard Overview page (`WaConnectionCard`): shows a scannable QR image when available, pairing code when pairing mode is active, or "Tersambung" when connected. Auto-polls every 4 seconds and stops once connected.
+- `qrPending` field added to the `/health` response.
+- Unit tests for DB auth state round-trip (`test/unit/db-auth-state.test.ts`): creds persistence, Buffer value round-trip, and null-delete behaviour.
+
 ### Security
 
 - **Notification API SSRF/IDOR hardening** (notification API untuk aplikasi eksternal):

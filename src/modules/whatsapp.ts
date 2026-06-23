@@ -12,6 +12,8 @@ import makeWASocket, {
   type AnyMessageContent,
   type proto,
 } from '@whiskeysockets/baileys';
+import { useDBAuthState } from '../adapters/messaging/db-auth-state';
+import * as waAuthRepo from '../repositories/wa-auth.repository';
 import { Boom } from '@hapi/boom';
 import { env } from '../config/env';
 import { defaults } from '../config/defaults';
@@ -34,6 +36,8 @@ let lastPairingCode: string | null = null;
 let lastPairingPhone: string | null = null;
 let lastPairingGeneratedAt: string | null = null;
 let pairingRequestGeneration = 0;
+let lastQr: string | null = null;
+let lastQrGeneratedAt: string | null = null;
 const readyCallbacks = new Set<() => Promise<void> | void>();
 const messageCallbacks = new Set<(message: IncomingMessage) => Promise<void> | void>();
 let socketGeneration = 0;
@@ -173,6 +177,10 @@ function enqueueOutbound<T>(task: () => Promise<T>): Promise<T> {
 
 function getAuthDir(): string {
   return path.resolve(__dirname, '..', '..', env.BAILEYS_AUTH_DIR || '.baileys_auth');
+}
+
+function getSessionId(): string {
+  return env.BAILEYS_SESSION_ID || 'default';
 }
 
 function phoneToJid(phone: string): string {
@@ -343,7 +351,7 @@ async function resolveWaVersion(): Promise<{ version?: WaVersion; source: string
 }
 
 async function connectSocket(): Promise<WASocket> {
-  const { state, saveCreds } = await useMultiFileAuthState(getAuthDir());
+  const { state, saveCreds } = await useDBAuthState(getSessionId());
   saveCredsRef = saveCreds;
   const baileysLogger = logger.child({ lib: 'baileys' });
   const { version, source } = await resolveWaVersion();
@@ -399,6 +407,8 @@ async function connectSocket(): Promise<WASocket> {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      lastQr = qr;
+      lastQrGeneratedAt = new Date().toISOString();
       if (shouldRequestPairingCode()) {
         void requestPairingCodeForSocket(generation);
       } else if (env.BAILEYS_PRINT_QR_IN_TERMINAL) {
@@ -408,6 +418,8 @@ async function connectSocket(): Promise<WASocket> {
 
     if (connection === 'open') {
       isReady = true;
+      lastQr = null;
+      lastQrGeneratedAt = null;
       lastPairingCode = null;
       lastPairingPhone = null;
       lastPairingGeneratedAt = null;
@@ -483,6 +495,13 @@ async function connectSocket(): Promise<WASocket> {
           return;
         }
         logger.error({ statusCode }, '[WhatsApp] Logged out (401); queue worker paused; alerting');
+        lastQr = null;
+        lastQrGeneratedAt = null;
+        try {
+          await waAuthRepo.waAuthClear(getSessionId());
+        } catch (clearError) {
+          logger.warn({ error: clearError }, '[WhatsApp] Failed to clear auth state on logout');
+        }
         void postLogoutAlert(
           `WhatsApp session logged out (401) at ${getCurrentTime()}. Re-authenticate manually; auto QR is disabled.`,
         );
@@ -653,6 +672,10 @@ function getPairingStatus(): {
   };
 }
 
+function getQr(): { qr: string | null; generatedAt: string | null } {
+  return { qr: lastQr, generatedAt: lastQrGeneratedAt };
+}
+
 async function shutdown(): Promise<void> {
   if (reconnectTimer) clearTimeout(reconnectTimer);
   reconnectTimer = null;
@@ -680,6 +703,7 @@ export const wa = {
   getOutboundQueueDepth,
   getAdminPhone,
   getPairingStatus,
+  getQr,
   sendMessage,
   sendStatus,
   sendToAdmins,
