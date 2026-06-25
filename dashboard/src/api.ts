@@ -35,10 +35,15 @@ async function tryRefresh(): Promise<boolean> {
 async function doFetch(path: string, init?: RequestInit): Promise<Response> {
   const csrf = getCookie('web_csrf');
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
     ...(init?.headers as Record<string, string>),
   };
   const method = (init?.method ?? 'GET').toUpperCase();
+  // Only declare a JSON body when one is actually sent. Setting
+  // Content-Type: application/json on an empty-body request makes Fastify
+  // reject it with FST_ERR_CTP_EMPTY_JSON_BODY (e.g. bodyless DELETE).
+  if (init?.body != null && headers['Content-Type'] == null) {
+    headers['Content-Type'] = 'application/json';
+  }
   if (csrf && method !== 'GET' && method !== 'HEAD') {
     headers['x-csrf-token'] = csrf;
   }
@@ -103,4 +108,21 @@ export function previewTemplate(
     .replace(/\{name\}/g, values.name)
     .replace(/\{title\}/g, values.title)
     .replace(/\{maxpengingat\}/g, String(values.maxFollowups));
+}
+
+export type WaQrData = {
+  connected: boolean;
+  qr: string | null;
+  dataUrl: string | null;
+  generatedAt: string | null;
+  pairing: {
+    enabled: boolean;
+    phone: string | null;
+    code: string | null;
+    generatedAt: string | null;
+  };
+};
+
+export async function fetchWaQr(): Promise<WaQrData> {
+  return api<WaQrData>('/api/v1/wa/qr');
 }

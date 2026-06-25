@@ -202,7 +202,8 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `REMINDER_ROLE` | | `all` | `all` \| `scheduler` \| `worker` \| `web` |
 | `PRIMARY_ADMIN` | **yes** | — | Admin WhatsApp number (`62xxx` format) |
 | `BOT_PHONE` | | — | Bot's own number (optional, for self-message filter) |
-| `BAILEYS_AUTH_DIR` | | `.baileys_auth` | WhatsApp session directory inside the worker container; mount it to persistent storage, usually `/app/.baileys_auth` |
+| `BAILEYS_AUTH_DIR` | | `.baileys_auth` | Legacy: WhatsApp session directory (kept for backward compat; no longer used for auth persistence) |
+| `BAILEYS_SESSION_ID` | | `default` | WhatsApp session identifier for DB-backed auth state (`whatsapp_auth_state` table); change for multi-instance setups |
 | `BAILEYS_PRINT_QR_IN_TERMINAL` | | `true` | Print QR code in terminal on startup |
 | `BAILEYS_PAIRING_CODE` | | `false` | Generate a WhatsApp pairing code instead of using QR when no session exists |
 | `BAILEYS_PAIRING_PHONE` | | — | Bot phone number for pairing code; falls back to `BOT_PHONE` |

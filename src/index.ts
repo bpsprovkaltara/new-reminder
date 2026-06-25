@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
+import QRCode from 'qrcode';
 import { env } from './config/env';
 import { getCurrentDate, getCurrentTime } from './config/time';
 import { metrics } from './metrics';
@@ -141,11 +142,38 @@ function createHealthServer(role: ReadinessRole): http.Server {
           pairing: role === 'scheduler' || role === 'web'
             ? { enabled: false, phone: null, code: null, generatedAt: null }
             : wa.getPairingStatus(),
+          qrPending: role === 'scheduler' || role === 'web' ? false : !!wa.getQr().qr,
           scheduler: getSchedulerHealth(),
           time: getCurrentTime(),
           date: getCurrentDate(),
         }),
       );
+      return;
+    }
+
+    if (pathname === '/wa/qr') {
+      if (role === 'scheduler' || role === 'web') {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ connected: false, qr: null, dataUrl: null, generatedAt: null, pairing: { enabled: false, phone: null, code: null, generatedAt: null } }));
+        return;
+      }
+      const { qr, generatedAt } = wa.getQr();
+      let dataUrl: string | null = null;
+      if (qr) {
+        try {
+          dataUrl = await QRCode.toDataURL(qr);
+        } catch {
+          dataUrl = null;
+        }
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        connected: wa.getIsReady(),
+        qr,
+        dataUrl,
+        generatedAt,
+        pairing: wa.getPairingStatus(),
+      }));
       return;
     }
 

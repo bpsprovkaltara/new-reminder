@@ -24,6 +24,7 @@ export const env = {
   HEALTH_BIND: process.env.HEALTH_BIND ?? '0.0.0.0',
   HEALTH_TOKEN: process.env.HEALTH_TOKEN ?? '',
   BAILEYS_AUTH_DIR: process.env.BAILEYS_AUTH_DIR ?? '.baileys_auth',
+  BAILEYS_SESSION_ID: process.env.BAILEYS_SESSION_ID ?? 'default',
   BAILEYS_PRINT_QR_IN_TERMINAL: process.env.BAILEYS_PRINT_QR_IN_TERMINAL !== 'false',
   BAILEYS_PAIRING_CODE: toBool(process.env.BAILEYS_PAIRING_CODE, false),
   BAILEYS_PAIRING_PHONE: process.env.BAILEYS_PAIRING_PHONE ?? '',
