@@ -257,29 +257,31 @@ function SidebarNavItem({
       aria-current={isActive ? 'page' : undefined}
       aria-label={collapsed ? item.label : undefined}
       className={cn(
-        'flex w-full items-center rounded-md text-sm font-medium transition-colors outline-none',
-        'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
-        collapsed ? 'justify-center px-2 py-2.5' : 'gap-3 px-3 py-2',
+        'dashboard-sidebar__link flex w-full items-center rounded-md text-sm font-medium transition-colors outline-none',
+        'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar',
+        collapsed ? 'dashboard-sidebar__link--collapsed justify-center px-2 py-2.5' : 'dashboard-sidebar__link--expanded justify-start gap-3 px-3 py-2.5 text-left',
         isActive
-          ? 'bg-primary text-primary-foreground'
-          : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+          ? 'dashboard-sidebar__link--active bg-sidebar-active font-semibold text-white'
+          : 'dashboard-sidebar__link--inactive text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-foreground',
       )}
     >
-      <Icon className="h-4 w-4 shrink-0" />
-      {!collapsed && item.label}
+      <Icon className="h-4 w-4 shrink-0" aria-hidden />
+      {!collapsed ? <span className="truncate">{item.label}</span> : null}
     </a>
   );
   if (collapsed) {
     return (
-      <Tooltip>
-        <TooltipTrigger asChild>{link}</TooltipTrigger>
-        <TooltipContent side="right" sideOffset={8}>
-          {item.label}
-        </TooltipContent>
-      </Tooltip>
+      <div className="dashboard-sidebar__item w-full">
+        <Tooltip>
+          <TooltipTrigger asChild>{link}</TooltipTrigger>
+          <TooltipContent side="right" sideOffset={8}>
+            {item.label}
+          </TooltipContent>
+        </Tooltip>
+      </div>
     );
   }
-  return link;
+  return <div className="dashboard-sidebar__item w-full">{link}</div>;
 }
 
 type SidebarContentProps = {
@@ -310,29 +312,33 @@ function SidebarContent({
   onClose,
 }: SidebarContentProps) {
   return (
-    <div className="grid h-full min-h-0 flex-1 grid-rows-[auto,minmax(0,1fr),auto] overflow-hidden">
+    <div className="flex h-full min-h-0 w-full flex-col overflow-hidden">
       {/* Brand header */}
       <div
         className={cn(
-          'flex h-14 shrink-0 items-center border-b',
-          collapsed ? 'justify-center px-2' : 'justify-between px-4',
+          'flex shrink-0 border-b border-sidebar-hover/40',
+          collapsed
+            ? 'flex-col items-stretch gap-1 px-2 py-2'
+            : 'h-14 flex-row items-center justify-between px-4',
         )}
       >
         {collapsed ? (
-          <span className="flex h-7 w-7 items-center justify-center rounded-md bg-primary/10 text-xs font-bold text-primary">
-            RO
-          </span>
+          <div className="flex w-full justify-center">
+            <span className="flex size-7 items-center justify-center rounded-md bg-sidebar-active/15 text-xs font-bold text-sidebar-active">
+              RO
+            </span>
+          </div>
         ) : (
-          <span className="font-display text-base font-semibold tracking-tight text-primary">
+          <span className="font-display text-base font-semibold tracking-tight text-sidebar-foreground">
             Reminder Ops
           </span>
         )}
-        <div className="flex items-center gap-1">
+        <div className={cn('flex items-center gap-1', collapsed && 'w-full justify-center')}>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="flex size-7 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-foreground"
               aria-label="Tutup menu"
             >
               <X className="h-4 w-4" />
@@ -342,7 +348,7 @@ function SidebarContent({
             <button
               type="button"
               onClick={onToggleCollapse}
-              className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+              className="flex size-7 items-center justify-center rounded-md text-sidebar-muted hover:bg-sidebar-hover hover:text-sidebar-foreground"
               aria-label={collapsed ? 'Perluas sidebar' : 'Ciutkan sidebar'}
             >
               {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -352,10 +358,10 @@ function SidebarContent({
       </div>
 
       {/* Nav groups */}
-      <nav className="min-h-0 overflow-y-auto px-2 py-3" aria-label="Navigasi utama">
-        <div className="space-y-0.5">
+      <nav className="dashboard-sidebar__nav min-h-0 flex-1 overflow-y-auto px-2 py-3" aria-label="Navigasi utama">
+        <div className="dashboard-sidebar__group">
           {!collapsed && (
-            <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+            <p className="px-3 pb-1 pt-0 text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted/70">
               Pemantauan
             </p>
           )}
@@ -370,11 +376,11 @@ function SidebarContent({
           ))}
         </div>
 
-        <Separator className="my-3" />
+        <Separator className="my-3 bg-sidebar-hover/50" />
 
-        <div className="space-y-0.5">
+        <div className="dashboard-sidebar__group">
           {!collapsed && (
-            <p className="mb-1 px-3 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/60">
+            <p className="px-3 pb-1 pt-0 text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted/70">
               Operasional
             </p>
           )}
@@ -395,20 +401,20 @@ function SidebarContent({
       </nav>
 
       {/* Footer: user + logout */}
-      <div className="shrink-0 border-t p-2">
+      <div className="shrink-0 border-t border-sidebar-hover/40 p-2">
         {!collapsed ? (
           <div className="flex items-center gap-2 rounded-md px-2 py-1.5">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+            <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-bold text-white">
               {userInitial}
             </div>
-            <span className="flex-1 truncate text-xs text-muted-foreground">{userLabel}</span>
+            <span className="flex-1 truncate text-xs text-sidebar-muted">{userLabel}</span>
             <Tooltip>
               <TooltipTrigger asChild>
                 <button
                   type="button"
                   onClick={onLogout}
                   disabled={busy}
-                  className="rounded p-1 text-muted-foreground transition-colors hover:text-destructive disabled:opacity-50"
+                  className="rounded p-1 text-sidebar-muted transition-colors hover:text-destructive disabled:opacity-50"
                   aria-label="Keluar"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -420,8 +426,8 @@ function SidebarContent({
             </Tooltip>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-1">
-            <div className="flex h-7 w-7 items-center justify-center rounded-full bg-primary text-[10px] font-bold text-primary-foreground">
+          <div className="flex w-full flex-col items-center gap-1">
+            <div className="flex size-7 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-bold text-white">
               {userInitial}
             </div>
             <Tooltip>
@@ -430,7 +436,7 @@ function SidebarContent({
                   type="button"
                   onClick={onLogout}
                   disabled={busy}
-                  className="flex w-full items-center justify-center rounded-md py-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-destructive disabled:opacity-50"
+                  className="flex w-full items-center justify-center rounded-md py-1.5 text-sidebar-muted transition-colors hover:bg-sidebar-hover hover:text-destructive disabled:opacity-50"
                   aria-label="Keluar"
                 >
                   <LogOut className="h-3.5 w-3.5" />
@@ -698,7 +704,7 @@ export function App() {
     <>
       {/* ── Mobile sidebar drawer (below md only) ── */}
       <Sheet open={mobileSidebarOpen} onOpenChange={setMobileSidebarOpen}>
-        <SheetContent side="left" className="flex w-72 flex-col border-r bg-background p-0 shadow-xl md:hidden">
+        <SheetContent side="left" className="flex w-sidebar-expanded flex-col border-r bg-sidebar p-0 text-sidebar-foreground shadow-xl md:hidden">
           <SheetHeader className="sr-only">
             <SheetTitle>Navigasi utama</SheetTitle>
           </SheetHeader>
@@ -729,10 +735,10 @@ export function App() {
           <aside
             className={cn(
               'dashboard-shell__sidebar',
-              'hidden md:sticky md:top-0 md:flex md:h-dvh md:min-h-0 md:shrink-0 md:flex-col md:self-start md:overflow-hidden',
-              'border-r border-border/50 bg-muted/30',
-              'ease-in-out [transition-duration:300ms] [transition-property:width]',
-              sidebarCollapsed ? 'md:w-16' : 'md:w-64',
+              'hidden md:sticky md:top-0 md:flex md:h-dvh md:min-h-0 md:shrink-0 md:flex-col md:items-stretch md:self-start md:overflow-hidden',
+              'border-r border-sidebar-hover/40 bg-sidebar text-sidebar-foreground',
+              'ease-in-out [transition-property:width]',
+              sidebarCollapsed ? 'md:w-sidebar-collapsed' : 'md:w-sidebar-expanded',
             )}
           >
             <SidebarContent

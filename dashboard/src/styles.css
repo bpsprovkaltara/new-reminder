@@ -71,6 +71,22 @@
   .dt-shell {
     @apply overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm;
   }
+
+  .dashboard-shell__sidebar {
+    transition: width 300ms ease-in-out;
+  }
+
+  .dashboard-shell__sidebar .dashboard-sidebar__nav {
+    @apply flex w-full flex-col items-stretch;
+  }
+
+  .dashboard-shell__sidebar .dashboard-sidebar__group {
+    @apply flex w-full flex-col gap-0.5;
+  }
+
+  .dashboard-shell__sidebar .dashboard-sidebar__item {
+    @apply w-full;
+  }
 }
 
 /**

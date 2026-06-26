@@ -6,11 +6,13 @@ import makeWASocket, {
   fetchLatestWaWebVersion,
   jidDecode,
   makeCacheableSignalKeyStore,
-  useMultiFileAuthState,
+  proto,
+  USyncQuery,
+  USyncUser,
+  type AnyMessageContent,
+  type Contact,
   type WASocket,
   type WAMessage,
-  type AnyMessageContent,
-  type proto,
 } from '@whiskeysockets/baileys';
 import { useDBAuthState } from '../adapters/messaging/db-auth-state';
 import * as waAuthRepo from '../repositories/wa-auth.repository';
@@ -22,6 +24,11 @@ import { logWhatsapp as logger } from '../logger';
 import { metrics } from '../metrics';
 import * as db from '../db/database';
 import type { IncomingMessage } from '../interfaces/whatsapp/incoming-message';
+import {
+  ingestContactIntoLidMap,
+  isLidJid,
+  pickIncomingSenderJids,
+} from './whatsapp-lid';
 
 let sock: WASocket | null = null;
 let isReady = false;
@@ -45,8 +52,10 @@ let outboundActive = 0;
 let outboundLastRunAt = 0;
 const outboundQueue: Array<() => void> = [];
 // Maps @lid JID → phone-based JID (e.g. "62xxx@s.whatsapp.net").
-// Populated from contacts.upsert events; survives reconnects within the same process.
+// Populated from contacts, message alts, Baileys lid-mapping store, and USync.
 const lidToJidMap = new Map<string, string>();
+const POST_CONNECT_SYNC_DELAY_MS = 25_000;
+const WA_ACK_ERROR_ACCOUNT_RESTRICTION = '463';
 type WaVersion = [number, number, number];
 
 async function postLogoutAlert(message: string): Promise<void> {
@@ -191,7 +200,111 @@ function phoneToJid(phone: string): string {
 function jidToPhone(jid: string): string {
   const decoded = jidDecode(jid);
   const user = decoded?.user ?? jid.split('@')[0] ?? '';
-  return user.startsWith('0') ? `62${user.slice(1)}` : user;
+  const phoneUser = user.includes(':') ? user.split(':')[0] : user;
+  return phoneUser.startsWith('0') ? `62${phoneUser.slice(1)}` : phoneUser;
+}
+
+function storeLidMapping(lidJid: string, pnJid: string): void {
+  if (!isLidJid(lidJid)) return;
+  lidToJidMap.set(lidJid, pnJid);
+}
+
+function ingestContacts(contacts: Array<Partial<Contact>>): void {
+  let added = 0;
+  for (const contact of contacts) {
+    added += ingestContactIntoLidMap(contact, lidToJidMap);
+  }
+  if (added > 0) {
+    logger.debug({ added, mapSize: lidToJidMap.size }, '[WhatsApp] LID map updated from contacts');
+  }
+}
+
+async function persistLidMapping(lidJid: string, pnJid: string): Promise<void> {
+  storeLidMapping(lidJid, pnJid);
+  const currentSock = sock;
+  if (!currentSock) return;
+  try {
+    await currentSock.signalRepository.lidMapping.storeLIDPNMappings([{ lid: lidJid, pn: pnJid }]);
+  } catch (error) {
+    logger.warn({ error, lidJid, pnJid }, '[WhatsApp] Failed persisting LID mapping');
+  }
+}
+
+async function resolveLidViaUSync(lidJid: string): Promise<string | null> {
+  const currentSock = sock;
+  if (!currentSock) return null;
+  try {
+    const query = new USyncQuery()
+      .withContext('message')
+      .withDeviceProtocol()
+      .withLIDProtocol();
+    query.withUser(new USyncUser().withId(lidJid));
+    const result = await currentSock.executeUSyncQuery(query);
+    const hit = result?.list?.find(
+      (entry) => typeof entry.id === 'string' && typeof entry.lid === 'string',
+    );
+    if (!hit || typeof hit.id !== 'string' || typeof hit.lid !== 'string') return null;
+    const pnJid = hit.id.includes('@') ? hit.id : `${hit.id}@s.whatsapp.net`;
+    await persistLidMapping(hit.lid, pnJid);
+    return pnJid;
+  } catch (error) {
+    logger.warn({ error, lidJid }, '[WhatsApp] USync LID resolution failed');
+    return null;
+  }
+}
+
+async function resolveLidToPnJid(lidJid: string): Promise<string | null> {
+  const cached = lidToJidMap.get(lidJid);
+  if (cached) return cached;
+
+  const currentSock = sock;
+  if (currentSock) {
+    try {
+      const fromStore = await currentSock.signalRepository.lidMapping.getPNForLID(lidJid);
+      if (fromStore) {
+        storeLidMapping(lidJid, fromStore);
+        return fromStore;
+      }
+    } catch (error) {
+      logger.warn({ error, lidJid }, '[WhatsApp] lidMapping.getPNForLID failed');
+    }
+  }
+
+  return resolveLidViaUSync(lidJid);
+}
+
+async function prefetchLidMappingsForKnownUsers(currentSock: WASocket): Promise<void> {
+  try {
+    const phones = new Set<string>();
+    for (const user of await db.getAllActiveUsers()) {
+      if (user.phone) phones.add(user.phone);
+    }
+    for (const admin of await db.getAllAdmins()) {
+      if (admin.phone) phones.add(admin.phone);
+    }
+    if (defaults.PRIMARY_ADMIN) phones.add(defaults.PRIMARY_ADMIN);
+
+    const jids = [...phones].map((phone) => phoneToJid(phone));
+    if (jids.length === 0) return;
+
+    const mappings = await currentSock.signalRepository.lidMapping.getLIDsForPNs(jids);
+    if (!mappings?.length) {
+      logger.info({ userCount: jids.length }, '[WhatsApp] No stored LID mappings for known users');
+      return;
+    }
+
+    for (const mapping of mappings) {
+      if (mapping.lid && mapping.pn) {
+        storeLidMapping(mapping.lid, mapping.pn);
+      }
+    }
+    logger.info(
+      { userCount: jids.length, mapped: mappings.length, mapSize: lidToJidMap.size },
+      '[WhatsApp] Prefetched LID mappings for known users',
+    );
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] Prefetch LID mappings failed');
+  }
 }
 
 function parseNativeFlowId(nativeFlow: proto.Message.IInteractiveResponseMessage['nativeFlowResponseMessage']): string | null {
@@ -243,25 +356,45 @@ function mapMessageType(m: WAMessage): string {
   return 'other';
 }
 
-function normalizeIncomingMessage(m: WAMessage): IncomingMessage {
-  const remoteJid = m.key.remoteJid ?? '';
-  const participantJid = m.key.participant ?? null;
-  // If the sender comes in as `@lid`, prefer `participant` as the sender JID.
-  const rawFrom = (remoteJid.endsWith('@lid') && participantJid) ? participantJid : remoteJid;
+async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMessage> {
+  const { rawFrom, pnAlt } = pickIncomingSenderJids(m);
+  const replyJid = rawFrom;
 
-  // Resolve @lid to a phone-based JID using contacts.upsert cache.
-  // `from` is used for routing and phone extraction; `replyJid` keeps the original
-  // so Baileys routes replies back through the correct transport.
-  const resolvedFromLid = rawFrom.endsWith('@lid') ? lidToJidMap.get(rawFrom) : undefined;
-  if (rawFrom.endsWith('@lid')) {
+  let from = rawFrom;
+  let resolutionSource: string | null = null;
+
+  if (pnAlt && isLidJid(rawFrom)) {
+    from = pnAlt;
+    resolutionSource = 'message_alt';
+    void persistLidMapping(rawFrom, pnAlt);
+  } else if (isLidJid(rawFrom)) {
+    const cached = lidToJidMap.get(rawFrom);
+    if (cached) {
+      from = cached;
+      resolutionSource = 'cache';
+    } else {
+      const resolved = await resolveLidToPnJid(rawFrom);
+      if (resolved) {
+        from = resolved;
+        resolutionSource = 'store_or_usync';
+      }
+    }
+  }
+
+  if (isLidJid(rawFrom)) {
     logger.info(
-      { rawFrom, mapSize: lidToJidMap.size, resolved: resolvedFromLid ?? null },
+      {
+        rawFrom,
+        pnAlt: pnAlt ?? null,
+        mapSize: lidToJidMap.size,
+        resolved: isLidJid(from) ? null : from,
+        resolutionSource,
+      },
       '[WhatsApp] @lid resolution',
     );
   }
-  const from = resolvedFromLid ?? rawFrom;
+
   const fromPhone = jidToPhone(from);
-  const replyJid = rawFrom;
 
   const interactiveId = extractInteractiveIdFromBaileysMessage(m);
   const textBody = extractTextFromBaileysMessage(m);
@@ -364,6 +497,9 @@ async function connectSocket(): Promise<WASocket> {
     previousSock.ev.removeAllListeners('creds.update');
     previousSock.ev.removeAllListeners('connection.update');
     previousSock.ev.removeAllListeners('messages.upsert');
+    previousSock.ev.removeAllListeners('contacts.upsert');
+    previousSock.ev.removeAllListeners('contacts.update');
+    previousSock.ev.removeAllListeners('messages.update');
   }
   if (previousSock?.end) {
     try {
@@ -395,10 +531,25 @@ async function connectSocket(): Promise<WASocket> {
       { total: contacts.length, withLid: withLid.length, sample: withLid.slice(0, 3).map((c) => ({ id: c.id, lid: c.lid })) },
       '[WhatsApp] contacts.upsert',
     );
-    for (const contact of contacts) {
-      if (contact.lid && contact.id) {
-        lidToJidMap.set(contact.lid, contact.id);
+    ingestContacts(contacts);
+  });
+
+  sock.ev.on('contacts.update', (contacts) => {
+    ingestContacts(contacts);
+  });
+
+  sock.ev.on('messages.update', (updates) => {
+    if (generation !== socketGeneration) return;
+    for (const { key, update } of updates) {
+      const errorCode = update.messageStubParameters?.[0];
+      if (update.status !== proto.WebMessageInfo.Status.ERROR || errorCode !== WA_ACK_ERROR_ACCOUNT_RESTRICTION) {
+        continue;
       }
+      logger.warn(
+        { jid: key.remoteJid, msgId: key.id, errorCode },
+        '[WhatsApp] Outbound ack error 463 (account reach-out restriction); delay new outreach until user replies',
+      );
+      metrics.messagesFailed.inc({ stage: 'ack_463' });
     }
   });
 
@@ -441,7 +592,14 @@ async function connectSocket(): Promise<WASocket> {
       } catch (error) {
         logger.warn({ error }, '[WhatsApp] resumeNotificationWorker skipped');
       }
-      await notifyAdmins('BOT_STARTED');
+      if (sock) {
+        void prefetchLidMappingsForKnownUsers(sock);
+      }
+      void (async () => {
+        await sleep(POST_CONNECT_SYNC_DELAY_MS);
+        if (generation !== socketGeneration || !isReady) return;
+        await notifyAdmins('BOT_STARTED');
+      })();
       for (const callback of readyCallbacks) {
         await callback();
       }
@@ -521,7 +679,7 @@ async function connectSocket(): Promise<WASocket> {
     if (type !== 'notify' && type !== 'append') return;
     for (const message of messages) {
       if (message.key.fromMe) continue;
-      const normalized = normalizeIncomingMessage(message);
+      const normalized = await normalizeIncomingMessage(message);
       for (const callback of messageCallbacks) {
         await callback(normalized);
       }
@@ -686,6 +844,9 @@ async function shutdown(): Promise<void> {
     sock.ev.removeAllListeners('creds.update');
     sock.ev.removeAllListeners('connection.update');
     sock.ev.removeAllListeners('messages.upsert');
+    sock.ev.removeAllListeners('contacts.upsert');
+    sock.ev.removeAllListeners('contacts.update');
+    sock.ev.removeAllListeners('messages.update');
   }
   if (sock?.end) {
     sock.end(new Error('Graceful shutdown'));
@@ -714,4 +875,7 @@ export const wa = {
 export const _test = {
   reconnectDelayMs,
   getSocketGeneration: () => socketGeneration,
+  resolveLidToPnJid,
+  storeLidMapping,
+  getLidMapSize: () => lidToJidMap.size,
 };

@@ -76,6 +76,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ### Fixed
 
+- **Resolusi pesan masuk `@lid` (Linked ID)**: WhatsApp kini mengirim banyak pesan 1:1 dari JID `@lid` alih-alih `62xxx@s.whatsapp.net`. Worker sebelumnya hanya mengandalkan cache `contacts.upsert` (sering kosong saat startup) sehingga `#help` dan quick reply diabaikan dengan log `unresolved phone identity`. Perbaikan: gunakan `remoteJidAlt`/`participantAlt` dari Baileys, `signalRepository.lidMapping.getPNForLID`, prefetch mapping user aktif saat koneksi `open`, fallback USync, serta listener `contacts.update`. Notifikasi `BOT_STARTED` ditunda 25 detik agar initial sync selesai dan mengurangi error ack `463` (account reach-out restriction). Modul baru `src/modules/whatsapp-lid.ts` + unit test `test/unit/whatsapp-lid.test.ts`.
+
 - Urutan argumen `healthServer.listen` pada mode monolith disesuaikan menjadi `(port, host)`.
 
 ---

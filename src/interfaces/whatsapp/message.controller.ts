@@ -41,8 +41,15 @@ function isLikelyPhone(raw: string): boolean {
 }
 
 async function resolvePhone(msg: IncomingMessage): Promise<string> {
+  const fromParts = msg.from.split('@');
+  const fromUser = fromParts[0]?.includes(':') ? fromParts[0].split(':')[0] : (fromParts[0] || '');
+  const fromDomain = fromParts[1] || '';
+
+  if ((fromDomain === 's.whatsapp.net' || fromDomain === 'hosted') && isLikelyPhone(fromUser)) {
+    return normalizePhone(fromUser);
+  }
+
   const contact = await msg.getContact();
-  const fromUser = msg.from.split('@')[0] || '';
   const candidates = [contact.number || '', fromUser, contact.id?.user || ''];
   for (const candidate of candidates) {
     if (!isLikelyPhone(candidate)) continue;
@@ -1003,8 +1010,7 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
 
   let phone = resolvedPhone;
   if (!isLikelyPhone(phone) && msg.from.endsWith('@lid')) {
-    // Controlled fallback: when a LID-only sender is observed and there is exactly one
-    // active user in DB, map it to that user so commands keep working.
+    // Last-resort fallback when LID resolution is still pending.
     const activeUsers = await db.getAllActiveUsers();
     if (activeUsers.length === 1) {
       phone = activeUsers[0].phone;
