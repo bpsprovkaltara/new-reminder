@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { duplicateRedis } from '../infra/redis';
 import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
+import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { env } from '../config/env';
 import { defaults } from '../config/defaults';
 import {
@@ -114,6 +115,14 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
       return;
     }
 
+    if (await isReachOutBlocked(payload.phone)) {
+      logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, '[Queue] Skipping initial reminder: phone is reachout-blocked (ack 463)');
+      await touchDelivery(payload.deliveryId, (id) =>
+        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'reachout_restricted' }),
+      );
+      return;
+    }
+
     await throttleSend(payload.phone);
     const message = buildInitialMessage(reminder, payload.name, payload.maxFollowups);
     try {
@@ -147,6 +156,15 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
         reminder_title: reminder.title,
       });
     }
+    return;
+  }
+
+  // Followup path.
+  if (await isReachOutBlocked(payload.phone)) {
+    logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, '[Queue] Skipping followup reminder: phone is reachout-blocked (ack 463)');
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'reachout_restricted' }),
+    );
     return;
   }
 

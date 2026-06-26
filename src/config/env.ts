@@ -61,6 +61,8 @@ export const env = {
   NOTIFY_DEFAULT_CALLBACK_URL: process.env.NOTIFY_DEFAULT_CALLBACK_URL ?? '',
   NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS: toBool(process.env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS, false),
   ALERT_WEBHOOK_URL: process.env.ALERT_WEBHOOK_URL ?? '',
+  /** TTL (ms) for blocking outreach to a phone that received a 463 ack. Default 24 h. */
+  REACHOUT_BLOCK_TTL_MS: toInt(process.env.REACHOUT_BLOCK_TTL_MS, 24 * 60 * 60 * 1000),
   /** `all` = monolith (dev). `scheduler` = enqueue only + HTTP. `worker` = Baileys + queue consumer. `web` = dashboard + public API. */
   REMINDER_ROLE: ((): 'all' | 'scheduler' | 'worker' | 'web' => {
     const r = (process.env.REMINDER_ROLE ?? 'all').toLowerCase();

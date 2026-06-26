@@ -6,6 +6,7 @@ import { metrics } from '../../metrics';
 import { extractBody, getInteractivePayload } from '../../utils/messageBody';
 import { sendReminder, stopAutoResend } from '../../modules/scheduler';
 import { baileysMessaging } from '../../adapters/messaging/baileys.adapter';
+import { clearReachOut } from '../../infra/reachout-suppression';
 import type { IncomingMessage } from './incoming-message';
 
 export type { IncomingMessage } from './incoming-message';
@@ -1023,6 +1024,11 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
     logger.warn({ correlationId, from: msg.from }, '[Handler] Ignoring message: unresolved phone identity');
     return;
   }
+
+  // User sent an inbound message → they are reachable; lift any reach-out suppression.
+  clearReachOut(phone).catch((e: unknown) => {
+    logger.warn({ e, phone }, '[Handler] clearReachOut failed');
+  });
 
   // WhatsApp can emit history/push notifications with an empty `body`.
   // Ignore those to avoid creating registration flow state for non-user messages.
