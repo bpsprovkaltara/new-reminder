@@ -8,6 +8,14 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Fixed
+
+- **Notifikasi aplikasi eksternal stuck "pending" akibat WhatsApp ack error 463 ("account reach-out restriction")**. Sebelumnya `wa.sendMessage` mengembalikan sukses begitu socket menerima pesan tanpa menunggu ack; ack 463 yang datang asinkron lewat `messages.update` hanya di-log sehingga notifikasi tidak pernah jadi `FAILED` dan webhook gagal tidak terkirim — pemanggil (mis. suaraku) tidak pernah tahu pengiriman gagal. Sekarang:
+  - **Rekonsiliasi 463 → status notifikasi**: `processNotificationJob` menyimpan pemetaan `msgId → notificationId` di Redis (`src/infra/notification-msgid-map.ts`); handler 463 di `src/modules/whatsapp.ts` melakukan lookup, menandai notifikasi `FAILED` (`last_error=wa_ack_463_reachout`), dan mengirim webhook `FAILED` (`error=reachout_restricted`) secara idempoten.
+  - **Enforcement supresi**: setiap 463 memblokir outreach ke nomor tersebut di Redis (`src/infra/reachout-suppression.ts`, TTL `REACHOUT_BLOCK_TTL_MS`). Job notifikasi/reminder berikut ke nomor terblokir di-skip tanpa memanggil socket (notifikasi → `FAILED`, reminder → `SKIPPED`/`reachout_restricted`), menghentikan banjir pesan yang memperparah restriksi. Blokir dicabut otomatis saat nomor mengirim pesan masuk (`clearReachOut` di `handleMessage`).
+  - **Peringatan webhook nonaktif**: worker/monolith kini menulis `console.error` mencolok saat `NOTIFY_WEBHOOK_SECRET` kosong, karena tanpa secret callback status SENT/FAILED tidak pernah dikirim (penyebab lain status "pending").
+  - Env baru: `REACHOUT_BLOCK_TTL_MS` (default `86400000` = 24 jam).
+
 ### Added
 
 - **Baileys auth state migrated to Postgres** (`whatsapp_auth_state` table, migration `20260623110000_whatsapp_auth_state`): auth creds and Signal keys are persisted via `useDBAuthState` in `src/adapters/messaging/db-auth-state.ts` instead of the filesystem. Sessions now survive container redeploys without bind mounts.

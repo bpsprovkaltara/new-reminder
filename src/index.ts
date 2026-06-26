@@ -235,6 +235,9 @@ async function bootWorkerOnly(): Promise<void> {
     startReminderWorker();
     startNotificationWorker();
     startNotificationWebhookWorker();
+    if (!env.NOTIFY_WEBHOOK_SECRET.trim()) {
+      console.error('[Notify] NOTIFY_WEBHOOK_SECRET is empty — status callbacks DISABLED; callers will never receive SENT/FAILED updates');
+    }
     if (isSimulated()) console.log('[App] Simulation enabled.');
   });
 
@@ -281,6 +284,9 @@ async function bootMonolith(): Promise<void> {
     startNotificationWorker();
     startNotificationWebhookWorker();
     startScheduler();
+    if (!env.NOTIFY_WEBHOOK_SECRET.trim()) {
+      console.error('[Notify] NOTIFY_WEBHOOK_SECRET is empty — status callbacks DISABLED; callers will never receive SENT/FAILED updates');
+    }
     if (isSimulated()) console.log('[App] Simulation enabled.');
   });
 

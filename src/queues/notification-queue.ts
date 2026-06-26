@@ -2,6 +2,8 @@ import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { duplicateRedis } from '../infra/redis';
 import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
+import { setNotificationMsgId } from '../infra/notification-msgid-map';
+import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { env } from '../config/env';
 import * as db from '../db/database';
 import { wa } from '../modules/whatsapp';
@@ -121,10 +123,30 @@ async function processNotificationJob(job: Job<NotificationJobPayload>): Promise
     throw new Error('WhatsApp not ready');
   }
 
+  if (await isReachOutBlocked(payload.phone)) {
+    logger.warn({ notificationId: payload.notificationId, phone: payload.phone }, '[NotificationQueue] Skipping send: phone is reachout-blocked (ack 463)');
+    await touchNotification(payload.notificationId, (id) =>
+      db.updateNotification(id, { status: 'FAILED', lastError: 'reachout_restricted' }),
+    );
+    metrics.notificationsSent.inc({ status: 'FAILED' });
+    if (payload.callbackUrl) {
+      await enqueueNotificationWebhook({
+        notificationId: payload.notificationId,
+        phone: payload.phone,
+        status: 'FAILED',
+        callbackUrl: payload.callbackUrl,
+        error: 'reachout_restricted',
+      });
+    }
+    return;
+  }
+
   await throttleSend(payload.phone);
+  let waMsgId: string | null = null;
   try {
-    const sent = await wa.sendMessage(payload.phone, payload.message);
+    const sent = (await wa.sendMessage(payload.phone, payload.message)) as { key?: { id?: string | null } } | null;
     if (!sent) throw new Error('WhatsApp send failed');
+    waMsgId = sent?.key?.id ?? null;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     await touchNotification(payload.notificationId, (id) =>
@@ -141,6 +163,14 @@ async function processNotificationJob(job: Job<NotificationJobPayload>): Promise
       });
     }
     throw err;
+  }
+
+  // Store the WA message-id so the async 463 ack handler can reconcile this notification.
+  if (waMsgId) {
+    const ttlMs = Math.max(60_000, payload.expiresAtMs - Date.now());
+    setNotificationMsgId(waMsgId, payload.notificationId, ttlMs).catch((e: unknown) => {
+      logger.warn({ e, waMsgId }, '[NotificationQueue] Failed storing notification msgid map');
+    });
   }
 
   const sentAt = new Date();

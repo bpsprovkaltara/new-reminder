@@ -29,6 +29,8 @@ import {
   isLidJid,
   pickIncomingSenderJids,
 } from './whatsapp-lid';
+import { takeNotificationMsgId } from '../infra/notification-msgid-map';
+import { blockReachOut } from '../infra/reachout-suppression';
 
 let sock: WASocket | null = null;
 let isReady = false;
@@ -550,6 +552,39 @@ async function connectSocket(): Promise<WASocket> {
         '[WhatsApp] Outbound ack error 463 (account reach-out restriction); delay new outreach until user replies',
       );
       metrics.messagesFailed.inc({ stage: 'ack_463' });
+
+      // Suppress further outreach to this phone until the user replies.
+      const blockedPhone = jidToPhone(key.remoteJid ?? '');
+      void blockReachOut(blockedPhone, env.REACHOUT_BLOCK_TTL_MS).catch((e: unknown) => {
+        logger.warn({ e, phone: blockedPhone }, '[WhatsApp] blockReachOut failed');
+      });
+
+      // Reconcile the notification row and fire the failure webhook (if applicable).
+      if (key.id) {
+        const msgId = key.id;
+        const phone = blockedPhone;
+        void (async () => {
+          try {
+            const notificationId = await takeNotificationMsgId(msgId);
+            if (!notificationId) return;
+            const row = await db.getNotification(notificationId);
+            if (!row || row.status === 'FAILED' || row.status === 'EXPIRED') return;
+            await db.updateNotification(notificationId, { status: 'FAILED', lastError: 'wa_ack_463_reachout' });
+            if (row.callbackUrl) {
+              const { enqueueNotificationWebhook } = await import('../queues/notification-queue');
+              await enqueueNotificationWebhook({
+                notificationId,
+                phone,
+                status: 'FAILED',
+                callbackUrl: row.callbackUrl,
+                error: 'reachout_restricted',
+              });
+            }
+          } catch (e) {
+            logger.warn({ e, msgId }, '[WhatsApp] 463 notification reconcile failed');
+          }
+        })();
+      }
     }
   });
 
