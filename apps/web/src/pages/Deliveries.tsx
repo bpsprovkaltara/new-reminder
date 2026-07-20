@@ -142,7 +142,7 @@ export function DeliveriesPage({
             : 'Log pengiriman WhatsApp'
         }
       />
-      <FilterBar onSubmit={() => void fetchPage(null, false)} onReset={() => { setDate(''); setStatus(''); setReminderId(''); setPhone(''); window.setTimeout(() => void fetchPage(null, false), 0) }} aria-label="Filter pengiriman">
+      <FilterBar onSubmit={() => void fetchPage(null, false)} onReset={() => { setDate(''); setStatus(''); setReminderId(''); setPhone('') }} aria-label="Filter pengiriman">
           <div className="grid gap-3 md:grid-cols-3">
             <DashboardDatePicker
               label="Tanggal"
@@ -206,15 +206,6 @@ export function DeliveriesPage({
                 disabled={busy}
               >
                 Terapkan
-              </Button>
-            </div>
-            <div className="flex items-end">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => { setDate(''); setStatus(''); setReminderId(''); setPhone('') }}
-              >
-                Reset
               </Button>
             </div>
           </div>

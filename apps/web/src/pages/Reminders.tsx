@@ -368,7 +368,7 @@ export function RemindersPage({
         }
       />
 
-      <FilterBar onSubmit={() => { setPage(0); void load() }} onReset={() => { setFilter('all'); setPage(0); void load() }} aria-label="Filter reminder">
+      <FilterBar onSubmit={() => { setPage(0); void load() }} onReset={() => { setFilter('all'); setPage(0) }} aria-label="Filter reminder">
           <div className="space-y-2">
             <Label>Filter status</Label>
             <Select
