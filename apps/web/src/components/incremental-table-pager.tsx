@@ -20,9 +20,9 @@ type IncrementalProps = {
   hasNextOverride?: boolean
 }
 
-export type DataTablePagerProps = CursorProps | IncrementalProps
+export type IncrementalTablePagerProps = CursorProps | IncrementalProps
 
-export function DataTablePager(props: DataTablePagerProps) {
+export function IncrementalTablePager(props: IncrementalTablePagerProps) {
   if (props.mode === 'cursor') {
     const { busy, hasMore, onLoadMore, showingCount, loadLabel } = props
     return (

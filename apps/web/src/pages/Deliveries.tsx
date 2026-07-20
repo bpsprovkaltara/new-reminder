@@ -20,7 +20,7 @@ import { api } from '../api'
 import { DashboardDatePicker } from '../components/DashboardDatePicker'
 import { DataTable  } from '../components/data-table'
 import type {DataTableColumn} from '../components/data-table';
-import { DataTablePager } from '../components/data-table-pager'
+import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { deliveryStatusTone } from '../lib/status-tone'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -235,7 +235,7 @@ export function DeliveriesPage({
               loading={busy}
               getRowKey={(it) => it.id}
               footer={
-                <DataTablePager
+                <IncrementalTablePager
                   mode="cursor"
                   busy={busy}
                   hasMore={Boolean(nextCursor)}

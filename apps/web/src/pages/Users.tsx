@@ -33,7 +33,7 @@ import { api, parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable  } from '../components/data-table'
 import type {DataTableColumn} from '../components/data-table';
-import { DataTablePager } from '../components/data-table-pager'
+import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
 
@@ -255,7 +255,7 @@ export function UsersPage() {
                 </>
               )}
               footer={
-                <DataTablePager
+                <IncrementalTablePager
                   mode="incremental"
                   busy={busy}
                   skip={skip}
