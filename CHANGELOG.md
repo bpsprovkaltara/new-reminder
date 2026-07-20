@@ -8,6 +8,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed
+
+- **Big-bang framework migration**: backend is **NestJS** (`apps/api`, roles `web`/`scheduler`/`worker`/`all`); dashboard is **TanStack Start** (`apps/web`). Fastify monolith entry (`src/index.ts`) and Vite `dashboard/` are removed. Prisma/Redis/BullMQ/Baileys contracts (`/api/v1/*`, job payloads) unchanged.
+- Monorepo npm workspaces: `apps/api`, `apps/web`, `packages/shared`.
+- Docker: Nest + Start with internal reverse proxy on web/monolith roles (`scripts/docker-entrypoint.sh`, `scripts/web-proxy.cjs`).
+
+### Added
+
+- **Ops visibility (Ack 463 / reach-out)**: `GET/DELETE /api/v1/ops/reachout-blocks`, overview enrichment (`ops.outboundQueueDepth`, `reachoutRestrictedToday`), kartu blokir di dashboard Overview dengan clear manual + audit log.
+- **Hari libur & cuti di dashboard**: API `/api/v1/holidays`, `/api/v1/leaves` (+ cancel) dan halaman `#holidays` / `#leaves`.
+- **Analytics ringan**: `GET /api/v1/analytics/completions` (completion rate hari ini per reminder).
+- Soft-delete reminder: `DELETE /api/v1/reminders/:id` menonaktifkan (bukan hard delete) jika sudah ada riwayat `reminder_deliveries`.
+
+### Changed
+
+- **Architecture split (no behavior change)**:
+  - Doc↔code Fibonacci: `defaults.FIBONACCI_INTERVALS` + `enqueueFollowupReminder` cross-linked with `docs/architecture.md`.
+  - DB facade split into `src/db/facades/*` with `database.ts` as barrel re-export (callers unchanged).
+  - Web routes split into `src/web/routes/*` + `src/web/auth.ts`; `server.ts` is bootstrap-only.
+  - WhatsApp module split into `src/modules/whatsapp/*` with thin re-export at `whatsapp.ts`.
+- **Dashboard UI/UX consistency**: StatusBadge memakai `variant` DS (mapping tone terpusat), konfirmasi destruktif via `ConfirmDialog` (bukan `window.confirm`), tabel Schedule/Audit/TeamDetail memakai `DataTable`, login/shell memakai token semantic, refresh seragam "Muat ulang", dan komponen mati lokal (`PageHeader`/`SectionLabel`/`skeletons`) dihapus.
+- Breadcrumb multi-level untuk detail reminder/tim; filter bar Reminder/Pengguna dalam `Card`; toast setelah create/delete.
+- Overview: KPI completion rate + link pengiriman `SKIPPED` dari kartu blokir reach-out.
+
 ### Fixed
 
 - **Notifikasi aplikasi eksternal stuck "pending" akibat WhatsApp ack error 463 ("account reach-out restriction")**. Sebelumnya `wa.sendMessage` mengembalikan sukses begitu socket menerima pesan tanpa menunggu ack; ack 463 yang datang asinkron lewat `messages.update` hanya di-log sehingga notifikasi tidak pernah jadi `FAILED` dan webhook gagal tidak terkirim — pemanggil (mis. suaraku) tidak pernah tahu pengiriman gagal. Sekarang:

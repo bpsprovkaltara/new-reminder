@@ -1,0 +1,169 @@
+import type { FastifyInstance } from 'fastify';
+
+import * as db from '../../db/database';
+import { getCurrentDate } from '../../config/time';
+import { getReminderQueue } from '../../queues/reminder-queue';
+import { clearReachOut, listReachOutBlocks } from '../../infra/reachout-suppression';
+import { env } from '../../config/env';
+import { mapReminderOut } from '../mappers';
+import { requireRead, requireWrite, type WebRequest } from '../auth';
+
+
+export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/v1/schedule/today', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    const date = getCurrentDate();
+    const defs = await db.listReminderDefinitions(false);
+    reply.send({ date, reminders: defs.map((d) => mapReminderOut(d)) });
+  });
+
+  app.get('/api/v1/audit-logs', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    if (r.webAuth?.kind === 'apiKey') {
+      reply.code(403).send({ error: 'forbidden' });
+      return;
+    }
+    reply.send({ logs: await db.listAdminAuditRecent(100) });
+  });
+
+  app.get('/api/v1/overview', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    const date = getCurrentDate();
+    const [stats, allDefs, counts, failures, reachoutRestrictedCount, reachoutBlocks, queueCounts] =
+      await Promise.all([
+        db.getUserStatsForDate(date),
+        db.listReminderDefinitions(true),
+        db.countDeliveriesByDateStatus(date),
+        db.listRecentDeliveryFailures(20),
+        db.countDeliveriesByDateSkipReason(date, 'reachout_restricted'),
+        listReachOutBlocks().catch(() => []),
+        getReminderQueue()
+          .getJobCounts('waiting', 'active', 'delayed', 'failed', 'paused')
+          .catch(() => ({ waiting: 0, active: 0, delayed: 0, failed: 0, paused: 0 })),
+      ]);
+    const activeList = allDefs.filter((d) => d.is_active);
+    const deliveryCounts: Record<string, number> = {};
+    for (const row of counts) {
+      deliveryCounts[row.status] = row.count;
+    }
+    const outboundQueueDepth =
+      (queueCounts.waiting ?? 0) + (queueCounts.active ?? 0) + (queueCounts.delayed ?? 0);
+    reply.send({
+      date,
+      stats,
+      activeReminders: activeList.map((d) => ({
+        id: d.id,
+        title: d.title,
+        time: d.time,
+        target: d.target,
+      })),
+      inactiveReminderCount: allDefs.filter((d) => !d.is_active).length,
+      totalReminders: allDefs.length,
+      deliveryCounts,
+      recentFailures: failures.map((f) => ({
+        id: f.id,
+        phone: f.phone,
+        date: f.date,
+        reminderId: f.reminderId,
+        status: f.status,
+        lastError: f.lastError,
+        skipReason: f.skipReason,
+        updatedAt: f.updatedAt,
+      })),
+      ops: {
+        reachoutBlockedCount: reachoutBlocks.length,
+        reachoutRestrictedToday: reachoutRestrictedCount,
+        outboundQueueDepth,
+        queueCounts: {
+          waiting: queueCounts.waiting ?? 0,
+          active: queueCounts.active ?? 0,
+          delayed: queueCounts.delayed ?? 0,
+          failed: queueCounts.failed ?? 0,
+        },
+      },
+    });
+  });
+
+  app.get('/api/v1/ops/reachout-blocks', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    if (r.webAuth?.kind !== 'admin') {
+      reply.code(403).send({ error: 'forbidden' });
+      return;
+    }
+    const blocks = await listReachOutBlocks();
+    reply.send({
+      blocks: blocks.map((b) => ({
+        phone: b.phone,
+        ttlMs: b.ttlMs,
+        expiresAt: b.ttlMs > 0 ? new Date(Date.now() + b.ttlMs).toISOString() : null,
+      })),
+    });
+  });
+
+  app.delete('/api/v1/ops/reachout-blocks/:phone', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireWrite(r, reply))) return;
+    if (r.webAuth?.kind !== 'admin') {
+      reply.code(403).send({ error: 'forbidden' });
+      return;
+    }
+    const { phone } = req.params as { phone: string };
+    const normalized = phone.trim();
+    if (!normalized) {
+      reply.code(400).send({ error: 'phone_required' });
+      return;
+    }
+    await clearReachOut(normalized);
+    await db.writeAdminAudit({
+      actorAdminId: r.webAuth.adminId,
+      action: 'reachout_block_clear',
+      targetType: 'phone',
+      targetId: normalized,
+      metadata: {},
+    });
+    reply.send({ ok: true });
+  });
+
+  app.get('/api/v1/status', async (req, reply) => {
+    const r = req as WebRequest;
+    if (!(await requireRead(r, reply))) return;
+    try {
+      const res = await fetch(`${env.WORKER_HEALTH_URL}/health`, {
+        signal: AbortSignal.timeout(3000),
+      });
+      const body = (await res.json()) as {
+        whatsapp?: string;
+        reconnectAttempts?: number;
+        adminPhone?: string | null;
+        pairing?: {
+          enabled?: boolean;
+          phone?: string | null;
+          code?: string | null;
+          generatedAt?: string | null;
+        };
+      };
+      reply.send({
+        whatsapp: body.whatsapp ?? 'unknown',
+        reconnectAttempts: body.reconnectAttempts ?? 0,
+        adminPhone: body.adminPhone ?? null,
+        pairing: {
+          enabled: body.pairing?.enabled ?? false,
+          phone: body.pairing?.phone ?? null,
+          code: body.pairing?.code ?? null,
+          generatedAt: body.pairing?.generatedAt ?? null,
+        },
+      });
+    } catch {
+      reply.send({
+        whatsapp: 'unreachable',
+        reconnectAttempts: 0,
+        adminPhone: null,
+        pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+      });
+    }
+  });
+}

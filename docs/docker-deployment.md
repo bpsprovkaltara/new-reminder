@@ -1,6 +1,6 @@
 # Docker Deployment (VPS)
 
-Panduan ini menjalankan stack reminder dengan `docker compose`: **scheduler** (enqueue + HTTP), **worker** (Baileys + konsumer antrian), dan **reminder-web** (Fastify + SPA statis). PostgreSQL dan Redis memakai instance bersama di repo `infrastructure` (`storage_internal`). Volume session WhatsApp **hanya** dipasang pada worker.
+Panduan ini menjalankan stack reminder dengan `docker compose`: **scheduler** (Nest enqueue + HTTP), **worker** (Nest + Baileys + BullMQ), dan **reminder-web** (Nest API + TanStack Start di balik reverse proxy internal). PostgreSQL dan Redis memakai instance bersama di repo `infrastructure` (`storage_internal`). Volume session WhatsApp **hanya** dipasang pada worker.
 
 ---
 

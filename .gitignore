@@ -35,3 +35,8 @@ pnpm-debug.log*
 tmp/
 temp/
 skills/
+
+# Local browser and Graphify cache artifacts
+/.playwright-mcp/
+/dashboard-v4-login.png
+/graphify-out/cache/

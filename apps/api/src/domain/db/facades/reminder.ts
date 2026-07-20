@@ -1,0 +1,86 @@
+import * as reminderRepo from '../../repositories/reminder.repository';
+import * as reminderParticipantRepo from '../../repositories/reminder-participant.repository';
+import { p } from './prisma';
+
+export async function listReminderDefinitions(includeInactive = false) {
+  return reminderRepo.listDefinitions(p(), includeInactive);
+}
+
+export async function getReminderDefinitionById(id: string) {
+  return reminderRepo.findDefinitionById(p(), id);
+}
+
+export async function upsertReminderDefinition(reminder: import('../types').ReminderDefinition): Promise<void> {
+  await reminderRepo.upsertDefinition(p(), reminder);
+}
+
+export async function setReminderDefinitionActive(id: string, isActive: boolean): Promise<boolean> {
+  return reminderRepo.setDefinitionActive(p(), id, isActive);
+}
+
+export async function deleteReminderDefinition(id: string): Promise<boolean> {
+  return reminderRepo.deleteDefinition(p(), id);
+}
+
+export async function getReminderCompletion(phone: string, reminderId: string, date: string) {
+  return reminderRepo.findCompletion(p(), phone, reminderId, date);
+}
+
+export async function getReminderHistory(phone: string, limit = 14) {
+  return reminderRepo.listCompletionHistory(p(), phone, limit);
+}
+
+export async function confirmReminderCompletion(
+  phone: string,
+  reminderId: string,
+  method: import('../types').AttendanceMethod,
+  date: string,
+  confirmedAt: string,
+) {
+  return reminderRepo.upsertCompletion(p(), phone, date, reminderId, confirmedAt, method);
+}
+
+export async function getAttendanceToday(phone: string, type: import('../types').ReminderType, date: string) {
+  return reminderRepo.getAttendanceToday(p(), phone, type, date);
+}
+
+export async function getAttendanceHistory(phone: string, limit = 14) {
+  const rows = await reminderRepo.listCompletionHistory(p(), phone, limit);
+  return rows.map((row) => ({
+    phone: row.phone,
+    date: row.date,
+    type: row.reminder_id === 'absen_pagi' ? 'pagi' : row.reminder_id === 'absen_sore' ? 'sore' : row.reminder_id,
+    confirmed_at: row.confirmed_at,
+    method: row.method,
+  }));
+}
+
+export async function confirmAttendance(
+  phone: string,
+  type: import('../types').ReminderType,
+  method: import('../types').AttendanceMethod,
+  date: string,
+  confirmedAt: string,
+) {
+  return reminderRepo.confirmAttendanceRecord(p(), phone, type, method, date, confirmedAt);
+}
+
+export async function listReminderParticipantPhones(reminderId: string): Promise<string[]> {
+  return reminderParticipantRepo.listPhonesForReminder(p(), reminderId);
+}
+
+export async function addReminderParticipant(
+  reminderId: string,
+  phone: string,
+  createdByAdminId?: string | null,
+): Promise<void> {
+  await reminderParticipantRepo.addParticipant(p(), { reminderId, phone, createdByAdminId });
+}
+
+export async function removeReminderParticipant(reminderId: string, phone: string): Promise<boolean> {
+  return reminderParticipantRepo.removeParticipant(p(), reminderId, phone);
+}
+
+export async function countReminderParticipants(reminderId: string): Promise<number> {
+  return reminderParticipantRepo.countForReminder(p(), reminderId);
+}

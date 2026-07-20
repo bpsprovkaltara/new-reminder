@@ -1,0 +1,32 @@
+import type { WASocket } from '@whiskeysockets/baileys';
+import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
+
+export const MAX_RECONNECT_ATTEMPTS = 8;
+export const BASE_RECONNECT_MS = 15000;
+export const POST_CONNECT_SYNC_DELAY_MS = 25_000;
+export const WA_ACK_ERROR_ACCOUNT_RESTRICTION = '463';
+
+export type WaVersion = [number, number, number];
+
+export const waState = {
+  sock: null as WASocket | null,
+  isReady: false,
+  adminPhone: null as string | null,
+  reconnectAttempts: 0,
+  reconnectTimer: null as NodeJS.Timeout | null,
+  reconnectBusy: false,
+  saveCredsRef: null as (() => Promise<void>) | null,
+  lastPairingCode: null as string | null,
+  lastPairingPhone: null as string | null,
+  lastPairingGeneratedAt: null as string | null,
+  pairingRequestGeneration: 0,
+  lastQr: null as string | null,
+  lastQrGeneratedAt: null as string | null,
+  readyCallbacks: new Set<() => Promise<void> | void>(),
+  messageCallbacks: new Set<(message: IncomingMessage) => Promise<void> | void>(),
+  socketGeneration: 0,
+  outboundActive: 0,
+  outboundLastRunAt: 0,
+  outboundQueue: [] as Array<() => void>,
+  lidToJidMap: new Map<string, string>(),
+};

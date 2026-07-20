@@ -1,0 +1,116 @@
+import * as userRepo from '../../repositories/user.repository';
+import { p } from './prisma';
+
+export async function getUser(phone: string) {
+  return userRepo.findUserByPhone(p(), phone);
+}
+
+export async function upsertUser(phone: string, name: string, role: import('../types').Role = 'user'): Promise<void> {
+  await userRepo.upsertUserRow(p(), phone, name, role);
+}
+
+export async function updateUserSetting(
+  phone: string,
+  field: 'reminder_pagi' | 'reminder_sore' | 'hari_kerja' | 'max_followups' | 'is_active',
+  value: string | number | boolean,
+): Promise<void> {
+  const map = {
+    reminder_pagi: 'reminderPagi',
+    reminder_sore: 'reminderSore',
+    hari_kerja: 'hariKerja',
+    max_followups: 'maxFollowups',
+    is_active: 'isActive',
+  } as const;
+  const prismaField = map[field];
+  let v: string | number | boolean | object = value;
+  if (field === 'hari_kerja' && typeof value === 'string') {
+    try {
+      v = JSON.parse(value) as object;
+    } catch {
+      v = value;
+    }
+  }
+  await userRepo.updateUserField(p(), phone, prismaField, v);
+}
+
+export async function removeUser(phone: string): Promise<boolean> {
+  return userRepo.deleteUserCascade(p(), phone);
+}
+
+export async function bulkUpsertUsers(
+  rows: Array<{ phone: string; name: string }>,
+): Promise<{ inserted: number; updated: number; errors: Array<{ phone: string; reason: string }> }> {
+  let inserted = 0;
+  let updated = 0;
+  const errors: Array<{ phone: string; reason: string }> = [];
+  const prisma = p();
+  for (const row of rows) {
+    try {
+      const existing = await prisma.user.findUnique({ where: { phone: row.phone }, select: { phone: true } });
+      await userRepo.upsertUserRow(prisma, row.phone, row.name, 'user');
+      if (existing) updated += 1;
+      else inserted += 1;
+    } catch (e) {
+      errors.push({ phone: row.phone, reason: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return { inserted, updated, errors };
+}
+
+export async function getAllUsers() {
+  return userRepo.listAllUsers(p());
+}
+
+export async function isAdmin(phone: string): Promise<boolean> {
+  const user = await getUser(phone);
+  return user?.role === 'admin';
+}
+
+export async function getAllActiveUsers() {
+  return userRepo.listActivePhones(p());
+}
+
+export async function getAllAdmins() {
+  return userRepo.listAdminPhones(p());
+}
+
+export async function getUserStatsForDate(date: string): Promise<import('../types').UserStats> {
+  const prisma = p();
+  const [totalUsers, activeUsers, leavePhones, summaryRows] = await Promise.all([
+    prisma.user.count(),
+    prisma.user.count({ where: { isActive: true } }),
+    prisma.leaveRequest.groupBy({
+      by: ['phone'],
+      where: {
+        status: 'approved',
+        startDate: { lte: date },
+        endDate: { gte: date },
+      },
+    }),
+    prisma.reminderCompletion.groupBy({
+      by: ['reminderId'],
+      where: { date },
+      _count: { reminderId: true },
+    }),
+  ]);
+
+  const titles = await prisma.reminderDefinition.findMany({
+    select: { id: true, title: true },
+  });
+  const titleById = new Map(titles.map((t) => [t.id, t.title]));
+
+  return {
+    totalUsers,
+    activeUsers,
+    onLeaveToday: leavePhones.length,
+    completionSummary: summaryRows.map((row) => ({
+      reminderId: row.reminderId,
+      title: titleById.get(row.reminderId) ?? row.reminderId,
+      count: row._count.reminderId,
+    })),
+  };
+}
+
+export async function listUsersSearchWeb(q: string | undefined, take: number, skip: number) {
+  return userRepo.listUsersSearch(p(), { q, take, skip });
+}

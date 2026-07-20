@@ -237,6 +237,18 @@ if (body === '#mycommand') {
 }
 ```
 
+## Dashboard pagination (client vs server)
+
+Do not blindly unify page sizes across list pages:
+
+| Page | Mechanism | Typical size |
+| --- | --- | --- |
+| Reminders / Teams | Client slice after full fetch | `PAGE_SIZE = 10` |
+| Users | Server `take` / `skip` | `take = 50` |
+| Deliveries | Server cursor (`take` + `cursor`) | `take = 50` |
+
+Client-side paging is fine for small admin catalogs (reminders/teams). Server paging is required for users/deliveries because those tables grow with operations. When changing UX, keep the mechanism that matches data volume — do not force every page onto the same `take` value.
+
 ## Adding a new API endpoint
 
 1. Open `src/web/server.ts`.
