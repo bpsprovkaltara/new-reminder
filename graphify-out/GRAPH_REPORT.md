@@ -2,12 +2,12 @@
 
 ## Corpus Check
 
-- 165 files · ~86,255 words
+- 167 files · ~86,799 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
 
-- 899 nodes · 931 edges · 180 communities detected
+- 905 nodes · 935 edges · 182 communities detected
 - Extraction: 98% EXTRACTED · 2% INFERRED · 0% AMBIGUOUS · INFERRED: 19 edges (avg confidence: 0.79)
 - Token cost: 0 input · 0 output
 
@@ -193,6 +193,8 @@
 - [[_COMMUNITY_Community 177|Community 177]]
 - [[_COMMUNITY_Community 178|Community 178]]
 - [[_COMMUNITY_Community 179|Community 179]]
+- [[_COMMUNITY_Community 180|Community 180]]
+- [[_COMMUNITY_Community 181|Community 181]]
 
 ## God Nodes (most connected - your core abstractions)
 
@@ -240,18 +242,18 @@ Nodes (38): Rationale: Fibonacci Follow-up, Monolith Role (all), ReminderEligibi
 
 ### Community 2 - "Community 2"
 
-Cohesion: 0.11
-Nodes (18): POST/GET /api/v1/notifications, Rationale: Why Prisma, CLAUDE Project Guide, Prisma Singleton Client, Coolify External Postgres/Redis, Code Placement Rules, Conventional Commits, Architecture (+10 more)
+Cohesion: 0.09
+Nodes (24): Rationale: Why Prisma, Ack 463 Notification Reconciliation, No Important In-Memory State Rule, Rationale: Soft-Deactivate Reminders in MVP, Reminder Target Rules all_active/custom, AttendanceLog, notifications Table, Prisma Singleton Client (+16 more)
 
 ### Community 3 - "Community 3"
 
-Cohesion: 0.11
-Nodes (20): Ack 463 Notification Reconciliation, No Important In-Memory State Rule, Rationale: Soft-Deactivate Reminders in MVP, Reminder Target Rules all_active/custom, AttendanceLog, notifications Table, ReminderDefinition, ReminderDelivery Table (+12 more)
+Cohesion: 0.12
+Nodes (0):
 
 ### Community 4 - "Community 4"
 
-Cohesion: 0.12
-Nodes (0):
+Cohesion: 0.15
+Nodes (14): POST/GET /api/v1/notifications, CLAUDE Project Guide, Coolify External Postgres/Redis, Code Placement Rules, Conventional Commits, Architecture, Data Migration, Database (+6 more)
 
 ### Community 5 - "Community 5"
 
@@ -285,18 +287,18 @@ Nodes (11): addSortIndicators(), enableUI(), getNthColumn(), getTable(), getTabl
 
 ### Community 11 - "Community 11"
 
-Cohesion: 0.25
-Nodes (10): configure(), formatDateInWita(), formatTimeInWita(), getCurrentDate(), getCurrentDateTimeIso(), getCurrentDay(), getCurrentTime(), getSimulatedNow() (+2 more)
+Cohesion: 0.18
+Nodes (5): ErrorBoundary, navigateHash(), onHash(), onLogout(), parseRoute()
 
 ### Community 12 - "Community 12"
 
-Cohesion: 0.14
-Nodes (0):
+Cohesion: 0.25
+Nodes (10): configure(), formatDateInWita(), formatTimeInWita(), getCurrentDate(), getCurrentDateTimeIso(), getCurrentDay(), getCurrentTime(), getSimulatedNow() (+2 more)
 
 ### Community 13 - "Community 13"
 
-Cohesion: 0.19
-Nodes (5): ErrorBoundary, navigateHash(), onHash(), onLogout(), parseRoute()
+Cohesion: 0.14
+Nodes (0):
 
 ### Community 14 - "Community 14"
 
@@ -441,57 +443,57 @@ Nodes (5): persistLidMapping(), prefetchLidMappingsForKnownUsers(), resolveLidTo
 ### Community 42 - "Community 42"
 
 Cohesion: 0.33
-Nodes (1): AppConfigService
+Nodes (0):
 
 ### Community 43 - "Community 43"
 
 Cohesion: 0.33
-Nodes (1): HealthController
+Nodes (1): AppConfigService
 
 ### Community 44 - "Community 44"
 
 Cohesion: 0.33
-Nodes (2): SchedulerNestModule, SchedulerService
+Nodes (1): HealthController
 
 ### Community 45 - "Community 45"
+
+Cohesion: 0.33
+Nodes (2): SchedulerNestModule, SchedulerService
+
+### Community 46 - "Community 46"
 
 Cohesion: 0.6
 Nodes (5): prisma(), waAuthClear(), waAuthDel(), waAuthGet(), waAuthSet()
 
-### Community 46 - "Community 46"
+### Community 47 - "Community 47"
 
 Cohesion: 0.4
 Nodes (2): findActiveByPrefixAndVerify(), hashApiKey()
 
-### Community 47 - "Community 47"
+### Community 48 - "Community 48"
 
 Cohesion: 0.33
 Nodes (0):
 
-### Community 48 - "Community 48"
+### Community 49 - "Community 49"
 
 Cohesion: 0.6
 Nodes (5): extractInteractiveIdFromBaileysMessage(), extractTextFromBaileysMessage(), mapMessageType(), normalizeIncomingMessage(), parseNativeFlowId()
 
-### Community 49 - "Community 49"
+### Community 50 - "Community 50"
 
 Cohesion: 0.33
 Nodes (2): WhatsAppModule, WhatsAppService
 
-### Community 50 - "Community 50"
+### Community 51 - "Community 51"
 
 Cohesion: 0.33
 Nodes (6): API Key Authentication, Cookie Session Auth (JWT), CSRF Double-Submit Cookie, Rationale: API Key for Server-to-Server, ApiKey Model, Refresh Token Family Rotation
 
-### Community 51 - "Community 51"
+### Community 52 - "Community 52"
 
 Cohesion: 0.7
 Nodes (4): goToNext(), goToPrevious(), makeCurrent(), toggleClass()
-
-### Community 52 - "Community 52"
-
-Cohesion: 0.4
-Nodes (0):
 
 ### Community 53 - "Community 53"
 
@@ -506,27 +508,27 @@ Nodes (0):
 ### Community 55 - "Community 55"
 
 Cohesion: 0.4
-Nodes (2): RedisModule, RedisService
+Nodes (0):
 
 ### Community 56 - "Community 56"
 
 Cohesion: 0.4
-Nodes (2): PrismaModule, PrismaService
+Nodes (2): RedisModule, RedisService
 
 ### Community 57 - "Community 57"
 
 Cohesion: 0.4
-Nodes (2): WebRoutesBootstrap, WebRoutesModule
+Nodes (2): PrismaModule, PrismaService
 
 ### Community 58 - "Community 58"
 
-Cohesion: 0.7
-Nodes (4): extractBody(), getInteractivePayload(), mapQuickReplyId(), parseNativeFlowId()
+Cohesion: 0.4
+Nodes (2): WebRoutesBootstrap, WebRoutesModule
 
 ### Community 59 - "Community 59"
 
-Cohesion: 0.4
-Nodes (0):
+Cohesion: 0.7
+Nodes (4): extractBody(), getInteractivePayload(), mapQuickReplyId(), parseNativeFlowId()
 
 ### Community 60 - "Community 60"
 
@@ -550,28 +552,28 @@ Nodes (0):
 
 ### Community 64 - "Community 64"
 
+Cohesion: 0.4
+Nodes (0):
+
+### Community 65 - "Community 65"
+
 Cohesion: 0.7
 Nodes (4): ingestContactIntoLidMap(), isLidJid(), isPnJid(), pickIncomingSenderJids()
 
-### Community 65 - "Community 65"
+### Community 66 - "Community 66"
 
 Cohesion: 0.4
 Nodes (5): GET /livez, GET /readyz, Health Endpoints, Prometheus Metrics Monitoring, WhatsApp Disconnected Playbook
 
-### Community 66 - "Community 66"
+### Community 67 - "Community 67"
 
 Cohesion: 0.5
 Nodes (0):
-
-### Community 67 - "Community 67"
-
-Cohesion: 0.67
-Nodes (2): formatDateValue(), getTodayValue()
 
 ### Community 68 - "Community 68"
 
-Cohesion: 0.5
-Nodes (0):
+Cohesion: 0.67
+Nodes (2): formatDateValue(), getTodayValue()
 
 ### Community 69 - "Community 69"
 
@@ -766,22 +768,22 @@ Nodes (0):
 ### Community 107 - "Community 107"
 
 Cohesion: 1.0
-Nodes (1): AuthModule
+Nodes (0):
 
 ### Community 108 - "Community 108"
 
 Cohesion: 1.0
-Nodes (1): HealthModule
+Nodes (1): AuthModule
 
 ### Community 109 - "Community 109"
 
 Cohesion: 1.0
-Nodes (1): QueuesModule
+Nodes (1): HealthModule
 
 ### Community 110 - "Community 110"
 
 Cohesion: 1.0
-Nodes (0):
+Nodes (1): QueuesModule
 
 ### Community 111 - "Community 111"
 
@@ -886,22 +888,22 @@ Nodes (0):
 ### Community 131 - "Community 131"
 
 Cohesion: 1.0
-Nodes (2): AdminUser, Argon2id Admin Passwords
+Nodes (0):
 
 ### Community 132 - "Community 132"
 
 Cohesion: 1.0
-Nodes (2): libur.deno.dev Holiday API, Robust Holiday Sync Service
+Nodes (2): AdminUser, Argon2id Admin Passwords
 
 ### Community 133 - "Community 133"
 
 Cohesion: 1.0
-Nodes (2): Architecture Decision Records Practice, Rationale: Record Why Decisions Were Made
+Nodes (2): libur.deno.dev Holiday API, Robust Holiday Sync Service
 
 ### Community 134 - "Community 134"
 
 Cohesion: 1.0
-Nodes (0):
+Nodes (2): Architecture Decision Records Practice, Rationale: Record Why Decisions Were Made
 
 ### Community 135 - "Community 135"
 
@@ -1106,24 +1108,34 @@ Nodes (0):
 ### Community 175 - "Community 175"
 
 Cohesion: 1.0
-Nodes (1): API Reference
+Nodes (0):
 
 ### Community 176 - "Community 176"
 
 Cohesion: 1.0
-Nodes (1): Runbook
+Nodes (0):
 
 ### Community 177 - "Community 177"
 
 Cohesion: 1.0
-Nodes (1): Development Guide
+Nodes (1): API Reference
 
 ### Community 178 - "Community 178"
 
 Cohesion: 1.0
-Nodes (1): ADR 0001 Record Architecture Decisions
+Nodes (1): Runbook
 
 ### Community 179 - "Community 179"
+
+Cohesion: 1.0
+Nodes (1): Development Guide
+
+### Community 180 - "Community 180"
+
+Cohesion: 1.0
+Nodes (1): ADR 0001 Record Architecture Decisions
+
+### Community 181 - "Community 181"
 
 Cohesion: 1.0
 Nodes (1): Reminder Operations Dashboard Design Spec
@@ -1149,165 +1161,169 @@ Nodes (1): Reminder Operations Dashboard Design Spec
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
 - **Thin community `Community 99`** (2 nodes): `DayOfWeekPicker.tsx`, `DayOfWeekPicker()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 100`** (2 nodes): `Settings.tsx`, `SettingsPage()`
+- **Thin community `Community 100`** (2 nodes): `dashboard-link.tsx`, `renderDashboardLink()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 101`** (2 nodes): `Deliveries.tsx`, `DeliveriesPage()`
+- **Thin community `Community 101`** (2 nodes): `Settings.tsx`, `SettingsPage()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 102`** (2 nodes): `Audit.tsx`, `AuditPage()`
+- **Thin community `Community 102`** (2 nodes): `Deliveries.tsx`, `DeliveriesPage()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 103`** (2 nodes): `index.tsx`, `Home()`
+- **Thin community `Community 103`** (2 nodes): `Audit.tsx`, `AuditPage()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 104`** (2 nodes): `__root.tsx`, `RootDocument()`
+- **Thin community `Community 104`** (2 nodes): `index.tsx`, `Home()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 105`** (2 nodes): `$.tsx`, `Shell()`
+- **Thin community `Community 105`** (2 nodes): `__root.tsx`, `RootDocument()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 106`** (2 nodes): `main.ts`, `bootstrap()`
+- **Thin community `Community 106`** (2 nodes): `$.tsx`, `Shell()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 107`** (2 nodes): `auth.module.ts`, `AuthModule`
+- **Thin community `Community 107`** (2 nodes): `main.ts`, `bootstrap()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 108`** (2 nodes): `health.module.ts`, `HealthModule`
+- **Thin community `Community 108`** (2 nodes): `auth.module.ts`, `AuthModule`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 109`** (2 nodes): `queues.module.ts`, `QueuesModule`
+- **Thin community `Community 109`** (2 nodes): `health.module.ts`, `HealthModule`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 110`** (2 nodes): `server.ts`, `buildWebApp()`
+- **Thin community `Community 110`** (2 nodes): `queues.module.ts`, `QueuesModule`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 111`** (2 nodes): `holidays.ts`, `registerHolidaysRoutes()`
+- **Thin community `Community 111`** (2 nodes): `server.ts`, `buildWebApp()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 112`** (2 nodes): `deliveries.ts`, `registerDeliveriesRoutes()`
+- **Thin community `Community 112`** (2 nodes): `holidays.ts`, `registerHolidaysRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 113`** (2 nodes): `wa.ts`, `registerWaRoutes()`
+- **Thin community `Community 113`** (2 nodes): `deliveries.ts`, `registerDeliveriesRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 114`** (2 nodes): `registerAnalyticsRoutes()`, `analytics.ts`
+- **Thin community `Community 114`** (2 nodes): `wa.ts`, `registerWaRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 115`** (2 nodes): `notifications.ts`, `registerNotificationsRoutes()`
+- **Thin community `Community 115`** (2 nodes): `registerAnalyticsRoutes()`, `analytics.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 116`** (2 nodes): `leaves.ts`, `registerLeavesRoutes()`
+- **Thin community `Community 116`** (2 nodes): `notifications.ts`, `registerNotificationsRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 117`** (2 nodes): `registerApiKeysRoutes()`, `api-keys.ts`
+- **Thin community `Community 117`** (2 nodes): `leaves.ts`, `registerLeavesRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 118`** (2 nodes): `ops.ts`, `registerOpsRoutes()`
+- **Thin community `Community 118`** (2 nodes): `registerApiKeysRoutes()`, `api-keys.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 119`** (2 nodes): `reminders.ts`, `registerRemindersRoutes()`
+- **Thin community `Community 119`** (2 nodes): `ops.ts`, `registerOpsRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 120`** (2 nodes): `teams.ts`, `registerTeamsRoutes()`
+- **Thin community `Community 120`** (2 nodes): `reminders.ts`, `registerRemindersRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 121`** (2 nodes): `health.ts`, `registerHealthRoutes()`
+- **Thin community `Community 121`** (2 nodes): `teams.ts`, `registerTeamsRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 122`** (2 nodes): `users.ts`, `registerUsersRoutes()`
+- **Thin community `Community 122`** (2 nodes): `health.ts`, `registerHealthRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 123`** (2 nodes): `auth.ts`, `registerAuthRoutes()`
+- **Thin community `Community 123`** (2 nodes): `users.ts`, `registerUsersRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 124`** (2 nodes): `sent-message.repository.ts`, `markDispatchedOnce()`
+- **Thin community `Community 124`** (2 nodes): `auth.ts`, `registerAuthRoutes()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 125`** (2 nodes): `rate-limit.repository.ts`, `checkAndRecord()`
+- **Thin community `Community 125`** (2 nodes): `sent-message.repository.ts`, `markDispatchedOnce()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 126`** (2 nodes): `import-users.ts`, `main()`
+- **Thin community `Community 126`** (2 nodes): `rate-limit.repository.ts`, `checkAndRecord()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 127`** (2 nodes): `bootstrap-web-admin.ts`, `main()`
+- **Thin community `Community 127`** (2 nodes): `import-users.ts`, `main()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 128`** (2 nodes): `prisma.ts`, `p()`
+- **Thin community `Community 128`** (2 nodes): `bootstrap-web-admin.ts`, `main()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 129`** (2 nodes): `quick-reply.service.ts`, `parseQuickReplyBody()`
+- **Thin community `Community 129`** (2 nodes): `prisma.ts`, `p()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 130`** (2 nodes): `reminder-eligibility.service.ts`, `userHasWorkingDay()`
+- **Thin community `Community 130`** (2 nodes): `quick-reply.service.ts`, `parseQuickReplyBody()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 131`** (2 nodes): `AdminUser`, `Argon2id Admin Passwords`
+- **Thin community `Community 131`** (2 nodes): `reminder-eligibility.service.ts`, `userHasWorkingDay()`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 132`** (2 nodes): `libur.deno.dev Holiday API`, `Robust Holiday Sync Service`
+- **Thin community `Community 132`** (2 nodes): `AdminUser`, `Argon2id Admin Passwords`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 133`** (2 nodes): `Architecture Decision Records Practice`, `Rationale: Record Why Decisions Were Made`
+- **Thin community `Community 133`** (2 nodes): `libur.deno.dev Holiday API`, `Robust Holiday Sync Service`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 134`** (1 nodes): `whatsapp.reliability.test.js`
+- **Thin community `Community 134`** (2 nodes): `Architecture Decision Records Practice`, `Rationale: Record Why Decisions Were Made`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 135`** (1 nodes): `reliability.test.js`
+- **Thin community `Community 135`** (1 nodes): `whatsapp.reliability.test.js`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 136`** (1 nodes): `reminder-eligibility.test.ts`
+- **Thin community `Community 136`** (1 nodes): `reliability.test.js`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 137`** (1 nodes): `followup-message.service.test.ts`
+- **Thin community `Community 137`** (1 nodes): `reminder-eligibility.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 138`** (1 nodes): `messageBody.test.js`
+- **Thin community `Community 138`** (1 nodes): `followup-message.service.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 139`** (1 nodes): `database-reminder.test.js`
+- **Thin community `Community 139`** (1 nodes): `messageBody.test.js`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 140`** (1 nodes): `scheduler.test.js`
+- **Thin community `Community 140`** (1 nodes): `database-reminder.test.js`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 141`** (1 nodes): `scheduler-holiday.test.ts`
+- **Thin community `Community 141`** (1 nodes): `scheduler.test.js`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 142`** (1 nodes): `auth-helpers.test.ts`
+- **Thin community `Community 142`** (1 nodes): `scheduler-holiday.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 143`** (1 nodes): `notification-webhook.service.test.ts`
+- **Thin community `Community 143`** (1 nodes): `auth-helpers.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 144`** (1 nodes): `quick-reply.service.test.ts`
+- **Thin community `Community 144`** (1 nodes): `notification-webhook.service.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 145`** (1 nodes): `user.repository.test.ts`
+- **Thin community `Community 145`** (1 nodes): `quick-reply.service.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 146`** (1 nodes): `reminder.repository.test.ts`
+- **Thin community `Community 146`** (1 nodes): `user.repository.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 147`** (1 nodes): `user-import.service.test.ts`
+- **Thin community `Community 147`** (1 nodes): `reminder.repository.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 148`** (1 nodes): `whatsapp-lid.test.ts`
+- **Thin community `Community 148`** (1 nodes): `user-import.service.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 149`** (1 nodes): `user.repository.test.ts`
+- **Thin community `Community 149`** (1 nodes): `whatsapp-lid.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 150`** (1 nodes): `reminder-delivery.repository.test.ts`
+- **Thin community `Community 150`** (1 nodes): `user.repository.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 151`** (1 nodes): `test.ts`
+- **Thin community `Community 151`** (1 nodes): `reminder-delivery.repository.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 152`** (1 nodes): `index.ts`
+- **Thin community `Community 152`** (1 nodes): `test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 153`** (1 nodes): `prettier.config.js`
+- **Thin community `Community 153`** (1 nodes): `index.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 154`** (1 nodes): `eslint.config.js`
+- **Thin community `Community 154`** (1 nodes): `prettier.config.js`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 155`** (1 nodes): `vite.config.ts`
+- **Thin community `Community 155`** (1 nodes): `eslint.config.js`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 156`** (1 nodes): `vitest.config.ts`
+- **Thin community `Community 156`** (1 nodes): `vite.config.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 157`** (1 nodes): `setup.ts`
+- **Thin community `Community 157`** (1 nodes): `vitest.config.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 158`** (1 nodes): `WhatsAppMessagePreview.tsx`
+- **Thin community `Community 158`** (1 nodes): `setup.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 159`** (1 nodes): `app-adapters.test.ts`
+- **Thin community `Community 159`** (1 nodes): `WhatsAppMessagePreview.tsx`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 160`** (1 nodes): `Schedule.tsx`
+- **Thin community `Community 160`** (1 nodes): `app-adapters.test.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 161`** (1 nodes): `Teams.tsx`
+- **Thin community `Community 161`** (1 nodes): `ds-regressions.test.tsx`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 162`** (1 nodes): `app.e2e-spec.ts`
+- **Thin community `Community 162`** (1 nodes): `Schedule.tsx`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 163`** (1 nodes): `logger.ts`
+- **Thin community `Community 163`** (1 nodes): `Teams.tsx`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 164`** (1 nodes): `metrics.ts`
+- **Thin community `Community 164`** (1 nodes): `app.e2e-spec.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 165`** (1 nodes): `defaults.ts`
+- **Thin community `Community 165`** (1 nodes): `logger.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 166`** (1 nodes): `baileys.adapter.ts`
+- **Thin community `Community 166`** (1 nodes): `metrics.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 167`** (1 nodes): `port.ts`
+- **Thin community `Community 167`** (1 nodes): `defaults.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 168`** (1 nodes): `types.ts`
+- **Thin community `Community 168`** (1 nodes): `baileys.adapter.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 169`** (1 nodes): `database.ts`
+- **Thin community `Community 169`** (1 nodes): `port.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 170`** (1 nodes): `whatsapp.ts`
+- **Thin community `Community 170`** (1 nodes): `types.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 171`** (1 nodes): `handler.ts`
+- **Thin community `Community 171`** (1 nodes): `database.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 172`** (1 nodes): `state.ts`
+- **Thin community `Community 172`** (1 nodes): `whatsapp.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 173`** (1 nodes): `incoming-message.ts`
+- **Thin community `Community 173`** (1 nodes): `handler.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 174`** (1 nodes): `SECURITY.md`
+- **Thin community `Community 174`** (1 nodes): `state.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 175`** (1 nodes): `API Reference`
+- **Thin community `Community 175`** (1 nodes): `incoming-message.ts`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 176`** (1 nodes): `Runbook`
+- **Thin community `Community 176`** (1 nodes): `SECURITY.md`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 177`** (1 nodes): `Development Guide`
+- **Thin community `Community 177`** (1 nodes): `API Reference`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 178`** (1 nodes): `ADR 0001 Record Architecture Decisions`
+- **Thin community `Community 178`** (1 nodes): `Runbook`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
-- **Thin community `Community 179`** (1 nodes): `Reminder Operations Dashboard Design Spec`
+- **Thin community `Community 179`** (1 nodes): `Development Guide`
+  Too small to be a meaningful cluster - may be noise or needs more connections extracted.
+- **Thin community `Community 180`** (1 nodes): `ADR 0001 Record Architecture Decisions`
+  Too small to be a meaningful cluster - may be noise or needs more connections extracted.
+- **Thin community `Community 181`** (1 nodes): `Reminder Operations Dashboard Design Spec`
   Too small to be a meaningful cluster - may be noise or needs more connections extracted.
 
 ## Suggested Questions
@@ -1318,13 +1334,13 @@ _Questions this graph is uniquely positioned to answer:_
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
 - **What is the exact relationship between `User Authentication Flow` and `Prefilled Admin Email`?**
   _Edge tagged AMBIGUOUS (relation: conceptually_related_to) - confidence is low._
-- **Why does `Redis` connect `Community 3` to `Community 1`?**
+- **Why does `Redis` connect `Community 2` to `Community 1`?**
   _High betweenness centrality (0.005) - this node is a cross-community bridge._
-- **Why does `BullMQ Job Queue` connect `Community 1` to `Community 3`?**
-  _High betweenness centrality (0.005) - this node is a cross-community bridge._
-- **Why does `storage_internal Shared Network` connect `Community 3` to `Community 2`?**
-  _High betweenness centrality (0.003) - this node is a cross-community bridge._
+- **Why does `BullMQ Job Queue` connect `Community 1` to `Community 2`?**
+  _High betweenness centrality (0.004) - this node is a cross-community bridge._
 - **What connects `CoreModule`, `WebAppModule`, `SchedulerAppModule` to the rest of the system?**
   _72 weakly-connected nodes found - possible documentation gaps or missing edges._
 - **Should `Community 0` be split into smaller, more focused modules?**
   _Cohesion score 0.1 - nodes in this community are weakly interconnected._
+- **Should `Community 1` be split into smaller, more focused modules?**
+  _Cohesion score 0.06 - nodes in this community are weakly interconnected._

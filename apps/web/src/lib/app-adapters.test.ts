@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeNavigationId,
+  deliveryFilterReset,
   offsetPagination,
+  shouldAutoFetchDeliveryFilters,
   toNavigationGroups,
 } from './app-adapters'
 
@@ -38,5 +40,17 @@ describe('dashboard adapters', () => {
       pageSize: 1,
       total: 0,
     })
+  })
+
+  it('resets every delivery filter and marks the committed reset for refetch', () => {
+    expect(deliveryFilterReset()).toEqual({
+      date: '',
+      status: '',
+      reminderId: '',
+      phone: '',
+      resetVersion: 1,
+    })
+    expect(shouldAutoFetchDeliveryFilters(true)).toBe(false)
+    expect(shouldAutoFetchDeliveryFilters(false)).toBe(true)
   })
 })

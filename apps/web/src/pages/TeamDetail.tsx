@@ -1,11 +1,5 @@
-import {
-  
-  useCallback,
-  useEffect,
-  useMemo,
-  useState
-} from 'react'
-import type {FormEvent} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   FormSection,
   PageHeader,
@@ -22,8 +16,8 @@ import {
 } from '@bpsprovkaltara/design-system'
 import { ChevronLeft } from 'lucide-react'
 import { api } from '../api'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 
 type TeamInfo = { id: string; name: string; member_count?: number }

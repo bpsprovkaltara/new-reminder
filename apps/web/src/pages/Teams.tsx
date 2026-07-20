@@ -1,11 +1,5 @@
-import {
-  
-  useCallback,
-  useEffect,
-  useMemo,
-  useState
-} from 'react'
-import type {FormEvent} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   DataStatePanel,
   PageHeader,
@@ -25,8 +19,8 @@ import {
 } from '@bpsprovkaltara/design-system'
 import { Plus } from 'lucide-react'
 import { api } from '../api'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 
@@ -264,7 +258,12 @@ export function TeamsPage({
               )}
               footer={
                 usePager ? (
-                  <TablePagination page={page + 1} pageSize={PAGE_SIZE} total={rows.length} onPageChange={(next) => setPage(next - 1)} />
+                  <TablePagination
+                    page={page + 1}
+                    pageSize={PAGE_SIZE}
+                    total={rows.length}
+                    onPageChange={(next) => setPage(next - 1)}
+                  />
                 ) : null
               }
             />

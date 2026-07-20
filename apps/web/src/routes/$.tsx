@@ -2,9 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { DashboardApp } from '../DashboardApp'
 
 function Shell() {
-  return (
-    <DashboardApp />
-  )
+  return <DashboardApp />
 }
 
 export const Route = createFileRoute('/$')({

@@ -6,8 +6,8 @@ import {
   CardContent,
 } from '@bpsprovkaltara/design-system'
 import { api } from '../api'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 
 type LogRow = {

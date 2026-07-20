@@ -64,7 +64,6 @@
   .dt-shell {
     @apply overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm;
   }
-
 }
 
 /**

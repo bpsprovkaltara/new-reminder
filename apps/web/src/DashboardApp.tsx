@@ -1,16 +1,13 @@
 import React, {
   Component,
-  
-  
-  
   lazy,
   Suspense,
   useCallback,
   useEffect,
   useMemo,
-  useState
+  useState,
 } from 'react'
-import type {ErrorInfo, ReactNode, FormEvent} from 'react';
+import type { ErrorInfo, ReactNode, FormEvent } from 'react'
 
 import {
   Alert,
@@ -58,6 +55,7 @@ import {
 import { api } from './api'
 import { waStatusDotClass, waStatusTone } from './lib/status-tone'
 import { activeNavigationId, toNavigationGroups } from './lib/app-adapters'
+import { renderDashboardLink } from './lib/dashboard-link'
 
 class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -545,12 +543,26 @@ export function DashboardApp() {
     me.kind === 'admin' ? (me.email ?? '') : `key ${me.keyId ?? ''}`
   const waMeta = getWhatsAppStatusMeta(waStatus)
 
-  const groups = toNavigationGroups(monitoringItems, operationalItems) as React.ComponentProps<typeof AppShell>['groups']
+  const groups = toNavigationGroups(
+    monitoringItems,
+    operationalItems,
+  ) as React.ComponentProps<typeof AppShell>['groups']
   const footer = (
     <div className="flex items-center gap-2 px-2 py-1.5">
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-bold text-white">{userInitial}</div>
-      <span className="min-w-0 flex-1 truncate text-xs text-sidebar-muted">{userLabel}</span>
-      <Button type="button" variant="ghost" size="icon" disabled={busy} onClick={() => void onLogout()} aria-label="Keluar">
+      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-bold text-white">
+        {userInitial}
+      </div>
+      <span className="min-w-0 flex-1 truncate text-xs text-sidebar-muted">
+        {userLabel}
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        disabled={busy}
+        onClick={() => void onLogout()}
+        aria-label="Keluar"
+      >
         <LogOut className="h-4 w-4" />
       </Button>
     </div>
@@ -562,10 +574,21 @@ export function DashboardApp() {
       activeId={activeNavigationId(route.view)}
       collapsed={sidebarCollapsed}
       onCollapsedChange={setSidebarCollapsed}
-      onNavigate={(item) => { if (item.href) navigateHash(item.href) }}
+      onNavigate={(item) => {
+        if (item.href) navigateHash(item.href)
+      }}
+      renderLink={renderDashboardLink}
       desktopBreakpoint="md"
-      logo={<span className="font-display text-base font-semibold">Reminder Ops</span>}
-      collapsedLogo={<span className="flex size-7 items-center justify-center rounded-md bg-sidebar-active/15 text-xs font-bold text-sidebar-active">RO</span>}
+      logo={
+        <span className="font-display text-base font-semibold">
+          Reminder Ops
+        </span>
+      }
+      collapsedLogo={
+        <span className="flex size-7 items-center justify-center rounded-md bg-sidebar-active/15 text-xs font-bold text-sidebar-active">
+          RO
+        </span>
+      }
       sidebarFooter={footer}
       mobileSidebarFooter={footer}
       topbarStart={
@@ -574,15 +597,31 @@ export function DashboardApp() {
             {route.view === 'reminder' || route.view === 'team' ? (
               <>
                 <BreadcrumbItem>
-                  <BreadcrumbLink href={route.view === 'reminder' ? '/reminders' : '/teams'} onClick={(event) => { event.preventDefault(); navigateHash(route.view === 'reminder' ? '/reminders' : '/teams') }}>
+                  <BreadcrumbLink
+                    href={route.view === 'reminder' ? '/reminders' : '/teams'}
+                    onClick={(event) => {
+                      event.preventDefault()
+                      navigateHash(
+                        route.view === 'reminder' ? '/reminders' : '/teams',
+                      )
+                    }}
+                  >
                     {route.view === 'reminder' ? 'Reminder' : 'Tim Kerja'}
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
-                <BreadcrumbItem><BreadcrumbPage className="font-mono text-sm font-medium">{route.id}</BreadcrumbPage></BreadcrumbItem>
+                <BreadcrumbItem>
+                  <BreadcrumbPage className="font-mono text-sm font-medium">
+                    {route.id}
+                  </BreadcrumbPage>
+                </BreadcrumbItem>
               </>
             ) : (
-              <BreadcrumbItem><BreadcrumbPage className="font-medium">{PAGE_LABELS[route.view] ?? route.view}</BreadcrumbPage></BreadcrumbItem>
+              <BreadcrumbItem>
+                <BreadcrumbPage className="font-medium">
+                  {PAGE_LABELS[route.view] ?? route.view}
+                </BreadcrumbPage>
+              </BreadcrumbItem>
             )}
           </BreadcrumbList>
         </Breadcrumb>
@@ -590,17 +629,52 @@ export function DashboardApp() {
       topbarEnd={
         <Popover>
           <PopoverTrigger asChild>
-            <Button type="button" variant="outline" size="sm" aria-label={`Status WhatsApp: ${waMeta.label}`}>
-              <span className={cn('mr-2 inline-flex h-2 w-2 rounded-full', waMeta.dotClassName)} />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-label={`Status WhatsApp: ${waMeta.label}`}
+            >
+              <span
+                className={cn(
+                  'mr-2 inline-flex h-2 w-2 rounded-full',
+                  waMeta.dotClassName,
+                )}
+              />
               {waRefreshing ? 'Memeriksa…' : waMeta.shortLabel}
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-80 space-y-3">
             <StatusBadge variant={waMeta.tone}>{waMeta.label}</StatusBadge>
-            <p className="text-sm text-muted-foreground">{waMeta.description}</p>
-            <p className="text-xs text-muted-foreground">Terakhir dicek: {formatStatusTime(waCheckedAt)}</p>
-            {waDetail?.pairing.code ? <Button type="button" variant="outline" size="sm" onClick={() => void copyPairingCode()}><Copy className="mr-2 h-4 w-4" />{waCodeCopied ? 'Tersalin' : 'Salin pairing code'}</Button> : null}
-            <Button type="button" variant="outline" size="sm" disabled={waRefreshing} onClick={() => void refreshWhatsAppStatus()}><RefreshCcw className={cn('mr-2 h-4 w-4', waRefreshing && 'animate-spin')} />Cek ulang</Button>
+            <p className="text-sm text-muted-foreground">
+              {waMeta.description}
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Terakhir dicek: {formatStatusTime(waCheckedAt)}
+            </p>
+            {waDetail?.pairing.code ? (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => void copyPairingCode()}
+              >
+                <Copy className="mr-2 h-4 w-4" />
+                {waCodeCopied ? 'Tersalin' : 'Salin pairing code'}
+              </Button>
+            ) : null}
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={waRefreshing}
+              onClick={() => void refreshWhatsAppStatus()}
+            >
+              <RefreshCcw
+                className={cn('mr-2 h-4 w-4', waRefreshing && 'animate-spin')}
+              />
+              Cek ulang
+            </Button>
           </PopoverContent>
         </Popover>
       }
@@ -608,20 +682,68 @@ export function DashboardApp() {
     >
       <div className="mx-auto max-w-5xl">
         <ErrorBoundary>
-          <Suspense fallback={<div className="flex justify-center py-20"><div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" /></div>}>
-            {route.view === 'overview' ? <OverviewPage onOpenReminder={(id) => navigateHash(`/reminder/${encodeURIComponent(id)}`)} onOpenDeliveries={() => navigateHash('/deliveries?status=SKIPPED')} /> : null}
-            {route.view === 'reminders' ? <RemindersPage onOpenReminder={(id) => navigateHash(`/reminder/${encodeURIComponent(id)}`)} /> : null}
-            {route.view === 'reminder' ? <ReminderDetailPage id={route.id} goList={() => navigateHash('/reminders')} /> : null}
+          <Suspense
+            fallback={
+              <div className="flex justify-center py-20">
+                <div className="h-6 w-6 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+              </div>
+            }
+          >
+            {route.view === 'overview' ? (
+              <OverviewPage
+                onOpenReminder={(id) =>
+                  navigateHash(`/reminder/${encodeURIComponent(id)}`)
+                }
+                onOpenDeliveries={() =>
+                  navigateHash('/deliveries?status=SKIPPED')
+                }
+              />
+            ) : null}
+            {route.view === 'reminders' ? (
+              <RemindersPage
+                onOpenReminder={(id) =>
+                  navigateHash(`/reminder/${encodeURIComponent(id)}`)
+                }
+              />
+            ) : null}
+            {route.view === 'reminder' ? (
+              <ReminderDetailPage
+                id={route.id}
+                goList={() => navigateHash('/reminders')}
+              />
+            ) : null}
             {route.view === 'users' ? <UsersPage /> : null}
-            {route.view === 'teams' ? <TeamsPage onOpenTeam={(id) => navigateHash(`/team/${encodeURIComponent(id)}`)} /> : null}
-            {route.view === 'team' ? <TeamDetailPage id={route.id} goList={() => navigateHash('/teams')} /> : null}
-            {route.view === 'deliveries' ? <DeliveriesPage key={route.status ?? 'all'} reminderIds={reminderIds} initialStatus={route.status ?? ''} /> : null}
+            {route.view === 'teams' ? (
+              <TeamsPage
+                onOpenTeam={(id) =>
+                  navigateHash(`/team/${encodeURIComponent(id)}`)
+                }
+              />
+            ) : null}
+            {route.view === 'team' ? (
+              <TeamDetailPage
+                id={route.id}
+                goList={() => navigateHash('/teams')}
+              />
+            ) : null}
+            {route.view === 'deliveries' ? (
+              <DeliveriesPage
+                key={route.status ?? 'all'}
+                reminderIds={reminderIds}
+                initialStatus={route.status ?? ''}
+              />
+            ) : null}
             {route.view === 'schedule' ? <SchedulePage /> : null}
             {route.view === 'holidays' ? <HolidaysPage /> : null}
             {route.view === 'leaves' ? <LeavesPage /> : null}
             {route.view === 'audit' && isAdmin ? <AuditPage /> : null}
             {route.view === 'settings' && isAdmin ? <SettingsPage /> : null}
-            {(route.view === 'audit' || route.view === 'settings') && !isAdmin ? <p className="text-sm text-destructive">Hanya sesi admin (bukan API key).</p> : null}
+            {(route.view === 'audit' || route.view === 'settings') &&
+            !isAdmin ? (
+              <p className="text-sm text-destructive">
+                Hanya sesi admin (bukan API key).
+              </p>
+            ) : null}
           </Suspense>
         </ErrorBoundary>
       </div>

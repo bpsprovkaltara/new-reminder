@@ -1,5 +1,5 @@
-import {  useCallback, useEffect, useState } from 'react'
-import type {FormEvent} from 'react';
+import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   FormSection,
   PageHeader,
@@ -29,8 +29,8 @@ import {
 import { ChevronLeft } from 'lucide-react'
 import { api, parseDaysJson, previewTemplate } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import { WhatsAppMessagePreview } from '../components/WhatsAppMessagePreview'
@@ -597,7 +597,11 @@ export function ReminderDetailPage({
         title={confirmTitle}
         description={confirmDescription}
         confirmLabel={confirmLabel}
-        variant={confirm?.kind !== 'active' || !confirm.isActive ? 'destructive' : 'default'}
+        variant={
+          confirm?.kind !== 'active' || !confirm.isActive
+            ? 'destructive'
+            : 'default'
+        }
         showReason={false}
         busy={confirmBusy}
         onConfirm={runConfirm}

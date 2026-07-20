@@ -1,11 +1,5 @@
-import {
-  
-  useCallback,
-  useEffect,
-  useMemo,
-  useState
-} from 'react'
-import type {FormEvent} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   DataStatePanel,
   FilterBar,
@@ -34,8 +28,8 @@ import {
 import { Plus } from 'lucide-react'
 import { api, parseDaysJson } from '../api'
 import { DayOfWeekPicker, DAY_LABELS } from '../components/DayOfWeekPicker'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
@@ -368,26 +362,36 @@ export function RemindersPage({
         }
       />
 
-      <FilterBar onSubmit={() => { setPage(0); void load() }} onReset={() => { setFilter('all'); setPage(0) }} aria-label="Filter reminder">
-          <div className="space-y-2">
-            <Label>Filter status</Label>
-            <Select
-              value={filter}
-              onValueChange={(v) => setFilter(v as typeof filter)}
-            >
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua</SelectItem>
-                <SelectItem value="active">Aktif</SelectItem>
-                <SelectItem value="inactive">Nonaktif</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-end">
-            <RefreshButton onClick={() => void load()} busy={busy} />
-          </div>
+      <FilterBar
+        onSubmit={() => {
+          setPage(0)
+          void load()
+        }}
+        onReset={() => {
+          setFilter('all')
+          setPage(0)
+        }}
+        aria-label="Filter reminder"
+      >
+        <div className="space-y-2">
+          <Label>Filter status</Label>
+          <Select
+            value={filter}
+            onValueChange={(v) => setFilter(v as typeof filter)}
+          >
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">Semua</SelectItem>
+              <SelectItem value="active">Aktif</SelectItem>
+              <SelectItem value="inactive">Nonaktif</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="flex items-end">
+          <RefreshButton onClick={() => void load()} busy={busy} />
+        </div>
       </FilterBar>
       {error && !sheetOpen ? (
         <p className="text-sm text-destructive">{error}</p>
@@ -416,7 +420,12 @@ export function RemindersPage({
               )}
               footer={
                 usePager ? (
-                  <TablePagination page={page + 1} pageSize={PAGE_SIZE} total={filtered.length} onPageChange={(next) => setPage(next - 1)} />
+                  <TablePagination
+                    page={page + 1}
+                    pageSize={PAGE_SIZE}
+                    total={filtered.length}
+                    onPageChange={(next) => setPage(next - 1)}
+                  />
                 ) : null
               }
             />

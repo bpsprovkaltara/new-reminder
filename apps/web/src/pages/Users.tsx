@@ -1,5 +1,5 @@
-import {  useCallback, useEffect, useState } from 'react'
-import type {FormEvent} from 'react';
+import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   DataStatePanel,
   FilterBar,
@@ -31,8 +31,8 @@ import {
 import { Plus, Upload } from 'lucide-react'
 import { api, parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
@@ -217,21 +217,28 @@ export function UsersPage() {
         }
       />
 
-      <FilterBar onSubmit={() => setSkip(0)} onReset={() => { setQ(''); setSkip(0) }} aria-label="Filter pengguna">
-            <div className="space-y-2">
-              <Label htmlFor="users-search">Cari nama / nomor</Label>
-              <Input
-                id="users-search"
-                value={q}
-                onChange={(ev) => setQ(ev.target.value)}
-                placeholder="Opsional"
-              />
-            </div>
-            <div className="flex items-end pb-0.5">
-              <Button type="submit" disabled={busy}>
-                Cari
-              </Button>
-            </div>
+      <FilterBar
+        onSubmit={() => setSkip(0)}
+        onReset={() => {
+          setQ('')
+          setSkip(0)
+        }}
+        aria-label="Filter pengguna"
+      >
+        <div className="space-y-2">
+          <Label htmlFor="users-search">Cari nama / nomor</Label>
+          <Input
+            id="users-search"
+            value={q}
+            onChange={(ev) => setQ(ev.target.value)}
+            placeholder="Opsional"
+          />
+        </div>
+        <div className="flex items-end pb-0.5">
+          <Button type="submit" disabled={busy}>
+            Cari
+          </Button>
+        </div>
       </FilterBar>
       {error && !sheetOpen ? (
         <p className="text-sm text-destructive">{error}</p>

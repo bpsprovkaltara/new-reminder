@@ -9,8 +9,8 @@ import {
   EmptyState,
 } from '@bpsprovkaltara/design-system'
 import { addDaysYmd, api, parseDaysJson, weekdayMakassar } from '../api'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 
 type RemRow = {

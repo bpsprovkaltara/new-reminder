@@ -57,7 +57,7 @@
       "source_file": "test/whatsapp.reliability.test.js",
       "source_location": "L1",
       "id": "test_whatsapp_reliability_test_js",
-      "community": 134
+      "community": 135
     },
     {
       "label": "reliability.test.js",
@@ -65,7 +65,7 @@
       "source_file": "test/reliability.test.js",
       "source_location": "L1",
       "id": "test_reliability_test_js",
-      "community": 135
+      "community": 136
     },
     {
       "label": "reminder-eligibility.test.ts",
@@ -73,7 +73,7 @@
       "source_file": "test/reminder-eligibility.test.ts",
       "source_location": "L1",
       "id": "test_reminder_eligibility_test_ts",
-      "community": 136
+      "community": 137
     },
     {
       "label": "followup-message.service.test.ts",
@@ -81,7 +81,7 @@
       "source_file": "test/followup-message.service.test.ts",
       "source_location": "L1",
       "id": "test_followup_message_service_test_ts",
-      "community": 137
+      "community": 138
     },
     {
       "label": "messageBody.test.js",
@@ -89,7 +89,7 @@
       "source_file": "test/messageBody.test.js",
       "source_location": "L1",
       "id": "test_messagebody_test_js",
-      "community": 138
+      "community": 139
     },
     {
       "label": "database-reminder.test.js",
@@ -97,7 +97,7 @@
       "source_file": "test/database-reminder.test.js",
       "source_location": "L1",
       "id": "test_database_reminder_test_js",
-      "community": 139
+      "community": 140
     },
     {
       "label": "scheduler.test.js",
@@ -105,7 +105,7 @@
       "source_file": "test/scheduler.test.js",
       "source_location": "L1",
       "id": "test_scheduler_test_js",
-      "community": 140
+      "community": 141
     },
     {
       "label": "scheduler-holiday.test.ts",
@@ -113,7 +113,7 @@
       "source_file": "test/unit/scheduler-holiday.test.ts",
       "source_location": "L1",
       "id": "test_unit_scheduler_holiday_test_ts",
-      "community": 141
+      "community": 142
     },
     {
       "label": "auth-helpers.test.ts",
@@ -121,7 +121,7 @@
       "source_file": "test/unit/auth-helpers.test.ts",
       "source_location": "L1",
       "id": "test_unit_auth_helpers_test_ts",
-      "community": 142
+      "community": 143
     },
     {
       "label": "scheduler-team.test.ts",
@@ -145,7 +145,7 @@
       "source_file": "test/unit/notification-webhook.service.test.ts",
       "source_location": "L1",
       "id": "test_unit_notification_webhook_service_test_ts",
-      "community": 143
+      "community": 144
     },
     {
       "label": "holiday-sync.service.test.ts",
@@ -257,7 +257,7 @@
       "source_file": "test/unit/quick-reply.service.test.ts",
       "source_location": "L1",
       "id": "test_unit_quick_reply_service_test_ts",
-      "community": 144
+      "community": 145
     },
     {
       "label": "user.repository.test.ts",
@@ -265,7 +265,7 @@
       "source_file": "test/unit/user.repository.test.ts",
       "source_location": "L1",
       "id": "test_unit_user_repository_test_ts",
-      "community": 145
+      "community": 146
     },
     {
       "label": "reminder.repository.test.ts",
@@ -273,7 +273,7 @@
       "source_file": "test/unit/reminder.repository.test.ts",
       "source_location": "L1",
       "id": "test_unit_reminder_repository_test_ts",
-      "community": 146
+      "community": 147
     },
     {
       "label": "user-import.service.test.ts",
@@ -281,7 +281,7 @@
       "source_file": "test/unit/user-import.service.test.ts",
       "source_location": "L1",
       "id": "test_unit_user_import_service_test_ts",
-      "community": 147
+      "community": 148
     },
     {
       "label": "whatsapp-lid.test.ts",
@@ -289,7 +289,7 @@
       "source_file": "test/unit/whatsapp-lid.test.ts",
       "source_location": "L1",
       "id": "test_unit_whatsapp_lid_test_ts",
-      "community": 148
+      "community": 149
     },
     {
       "label": "user.repository.test.ts",
@@ -297,7 +297,7 @@
       "source_file": "test/integration/user.repository.test.ts",
       "source_location": "L1",
       "id": "test_integration_user_repository_test_ts",
-      "community": 149
+      "community": 150
     },
     {
       "label": "reminder-delivery.repository.test.ts",
@@ -305,7 +305,7 @@
       "source_file": "test/integration/reminder-delivery.repository.test.ts",
       "source_location": "L1",
       "id": "test_integration_reminder_delivery_repository_test_ts",
-      "community": 150
+      "community": 151
     },
     {
       "label": "test.ts",
@@ -313,7 +313,7 @@
       "source_file": "scratch/test.ts",
       "source_location": "L1",
       "id": "scratch_test_ts",
-      "community": 151
+      "community": 152
     },
     {
       "label": "index.ts",
@@ -321,7 +321,7 @@
       "source_file": "packages/shared/src/index.ts",
       "source_location": "L1",
       "id": "packages_shared_src_index_ts",
-      "community": 152
+      "community": 153
     },
     {
       "label": "prettier.config.js",
@@ -329,7 +329,7 @@
       "source_file": "apps/web/prettier.config.js",
       "source_location": "L1",
       "id": "apps_web_prettier_config_js",
-      "community": 153
+      "community": 154
     },
     {
       "label": "eslint.config.js",
@@ -337,7 +337,7 @@
       "source_file": "apps/web/eslint.config.js",
       "source_location": "L1",
       "id": "apps_web_eslint_config_js",
-      "community": 154
+      "community": 155
     },
     {
       "label": "vite.config.ts",
@@ -345,7 +345,7 @@
       "source_file": "apps/web/vite.config.ts",
       "source_location": "L1",
       "id": "apps_web_vite_config_ts",
-      "community": 155
+      "community": 156
     },
     {
       "label": "vitest.config.ts",
@@ -353,7 +353,7 @@
       "source_file": "apps/web/vitest.config.ts",
       "source_location": "L1",
       "id": "apps_web_vitest_config_ts",
-      "community": 156
+      "community": 157
     },
     {
       "label": "block-navigation.js",
@@ -361,7 +361,7 @@
       "source_file": "apps/web/coverage/block-navigation.js",
       "source_location": "L1",
       "id": "apps_web_coverage_block_navigation_js",
-      "community": 51
+      "community": 52
     },
     {
       "label": "toggleClass()",
@@ -369,7 +369,7 @@
       "source_file": "apps/web/coverage/block-navigation.js",
       "source_location": "L24",
       "id": "block_navigation_toggleclass",
-      "community": 51
+      "community": 52
     },
     {
       "label": "makeCurrent()",
@@ -377,7 +377,7 @@
       "source_file": "apps/web/coverage/block-navigation.js",
       "source_location": "L31",
       "id": "block_navigation_makecurrent",
-      "community": 51
+      "community": 52
     },
     {
       "label": "goToPrevious()",
@@ -385,7 +385,7 @@
       "source_file": "apps/web/coverage/block-navigation.js",
       "source_location": "L41",
       "id": "block_navigation_gotoprevious",
-      "community": 51
+      "community": 52
     },
     {
       "label": "goToNext()",
@@ -393,7 +393,7 @@
       "source_file": "apps/web/coverage/block-navigation.js",
       "source_location": "L52",
       "id": "block_navigation_gotonext",
-      "community": 51
+      "community": 52
     },
     {
       "label": "prettify.js",
@@ -721,103 +721,111 @@
       "source_file": "apps/web/src/DashboardApp.tsx",
       "source_location": "L1",
       "id": "apps_web_src_dashboardapp_tsx",
-      "community": 13
+      "community": 11
     },
     {
       "label": "ErrorBoundary",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L62",
+      "source_location": "L60",
       "id": "dashboardapp_errorboundary",
-      "community": 13
+      "community": 11
     },
     {
       "label": ".constructor()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L66",
+      "source_location": "L64",
       "id": "dashboardapp_errorboundary_constructor",
-      "community": 13
+      "community": 11
     },
     {
       "label": ".getDerivedStateFromError()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L70",
+      "source_location": "L68",
       "id": "dashboardapp_errorboundary_getderivedstatefromerror",
-      "community": 13
+      "community": 11
     },
     {
       "label": ".componentDidCatch()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L73",
+      "source_location": "L71",
       "id": "dashboardapp_errorboundary_componentdidcatch",
-      "community": 13
+      "community": 11
     },
     {
       "label": ".render()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L76",
+      "source_location": "L74",
       "id": "dashboardapp_errorboundary_render",
-      "community": 13
+      "community": 11
     },
     {
       "label": "formatStatusTime()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L191",
+      "source_location": "L189",
       "id": "dashboardapp_formatstatustime",
-      "community": 13
+      "community": 11
     },
     {
       "label": "getWhatsAppStatusMeta()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L200",
+      "source_location": "L198",
       "id": "dashboardapp_getwhatsappstatusmeta",
-      "community": 13
+      "community": 11
     },
     {
       "label": "parseRoute()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L259",
+      "source_location": "L257",
       "id": "dashboardapp_parseroute",
-      "community": 13
+      "community": 11
     },
     {
       "label": "onHash()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L376",
+      "source_location": "L374",
       "id": "dashboardapp_onhash",
-      "community": 13
+      "community": 11
     },
     {
       "label": "navigateHash()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L381",
+      "source_location": "L379",
       "id": "dashboardapp_navigatehash",
-      "community": 13
+      "community": 11
     },
     {
       "label": "onLogin()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L387",
+      "source_location": "L385",
       "id": "dashboardapp_onlogin",
-      "community": 13
+      "community": 11
     },
     {
       "label": "onLogout()",
       "file_type": "code",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L404",
+      "source_location": "L402",
       "id": "dashboardapp_onlogout",
-      "community": 13
+      "community": 11
+    },
+    {
+      "label": "cn()",
+      "file_type": "code",
+      "source_file": "apps/web/src/DashboardApp.tsx",
+      "source_location": "L639",
+      "id": "dashboardapp_cn",
+      "community": 11
     },
     {
       "label": "setup.ts",
@@ -825,7 +833,7 @@
       "source_file": "apps/web/src/test/setup.ts",
       "source_location": "L1",
       "id": "apps_web_src_test_setup_ts",
-      "community": 157
+      "community": 158
     },
     {
       "label": "RefreshButton.tsx",
@@ -889,7 +897,7 @@
       "source_file": "apps/web/src/components/row-actions.tsx",
       "source_location": "L1",
       "id": "apps_web_src_components_row_actions_tsx",
-      "community": 66
+      "community": 67
     },
     {
       "label": "RowActionDetail()",
@@ -897,7 +905,7 @@
       "source_file": "apps/web/src/components/row-actions.tsx",
       "source_location": "L10",
       "id": "row_actions_rowactiondetail",
-      "community": 66
+      "community": 67
     },
     {
       "label": "RowActionEdit()",
@@ -905,7 +913,7 @@
       "source_file": "apps/web/src/components/row-actions.tsx",
       "source_location": "L31",
       "id": "row_actions_rowactionedit",
-      "community": 66
+      "community": 67
     },
     {
       "label": "RowActionDelete()",
@@ -913,7 +921,7 @@
       "source_file": "apps/web/src/components/row-actions.tsx",
       "source_location": "L48",
       "id": "row_actions_rowactiondelete",
-      "community": 66
+      "community": 67
     },
     {
       "label": "DashboardDatePicker.tsx",
@@ -921,7 +929,7 @@
       "source_file": "apps/web/src/components/DashboardDatePicker.tsx",
       "source_location": "L1",
       "id": "apps_web_src_components_dashboarddatepicker_tsx",
-      "community": 67
+      "community": 68
     },
     {
       "label": "parseDateValue()",
@@ -929,7 +937,7 @@
       "source_file": "apps/web/src/components/DashboardDatePicker.tsx",
       "source_location": "L13",
       "id": "dashboarddatepicker_parsedatevalue",
-      "community": 67
+      "community": 68
     },
     {
       "label": "formatDateValue()",
@@ -937,7 +945,7 @@
       "source_file": "apps/web/src/components/DashboardDatePicker.tsx",
       "source_location": "L20",
       "id": "dashboarddatepicker_formatdatevalue",
-      "community": 67
+      "community": 68
     },
     {
       "label": "getTodayValue()",
@@ -945,7 +953,7 @@
       "source_file": "apps/web/src/components/DashboardDatePicker.tsx",
       "source_location": "L28",
       "id": "dashboarddatepicker_gettodayvalue",
-      "community": 67
+      "community": 68
     },
     {
       "label": "WhatsAppMessagePreview.tsx",
@@ -953,7 +961,7 @@
       "source_file": "apps/web/src/components/WhatsAppMessagePreview.tsx",
       "source_location": "L1",
       "id": "apps_web_src_components_whatsappmessagepreview_tsx",
-      "community": 158
+      "community": 159
     },
     {
       "label": "DayOfWeekPicker.tsx",
@@ -977,7 +985,7 @@
       "source_file": "apps/web/src/lib/app-adapters.test.ts",
       "source_location": "L1",
       "id": "apps_web_src_lib_app_adapters_test_ts",
-      "community": 159
+      "community": 160
     },
     {
       "label": "app-adapters.ts",
@@ -985,7 +993,7 @@
       "source_file": "apps/web/src/lib/app-adapters.ts",
       "source_location": "L1",
       "id": "apps_web_src_lib_app_adapters_ts",
-      "community": 68
+      "community": 42
     },
     {
       "label": "activeNavigationId()",
@@ -993,7 +1001,7 @@
       "source_file": "apps/web/src/lib/app-adapters.ts",
       "source_location": "L8",
       "id": "app_adapters_activenavigationid",
-      "community": 68
+      "community": 42
     },
     {
       "label": "toNavigationGroups()",
@@ -1001,7 +1009,7 @@
       "source_file": "apps/web/src/lib/app-adapters.ts",
       "source_location": "L14",
       "id": "app_adapters_tonavigationgroups",
-      "community": 68
+      "community": 42
     },
     {
       "label": "offsetPagination()",
@@ -1009,7 +1017,23 @@
       "source_file": "apps/web/src/lib/app-adapters.ts",
       "source_location": "L27",
       "id": "app_adapters_offsetpagination",
-      "community": 68
+      "community": 42
+    },
+    {
+      "label": "deliveryFilterReset()",
+      "file_type": "code",
+      "source_file": "apps/web/src/lib/app-adapters.ts",
+      "source_location": "L40",
+      "id": "app_adapters_deliveryfilterreset",
+      "community": 42
+    },
+    {
+      "label": "shouldAutoFetchDeliveryFilters()",
+      "file_type": "code",
+      "source_file": "apps/web/src/lib/app-adapters.ts",
+      "source_location": "L50",
+      "id": "app_adapters_shouldautofetchdeliveryfilters",
+      "community": 42
     },
     {
       "label": "status-tone.ts",
@@ -1017,7 +1041,7 @@
       "source_file": "apps/web/src/lib/status-tone.ts",
       "source_location": "L1",
       "id": "apps_web_src_lib_status_tone_ts",
-      "community": 52
+      "community": 53
     },
     {
       "label": "activeTone()",
@@ -1025,7 +1049,7 @@
       "source_file": "apps/web/src/lib/status-tone.ts",
       "source_location": "L12",
       "id": "status_tone_activetone",
-      "community": 52
+      "community": 53
     },
     {
       "label": "deliveryStatusTone()",
@@ -1033,7 +1057,7 @@
       "source_file": "apps/web/src/lib/status-tone.ts",
       "source_location": "L16",
       "id": "status_tone_deliverystatustone",
-      "community": 52
+      "community": 53
     },
     {
       "label": "waStatusTone()",
@@ -1041,7 +1065,7 @@
       "source_file": "apps/web/src/lib/status-tone.ts",
       "source_location": "L27",
       "id": "status_tone_wastatustone",
-      "community": 52
+      "community": 53
     },
     {
       "label": "waStatusDotClass()",
@@ -1049,7 +1073,31 @@
       "source_file": "apps/web/src/lib/status-tone.ts",
       "source_location": "L35",
       "id": "status_tone_wastatusdotclass",
-      "community": 52
+      "community": 53
+    },
+    {
+      "label": "ds-regressions.test.tsx",
+      "file_type": "code",
+      "source_file": "apps/web/src/lib/ds-regressions.test.tsx",
+      "source_location": "L1",
+      "id": "apps_web_src_lib_ds_regressions_test_tsx",
+      "community": 161
+    },
+    {
+      "label": "dashboard-link.tsx",
+      "file_type": "code",
+      "source_file": "apps/web/src/lib/dashboard-link.tsx",
+      "source_location": "L1",
+      "id": "apps_web_src_lib_dashboard_link_tsx",
+      "community": 100
+    },
+    {
+      "label": "renderDashboardLink()",
+      "file_type": "code",
+      "source_file": "apps/web/src/lib/dashboard-link.tsx",
+      "source_location": "L4",
+      "id": "dashboard_link_renderdashboardlink",
+      "community": 100
     },
     {
       "label": "Settings.tsx",
@@ -1057,15 +1105,15 @@
       "source_file": "apps/web/src/pages/Settings.tsx",
       "source_location": "L1",
       "id": "apps_web_src_pages_settings_tsx",
-      "community": 100
+      "community": 101
     },
     {
       "label": "SettingsPage()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Settings.tsx",
-      "source_location": "L47",
+      "source_location": "L41",
       "id": "settings_settingspage",
-      "community": 100
+      "community": 101
     },
     {
       "label": "Deliveries.tsx",
@@ -1073,15 +1121,15 @@
       "source_file": "apps/web/src/pages/Deliveries.tsx",
       "source_location": "L1",
       "id": "apps_web_src_pages_deliveries_tsx",
-      "community": 101
+      "community": 102
     },
     {
       "label": "DeliveriesPage()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Deliveries.tsx",
-      "source_location": "L84",
+      "source_location": "L88",
       "id": "deliveries_deliveriespage",
-      "community": 101
+      "community": 102
     },
     {
       "label": "Audit.tsx",
@@ -1089,7 +1137,7 @@
       "source_file": "apps/web/src/pages/Audit.tsx",
       "source_location": "L1",
       "id": "apps_web_src_pages_audit_tsx",
-      "community": 102
+      "community": 103
     },
     {
       "label": "AuditPage()",
@@ -1097,7 +1145,7 @@
       "source_file": "apps/web/src/pages/Audit.tsx",
       "source_location": "L24",
       "id": "audit_auditpage",
-      "community": 102
+      "community": 103
     },
     {
       "label": "Holidays.tsx",
@@ -1111,7 +1159,7 @@
       "label": "onCreate()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Holidays.tsx",
-      "source_location": "L72",
+      "source_location": "L66",
       "id": "holidays_oncreate",
       "community": 83
     },
@@ -1119,7 +1167,7 @@
       "label": "confirmDelete()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Holidays.tsx",
-      "source_location": "L97",
+      "source_location": "L91",
       "id": "holidays_confirmdelete",
       "community": 83
     },
@@ -1135,7 +1183,7 @@
       "label": "toggle()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/TeamDetail.tsx",
-      "source_location": "L94",
+      "source_location": "L88",
       "id": "teamdetail_toggle",
       "community": 69
     },
@@ -1143,7 +1191,7 @@
       "label": "onRename()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/TeamDetail.tsx",
-      "source_location": "L103",
+      "source_location": "L97",
       "id": "teamdetail_onrename",
       "community": 69
     },
@@ -1151,7 +1199,7 @@
       "label": "onSaveMembers()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/TeamDetail.tsx",
-      "source_location": "L124",
+      "source_location": "L118",
       "id": "teamdetail_onsavemembers",
       "community": 69
     },
@@ -1185,7 +1233,7 @@
       "source_file": "apps/web/src/pages/Schedule.tsx",
       "source_location": "L1",
       "id": "apps_web_src_pages_schedule_tsx",
-      "community": 160
+      "community": 162
     },
     {
       "label": "Reminders.tsx",
@@ -1199,7 +1247,7 @@
       "label": "onCreate()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Reminders.tsx",
-      "source_location": "L117",
+      "source_location": "L111",
       "id": "reminders_oncreate",
       "community": 85
     },
@@ -1207,7 +1255,7 @@
       "label": "confirmDelete()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Reminders.tsx",
-      "source_location": "L154",
+      "source_location": "L148",
       "id": "reminders_confirmdelete",
       "community": 85
     },
@@ -1217,7 +1265,7 @@
       "source_file": "apps/web/src/pages/Users.tsx",
       "source_location": "L1",
       "id": "apps_web_src_pages_users_tsx",
-      "community": 53
+      "community": 54
     },
     {
       "label": "onCreate()",
@@ -1225,7 +1273,7 @@
       "source_file": "apps/web/src/pages/Users.tsx",
       "source_location": "L118",
       "id": "users_oncreate",
-      "community": 53
+      "community": 54
     },
     {
       "label": "handleDelete()",
@@ -1233,23 +1281,23 @@
       "source_file": "apps/web/src/pages/Users.tsx",
       "source_location": "L143",
       "id": "users_handledelete",
-      "community": 53
+      "community": 54
     },
     {
       "label": "save()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Users.tsx",
-      "source_location": "L341",
+      "source_location": "L348",
       "id": "users_save",
-      "community": 53
+      "community": 54
     },
     {
       "label": "submit()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Users.tsx",
-      "source_location": "L461",
+      "source_location": "L468",
       "id": "users_submit",
-      "community": 53
+      "community": 54
     },
     {
       "label": "Teams.tsx",
@@ -1257,7 +1305,7 @@
       "source_file": "apps/web/src/pages/Teams.tsx",
       "source_location": "L1",
       "id": "apps_web_src_pages_teams_tsx",
-      "community": 161
+      "community": 163
     },
     {
       "label": "Leaves.tsx",
@@ -1271,7 +1319,7 @@
       "label": "leaveTone()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Leaves.tsx",
-      "source_location": "L42",
+      "source_location": "L36",
       "id": "leaves_leavetone",
       "community": 70
     },
@@ -1279,7 +1327,7 @@
       "label": "onCreate()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Leaves.tsx",
-      "source_location": "L79",
+      "source_location": "L73",
       "id": "leaves_oncreate",
       "community": 70
     },
@@ -1287,7 +1335,7 @@
       "label": "confirmCancel()",
       "file_type": "code",
       "source_file": "apps/web/src/pages/Leaves.tsx",
-      "source_location": "L107",
+      "source_location": "L101",
       "id": "leaves_confirmcancel",
       "community": 70
     },
@@ -1297,7 +1345,7 @@
       "source_file": "apps/web/src/pages/ReminderDetail.tsx",
       "source_location": "L1",
       "id": "apps_web_src_pages_reminderdetail_tsx",
-      "community": 54
+      "community": 55
     },
     {
       "label": "onSave()",
@@ -1305,7 +1353,7 @@
       "source_file": "apps/web/src/pages/ReminderDetail.tsx",
       "source_location": "L145",
       "id": "reminderdetail_onsave",
-      "community": 54
+      "community": 55
     },
     {
       "label": "addParticipants()",
@@ -1313,7 +1361,7 @@
       "source_file": "apps/web/src/pages/ReminderDetail.tsx",
       "source_location": "L176",
       "id": "reminderdetail_addparticipants",
-      "community": 54
+      "community": 55
     },
     {
       "label": "sendTest()",
@@ -1321,7 +1369,7 @@
       "source_file": "apps/web/src/pages/ReminderDetail.tsx",
       "source_location": "L199",
       "id": "reminderdetail_sendtest",
-      "community": 54
+      "community": 55
     },
     {
       "label": "runConfirm()",
@@ -1329,7 +1377,7 @@
       "source_file": "apps/web/src/pages/ReminderDetail.tsx",
       "source_location": "L223",
       "id": "reminderdetail_runconfirm",
-      "community": 54
+      "community": 55
     },
     {
       "label": "index.tsx",
@@ -1337,7 +1385,7 @@
       "source_file": "apps/web/src/routes/index.tsx",
       "source_location": "L1",
       "id": "apps_web_src_routes_index_tsx",
-      "community": 103
+      "community": 104
     },
     {
       "label": "Home()",
@@ -1345,7 +1393,7 @@
       "source_file": "apps/web/src/routes/index.tsx",
       "source_location": "L8",
       "id": "index_home",
-      "community": 103
+      "community": 104
     },
     {
       "label": "__root.tsx",
@@ -1353,7 +1401,7 @@
       "source_file": "apps/web/src/routes/__root.tsx",
       "source_location": "L1",
       "id": "apps_web_src_routes_root_tsx",
-      "community": 104
+      "community": 105
     },
     {
       "label": "RootDocument()",
@@ -1361,7 +1409,7 @@
       "source_file": "apps/web/src/routes/__root.tsx",
       "source_location": "L17",
       "id": "root_rootdocument",
-      "community": 104
+      "community": 105
     },
     {
       "label": "$.tsx",
@@ -1369,7 +1417,7 @@
       "source_file": "apps/web/src/routes/$.tsx",
       "source_location": "L1",
       "id": "apps_web_src_routes_tsx",
-      "community": 105
+      "community": 106
     },
     {
       "label": "Shell()",
@@ -1377,7 +1425,7 @@
       "source_file": "apps/web/src/routes/$.tsx",
       "source_location": "L4",
       "id": "shell",
-      "community": 105
+      "community": 106
     },
     {
       "label": "app.e2e-spec.ts",
@@ -1385,7 +1433,7 @@
       "source_file": "apps/api/test/app.e2e-spec.ts",
       "source_location": "L1",
       "id": "apps_api_test_app_e2e_spec_ts",
-      "community": 162
+      "community": 164
     },
     {
       "label": "main.ts",
@@ -1393,7 +1441,7 @@
       "source_file": "apps/api/src/main.ts",
       "source_location": "L1",
       "id": "apps_api_src_main_ts",
-      "community": 106
+      "community": 107
     },
     {
       "label": "bootstrap()",
@@ -1401,7 +1449,7 @@
       "source_file": "apps/api/src/main.ts",
       "source_location": "L19",
       "id": "main_bootstrap",
-      "community": 106
+      "community": 107
     },
     {
       "label": "app.module.ts",
@@ -1465,7 +1513,7 @@
       "source_file": "apps/api/src/config/app-config.service.ts",
       "source_location": "L1",
       "id": "apps_api_src_config_app_config_service_ts",
-      "community": 42
+      "community": 43
     },
     {
       "label": "loadEnvConfig()",
@@ -1473,7 +1521,7 @@
       "source_file": "apps/api/src/config/app-config.service.ts",
       "source_location": "L4",
       "id": "app_config_service_loadenvconfig",
-      "community": 42
+      "community": 43
     },
     {
       "label": "AppConfigService",
@@ -1481,7 +1529,7 @@
       "source_file": "apps/api/src/config/app-config.service.ts",
       "source_location": "L7",
       "id": "app_config_service_appconfigservice",
-      "community": 42
+      "community": 43
     },
     {
       "label": ".raw()",
@@ -1489,7 +1537,7 @@
       "source_file": "apps/api/src/config/app-config.service.ts",
       "source_location": "L8",
       "id": "app_config_service_appconfigservice_raw",
-      "community": 42
+      "community": 43
     },
     {
       "label": ".role()",
@@ -1497,7 +1545,7 @@
       "source_file": "apps/api/src/config/app-config.service.ts",
       "source_location": "L12",
       "id": "app_config_service_appconfigservice_role",
-      "community": 42
+      "community": 43
     },
     {
       "label": ".port()",
@@ -1505,7 +1553,7 @@
       "source_file": "apps/api/src/config/app-config.service.ts",
       "source_location": "L16",
       "id": "app_config_service_appconfigservice_port",
-      "community": 42
+      "community": 43
     },
     {
       "label": "redis.module.ts",
@@ -1513,7 +1561,7 @@
       "source_file": "apps/api/src/redis/redis.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_redis_redis_module_ts",
-      "community": 55
+      "community": 56
     },
     {
       "label": "RedisService",
@@ -1521,7 +1569,7 @@
       "source_file": "apps/api/src/redis/redis.module.ts",
       "source_location": "L5",
       "id": "redis_module_redisservice",
-      "community": 55
+      "community": 56
     },
     {
       "label": ".client()",
@@ -1529,7 +1577,7 @@
       "source_file": "apps/api/src/redis/redis.module.ts",
       "source_location": "L6",
       "id": "redis_module_redisservice_client",
-      "community": 55
+      "community": 56
     },
     {
       "label": ".onModuleDestroy()",
@@ -1537,7 +1585,7 @@
       "source_file": "apps/api/src/redis/redis.module.ts",
       "source_location": "L10",
       "id": "redis_module_redisservice_onmoduledestroy",
-      "community": 55
+      "community": 56
     },
     {
       "label": "RedisModule",
@@ -1545,7 +1593,7 @@
       "source_file": "apps/api/src/redis/redis.module.ts",
       "source_location": "L20",
       "id": "redis_module_redismodule",
-      "community": 55
+      "community": 56
     },
     {
       "label": "auth.module.ts",
@@ -1553,7 +1601,7 @@
       "source_file": "apps/api/src/auth/auth.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_auth_auth_module_ts",
-      "community": 107
+      "community": 108
     },
     {
       "label": "AuthModule",
@@ -1561,7 +1609,7 @@
       "source_file": "apps/api/src/auth/auth.module.ts",
       "source_location": "L48",
       "id": "auth_module_authmodule",
-      "community": 107
+      "community": 108
     },
     {
       "label": "health.module.ts",
@@ -1569,7 +1617,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_health_health_module_ts",
-      "community": 108
+      "community": 109
     },
     {
       "label": "HealthModule",
@@ -1577,7 +1625,7 @@
       "source_file": "apps/api/src/health/health.module.ts",
       "source_location": "L7",
       "id": "health_module_healthmodule",
-      "community": 108
+      "community": 109
     },
     {
       "label": "health.controller.ts",
@@ -1585,7 +1633,7 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L1",
       "id": "apps_api_src_health_health_controller_ts",
-      "community": 43
+      "community": 44
     },
     {
       "label": "HealthController",
@@ -1593,7 +1641,7 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L9",
       "id": "health_controller_healthcontroller",
-      "community": 43
+      "community": 44
     },
     {
       "label": ".metrics()",
@@ -1601,7 +1649,7 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L12",
       "id": "health_controller_healthcontroller_metrics",
-      "community": 43
+      "community": 44
     },
     {
       "label": ".livez()",
@@ -1609,7 +1657,7 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L18",
       "id": "health_controller_healthcontroller_livez",
-      "community": 43
+      "community": 44
     },
     {
       "label": ".readyz()",
@@ -1617,7 +1665,7 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L23",
       "id": "health_controller_healthcontroller_readyz",
-      "community": 43
+      "community": 44
     },
     {
       "label": ".health()",
@@ -1625,7 +1673,7 @@
       "source_file": "apps/api/src/health/health.controller.ts",
       "source_location": "L39",
       "id": "health_controller_healthcontroller_health",
-      "community": 43
+      "community": 44
     },
     {
       "label": "prisma.module.ts",
@@ -1633,7 +1681,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_prisma_prisma_module_ts",
-      "community": 56
+      "community": 57
     },
     {
       "label": "PrismaService",
@@ -1641,7 +1689,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L6",
       "id": "prisma_module_prismaservice",
-      "community": 56
+      "community": 57
     },
     {
       "label": ".connect()",
@@ -1649,7 +1697,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L9",
       "id": "prisma_module_prismaservice_connect",
-      "community": 56
+      "community": 57
     },
     {
       "label": ".onModuleDestroy()",
@@ -1657,7 +1705,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L13",
       "id": "prisma_module_prismaservice_onmoduledestroy",
-      "community": 56
+      "community": 57
     },
     {
       "label": "PrismaModule",
@@ -1665,7 +1713,7 @@
       "source_file": "apps/api/src/prisma/prisma.module.ts",
       "source_location": "L23",
       "id": "prisma_module_prismamodule",
-      "community": 56
+      "community": 57
     },
     {
       "label": "scheduler.module.ts",
@@ -1673,7 +1721,7 @@
       "source_file": "apps/api/src/scheduler/scheduler.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_scheduler_scheduler_module_ts",
-      "community": 44
+      "community": 45
     },
     {
       "label": "SchedulerService",
@@ -1681,7 +1729,7 @@
       "source_file": "apps/api/src/scheduler/scheduler.module.ts",
       "source_location": "L6",
       "id": "scheduler_module_schedulerservice",
-      "community": 44
+      "community": 45
     },
     {
       "label": ".constructor()",
@@ -1689,7 +1737,7 @@
       "source_file": "apps/api/src/scheduler/scheduler.module.ts",
       "source_location": "L9",
       "id": "scheduler_module_schedulerservice_constructor",
-      "community": 44
+      "community": 45
     },
     {
       "label": ".onModuleInit()",
@@ -1697,7 +1745,7 @@
       "source_file": "apps/api/src/scheduler/scheduler.module.ts",
       "source_location": "L11",
       "id": "scheduler_module_schedulerservice_onmoduleinit",
-      "community": 44
+      "community": 45
     },
     {
       "label": ".onModuleDestroy()",
@@ -1705,7 +1753,7 @@
       "source_file": "apps/api/src/scheduler/scheduler.module.ts",
       "source_location": "L17",
       "id": "scheduler_module_schedulerservice_onmoduledestroy",
-      "community": 44
+      "community": 45
     },
     {
       "label": "SchedulerNestModule",
@@ -1713,7 +1761,7 @@
       "source_file": "apps/api/src/scheduler/scheduler.module.ts",
       "source_location": "L26",
       "id": "scheduler_module_schedulernestmodule",
-      "community": 44
+      "community": 45
     },
     {
       "label": "queues.module.ts",
@@ -1721,7 +1769,7 @@
       "source_file": "apps/api/src/queues/queues.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_queues_queues_module_ts",
-      "community": 109
+      "community": 110
     },
     {
       "label": "QueuesModule",
@@ -1729,7 +1777,7 @@
       "source_file": "apps/api/src/queues/queues.module.ts",
       "source_location": "L13",
       "id": "queues_module_queuesmodule",
-      "community": 109
+      "community": 110
     },
     {
       "label": "web-routes.module.ts",
@@ -1737,7 +1785,7 @@
       "source_file": "apps/api/src/web-routes/web-routes.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_web_routes_web_routes_module_ts",
-      "community": 57
+      "community": 58
     },
     {
       "label": "WebRoutesBootstrap",
@@ -1745,7 +1793,7 @@
       "source_file": "apps/api/src/web-routes/web-routes.module.ts",
       "source_location": "L23",
       "id": "web_routes_module_webroutesbootstrap",
-      "community": 57
+      "community": 58
     },
     {
       "label": ".constructor()",
@@ -1753,7 +1801,7 @@
       "source_file": "apps/api/src/web-routes/web-routes.module.ts",
       "source_location": "L26",
       "id": "web_routes_module_webroutesbootstrap_constructor",
-      "community": 57
+      "community": 58
     },
     {
       "label": ".onModuleInit()",
@@ -1761,7 +1809,7 @@
       "source_file": "apps/api/src/web-routes/web-routes.module.ts",
       "source_location": "L31",
       "id": "web_routes_module_webroutesbootstrap_onmoduleinit",
-      "community": 57
+      "community": 58
     },
     {
       "label": "WebRoutesModule",
@@ -1769,7 +1817,7 @@
       "source_file": "apps/api/src/web-routes/web-routes.module.ts",
       "source_location": "L53",
       "id": "web_routes_module_webroutesmodule",
-      "community": 57
+      "community": 58
     },
     {
       "label": "logger.ts",
@@ -1777,7 +1825,7 @@
       "source_file": "apps/api/src/domain/logger.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_logger_ts",
-      "community": 163
+      "community": 165
     },
     {
       "label": "index.ts",
@@ -1865,7 +1913,7 @@
       "source_file": "apps/api/src/domain/metrics.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_metrics_ts",
-      "community": 164
+      "community": 166
     },
     {
       "label": "prisma.ts",
@@ -2049,7 +2097,7 @@
       "source_file": "apps/api/src/domain/config/defaults.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_config_defaults_ts",
-      "community": 165
+      "community": 167
     },
     {
       "label": "env.ts",
@@ -2081,7 +2129,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_config_time_ts",
-      "community": 11
+      "community": 12
     },
     {
       "label": "formatDateInWita()",
@@ -2089,7 +2137,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L15",
       "id": "time_formatdateinwita",
-      "community": 11
+      "community": 12
     },
     {
       "label": "formatTimeInWita()",
@@ -2097,7 +2145,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L24",
       "id": "time_formattimeinwita",
-      "community": 11
+      "community": 12
     },
     {
       "label": "validateTime()",
@@ -2105,7 +2153,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L33",
       "id": "time_validatetime",
-      "community": 11
+      "community": 12
     },
     {
       "label": "validateDate()",
@@ -2113,7 +2161,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L43",
       "id": "time_validatedate",
-      "community": 11
+      "community": 12
     },
     {
       "label": "getSimulatedNow()",
@@ -2121,7 +2169,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L49",
       "id": "time_getsimulatednow",
-      "community": 11
+      "community": 12
     },
     {
       "label": "configure()",
@@ -2129,7 +2177,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L59",
       "id": "time_configure",
-      "community": 11
+      "community": 12
     },
     {
       "label": "getCurrentDate()",
@@ -2137,7 +2185,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L89",
       "id": "time_getcurrentdate",
-      "community": 11
+      "community": 12
     },
     {
       "label": "getCurrentTime()",
@@ -2145,7 +2193,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L94",
       "id": "time_getcurrenttime",
-      "community": 11
+      "community": 12
     },
     {
       "label": "getCurrentDateTimeIso()",
@@ -2153,7 +2201,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L99",
       "id": "time_getcurrentdatetimeiso",
-      "community": 11
+      "community": 12
     },
     {
       "label": "getCurrentDay()",
@@ -2161,7 +2209,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L105",
       "id": "time_getcurrentday",
-      "community": 11
+      "community": 12
     },
     {
       "label": "isSimulated()",
@@ -2169,7 +2217,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L124",
       "id": "time_issimulated",
-      "community": 11
+      "community": 12
     },
     {
       "label": "getStatusLabel()",
@@ -2177,7 +2225,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L128",
       "id": "time_getstatuslabel",
-      "community": 11
+      "community": 12
     },
     {
       "label": "getSpeedMultiplier()",
@@ -2185,7 +2233,7 @@
       "source_file": "apps/api/src/domain/config/time.ts",
       "source_location": "L133",
       "id": "time_getspeedmultiplier",
-      "community": 11
+      "community": 12
     },
     {
       "label": "auth-helpers.ts",
@@ -2257,7 +2305,7 @@
       "source_file": "apps/api/src/domain/web/server.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_server_ts",
-      "community": 110
+      "community": 111
     },
     {
       "label": "buildWebApp()",
@@ -2265,7 +2313,7 @@
       "source_file": "apps/api/src/domain/web/server.ts",
       "source_location": "L25",
       "id": "server_buildwebapp",
-      "community": 110
+      "community": 111
     },
     {
       "label": "auth.ts",
@@ -2361,7 +2409,7 @@
       "source_file": "apps/api/src/domain/web/routes/holidays.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_holidays_ts",
-      "community": 111
+      "community": 112
     },
     {
       "label": "registerHolidaysRoutes()",
@@ -2369,7 +2417,7 @@
       "source_file": "apps/api/src/domain/web/routes/holidays.ts",
       "source_location": "L7",
       "id": "holidays_registerholidaysroutes",
-      "community": 111
+      "community": 112
     },
     {
       "label": "deliveries.ts",
@@ -2377,7 +2425,7 @@
       "source_file": "apps/api/src/domain/web/routes/deliveries.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_deliveries_ts",
-      "community": 112
+      "community": 113
     },
     {
       "label": "registerDeliveriesRoutes()",
@@ -2385,7 +2433,7 @@
       "source_file": "apps/api/src/domain/web/routes/deliveries.ts",
       "source_location": "L8",
       "id": "deliveries_registerdeliveriesroutes",
-      "community": 112
+      "community": 113
     },
     {
       "label": "wa.ts",
@@ -2393,7 +2441,7 @@
       "source_file": "apps/api/src/domain/web/routes/wa.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_wa_ts",
-      "community": 113
+      "community": 114
     },
     {
       "label": "registerWaRoutes()",
@@ -2401,7 +2449,7 @@
       "source_file": "apps/api/src/domain/web/routes/wa.ts",
       "source_location": "L7",
       "id": "wa_registerwaroutes",
-      "community": 113
+      "community": 114
     },
     {
       "label": "analytics.ts",
@@ -2409,7 +2457,7 @@
       "source_file": "apps/api/src/domain/web/routes/analytics.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_analytics_ts",
-      "community": 114
+      "community": 115
     },
     {
       "label": "registerAnalyticsRoutes()",
@@ -2417,7 +2465,7 @@
       "source_file": "apps/api/src/domain/web/routes/analytics.ts",
       "source_location": "L8",
       "id": "analytics_registeranalyticsroutes",
-      "community": 114
+      "community": 115
     },
     {
       "label": "notifications.ts",
@@ -2425,7 +2473,7 @@
       "source_file": "apps/api/src/domain/web/routes/notifications.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_notifications_ts",
-      "community": 115
+      "community": 116
     },
     {
       "label": "registerNotificationsRoutes()",
@@ -2433,7 +2481,7 @@
       "source_file": "apps/api/src/domain/web/routes/notifications.ts",
       "source_location": "L14",
       "id": "notifications_registernotificationsroutes",
-      "community": 115
+      "community": 116
     },
     {
       "label": "static.ts",
@@ -2473,7 +2521,7 @@
       "source_file": "apps/api/src/domain/web/routes/leaves.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_leaves_ts",
-      "community": 116
+      "community": 117
     },
     {
       "label": "registerLeavesRoutes()",
@@ -2481,7 +2529,7 @@
       "source_file": "apps/api/src/domain/web/routes/leaves.ts",
       "source_location": "L7",
       "id": "leaves_registerleavesroutes",
-      "community": 116
+      "community": 117
     },
     {
       "label": "api-keys.ts",
@@ -2489,7 +2537,7 @@
       "source_file": "apps/api/src/domain/web/routes/api-keys.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_api_keys_ts",
-      "community": 117
+      "community": 118
     },
     {
       "label": "registerApiKeysRoutes()",
@@ -2497,7 +2545,7 @@
       "source_file": "apps/api/src/domain/web/routes/api-keys.ts",
       "source_location": "L10",
       "id": "api_keys_registerapikeysroutes",
-      "community": 117
+      "community": 118
     },
     {
       "label": "ops.ts",
@@ -2505,7 +2553,7 @@
       "source_file": "apps/api/src/domain/web/routes/ops.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_ops_ts",
-      "community": 118
+      "community": 119
     },
     {
       "label": "registerOpsRoutes()",
@@ -2513,7 +2561,7 @@
       "source_file": "apps/api/src/domain/web/routes/ops.ts",
       "source_location": "L12",
       "id": "ops_registeropsroutes",
-      "community": 118
+      "community": 119
     },
     {
       "label": "reminders.ts",
@@ -2521,7 +2569,7 @@
       "source_file": "apps/api/src/domain/web/routes/reminders.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_reminders_ts",
-      "community": 119
+      "community": 120
     },
     {
       "label": "registerRemindersRoutes()",
@@ -2529,7 +2577,7 @@
       "source_file": "apps/api/src/domain/web/routes/reminders.ts",
       "source_location": "L11",
       "id": "reminders_registerremindersroutes",
-      "community": 119
+      "community": 120
     },
     {
       "label": "teams.ts",
@@ -2537,7 +2585,7 @@
       "source_file": "apps/api/src/domain/web/routes/teams.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_teams_ts",
-      "community": 120
+      "community": 121
     },
     {
       "label": "registerTeamsRoutes()",
@@ -2545,7 +2593,7 @@
       "source_file": "apps/api/src/domain/web/routes/teams.ts",
       "source_location": "L7",
       "id": "teams_registerteamsroutes",
-      "community": 120
+      "community": 121
     },
     {
       "label": "health.ts",
@@ -2553,7 +2601,7 @@
       "source_file": "apps/api/src/domain/web/routes/health.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_health_ts",
-      "community": 121
+      "community": 122
     },
     {
       "label": "registerHealthRoutes()",
@@ -2561,7 +2609,7 @@
       "source_file": "apps/api/src/domain/web/routes/health.ts",
       "source_location": "L9",
       "id": "health_registerhealthroutes",
-      "community": 121
+      "community": 122
     },
     {
       "label": "users.ts",
@@ -2569,7 +2617,7 @@
       "source_file": "apps/api/src/domain/web/routes/users.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_users_ts",
-      "community": 122
+      "community": 123
     },
     {
       "label": "registerUsersRoutes()",
@@ -2577,7 +2625,7 @@
       "source_file": "apps/api/src/domain/web/routes/users.ts",
       "source_location": "L9",
       "id": "users_registerusersroutes",
-      "community": 122
+      "community": 123
     },
     {
       "label": "auth.ts",
@@ -2585,7 +2633,7 @@
       "source_file": "apps/api/src/domain/web/routes/auth.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_web_routes_auth_ts",
-      "community": 123
+      "community": 124
     },
     {
       "label": "registerAuthRoutes()",
@@ -2593,7 +2641,7 @@
       "source_file": "apps/api/src/domain/web/routes/auth.ts",
       "source_location": "L18",
       "id": "auth_registerauthroutes",
-      "community": 123
+      "community": 124
     },
     {
       "label": "messageBody.ts",
@@ -2601,7 +2649,7 @@
       "source_file": "apps/api/src/domain/utils/messageBody.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_utils_messagebody_ts",
-      "community": 58
+      "community": 59
     },
     {
       "label": "parseNativeFlowId()",
@@ -2609,7 +2657,7 @@
       "source_file": "apps/api/src/domain/utils/messageBody.ts",
       "source_location": "L10",
       "id": "messagebody_parsenativeflowid",
-      "community": 58
+      "community": 59
     },
     {
       "label": "getInteractivePayload()",
@@ -2617,7 +2665,7 @@
       "source_file": "apps/api/src/domain/utils/messageBody.ts",
       "source_location": "L32",
       "id": "messagebody_getinteractivepayload",
-      "community": 58
+      "community": 59
     },
     {
       "label": "mapQuickReplyId()",
@@ -2625,7 +2673,7 @@
       "source_file": "apps/api/src/domain/utils/messageBody.ts",
       "source_location": "L67",
       "id": "messagebody_mapquickreplyid",
-      "community": 58
+      "community": 59
     },
     {
       "label": "extractBody()",
@@ -2633,7 +2681,7 @@
       "source_file": "apps/api/src/domain/utils/messageBody.ts",
       "source_location": "L74",
       "id": "messagebody_extractbody",
-      "community": 58
+      "community": 59
     },
     {
       "label": "settings.repository.ts",
@@ -2665,7 +2713,7 @@
       "source_file": "apps/api/src/domain/repositories/flow.repository.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_repositories_flow_repository_ts",
-      "community": 59
+      "community": 60
     },
     {
       "label": "saveFlow()",
@@ -2673,7 +2721,7 @@
       "source_file": "apps/api/src/domain/repositories/flow.repository.ts",
       "source_location": "L4",
       "id": "flow_repository_saveflow",
-      "community": 59
+      "community": 60
     },
     {
       "label": "getFlow()",
@@ -2681,7 +2729,7 @@
       "source_file": "apps/api/src/domain/repositories/flow.repository.ts",
       "source_location": "L18",
       "id": "flow_repository_getflow",
-      "community": 59
+      "community": 60
     },
     {
       "label": "clearFlow()",
@@ -2689,7 +2737,7 @@
       "source_file": "apps/api/src/domain/repositories/flow.repository.ts",
       "source_location": "L29",
       "id": "flow_repository_clearflow",
-      "community": 59
+      "community": 60
     },
     {
       "label": "clearAllFlows()",
@@ -2697,7 +2745,7 @@
       "source_file": "apps/api/src/domain/repositories/flow.repository.ts",
       "source_location": "L33",
       "id": "flow_repository_clearallflows",
-      "community": 59
+      "community": 60
     },
     {
       "label": "wa-auth.repository.ts",
@@ -2705,7 +2753,7 @@
       "source_file": "apps/api/src/domain/repositories/wa-auth.repository.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_repositories_wa_auth_repository_ts",
-      "community": 45
+      "community": 46
     },
     {
       "label": "prisma()",
@@ -2713,7 +2761,7 @@
       "source_file": "apps/api/src/domain/repositories/wa-auth.repository.ts",
       "source_location": "L4",
       "id": "wa_auth_repository_prisma",
-      "community": 45
+      "community": 46
     },
     {
       "label": "waAuthGet()",
@@ -2721,7 +2769,7 @@
       "source_file": "apps/api/src/domain/repositories/wa-auth.repository.ts",
       "source_location": "L8",
       "id": "wa_auth_repository_waauthget",
-      "community": 45
+      "community": 46
     },
     {
       "label": "waAuthSet()",
@@ -2729,7 +2777,7 @@
       "source_file": "apps/api/src/domain/repositories/wa-auth.repository.ts",
       "source_location": "L16",
       "id": "wa_auth_repository_waauthset",
-      "community": 45
+      "community": 46
     },
     {
       "label": "waAuthDel()",
@@ -2737,7 +2785,7 @@
       "source_file": "apps/api/src/domain/repositories/wa-auth.repository.ts",
       "source_location": "L24",
       "id": "wa_auth_repository_waauthdel",
-      "community": 45
+      "community": 46
     },
     {
       "label": "waAuthClear()",
@@ -2745,7 +2793,7 @@
       "source_file": "apps/api/src/domain/repositories/wa-auth.repository.ts",
       "source_location": "L30",
       "id": "wa_auth_repository_waauthclear",
-      "community": 45
+      "community": 46
     },
     {
       "label": "api-key.repository.ts",
@@ -2753,7 +2801,7 @@
       "source_file": "apps/api/src/domain/repositories/api-key.repository.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_repositories_api_key_repository_ts",
-      "community": 46
+      "community": 47
     },
     {
       "label": "hashApiKey()",
@@ -2761,7 +2809,7 @@
       "source_file": "apps/api/src/domain/repositories/api-key.repository.ts",
       "source_location": "L4",
       "id": "api_key_repository_hashapikey",
-      "community": 46
+      "community": 47
     },
     {
       "label": "createApiKey()",
@@ -2769,7 +2817,7 @@
       "source_file": "apps/api/src/domain/repositories/api-key.repository.ts",
       "source_location": "L8",
       "id": "api_key_repository_createapikey",
-      "community": 46
+      "community": 47
     },
     {
       "label": "listActive()",
@@ -2777,7 +2825,7 @@
       "source_file": "apps/api/src/domain/repositories/api-key.repository.ts",
       "source_location": "L31",
       "id": "api_key_repository_listactive",
-      "community": 46
+      "community": 47
     },
     {
       "label": "findActiveByPrefixAndVerify()",
@@ -2785,7 +2833,7 @@
       "source_file": "apps/api/src/domain/repositories/api-key.repository.ts",
       "source_location": "L39",
       "id": "api_key_repository_findactivebyprefixandverify",
-      "community": 46
+      "community": 47
     },
     {
       "label": "revoke()",
@@ -2793,7 +2841,7 @@
       "source_file": "apps/api/src/domain/repositories/api-key.repository.ts",
       "source_location": "L58",
       "id": "api_key_repository_revoke",
-      "community": 46
+      "community": 47
     },
     {
       "label": "auto-resend.repository.ts",
@@ -2953,7 +3001,7 @@
       "source_file": "apps/api/src/domain/repositories/sent-message.repository.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_repositories_sent_message_repository_ts",
-      "community": 124
+      "community": 125
     },
     {
       "label": "markDispatchedOnce()",
@@ -2961,7 +3009,7 @@
       "source_file": "apps/api/src/domain/repositories/sent-message.repository.ts",
       "source_location": "L3",
       "id": "sent_message_repository_markdispatchedonce",
-      "community": 124
+      "community": 125
     },
     {
       "label": "reminder.repository.ts",
@@ -3409,7 +3457,7 @@
       "source_file": "apps/api/src/domain/repositories/rate-limit.repository.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_repositories_rate_limit_repository_ts",
-      "community": 125
+      "community": 126
     },
     {
       "label": "checkAndRecord()",
@@ -3417,7 +3465,7 @@
       "source_file": "apps/api/src/domain/repositories/rate-limit.repository.ts",
       "source_location": "L4",
       "id": "rate_limit_repository_checkandrecord",
-      "community": 125
+      "community": 126
     },
     {
       "label": "reminder-delivery.repository.ts",
@@ -3601,7 +3649,7 @@
       "source_file": "apps/api/src/domain/repositories/admin-user.repository.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_repositories_admin_user_repository_ts",
-      "community": 60
+      "community": 61
     },
     {
       "label": "findByEmail()",
@@ -3609,7 +3657,7 @@
       "source_file": "apps/api/src/domain/repositories/admin-user.repository.ts",
       "source_location": "L3",
       "id": "admin_user_repository_findbyemail",
-      "community": 60
+      "community": 61
     },
     {
       "label": "findById()",
@@ -3617,7 +3665,7 @@
       "source_file": "apps/api/src/domain/repositories/admin-user.repository.ts",
       "source_location": "L7",
       "id": "admin_user_repository_findbyid",
-      "community": 60
+      "community": 61
     },
     {
       "label": "createAdmin()",
@@ -3625,7 +3673,7 @@
       "source_file": "apps/api/src/domain/repositories/admin-user.repository.ts",
       "source_location": "L11",
       "id": "admin_user_repository_createadmin",
-      "community": 60
+      "community": 61
     },
     {
       "label": "countAdmins()",
@@ -3633,7 +3681,7 @@
       "source_file": "apps/api/src/domain/repositories/admin-user.repository.ts",
       "source_location": "L25",
       "id": "admin_user_repository_countadmins",
-      "community": 60
+      "community": 61
     },
     {
       "label": "reminder-participant.repository.ts",
@@ -3641,7 +3689,7 @@
       "source_file": "apps/api/src/domain/repositories/reminder-participant.repository.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_repositories_reminder_participant_repository_ts",
-      "community": 61
+      "community": 62
     },
     {
       "label": "listPhonesForReminder()",
@@ -3649,7 +3697,7 @@
       "source_file": "apps/api/src/domain/repositories/reminder-participant.repository.ts",
       "source_location": "L3",
       "id": "reminder_participant_repository_listphonesforreminder",
-      "community": 61
+      "community": 62
     },
     {
       "label": "addParticipant()",
@@ -3657,7 +3705,7 @@
       "source_file": "apps/api/src/domain/repositories/reminder-participant.repository.ts",
       "source_location": "L11",
       "id": "reminder_participant_repository_addparticipant",
-      "community": 61
+      "community": 62
     },
     {
       "label": "removeParticipant()",
@@ -3665,7 +3713,7 @@
       "source_file": "apps/api/src/domain/repositories/reminder-participant.repository.ts",
       "source_location": "L26",
       "id": "reminder_participant_repository_removeparticipant",
-      "community": 61
+      "community": 62
     },
     {
       "label": "countForReminder()",
@@ -3673,7 +3721,7 @@
       "source_file": "apps/api/src/domain/repositories/reminder-participant.repository.ts",
       "source_location": "L37",
       "id": "reminder_participant_repository_countforreminder",
-      "community": 61
+      "community": 62
     },
     {
       "label": "baileys.adapter.ts",
@@ -3681,7 +3729,7 @@
       "source_file": "apps/api/src/domain/adapters/messaging/baileys.adapter.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_adapters_messaging_baileys_adapter_ts",
-      "community": 166
+      "community": 168
     },
     {
       "label": "db-auth-state.ts",
@@ -3721,7 +3769,7 @@
       "source_file": "apps/api/src/domain/adapters/messaging/port.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_adapters_messaging_port_ts",
-      "community": 167
+      "community": 169
     },
     {
       "label": "import-users.ts",
@@ -3729,7 +3777,7 @@
       "source_file": "apps/api/src/domain/scripts/import-users.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_scripts_import_users_ts",
-      "community": 126
+      "community": 127
     },
     {
       "label": "main()",
@@ -3737,7 +3785,7 @@
       "source_file": "apps/api/src/domain/scripts/import-users.ts",
       "source_location": "L6",
       "id": "import_users_main",
-      "community": 126
+      "community": 127
     },
     {
       "label": "bootstrap-web-admin.ts",
@@ -3745,7 +3793,7 @@
       "source_file": "apps/api/src/domain/scripts/bootstrap-web-admin.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_scripts_bootstrap_web_admin_ts",
-      "community": 127
+      "community": 128
     },
     {
       "label": "main()",
@@ -3753,7 +3801,7 @@
       "source_file": "apps/api/src/domain/scripts/bootstrap-web-admin.ts",
       "source_location": "L16",
       "id": "bootstrap_web_admin_main",
-      "community": 127
+      "community": 128
     },
     {
       "label": "types.ts",
@@ -3761,7 +3809,7 @@
       "source_file": "apps/api/src/domain/db/types.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_db_types_ts",
-      "community": 168
+      "community": 170
     },
     {
       "label": "database.ts",
@@ -3769,7 +3817,7 @@
       "source_file": "apps/api/src/domain/db/database.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_db_database_ts",
-      "community": 169
+      "community": 171
     },
     {
       "label": "holiday.ts",
@@ -3841,7 +3889,7 @@
       "source_file": "apps/api/src/domain/db/facades/prisma.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_db_facades_prisma_ts",
-      "community": 128
+      "community": 129
     },
     {
       "label": "p()",
@@ -3849,7 +3897,7 @@
       "source_file": "apps/api/src/domain/db/facades/prisma.ts",
       "source_location": "L3",
       "id": "prisma_p",
-      "community": 128
+      "community": 129
     },
     {
       "label": "leave.ts",
@@ -4057,7 +4105,7 @@
       "source_file": "apps/api/src/domain/db/facades/flow-rate.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_db_facades_flow_rate_ts",
-      "community": 62
+      "community": 63
     },
     {
       "label": "saveFlowState()",
@@ -4065,7 +4113,7 @@
       "source_file": "apps/api/src/domain/db/facades/flow-rate.ts",
       "source_location": "L5",
       "id": "flow_rate_saveflowstate",
-      "community": 62
+      "community": 63
     },
     {
       "label": "getFlowState()",
@@ -4073,7 +4121,7 @@
       "source_file": "apps/api/src/domain/db/facades/flow-rate.ts",
       "source_location": "L13",
       "id": "flow_rate_getflowstate",
-      "community": 62
+      "community": 63
     },
     {
       "label": "clearFlowState()",
@@ -4081,7 +4129,7 @@
       "source_file": "apps/api/src/domain/db/facades/flow-rate.ts",
       "source_location": "L17",
       "id": "flow_rate_clearflowstate",
-      "community": 62
+      "community": 63
     },
     {
       "label": "checkRateLimit()",
@@ -4089,7 +4137,7 @@
       "source_file": "apps/api/src/domain/db/facades/flow-rate.ts",
       "source_location": "L21",
       "id": "flow_rate_checkratelimit",
-      "community": 62
+      "community": 63
     },
     {
       "label": "settings.ts",
@@ -4153,7 +4201,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_db_facades_admin_ts",
-      "community": 4
+      "community": 3
     },
     {
       "label": "findAdminUserByEmail()",
@@ -4161,7 +4209,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L7",
       "id": "admin_findadminuserbyemail",
-      "community": 4
+      "community": 3
     },
     {
       "label": "findAdminUserById()",
@@ -4169,7 +4217,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L11",
       "id": "admin_findadminuserbyid",
-      "community": 4
+      "community": 3
     },
     {
       "label": "createAdminUser()",
@@ -4177,7 +4225,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L15",
       "id": "admin_createadminuser",
-      "community": 4
+      "community": 3
     },
     {
       "label": "countAdminUsers()",
@@ -4185,7 +4233,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L19",
       "id": "admin_countadminusers",
-      "community": 4
+      "community": 3
     },
     {
       "label": "createAdminRefreshToken()",
@@ -4193,7 +4241,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L23",
       "id": "admin_createadminrefreshtoken",
-      "community": 4
+      "community": 3
     },
     {
       "label": "findAdminRefreshByHash()",
@@ -4201,7 +4249,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L27",
       "id": "admin_findadminrefreshbyhash",
-      "community": 4
+      "community": 3
     },
     {
       "label": "findAdminRefreshAnyByHash()",
@@ -4209,7 +4257,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L31",
       "id": "admin_findadminrefreshanybyhash",
-      "community": 4
+      "community": 3
     },
     {
       "label": "revokeAdminRefreshFamily()",
@@ -4217,7 +4265,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L35",
       "id": "admin_revokeadminrefreshfamily",
-      "community": 4
+      "community": 3
     },
     {
       "label": "markAdminRefreshRotated()",
@@ -4225,7 +4273,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L39",
       "id": "admin_markadminrefreshrotated",
-      "community": 4
+      "community": 3
     },
     {
       "label": "revokeAdminRefreshById()",
@@ -4233,7 +4281,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L43",
       "id": "admin_revokeadminrefreshbyid",
-      "community": 4
+      "community": 3
     },
     {
       "label": "listApiKeysActive()",
@@ -4241,7 +4289,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L47",
       "id": "admin_listapikeysactive",
-      "community": 4
+      "community": 3
     },
     {
       "label": "createApiKeyRecord()",
@@ -4249,7 +4297,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L51",
       "id": "admin_createapikeyrecord",
-      "community": 4
+      "community": 3
     },
     {
       "label": "verifyApiKeyRaw()",
@@ -4257,7 +4305,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L62",
       "id": "admin_verifyapikeyraw",
-      "community": 4
+      "community": 3
     },
     {
       "label": "revokeApiKeyById()",
@@ -4265,7 +4313,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L66",
       "id": "admin_revokeapikeybyid",
-      "community": 4
+      "community": 3
     },
     {
       "label": "writeAdminAudit()",
@@ -4273,7 +4321,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L70",
       "id": "admin_writeadminaudit",
-      "community": 4
+      "community": 3
     },
     {
       "label": "listAdminAuditRecent()",
@@ -4281,7 +4329,7 @@
       "source_file": "apps/api/src/domain/db/facades/admin.ts",
       "source_location": "L74",
       "id": "admin_listadminauditrecent",
-      "community": 4
+      "community": 3
     },
     {
       "label": "auto-resend.ts",
@@ -4289,7 +4337,7 @@
       "source_file": "apps/api/src/domain/db/facades/auto-resend.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_db_facades_auto_resend_ts",
-      "community": 47
+      "community": 48
     },
     {
       "label": "upsertAutoResendState()",
@@ -4297,7 +4345,7 @@
       "source_file": "apps/api/src/domain/db/facades/auto-resend.ts",
       "source_location": "L5",
       "id": "auto_resend_upsertautoresendstate",
-      "community": 47
+      "community": 48
     },
     {
       "label": "getDueAutoResendStates()",
@@ -4305,7 +4353,7 @@
       "source_file": "apps/api/src/domain/db/facades/auto-resend.ts",
       "source_location": "L9",
       "id": "auto_resend_getdueautoresendstates",
-      "community": 47
+      "community": 48
     },
     {
       "label": "tryClaimAutoResendState()",
@@ -4313,7 +4361,7 @@
       "source_file": "apps/api/src/domain/db/facades/auto-resend.ts",
       "source_location": "L13",
       "id": "auto_resend_tryclaimautoresendstate",
-      "community": 47
+      "community": 48
     },
     {
       "label": "markMessageDispatched()",
@@ -4321,7 +4369,7 @@
       "source_file": "apps/api/src/domain/db/facades/auto-resend.ts",
       "source_location": "L23",
       "id": "auto_resend_markmessagedispatched",
-      "community": 47
+      "community": 48
     },
     {
       "label": "removeAutoResendState()",
@@ -4329,7 +4377,7 @@
       "source_file": "apps/api/src/domain/db/facades/auto-resend.ts",
       "source_location": "L27",
       "id": "auto_resend_removeautoresendstate",
-      "community": 47
+      "community": 48
     },
     {
       "label": "team.ts",
@@ -4569,7 +4617,7 @@
       "source_file": "apps/api/src/domain/db/facades/default-reminder-state.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_db_facades_default_reminder_state_ts",
-      "community": 63
+      "community": 64
     },
     {
       "label": "getCachedDefaultReminderPagi()",
@@ -4577,7 +4625,7 @@
       "source_file": "apps/api/src/domain/db/facades/default-reminder-state.ts",
       "source_location": "L5",
       "id": "default_reminder_state_getcacheddefaultreminderpagi",
-      "community": 63
+      "community": 64
     },
     {
       "label": "getCachedDefaultReminderSore()",
@@ -4585,7 +4633,7 @@
       "source_file": "apps/api/src/domain/db/facades/default-reminder-state.ts",
       "source_location": "L9",
       "id": "default_reminder_state_getcacheddefaultremindersore",
-      "community": 63
+      "community": 64
     },
     {
       "label": "setCachedDefaultReminderPagi()",
@@ -4593,7 +4641,7 @@
       "source_file": "apps/api/src/domain/db/facades/default-reminder-state.ts",
       "source_location": "L13",
       "id": "default_reminder_state_setcacheddefaultreminderpagi",
-      "community": 63
+      "community": 64
     },
     {
       "label": "setCachedDefaultReminderSore()",
@@ -4601,7 +4649,7 @@
       "source_file": "apps/api/src/domain/db/facades/default-reminder-state.ts",
       "source_location": "L17",
       "id": "default_reminder_state_setcacheddefaultremindersore",
-      "community": 63
+      "community": 64
     },
     {
       "label": "user.ts",
@@ -5201,7 +5249,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp-lid.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_modules_whatsapp_lid_ts",
-      "community": 64
+      "community": 65
     },
     {
       "label": "isPnJid()",
@@ -5209,7 +5257,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp-lid.ts",
       "source_location": "L3",
       "id": "whatsapp_lid_ispnjid",
-      "community": 64
+      "community": 65
     },
     {
       "label": "isLidJid()",
@@ -5217,7 +5265,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp-lid.ts",
       "source_location": "L8",
       "id": "whatsapp_lid_islidjid",
-      "community": 64
+      "community": 65
     },
     {
       "label": "pickIncomingSenderJids()",
@@ -5225,7 +5273,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp-lid.ts",
       "source_location": "L18",
       "id": "whatsapp_lid_pickincomingsenderjids",
-      "community": 64
+      "community": 65
     },
     {
       "label": "ingestContactIntoLidMap()",
@@ -5233,7 +5281,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp-lid.ts",
       "source_location": "L37",
       "id": "whatsapp_lid_ingestcontactintolidmap",
-      "community": 64
+      "community": 65
     },
     {
       "label": "whatsapp.ts",
@@ -5241,7 +5289,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_modules_whatsapp_ts",
-      "community": 170
+      "community": 172
     },
     {
       "label": "handler.ts",
@@ -5249,7 +5297,7 @@
       "source_file": "apps/api/src/domain/modules/handler.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_modules_handler_ts",
-      "community": 171
+      "community": 173
     },
     {
       "label": "lid-map.ts",
@@ -5313,7 +5361,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/state.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_modules_whatsapp_state_ts",
-      "community": 172
+      "community": 174
     },
     {
       "label": "incoming.ts",
@@ -5321,7 +5369,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/incoming.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_modules_whatsapp_incoming_ts",
-      "community": 48
+      "community": 49
     },
     {
       "label": "parseNativeFlowId()",
@@ -5329,7 +5377,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/incoming.ts",
       "source_location": "L10",
       "id": "incoming_parsenativeflowid",
-      "community": 48
+      "community": 49
     },
     {
       "label": "extractTextFromBaileysMessage()",
@@ -5337,7 +5385,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/incoming.ts",
       "source_location": "L27",
       "id": "incoming_extracttextfrombaileysmessage",
-      "community": 48
+      "community": 49
     },
     {
       "label": "extractInteractiveIdFromBaileysMessage()",
@@ -5345,7 +5393,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/incoming.ts",
       "source_location": "L39",
       "id": "incoming_extractinteractiveidfrombaileysmessage",
-      "community": 48
+      "community": 49
     },
     {
       "label": "mapMessageType()",
@@ -5353,7 +5401,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/incoming.ts",
       "source_location": "L51",
       "id": "incoming_mapmessagetype",
-      "community": 48
+      "community": 49
     },
     {
       "label": "normalizeIncomingMessage()",
@@ -5361,7 +5409,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/incoming.ts",
       "source_location": "L59",
       "id": "incoming_normalizeincomingmessage",
-      "community": 48
+      "community": 49
     },
     {
       "label": "outbound.ts",
@@ -5569,7 +5617,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_modules_whatsapp_index_ts",
-      "community": 12
+      "community": 13
     },
     {
       "label": "sendToAdmins()",
@@ -5577,7 +5625,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L13",
       "id": "index_sendtoadmins",
-      "community": 12
+      "community": 13
     },
     {
       "label": "onReady()",
@@ -5585,7 +5633,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L29",
       "id": "index_onready",
-      "community": 12
+      "community": 13
     },
     {
       "label": "onMessage()",
@@ -5593,7 +5641,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L34",
       "id": "index_onmessage",
-      "community": 12
+      "community": 13
     },
     {
       "label": "sendStatus()",
@@ -5601,7 +5649,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L39",
       "id": "index_sendstatus",
-      "community": 12
+      "community": 13
     },
     {
       "label": "isRegisteredUser()",
@@ -5609,7 +5657,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L57",
       "id": "index_isregistereduser",
-      "community": 12
+      "community": 13
     },
     {
       "label": "getIsReady()",
@@ -5617,7 +5665,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L69",
       "id": "index_getisready",
-      "community": 12
+      "community": 13
     },
     {
       "label": "getAdminPhone()",
@@ -5625,7 +5673,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L73",
       "id": "index_getadminphone",
-      "community": 12
+      "community": 13
     },
     {
       "label": "getClient()",
@@ -5633,7 +5681,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L77",
       "id": "index_getclient",
-      "community": 12
+      "community": 13
     },
     {
       "label": "getReconnectAttempts()",
@@ -5641,7 +5689,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L81",
       "id": "index_getreconnectattempts",
-      "community": 12
+      "community": 13
     },
     {
       "label": "getOutboundQueueDepth()",
@@ -5649,7 +5697,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L85",
       "id": "index_getoutboundqueuedepth",
-      "community": 12
+      "community": 13
     },
     {
       "label": "getPairingStatus()",
@@ -5657,7 +5705,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L89",
       "id": "index_getpairingstatus",
-      "community": 12
+      "community": 13
     },
     {
       "label": "getQr()",
@@ -5665,7 +5713,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L103",
       "id": "index_getqr",
-      "community": 12
+      "community": 13
     },
     {
       "label": "shutdown()",
@@ -5673,7 +5721,7 @@
       "source_file": "apps/api/src/domain/modules/whatsapp/index.ts",
       "source_location": "L107",
       "id": "index_shutdown",
-      "community": 12
+      "community": 13
     },
     {
       "label": "user-import.service.ts",
@@ -5713,7 +5761,7 @@
       "source_file": "apps/api/src/domain/services/quick-reply.service.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_services_quick_reply_service_ts",
-      "community": 129
+      "community": 130
     },
     {
       "label": "parseQuickReplyBody()",
@@ -5721,7 +5769,7 @@
       "source_file": "apps/api/src/domain/services/quick-reply.service.ts",
       "source_location": "L4",
       "id": "quick_reply_service_parsequickreplybody",
-      "community": 129
+      "community": 130
     },
     {
       "label": "holiday-sync.service.ts",
@@ -5825,7 +5873,7 @@
       "source_file": "apps/api/src/domain/services/reminder-eligibility.service.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_services_reminder_eligibility_service_ts",
-      "community": 130
+      "community": 131
     },
     {
       "label": "userHasWorkingDay()",
@@ -5833,7 +5881,7 @@
       "source_file": "apps/api/src/domain/services/reminder-eligibility.service.ts",
       "source_location": "L4",
       "id": "reminder_eligibility_service_userhasworkingday",
-      "community": 130
+      "community": 131
     },
     {
       "label": "notification-webhook.service.ts",
@@ -6249,7 +6297,7 @@
       "source_file": "apps/api/src/domain/interfaces/whatsapp/incoming-message.ts",
       "source_location": "L1",
       "id": "apps_api_src_domain_interfaces_whatsapp_incoming_message_ts",
-      "community": 173
+      "community": 175
     },
     {
       "label": "whatsapp.module.ts",
@@ -6257,7 +6305,7 @@
       "source_file": "apps/api/src/whatsapp/whatsapp.module.ts",
       "source_location": "L1",
       "id": "apps_api_src_whatsapp_whatsapp_module_ts",
-      "community": 49
+      "community": 50
     },
     {
       "label": "WhatsAppService",
@@ -6265,7 +6313,7 @@
       "source_file": "apps/api/src/whatsapp/whatsapp.module.ts",
       "source_location": "L20",
       "id": "whatsapp_module_whatsappservice",
-      "community": 49
+      "community": 50
     },
     {
       "label": ".constructor()",
@@ -6273,7 +6321,7 @@
       "source_file": "apps/api/src/whatsapp/whatsapp.module.ts",
       "source_location": "L23",
       "id": "whatsapp_module_whatsappservice_constructor",
-      "community": 49
+      "community": 50
     },
     {
       "label": ".onModuleInit()",
@@ -6281,7 +6329,7 @@
       "source_file": "apps/api/src/whatsapp/whatsapp.module.ts",
       "source_location": "L25",
       "id": "whatsapp_module_whatsappservice_onmoduleinit",
-      "community": 49
+      "community": 50
     },
     {
       "label": ".onModuleDestroy()",
@@ -6289,7 +6337,7 @@
       "source_file": "apps/api/src/whatsapp/whatsapp.module.ts",
       "source_location": "L52",
       "id": "whatsapp_module_whatsappservice_onmoduledestroy",
-      "community": 49
+      "community": 50
     },
     {
       "label": "WhatsAppModule",
@@ -6297,7 +6345,7 @@
       "source_file": "apps/api/src/whatsapp/whatsapp.module.ts",
       "source_location": "L64",
       "id": "whatsapp_module_whatsappmodule",
-      "community": 49
+      "community": 50
     },
     {
       "label": "CHANGELOG.md",
@@ -6308,7 +6356,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "changelog_md"
     },
     {
@@ -6320,7 +6368,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "readme_md"
     },
     {
@@ -6332,7 +6380,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "contributing_md"
     },
     {
@@ -6344,7 +6392,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "claude_md"
     },
     {
@@ -6356,7 +6404,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 174,
+      "community": 176,
       "id": "security_md"
     },
     {
@@ -6368,7 +6416,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "docs_architecture_md"
     },
     {
@@ -6380,7 +6428,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 175,
+      "community": 177,
       "id": "docs_api_md"
     },
     {
@@ -6392,7 +6440,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "docs_notification_integration_guide_md"
     },
     {
@@ -6404,7 +6452,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 176,
+      "community": 178,
       "id": "docs_runbook_md"
     },
     {
@@ -6416,7 +6464,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "docs_deployment_md"
     },
     {
@@ -6428,7 +6476,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 177,
+      "community": 179,
       "id": "docs_development_md"
     },
     {
@@ -6440,7 +6488,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "docs_technical_architecture_md"
     },
     {
@@ -6452,7 +6500,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "docs_docker_deployment_md"
     },
     {
@@ -6464,7 +6512,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "docs_data_migration_md"
     },
     {
@@ -6476,7 +6524,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "docs_database_md"
     },
     {
@@ -6488,7 +6536,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 178,
+      "community": 180,
       "id": "docs_decisions_0001_record_architecture_decisions_md"
     },
     {
@@ -6500,7 +6548,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 179,
+      "community": 181,
       "id": "docs_superpowers_specs_2026_05_02_reminder_operations_dashboard_design_md"
     },
     {
@@ -6572,7 +6620,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "readme_redis"
     },
     {
@@ -6596,7 +6644,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "readme_notification_api"
     },
     {
@@ -6620,7 +6668,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "readme_work_teams"
     },
     {
@@ -6632,7 +6680,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 65,
+      "community": 66,
       "id": "readme_health_endpoints"
     },
     {
@@ -6656,7 +6704,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "readme_outbound_throttle"
     },
     {
@@ -6680,7 +6728,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "readme_reachout_suppression"
     },
     {
@@ -6824,7 +6872,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 132,
+      "community": 133,
       "id": "architecture_holiday_api"
     },
     {
@@ -6896,7 +6944,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "techarch_reminder_delivery"
     },
     {
@@ -6908,7 +6956,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "techarch_sent_message_log"
     },
     {
@@ -6944,7 +6992,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 50,
+      "community": 51,
       "id": "api_cookie_session_auth"
     },
     {
@@ -6956,7 +7004,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 50,
+      "community": 51,
       "id": "api_api_key_auth"
     },
     {
@@ -6968,7 +7016,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 50,
+      "community": 51,
       "id": "api_csrf_protection"
     },
     {
@@ -6980,7 +7028,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "api_notifications_endpoints"
     },
     {
@@ -6992,7 +7040,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 65,
+      "community": 66,
       "id": "api_livez"
     },
     {
@@ -7004,7 +7052,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 65,
+      "community": 66,
       "id": "api_readyz"
     },
     {
@@ -7028,7 +7076,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "notif_webhook_hmac"
     },
     {
@@ -7064,7 +7112,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "notif_status_lifecycle"
     },
     {
@@ -7076,7 +7124,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 131,
+      "community": 132,
       "id": "security_argon2_passwords"
     },
     {
@@ -7088,7 +7136,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 50,
+      "community": 51,
       "id": "security_refresh_token_rotation"
     },
     {
@@ -7112,7 +7160,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "security_pino_redaction"
     },
     {
@@ -7124,7 +7172,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "security_inbound_rate_limit"
     },
     {
@@ -7136,7 +7184,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "database_user"
     },
     {
@@ -7148,7 +7196,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "database_reminder_definition"
     },
     {
@@ -7160,7 +7208,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "database_reminder_participant"
     },
     {
@@ -7172,7 +7220,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "database_reminder_delivery"
     },
     {
@@ -7184,7 +7232,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "database_attendance_log"
     },
     {
@@ -7196,7 +7244,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 131,
+      "community": 132,
       "id": "database_admin_user"
     },
     {
@@ -7208,7 +7256,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 50,
+      "community": 51,
       "id": "database_api_key"
     },
     {
@@ -7220,7 +7268,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "database_notifications_table"
     },
     {
@@ -7244,7 +7292,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "changelog_ack_463_reconciliation"
     },
     {
@@ -7268,7 +7316,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 132,
+      "community": 133,
       "id": "changelog_holiday_sync_service"
     },
     {
@@ -7316,7 +7364,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "deployment_coolify"
     },
     {
@@ -7340,7 +7388,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "docker_shared_storage_internal"
     },
     {
@@ -7364,7 +7412,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 65,
+      "community": 66,
       "id": "runbook_prometheus_metrics"
     },
     {
@@ -7376,7 +7424,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 65,
+      "community": 66,
       "id": "runbook_wa_disconnect_playbook"
     },
     {
@@ -7412,7 +7460,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "dev_conventional_commits"
     },
     {
@@ -7424,7 +7472,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 2,
+      "community": 4,
       "id": "dev_code_placement_rules"
     },
     {
@@ -7436,7 +7484,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "claude_no_inmemory_state"
     },
     {
@@ -7448,7 +7496,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 133,
+      "community": 134,
       "id": "adr0001_architecture_decision_records"
     },
     {
@@ -7460,7 +7508,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 133,
+      "community": 134,
       "id": "adr0001_rationale_document_why"
     },
     {
@@ -7508,7 +7556,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "dashboard_spec_target_rules"
     },
     {
@@ -7532,7 +7580,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 3,
+      "community": 2,
       "id": "dashboard_spec_rationale_soft_delete"
     },
     {
@@ -7556,7 +7604,7 @@
       "captured_at": null,
       "author": null,
       "contributor": null,
-      "community": 50,
+      "community": 51,
       "id": "dashboard_spec_rationale_api_key_for_s2s"
     },
     {
@@ -8729,7 +8777,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L62",
+      "source_location": "L60",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_errorboundary",
@@ -8741,7 +8789,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L191",
+      "source_location": "L189",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_formatstatustime",
@@ -8753,7 +8801,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L200",
+      "source_location": "L198",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_getwhatsappstatusmeta",
@@ -8765,7 +8813,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L259",
+      "source_location": "L257",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_parseroute",
@@ -8777,7 +8825,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L376",
+      "source_location": "L374",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_onhash",
@@ -8789,7 +8837,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L381",
+      "source_location": "L379",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_navigatehash",
@@ -8801,7 +8849,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L387",
+      "source_location": "L385",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_onlogin",
@@ -8813,7 +8861,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L404",
+      "source_location": "L402",
       "weight": 1.0,
       "_src": "apps_web_src_dashboardapp_tsx",
       "_tgt": "dashboardapp_onlogout",
@@ -8822,10 +8870,22 @@
       "confidence_score": 1.0
     },
     {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/src/DashboardApp.tsx",
+      "source_location": "L639",
+      "weight": 1.0,
+      "_src": "apps_web_src_dashboardapp_tsx",
+      "_tgt": "dashboardapp_cn",
+      "source": "apps_web_src_dashboardapp_tsx",
+      "target": "dashboardapp_cn",
+      "confidence_score": 1.0
+    },
+    {
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L66",
+      "source_location": "L64",
       "weight": 1.0,
       "_src": "dashboardapp_errorboundary",
       "_tgt": "dashboardapp_errorboundary_constructor",
@@ -8837,7 +8897,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L70",
+      "source_location": "L68",
       "weight": 1.0,
       "_src": "dashboardapp_errorboundary",
       "_tgt": "dashboardapp_errorboundary_getderivedstatefromerror",
@@ -8849,7 +8909,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L73",
+      "source_location": "L71",
       "weight": 1.0,
       "_src": "dashboardapp_errorboundary",
       "_tgt": "dashboardapp_errorboundary_componentdidcatch",
@@ -8861,7 +8921,7 @@
       "relation": "method",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L76",
+      "source_location": "L74",
       "weight": 1.0,
       "_src": "dashboardapp_errorboundary",
       "_tgt": "dashboardapp_errorboundary_render",
@@ -8873,7 +8933,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L376",
+      "source_location": "L374",
       "weight": 1.0,
       "_src": "dashboardapp_onhash",
       "_tgt": "dashboardapp_parseroute",
@@ -8885,7 +8945,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L384",
+      "source_location": "L382",
       "weight": 1.0,
       "_src": "dashboardapp_navigatehash",
       "_tgt": "dashboardapp_parseroute",
@@ -8897,7 +8957,7 @@
       "relation": "calls",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/DashboardApp.tsx",
-      "source_location": "L409",
+      "source_location": "L407",
       "weight": 1.0,
       "_src": "dashboardapp_onlogout",
       "_tgt": "dashboardapp_navigatehash",
@@ -9088,6 +9148,30 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "apps/web/src/lib/app-adapters.ts",
+      "source_location": "L40",
+      "weight": 1.0,
+      "_src": "apps_web_src_lib_app_adapters_ts",
+      "_tgt": "app_adapters_deliveryfilterreset",
+      "source": "apps_web_src_lib_app_adapters_ts",
+      "target": "app_adapters_deliveryfilterreset",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
+      "source_file": "apps/web/src/lib/app-adapters.ts",
+      "source_location": "L50",
+      "weight": 1.0,
+      "_src": "apps_web_src_lib_app_adapters_ts",
+      "_tgt": "app_adapters_shouldautofetchdeliveryfilters",
+      "source": "apps_web_src_lib_app_adapters_ts",
+      "target": "app_adapters_shouldautofetchdeliveryfilters",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "apps/web/src/lib/status-tone.ts",
       "source_location": "L12",
       "weight": 1.0,
@@ -9136,8 +9220,20 @@
     {
       "relation": "contains",
       "confidence": "EXTRACTED",
+      "source_file": "apps/web/src/lib/dashboard-link.tsx",
+      "source_location": "L4",
+      "weight": 1.0,
+      "_src": "apps_web_src_lib_dashboard_link_tsx",
+      "_tgt": "dashboard_link_renderdashboardlink",
+      "source": "apps_web_src_lib_dashboard_link_tsx",
+      "target": "dashboard_link_renderdashboardlink",
+      "confidence_score": 1.0
+    },
+    {
+      "relation": "contains",
+      "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Settings.tsx",
-      "source_location": "L47",
+      "source_location": "L41",
       "weight": 1.0,
       "_src": "apps_web_src_pages_settings_tsx",
       "_tgt": "settings_settingspage",
@@ -9149,7 +9245,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Deliveries.tsx",
-      "source_location": "L84",
+      "source_location": "L88",
       "weight": 1.0,
       "_src": "apps_web_src_pages_deliveries_tsx",
       "_tgt": "deliveries_deliveriespage",
@@ -9173,7 +9269,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Holidays.tsx",
-      "source_location": "L72",
+      "source_location": "L66",
       "weight": 1.0,
       "_src": "apps_web_src_pages_holidays_tsx",
       "_tgt": "holidays_oncreate",
@@ -9185,7 +9281,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Holidays.tsx",
-      "source_location": "L97",
+      "source_location": "L91",
       "weight": 1.0,
       "_src": "apps_web_src_pages_holidays_tsx",
       "_tgt": "holidays_confirmdelete",
@@ -9197,7 +9293,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/TeamDetail.tsx",
-      "source_location": "L94",
+      "source_location": "L88",
       "weight": 1.0,
       "_src": "apps_web_src_pages_teamdetail_tsx",
       "_tgt": "teamdetail_toggle",
@@ -9209,7 +9305,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/TeamDetail.tsx",
-      "source_location": "L103",
+      "source_location": "L97",
       "weight": 1.0,
       "_src": "apps_web_src_pages_teamdetail_tsx",
       "_tgt": "teamdetail_onrename",
@@ -9221,7 +9317,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/TeamDetail.tsx",
-      "source_location": "L124",
+      "source_location": "L118",
       "weight": 1.0,
       "_src": "apps_web_src_pages_teamdetail_tsx",
       "_tgt": "teamdetail_onsavemembers",
@@ -9257,7 +9353,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Reminders.tsx",
-      "source_location": "L117",
+      "source_location": "L111",
       "weight": 1.0,
       "_src": "apps_web_src_pages_reminders_tsx",
       "_tgt": "reminders_oncreate",
@@ -9269,7 +9365,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Reminders.tsx",
-      "source_location": "L154",
+      "source_location": "L148",
       "weight": 1.0,
       "_src": "apps_web_src_pages_reminders_tsx",
       "_tgt": "reminders_confirmdelete",
@@ -9305,7 +9401,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Users.tsx",
-      "source_location": "L341",
+      "source_location": "L348",
       "weight": 1.0,
       "_src": "apps_web_src_pages_users_tsx",
       "_tgt": "users_save",
@@ -9317,7 +9413,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Users.tsx",
-      "source_location": "L461",
+      "source_location": "L468",
       "weight": 1.0,
       "_src": "apps_web_src_pages_users_tsx",
       "_tgt": "users_submit",
@@ -9329,7 +9425,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Leaves.tsx",
-      "source_location": "L42",
+      "source_location": "L36",
       "weight": 1.0,
       "_src": "apps_web_src_pages_leaves_tsx",
       "_tgt": "leaves_leavetone",
@@ -9341,7 +9437,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Leaves.tsx",
-      "source_location": "L79",
+      "source_location": "L73",
       "weight": 1.0,
       "_src": "apps_web_src_pages_leaves_tsx",
       "_tgt": "leaves_oncreate",
@@ -9353,7 +9449,7 @@
       "relation": "contains",
       "confidence": "EXTRACTED",
       "source_file": "apps/web/src/pages/Leaves.tsx",
-      "source_location": "L107",
+      "source_location": "L101",
       "weight": 1.0,
       "_src": "apps_web_src_pages_leaves_tsx",
       "_tgt": "leaves_confirmcancel",

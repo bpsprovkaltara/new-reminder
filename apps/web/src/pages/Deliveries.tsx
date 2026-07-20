@@ -18,10 +18,14 @@ import {
 } from '@bpsprovkaltara/design-system'
 import { api } from '../api'
 import { DashboardDatePicker } from '../components/DashboardDatePicker'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { deliveryStatusTone } from '../lib/status-tone'
+import {
+  deliveryFilterReset,
+  shouldAutoFetchDeliveryFilters,
+} from '../lib/app-adapters'
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -96,6 +100,8 @@ export function DeliveriesPage({
   const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [resetVersion, setResetVersion] = useState(0)
+  const resetPending = useRef(false)
 
   const filters = useRef({ date, status, reminderId, phone })
   filters.current = { date, status, reminderId, phone }
@@ -129,8 +135,25 @@ export function DeliveriesPage({
   )
 
   useEffect(() => {
+    if (!shouldAutoFetchDeliveryFilters(resetPending.current)) return
     void fetchPage(null, false)
   }, [date, status, reminderId, fetchPage])
+
+  useEffect(() => {
+    if (resetVersion === 0) return
+    resetPending.current = false
+    void fetchPage(null, false)
+  }, [resetVersion, fetchPage])
+
+  function resetFilters() {
+    resetPending.current = true
+    const reset = deliveryFilterReset(resetVersion)
+    setDate(reset.date)
+    setStatus(reset.status)
+    setReminderId(reset.reminderId)
+    setPhone(reset.phone)
+    setResetVersion(reset.resetVersion)
+  }
 
   return (
     <div className="space-y-6">
@@ -142,73 +165,73 @@ export function DeliveriesPage({
             : 'Log pengiriman WhatsApp'
         }
       />
-      <FilterBar onSubmit={() => void fetchPage(null, false)} onReset={() => { setDate(''); setStatus(''); setReminderId(''); setPhone('') }} aria-label="Filter pengiriman">
-          <div className="grid gap-3 md:grid-cols-3">
-            <DashboardDatePicker
-              label="Tanggal"
-              value={date}
-              onChange={setDate}
-              disabled={busy}
+      <FilterBar
+        onSubmit={() => void fetchPage(null, false)}
+        onReset={resetFilters}
+        aria-label="Filter pengiriman"
+      >
+        <div className="grid gap-3 md:grid-cols-3">
+          <DashboardDatePicker
+            label="Tanggal"
+            value={date}
+            onChange={setDate}
+            disabled={busy}
+          />
+          <div className="space-y-2">
+            <Label>Status</Label>
+            <Select
+              value={status || '__all'}
+              onValueChange={(v) => setStatus(v === '__all' ? '' : v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all">Semua</SelectItem>
+                <SelectItem value="QUEUED">Antrian</SelectItem>
+                <SelectItem value="SENT">Terkirim</SelectItem>
+                <SelectItem value="FAILED">Gagal</SelectItem>
+                <SelectItem value="SKIPPED">Dilewati</SelectItem>
+                <SelectItem value="EXPIRED">Kadaluarsa</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label>Reminder</Label>
+            <Select
+              value={reminderId || '__all'}
+              onValueChange={(v) => setReminderId(v === '__all' ? '' : v)}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all">Semua</SelectItem>
+                {reminderIds.map((id) => (
+                  <SelectItem key={id} value={id}>
+                    {id}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
+          <div className="space-y-2">
+            <Label>Nomor</Label>
+            <Input
+              type="tel"
+              inputMode="numeric"
+              value={phone}
+              onChange={(ev) => setPhone(ev.target.value)}
             />
-            <div className="space-y-2">
-              <Label>Status</Label>
-              <Select
-                value={status || '__all'}
-                onValueChange={(v) => setStatus(v === '__all' ? '' : v)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all">Semua</SelectItem>
-                  <SelectItem value="QUEUED">Antrian</SelectItem>
-                  <SelectItem value="SENT">Terkirim</SelectItem>
-                  <SelectItem value="FAILED">Gagal</SelectItem>
-                  <SelectItem value="SKIPPED">Dilewati</SelectItem>
-                  <SelectItem value="EXPIRED">Kadaluarsa</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Reminder</Label>
-              <Select
-                value={reminderId || '__all'}
-                onValueChange={(v) => setReminderId(v === '__all' ? '' : v)}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__all">Semua</SelectItem>
-                  {reminderIds.map((id) => (
-                    <SelectItem key={id} value={id}>
-                      {id}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
           </div>
-          <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
-            <div className="space-y-2">
-              <Label>Nomor</Label>
-              <Input
-                type="tel"
-                inputMode="numeric"
-                value={phone}
-                onChange={(ev) => setPhone(ev.target.value)}
-              />
-            </div>
-            <div className="flex items-end">
-              <Button
-                type="submit"
-                onClick={() => void fetchPage(null, false)}
-                disabled={busy}
-              >
-                Terapkan
-              </Button>
-            </div>
+          <div className="flex items-end">
+            <Button type="submit" disabled={busy}>
+              Terapkan
+            </Button>
           </div>
+        </div>
       </FilterBar>
       <Separator />
       <Card className="overflow-hidden">

@@ -6,7 +6,5 @@ export const Route = createFileRoute('/')({
 })
 
 function Home() {
-  return (
-    <DashboardApp />
-  )
+  return <DashboardApp />
 }

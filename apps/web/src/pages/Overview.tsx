@@ -22,10 +22,10 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react'
-import { api, fetchWaQr  } from '../api'
-import type {WaQrData} from '../api';
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { api, fetchWaQr } from '../api'
+import type { WaQrData } from '../api'
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import { deliveryStatusTone } from '../lib/status-tone'
@@ -506,7 +506,14 @@ export function WaConnectionCard() {
     }
   }, [data])
 
-  if (data === null) return <Card><CardContent className="p-4 text-sm text-muted-foreground">Memeriksa koneksi WhatsApp…</CardContent></Card>
+  if (data === null)
+    return (
+      <Card>
+        <CardContent className="p-4 text-sm text-muted-foreground">
+          Memeriksa koneksi WhatsApp…
+        </CardContent>
+      </Card>
+    )
 
   const connected = data.connected
   const pairingCode = data.pairing.code

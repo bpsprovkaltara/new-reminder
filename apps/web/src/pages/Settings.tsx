@@ -1,11 +1,5 @@
-import {
-  
-  useCallback,
-  useEffect,
-  useMemo,
-  useState
-} from 'react'
-import type {FormEvent} from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   Alert,
   AlertDescription,
@@ -29,8 +23,8 @@ import {
 } from '@bpsprovkaltara/design-system'
 import { Check, Copy, Plus } from 'lucide-react'
 import { api } from '../api'
-import { DataTable  } from '../components/data-table'
-import type {DataTableColumn} from '../components/data-table';
+import { DataTable } from '../components/data-table'
+import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 
@@ -315,7 +309,12 @@ export function SettingsPage() {
               )}
               footer={
                 usePager ? (
-                  <TablePagination page={page + 1} pageSize={PAGE_SIZE} total={keys.length} onPageChange={(next) => setPage(next - 1)} />
+                  <TablePagination
+                    page={page + 1}
+                    pageSize={PAGE_SIZE}
+                    total={keys.length}
+                    onPageChange={(next) => setPage(next - 1)}
+                  />
                 ) : null
               }
             />
