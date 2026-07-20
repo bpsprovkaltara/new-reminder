@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   DataStatePanel,
   KpiCard,
@@ -6,18 +6,29 @@ import {
   Button,
   Card,
   CardContent,
+  ConfirmDialog,
   CardHeader,
   CardTitle,
   EmptyState,
   StatusBadge,
-} from '@bpsprovkaltara/design-system';
-import { Activity, Ban, Layers, Percent, Send, Users, Wifi, WifiOff } from 'lucide-react';
-import { api, fetchWaQr, type WaQrData } from '../api';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '../components/data-table';
-import { RefreshButton } from '../components/RefreshButton';
-import { RowActionDelete } from '../components/row-actions';
-import { deliveryStatusTone } from '../lib/status-tone';
+} from '@bpsprovkaltara/design-system'
+import {
+  Activity,
+  Ban,
+  Layers,
+  Percent,
+  Send,
+  Users,
+  Wifi,
+  WifiOff,
+} from 'lucide-react'
+import { api, fetchWaQr  } from '../api'
+import type {WaQrData} from '../api';
+import { DataTable  } from '../components/data-table'
+import type {DataTableColumn} from '../components/data-table';
+import { RefreshButton } from '../components/RefreshButton'
+import { RowActionDelete } from '../components/row-actions'
+import { deliveryStatusTone } from '../lib/status-tone'
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -25,96 +36,122 @@ const STATUS_LABEL: Record<string, string> = {
   FAILED: 'Gagal',
   SKIPPED: 'Dilewati',
   EXPIRED: 'Kadaluarsa',
-};
+}
 
-type ReachOutBlock = { phone: string; ttlMs: number; expiresAt: string | null };
+type ReachOutBlock = { phone: string; ttlMs: number; expiresAt: string | null }
 
 type OverviewData = {
-  date: string;
+  date: string
   stats: {
-    totalUsers: number;
-    activeUsers: number;
-    onLeaveToday: number;
-    completionSummary: Array<{ reminderId: string; title: string; count: number }>;
-  };
-  activeReminders: Array<{ id: string; title: string; time: string; target: string }>;
-  inactiveReminderCount: number;
-  totalReminders: number;
-  deliveryCounts: Record<string, number>;
+    totalUsers: number
+    activeUsers: number
+    onLeaveToday: number
+    completionSummary: Array<{
+      reminderId: string
+      title: string
+      count: number
+    }>
+  }
+  activeReminders: Array<{
+    id: string
+    title: string
+    time: string
+    target: string
+  }>
+  inactiveReminderCount: number
+  totalReminders: number
+  deliveryCounts: Record<string, number>
   recentFailures: Array<{
-    id: string;
-    phone: string;
-    reminderId: string;
-    status: string;
-    lastError: string | null;
-    skipReason: string | null;
-    updatedAt: string;
-  }>;
+    id: string
+    phone: string
+    reminderId: string
+    status: string
+    lastError: string | null
+    skipReason: string | null
+    updatedAt: string
+  }>
   ops?: {
-    reachoutBlockedCount: number;
-    reachoutRestrictedToday: number;
-    outboundQueueDepth: number;
-    queueCounts: { waiting: number; active: number; delayed: number; failed: number };
-  };
-};
+    reachoutBlockedCount: number
+    reachoutRestrictedToday: number
+    outboundQueueDepth: number
+    queueCounts: {
+      waiting: number
+      active: number
+      delayed: number
+      failed: number
+    }
+  }
+}
 
 function formatTtl(ttlMs: number): string {
-  if (ttlMs <= 0) return '—';
-  const mins = Math.ceil(ttlMs / 60_000);
-  if (mins < 60) return `${mins} mnt`;
-  const hours = Math.floor(mins / 60);
-  const rem = mins % 60;
-  return rem ? `${hours} jam ${rem} mnt` : `${hours} jam`;
+  if (ttlMs <= 0) return '—'
+  const mins = Math.ceil(ttlMs / 60_000)
+  if (mins < 60) return `${mins} mnt`
+  const hours = Math.floor(mins / 60)
+  const rem = mins % 60
+  return rem ? `${hours} jam ${rem} mnt` : `${hours} jam`
 }
 
 export function OverviewPage({
   onOpenReminder,
   onOpenDeliveries,
 }: {
-  onOpenReminder: (id: string) => void;
-  onOpenDeliveries?: () => void;
+  onOpenReminder: (id: string) => void
+  onOpenDeliveries?: () => void
 }) {
-  const [data, setData] = useState<OverviewData | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [data, setData] = useState<OverviewData | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
 
   const load = useCallback(async () => {
-    setBusy(true);
-    setError(null);
+    setBusy(true)
+    setError(null)
     try {
-      setData(await api<OverviewData>('/api/v1/overview'));
+      setData(await api<OverviewData>('/api/v1/overview'))
     } catch (e) {
-      setData(null);
-      setError(e instanceof Error ? e.message : String(e));
+      setData(null)
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  }, []);
+  }, [])
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void load()
+  }, [load])
 
-  if (error) return <p className="text-sm text-destructive">{error}</p>;
+  if (error) return <p className="text-sm text-destructive">{error}</p>
   if (!data) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Ringkasan" description="Ikhtisar operasional hari ini" />
+        <PageHeader
+          title="Ringkasan"
+          description="Ikhtisar operasional hari ini"
+        />
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <DataStatePanel state="loading" title="">{null}</DataStatePanel>
-          <DataStatePanel state="loading" title="">{null}</DataStatePanel>
-          <DataStatePanel state="loading" title="">{null}</DataStatePanel>
+          <DataStatePanel state="loading" title="">
+            {null}
+          </DataStatePanel>
+          <DataStatePanel state="loading" title="">
+            {null}
+          </DataStatePanel>
+          <DataStatePanel state="loading" title="">
+            {null}
+          </DataStatePanel>
         </div>
       </div>
-    );
+    )
   }
 
-  const statuses = ['QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'EXPIRED'];
-  const ops = data.ops;
-  const completedToday = data.stats.completionSummary.reduce((acc, row) => acc + row.count, 0);
-  const sentToday = data.deliveryCounts.SENT ?? 0;
+  const statuses = ['QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'EXPIRED']
+  const ops = data.ops
+  const completedToday = data.stats.completionSummary.reduce(
+    (acc, row) => acc + row.count,
+    0,
+  )
+  const sentToday = data.deliveryCounts.SENT
   const completionRatePct =
-    sentToday > 0 ? Math.round((completedToday / sentToday) * 1000) / 10 : null;
+    sentToday > 0 ? Math.round((completedToday / sentToday) * 1000) / 10 : null
 
   return (
     <div className="space-y-6">
@@ -169,7 +206,9 @@ export function OverviewPage({
 
       <Card className="overflow-hidden">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base">Status Pengiriman Hari Ini</CardTitle>
+          <CardTitle className="text-base">
+            Status Pengiriman Hari Ini
+          </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <DataTable<string>
@@ -233,7 +272,7 @@ export function OverviewPage({
         </CardContent>
       </Card>
     </div>
-  );
+  )
 }
 
 function ReachOutOpsCard({
@@ -241,55 +280,65 @@ function ReachOutOpsCard({
   onOpenDeliveries,
   onChanged,
 }: {
-  restrictedToday: number;
-  onOpenDeliveries?: () => void;
-  onChanged: () => void;
+  restrictedToday: number
+  onOpenDeliveries?: () => void
+  onChanged: () => void
 }) {
-  const [blocks, setBlocks] = useState<ReachOutBlock[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [clearTarget, setClearTarget] = useState<ReachOutBlock | null>(null);
-  const [clearBusy, setClearBusy] = useState(false);
+  const [blocks, setBlocks] = useState<ReachOutBlock[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [clearTarget, setClearTarget] = useState<ReachOutBlock | null>(null)
+  const [clearBusy, setClearBusy] = useState(false)
 
   const load = useCallback(async () => {
-    setBusy(true);
-    setError(null);
+    setBusy(true)
+    setError(null)
     try {
-      const res = await api<{ blocks: ReachOutBlock[] }>('/api/v1/ops/reachout-blocks');
-      setBlocks(res.blocks);
+      const res = await api<{ blocks: ReachOutBlock[] }>(
+        '/api/v1/ops/reachout-blocks',
+      )
+      setBlocks(res.blocks)
     } catch (e) {
-      setBlocks([]);
-      setError(e instanceof Error ? e.message : String(e));
+      setBlocks([])
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  }, []);
+  }, [])
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void load()
+  }, [load])
 
   async function confirmClear() {
-    if (!clearTarget) return;
-    setClearBusy(true);
+    if (!clearTarget) return
+    setClearBusy(true)
     try {
-      await api(`/api/v1/ops/reachout-blocks/${encodeURIComponent(clearTarget.phone)}`, {
-        method: 'DELETE',
-      });
-      setClearTarget(null);
-      await load();
-      onChanged();
+      await api(
+        `/api/v1/ops/reachout-blocks/${encodeURIComponent(clearTarget.phone)}`,
+        {
+          method: 'DELETE',
+        },
+      )
+      setClearTarget(null)
+      await load()
+      onChanged()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setClearBusy(false);
+      setClearBusy(false)
     }
   }
 
   const columns: DataTableColumn<ReachOutBlock>[] = [
-    { key: 'phone', header: 'Nomor', cell: (b) => b.phone, className: 'font-mono text-xs' },
+    {
+      key: 'phone',
+      header: 'Nomor',
+      cell: (b) => b.phone,
+      className: 'font-mono text-xs',
+    },
     { key: 'ttl', header: 'Sisa TTL', cell: (b) => formatTtl(b.ttlMs) },
-  ];
+  ]
 
   return (
     <Card className="overflow-hidden">
@@ -308,11 +357,18 @@ function ReachOutOpsCard({
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 p-0">
-        {error ? <p className="px-4 pt-2 text-sm text-destructive">{error}</p> : null}
+        {error ? (
+          <p className="px-4 pt-2 text-sm text-destructive">{error}</p>
+        ) : null}
         <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
           <RefreshButton onClick={() => void load()} busy={busy} />
           {onOpenDeliveries ? (
-            <Button type="button" variant="outline" size="sm" onClick={onOpenDeliveries}>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={onOpenDeliveries}
+            >
               Lihat pengiriman
             </Button>
           ) : null}
@@ -325,7 +381,11 @@ function ReachOutOpsCard({
           getRowKey={(b) => b.phone}
           empty={<EmptyState title="Belum ada nomor terblokir." />}
           rowActions={(b) => (
-            <RowActionDelete onClick={() => setClearTarget(b)} disabled={busy} label="Buka blokir" />
+            <RowActionDelete
+              onClick={() => setClearTarget(b)}
+              disabled={busy}
+              label="Buka blokir"
+            />
           )}
         />
       </CardContent>
@@ -335,87 +395,121 @@ function ReachOutOpsCard({
         description={
           clearTarget ? (
             <>
-              Nomor <strong className="font-mono">{clearTarget.phone}</strong> akan diizinkan menerima
-              outreach lagi (TTL sisa {formatTtl(clearTarget.ttlMs)}).
+              Nomor <strong className="font-mono">{clearTarget.phone}</strong>{' '}
+              akan diizinkan menerima outreach lagi (TTL sisa{' '}
+              {formatTtl(clearTarget.ttlMs)}).
             </>
           ) : null
         }
         confirmLabel="Buka blokir"
-        destructive={false}
+        variant="default"
+        showReason={false}
         busy={clearBusy}
-        onConfirm={() => void confirmClear()}
+        onConfirm={confirmClear}
         onCancel={() => (!clearBusy ? setClearTarget(null) : undefined)}
       />
     </Card>
-  );
+  )
 }
 
-function statusColumns(counts: Record<string, number>): DataTableColumn<string>[] {
+function statusColumns(
+  counts: Record<string, number>,
+): DataTableColumn<string>[] {
   return [
-    { key: 'status', header: 'Status', cell: (s) => STATUS_LABEL[s] ?? s, headerClassName: 'w-56' },
-    { key: 'count', header: 'Jumlah', cell: (s) => counts[s] ?? 0, align: 'right' },
-  ];
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (s) => STATUS_LABEL[s] ?? s,
+      headerClassName: 'w-56',
+    },
+    {
+      key: 'count',
+      header: 'Jumlah',
+      cell: (s) => counts[s] ?? 0,
+      align: 'right',
+    },
+  ]
 }
 
-const completionColumns: DataTableColumn<{ reminderId: string; title: string; count: number }>[] = [
+const completionColumns: DataTableColumn<{
+  reminderId: string
+  title: string
+  count: number
+}>[] = [
   { key: 'title', header: 'Reminder', cell: (r) => r.title },
   { key: 'count', header: 'Jumlah', cell: (r) => r.count, align: 'right' },
-];
+]
 
 function activeReminderColumns(
   onOpenReminder: (id: string) => void,
-): DataTableColumn<{ id: string; title: string; time: string; target: string }>[] {
+): DataTableColumn<{
+  id: string
+  title: string
+  time: string
+  target: string
+}>[] {
   return [
     {
       key: 'id',
       header: 'ID',
       cell: (r) => (
-        <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenReminder(r.id)}>
+        <Button
+          type="button"
+          variant="link"
+          className="h-auto p-0"
+          onClick={() => onOpenReminder(r.id)}
+        >
           {r.id}
         </Button>
       ),
       className: 'font-mono text-xs',
     },
     { key: 'title', header: 'Judul', cell: (r) => r.title },
-    { key: 'time', header: 'Jam', cell: (r) => r.time, className: 'whitespace-nowrap' },
+    {
+      key: 'time',
+      header: 'Jam',
+      cell: (r) => r.time,
+      className: 'whitespace-nowrap',
+    },
     { key: 'target', header: 'Target', cell: (r) => r.target },
-  ];
+  ]
 }
 
 export function WaConnectionCard() {
-  const [data, setData] = useState<WaQrData | null>(null);
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const [data, setData] = useState<WaQrData | null>(null)
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   const poll = async () => {
     try {
-      const d = await fetchWaQr();
-      setData(d);
+      const d = await fetchWaQr()
+      setData(d)
     } catch {
       // silently ignore
     }
-  };
+  }
 
   useEffect(() => {
-    void poll();
+    void poll()
     timerRef.current = setInterval(() => {
-      void poll();
-    }, 4000);
+      void poll()
+    }, 4000)
     return () => {
-      if (timerRef.current) clearInterval(timerRef.current);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+      if (timerRef.current) clearInterval(timerRef.current)
+    }
+  }, [])
 
   // Stop polling once connected
   useEffect(() => {
-    if (data?.connected && timerRef.current) {
-      clearInterval(timerRef.current);
-      timerRef.current = null;
+    if (data !== null && data.connected && timerRef.current) {
+      clearInterval(timerRef.current)
+      timerRef.current = null
     }
-  }, [data?.connected]);
+  }, [data])
 
-  const connected = data?.connected ?? false;
-  const pairingCode = data?.pairing?.code ?? null;
+  if (data === null) return <Card><CardContent className="p-4 text-sm text-muted-foreground">Memeriksa koneksi WhatsApp…</CardContent></Card>
+
+  const connected = data.connected
+  const pairingCode = data.pairing.code
 
   return (
     <Card>
@@ -432,10 +526,16 @@ export function WaConnectionCard() {
       <CardContent>
         {connected ? (
           <p className="text-sm font-medium text-success">Tersambung</p>
-        ) : data?.dataUrl ? (
+        ) : data.dataUrl ? (
           <div className="space-y-2">
-            <p className="text-sm text-muted-foreground">Scan QR untuk menghubungkan:</p>
-            <img src={data.dataUrl} alt="WhatsApp QR Code" className="w-48 h-48 rounded" />
+            <p className="text-sm text-muted-foreground">
+              Scan QR untuk menghubungkan:
+            </p>
+            <img
+              src={data.dataUrl}
+              alt="WhatsApp QR Code"
+              className="w-48 h-48 rounded"
+            />
             {data.generatedAt && (
               <p className="text-xs text-muted-foreground">
                 Dibuat: {new Date(data.generatedAt).toLocaleString('id-ID')}
@@ -445,31 +545,34 @@ export function WaConnectionCard() {
         ) : pairingCode ? (
           <div className="space-y-1">
             <p className="text-sm text-muted-foreground">Kode pairing:</p>
-            <p className="font-mono text-2xl font-bold tracking-widest">{pairingCode}</p>
-            {data?.pairing?.generatedAt && (
+            <p className="font-mono text-2xl font-bold tracking-widest">
+              {pairingCode}
+            </p>
+            {data.pairing.generatedAt && (
               <p className="text-xs text-muted-foreground">
-                Dibuat: {new Date(data.pairing.generatedAt).toLocaleString('id-ID')}
+                Dibuat:{' '}
+                {new Date(data.pairing.generatedAt).toLocaleString('id-ID')}
               </p>
             )}
           </div>
         ) : (
           <p className="text-sm text-muted-foreground">
-            {data ? 'Belum tersambung. Menunggu QR...' : 'Memuat status...'}
+            Belum tersambung. Menunggu QR...
           </p>
         )}
       </CardContent>
     </Card>
-  );
+  )
 }
 
 const failureColumns: DataTableColumn<{
-  id: string;
-  phone: string;
-  reminderId: string;
-  status: string;
-  lastError: string | null;
-  skipReason: string | null;
-  updatedAt: string;
+  id: string
+  phone: string
+  reminderId: string
+  status: string
+  lastError: string | null
+  skipReason: string | null
+  updatedAt: string
 }>[] = [
   {
     key: 'updatedAt',
@@ -481,10 +584,21 @@ const failureColumns: DataTableColumn<{
     key: 'status',
     header: 'Status',
     cell: (f) => (
-      <StatusBadge variant={deliveryStatusTone(f.status)}>{STATUS_LABEL[f.status] ?? f.status}</StatusBadge>
+      <StatusBadge variant={deliveryStatusTone(f.status)}>
+        {STATUS_LABEL[f.status] ?? f.status}
+      </StatusBadge>
     ),
   },
-  { key: 'phone', header: 'Nomor', cell: (f) => f.phone, className: 'font-mono text-xs' },
+  {
+    key: 'phone',
+    header: 'Nomor',
+    cell: (f) => f.phone,
+    className: 'font-mono text-xs',
+  },
   { key: 'reminderId', header: 'Reminder', cell: (f) => f.reminderId },
-  { key: 'reason', header: 'Alasan', cell: (f) => f.lastError || f.skipReason || '—' },
-];
+  {
+    key: 'reason',
+    header: 'Alasan',
+    cell: (f) => f.lastError || f.skipReason || '—',
+  },
+]

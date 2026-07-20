@@ -1,34 +1,36 @@
-import { Button } from '@bpsprovkaltara/design-system';
+import { Button } from '@bpsprovkaltara/design-system'
 
 type CursorProps = {
-  mode: 'cursor';
-  busy?: boolean;
-  hasMore: boolean;
-  onLoadMore: () => void;
-  showingCount: number;
-  loadLabel?: string;
-};
+  mode: 'cursor'
+  busy?: boolean
+  hasMore: boolean
+  onLoadMore: () => void
+  showingCount: number
+  loadLabel?: string
+}
 
-type OffsetProps = {
-  mode: 'offset';
-  busy?: boolean;
-  skip: number;
-  take: number;
-  currentCount: number;
-  onPrev: () => void;
-  onNext: () => void;
-  hasNextOverride?: boolean;
-};
+type IncrementalProps = {
+  mode: 'incremental'
+  busy?: boolean
+  skip: number
+  take: number
+  currentCount: number
+  onPrev: () => void
+  onNext: () => void
+  hasNextOverride?: boolean
+}
 
-export type DataTablePagerProps = CursorProps | OffsetProps;
+export type DataTablePagerProps = CursorProps | IncrementalProps
 
 export function DataTablePager(props: DataTablePagerProps) {
   if (props.mode === 'cursor') {
-    const { busy, hasMore, onLoadMore, showingCount, loadLabel } = props;
+    const { busy, hasMore, onLoadMore, showingCount, loadLabel } = props
     return (
       <div className="dt-pager">
         <span className="dt-pager__info">
-          {showingCount > 0 ? `Menampilkan ${showingCount} baris` : 'Tidak ada data'}
+          {showingCount > 0
+            ? `Menampilkan ${showingCount} baris`
+            : 'Tidak ada data'}
         </span>
         <Button
           type="button"
@@ -40,14 +42,15 @@ export function DataTablePager(props: DataTablePagerProps) {
           {loadLabel ?? 'Muat lebih banyak'}
         </Button>
       </div>
-    );
+    )
   }
 
-  const { busy, skip, take, currentCount, onPrev, onNext, hasNextOverride } = props;
-  const from = currentCount > 0 ? skip + 1 : 0;
-  const to = skip + currentCount;
-  const canPrev = skip > 0;
-  const canNext = hasNextOverride ?? currentCount >= take;
+  const { busy, skip, take, currentCount, onPrev, onNext, hasNextOverride } =
+    props
+  const from = currentCount > 0 ? skip + 1 : 0
+  const to = skip + currentCount
+  const canPrev = skip > 0
+  const canNext = hasNextOverride ?? currentCount >= take
 
   return (
     <div className="dt-pager">
@@ -75,5 +78,5 @@ export function DataTablePager(props: DataTablePagerProps) {
         </Button>
       </div>
     </div>
-  );
+  )
 }

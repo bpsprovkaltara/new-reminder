@@ -1,4 +1,5 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import { Toaster, TooltipProvider } from '@bpsprovkaltara/design-system'
 import appCss from '../styles.css?url'
 
 export const Route = createRootRoute({
@@ -20,8 +21,11 @@ function RootDocument({ children }: { children: React.ReactNode }) {
         <HeadContent />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
-        {children}
-        <Scripts />
+        <TooltipProvider>
+          {children}
+          <Toaster />
+          <Scripts />
+        </TooltipProvider>
       </body>
     </html>
   )

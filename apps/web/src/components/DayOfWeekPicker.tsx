@@ -1,18 +1,30 @@
-import { Button } from '@bpsprovkaltara/design-system';
+import { Button } from '@bpsprovkaltara/design-system'
 
-export const DAY_LABELS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'] as const;
+export const DAY_LABELS = [
+  'Min',
+  'Sen',
+  'Sel',
+  'Rab',
+  'Kam',
+  'Jum',
+  'Sab',
+] as const
 
 export function DayOfWeekPicker({
   value,
   onChange,
   disabled = false,
 }: {
-  value: number[];
-  onChange: (next: number[]) => void;
-  disabled?: boolean;
+  value: number[]
+  onChange: (next: number[]) => void
+  disabled?: boolean
 }) {
   function toggleDay(d: number) {
-    onChange(value.includes(d) ? value.filter((x) => x !== d) : [...value, d].sort((a, b) => a - b));
+    onChange(
+      value.includes(d)
+        ? value.filter((x) => x !== d)
+        : [...value, d].sort((a, b) => a - b),
+    )
   }
 
   return (
@@ -30,5 +42,5 @@ export function DayOfWeekPicker({
         </Button>
       ))}
     </div>
-  );
+  )
 }

@@ -1,10 +1,18 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  
+  useCallback,
+  useEffect,
+  useMemo,
+  useState
+} from 'react'
+import type {FormEvent} from 'react';
 import {
   DataStatePanel,
   PageHeader,
   Button,
   Card,
   CardContent,
+  ConfirmDialog,
   Input,
   Label,
   Sheet,
@@ -14,64 +22,64 @@ import {
   SheetTrigger,
   StatusBadge,
   useToast,
-} from '@bpsprovkaltara/design-system';
-import { Plus } from 'lucide-react';
-import { api } from '../api';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '../components/data-table';
-import { RefreshButton } from '../components/RefreshButton';
-import { RowActionDelete } from '../components/row-actions';
+} from '@bpsprovkaltara/design-system'
+import { Plus } from 'lucide-react'
+import { api } from '../api'
+import { DataTable  } from '../components/data-table'
+import type {DataTableColumn} from '../components/data-table';
+import { RefreshButton } from '../components/RefreshButton'
+import { RowActionDelete } from '../components/row-actions'
 
 type LeaveRow = {
-  id: number;
-  phone: string;
-  start_date: string;
-  end_date: string;
-  reason: string;
-  status: string;
-};
+  id: number
+  phone: string
+  start_date: string
+  end_date: string
+  reason: string
+  status: string
+}
 
 function leaveTone(status: string) {
-  if (status === 'approved') return 'approved' as const;
-  if (status === 'cancelled') return 'destructive' as const;
-  return 'pending' as const;
+  if (status === 'approved') return 'approved' as const
+  if (status === 'cancelled') return 'destructive' as const
+  return 'pending' as const
 }
 
 export function LeavesPage() {
-  const [rows, setRows] = useState<LeaveRow[]>([]);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [phone, setPhone] = useState('');
-  const [startDate, setStartDate] = useState('');
-  const [endDate, setEndDate] = useState('');
-  const [reason, setReason] = useState('Cuti');
-  const [cancelTarget, setCancelTarget] = useState<LeaveRow | null>(null);
-  const [cancelBusy, setCancelBusy] = useState(false);
-  const { toast } = useToast();
+  const [rows, setRows] = useState<LeaveRow[]>([])
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [phone, setPhone] = useState('')
+  const [startDate, setStartDate] = useState('')
+  const [endDate, setEndDate] = useState('')
+  const [reason, setReason] = useState('Cuti')
+  const [cancelTarget, setCancelTarget] = useState<LeaveRow | null>(null)
+  const [cancelBusy, setCancelBusy] = useState(false)
+  const { toast } = useToast()
 
   const load = useCallback(async () => {
-    setBusy(true);
-    setError(null);
+    setBusy(true)
+    setError(null)
     try {
-      const res = await api<{ leaves: LeaveRow[] }>('/api/v1/leaves?take=100');
-      setRows(res.leaves);
+      const res = await api<{ leaves: LeaveRow[] }>('/api/v1/leaves?take=100')
+      setRows(res.leaves)
     } catch (e) {
-      setRows([]);
-      setError(e instanceof Error ? e.message : String(e));
+      setRows([])
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  }, []);
+  }, [])
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void load()
+  }, [load])
 
   async function onCreate(e: FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError(null);
+    e.preventDefault()
+    setBusy(true)
+    setError(null)
     try {
       await api('/api/v1/leaves', {
         method: 'POST',
@@ -81,39 +89,47 @@ export function LeavesPage() {
           endDate: endDate.trim(),
           reason: reason.trim() || 'Cuti',
         }),
-      });
-      setPhone('');
-      setStartDate('');
-      setEndDate('');
-      setReason('Cuti');
-      setSheetOpen(false);
-      toast({ title: 'Cuti ditambahkan.' });
-      await load();
+      })
+      setPhone('')
+      setStartDate('')
+      setEndDate('')
+      setReason('Cuti')
+      setSheetOpen(false)
+      toast({ title: 'Cuti ditambahkan.' })
+      await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
   }
 
   async function confirmCancel() {
-    if (!cancelTarget) return;
-    setCancelBusy(true);
+    if (!cancelTarget) return
+    setCancelBusy(true)
     try {
-      await api(`/api/v1/leaves/${cancelTarget.id}/cancel`, { method: 'POST', body: '{}' });
-      setCancelTarget(null);
-      toast({ title: 'Cuti dibatalkan.' });
-      await load();
+      await api(`/api/v1/leaves/${cancelTarget.id}/cancel`, {
+        method: 'POST',
+        body: '{}',
+      })
+      setCancelTarget(null)
+      toast({ title: 'Cuti dibatalkan.' })
+      await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setCancelBusy(false);
+      setCancelBusy(false)
     }
   }
 
   const columns: DataTableColumn<LeaveRow>[] = useMemo(
     () => [
-      { key: 'phone', header: 'Nomor', cell: (l) => l.phone, className: 'font-mono text-xs' },
+      {
+        key: 'phone',
+        header: 'Nomor',
+        cell: (l) => l.phone,
+        className: 'font-mono text-xs',
+      },
       {
         key: 'range',
         header: 'Periode',
@@ -124,11 +140,13 @@ export function LeavesPage() {
       {
         key: 'status',
         header: 'Status',
-        cell: (l) => <StatusBadge variant={leaveTone(l.status)}>{l.status}</StatusBadge>,
+        cell: (l) => (
+          <StatusBadge variant={leaveTone(l.status)}>{l.status}</StatusBadge>
+        ),
       },
     ],
     [],
-  );
+  )
 
   return (
     <div className="space-y-6">
@@ -147,25 +165,48 @@ export function LeavesPage() {
               <SheetHeader>
                 <SheetTitle>Tambah cuti</SheetTitle>
               </SheetHeader>
-              <form className="mt-4 space-y-4" onSubmit={(e) => void onCreate(e)}>
-                {error && sheetOpen ? <p className="text-sm text-destructive">{error}</p> : null}
+              <form
+                className="mt-4 space-y-4"
+                onSubmit={(e) => void onCreate(e)}
+              >
+                {error && sheetOpen ? (
+                  <p className="text-sm text-destructive">{error}</p>
+                ) : null}
                 <div className="space-y-2">
                   <Label>Nomor WhatsApp</Label>
-                  <Input type="tel" value={phone} onChange={(ev) => setPhone(ev.target.value)} required />
+                  <Input
+                    type="tel"
+                    value={phone}
+                    onChange={(ev) => setPhone(ev.target.value)}
+                    required
+                  />
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>Mulai</Label>
-                    <Input value={startDate} onChange={(ev) => setStartDate(ev.target.value)} required pattern="\d{4}-\d{2}-\d{2}" />
+                    <Input
+                      value={startDate}
+                      onChange={(ev) => setStartDate(ev.target.value)}
+                      required
+                      pattern="\d{4}-\d{2}-\d{2}"
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label>Selesai</Label>
-                    <Input value={endDate} onChange={(ev) => setEndDate(ev.target.value)} required pattern="\d{4}-\d{2}-\d{2}" />
+                    <Input
+                      value={endDate}
+                      onChange={(ev) => setEndDate(ev.target.value)}
+                      required
+                      pattern="\d{4}-\d{2}-\d{2}"
+                    />
                   </div>
                 </div>
                 <div className="space-y-2">
                   <Label>Alasan</Label>
-                  <Input value={reason} onChange={(ev) => setReason(ev.target.value)} />
+                  <Input
+                    value={reason}
+                    onChange={(ev) => setReason(ev.target.value)}
+                  />
                 </div>
                 <Button type="submit" disabled={busy}>
                   Simpan
@@ -179,11 +220,16 @@ export function LeavesPage() {
       <div className="flex justify-end">
         <RefreshButton onClick={() => void load()} busy={busy} />
       </div>
-      {error && !sheetOpen ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error && !sheetOpen ? (
+        <p className="text-sm text-destructive">{error}</p>
+      ) : null}
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <DataStatePanel state={busy && rows.length === 0 ? 'loading' : 'ready'} title="">
+          <DataStatePanel
+            state={busy && rows.length === 0 ? 'loading' : 'ready'}
+            title=""
+          >
             <DataTable
               columns={columns}
               rows={rows}
@@ -191,7 +237,11 @@ export function LeavesPage() {
               getRowKey={(l) => String(l.id)}
               rowActions={(l) =>
                 l.status === 'cancelled' ? null : (
-                  <RowActionDelete onClick={() => setCancelTarget(l)} disabled={busy} label="Batalkan cuti" />
+                  <RowActionDelete
+                    onClick={() => setCancelTarget(l)}
+                    disabled={busy}
+                    label="Batalkan cuti"
+                  />
                 )
               }
             />
@@ -206,15 +256,17 @@ export function LeavesPage() {
           cancelTarget ? (
             <>
               Cuti <strong className="font-mono">{cancelTarget.phone}</strong> (
-              {cancelTarget.start_date} → {cancelTarget.end_date}) akan dibatalkan.
+              {cancelTarget.start_date} → {cancelTarget.end_date}) akan
+              dibatalkan.
             </>
           ) : null
         }
         confirmLabel="Batalkan"
         busy={cancelBusy}
-        onConfirm={() => void confirmCancel()}
+        showReason={false}
+        onConfirm={confirmCancel}
         onCancel={() => (!cancelBusy ? setCancelTarget(null) : undefined)}
       />
     </div>
-  );
+  )
 }

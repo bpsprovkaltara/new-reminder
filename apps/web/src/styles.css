@@ -1,6 +1,6 @@
-@import "tailwindcss";
-@import "@bpsprovkaltara/design-system/tokens.css";
-@import "@bpsprovkaltara/design-system/fonts.css";
+@import 'tailwindcss';
+@import '@bpsprovkaltara/design-system/tokens.css';
+@import '@bpsprovkaltara/design-system/fonts.css';
 /* Hoisted to repo root node_modules (npm workspaces) — not apps/web/node_modules */
 @source "../../../node_modules/@bpsprovkaltara/design-system/dist";
 
@@ -17,15 +17,6 @@
 }
 
 @layer components {
-  /**
-   * Authenticated dashboard: sidebar + main share one surface on md+.
-   * Collapse state is mirrored from React on `.dashboard-shell--sidebar-*`.
-   */
-  .dashboard-shell--sidebar-expanded .dashboard-shell__main,
-  .dashboard-shell--sidebar-collapsed .dashboard-shell__main {
-    @apply md:border-l md:border-border/40;
-  }
-
   .dt-header {
     @apply sticky top-0 z-10 border-b border-border bg-muted text-xs font-semibold uppercase tracking-wide text-muted-foreground;
   }
@@ -74,21 +65,6 @@
     @apply overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm;
   }
 
-  .dashboard-shell__sidebar {
-    transition: width 300ms ease-in-out;
-  }
-
-  .dashboard-shell__sidebar .dashboard-sidebar__nav {
-    @apply flex w-full flex-col items-stretch;
-  }
-
-  .dashboard-shell__sidebar .dashboard-sidebar__group {
-    @apply flex w-full flex-col gap-0.5;
-  }
-
-  .dashboard-shell__sidebar .dashboard-sidebar__item {
-    @apply w-full;
-  }
 }
 
 /**
@@ -112,10 +88,5 @@
   *::after {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
-  }
-
-  /* Sidebar width transition stays at 300ms for clear layout feedback. */
-  .dashboard-shell__sidebar {
-    transition-duration: 300ms !important;
   }
 }

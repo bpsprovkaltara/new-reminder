@@ -1,10 +1,18 @@
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  
+  useCallback,
+  useEffect,
+  useMemo,
+  useState
+} from 'react'
+import type {FormEvent} from 'react';
 import {
   DataStatePanel,
   PageHeader,
   Button,
   Card,
   CardContent,
+  ConfirmDialog,
   Input,
   Label,
   Sheet,
@@ -12,43 +20,49 @@ import {
   SheetHeader,
   SheetTitle,
   SheetTrigger,
+  TablePagination,
   useToast,
-} from '@bpsprovkaltara/design-system';
-import { Plus } from 'lucide-react';
-import { api } from '../api';
-import { ConfirmDialog } from '../components/ConfirmDialog';
-import { DataTable, type DataTableColumn } from '../components/data-table';
-import { DataTablePager } from '../components/data-table-pager';
-import { RefreshButton } from '../components/RefreshButton';
-import { RowActionDelete, RowActionDetail } from '../components/row-actions';
+} from '@bpsprovkaltara/design-system'
+import { Plus } from 'lucide-react'
+import { api } from '../api'
+import { DataTable  } from '../components/data-table'
+import type {DataTableColumn} from '../components/data-table';
+import { RefreshButton } from '../components/RefreshButton'
+import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 10
 
 export type TeamRow = {
-  id: string;
-  name: string;
-  member_count?: number;
-};
+  id: string
+  name: string
+  member_count?: number
+}
 
-export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) {
-  const [rows, setRows] = useState<TeamRow[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [sheetOpen, setSheetOpen] = useState(false);
-  const [newId, setNewId] = useState('');
-  const [newName, setNewName] = useState('');
-  const [idTouched, setIdTouched] = useState(false);
-  const [page, setPage] = useState(0);
-  const [deleteTarget, setDeleteTarget] = useState<TeamRow | null>(null);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const { toast } = useToast();
+export function TeamsPage({
+  onOpenTeam,
+}: {
+  onOpenTeam: (id: string) => void
+}) {
+  const [rows, setRows] = useState<TeamRow[]>([])
+  const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [sheetOpen, setSheetOpen] = useState(false)
+  const [newId, setNewId] = useState('')
+  const [newName, setNewName] = useState('')
+  const [idTouched, setIdTouched] = useState(false)
+  const [page, setPage] = useState(0)
+  const [deleteTarget, setDeleteTarget] = useState<TeamRow | null>(null)
+  const [deleteBusy, setDeleteBusy] = useState(false)
+  const { toast } = useToast()
 
   useEffect(() => {
-    setPage(0);
-  }, [rows]);
+    setPage(0)
+  }, [rows])
 
-  const usePager = rows.length > PAGE_SIZE;
-  const pageRows = usePager ? rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE) : rows;
+  const usePager = rows.length > PAGE_SIZE
+  const pageRows = usePager
+    ? rows.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE)
+    : rows
 
   const columns: DataTableColumn<TeamRow>[] = useMemo(
     () => [
@@ -56,17 +70,27 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
         key: 'id',
         header: 'ID',
         cell: (t) => (
-          <Button type="button" variant="link" className="h-auto p-0" onClick={() => onOpenTeam(t.id)}>
+          <Button
+            type="button"
+            variant="link"
+            className="h-auto p-0"
+            onClick={() => onOpenTeam(t.id)}
+          >
             {t.id}
           </Button>
         ),
         className: 'font-mono text-xs',
       },
       { key: 'name', header: 'Nama', cell: (t) => t.name },
-      { key: 'member_count', header: 'Anggota', cell: (t) => t.member_count ?? 0, align: 'right' },
+      {
+        key: 'member_count',
+        header: 'Anggota',
+        cell: (t) => t.member_count ?? 0,
+        align: 'right',
+      },
     ],
     [onOpenTeam],
-  );
+  )
 
   function slugify(input: string): string {
     return input
@@ -76,74 +100,78 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
       .replace(/[^a-z0-9_-]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .replace(/-{2,}/g, '-')
-      .slice(0, 64);
+      .slice(0, 64)
   }
 
   const load = useCallback(async () => {
-    setBusy(true);
-    setError(null);
+    setBusy(true)
+    setError(null)
     try {
-      const res = await api<{ teams: TeamRow[] }>('/api/v1/teams');
-      setRows(res.teams);
+      const res = await api<{ teams: TeamRow[] }>('/api/v1/teams')
+      setRows(res.teams)
     } catch (e) {
-      setRows([]);
-      setError(e instanceof Error ? e.message : String(e));
+      setRows([])
+      setError(e instanceof Error ? e.message : String(e))
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
-  }, []);
+  }, [])
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    void load()
+  }, [load])
 
   async function onCreate(e: FormEvent) {
-    e.preventDefault();
-    const id = slugify(newId.trim() || newName.trim());
-    const name = newName.trim();
+    e.preventDefault()
+    const id = slugify(newId.trim() || newName.trim())
+    const name = newName.trim()
     if (!id) {
-      setError('ID tim tidak valid setelah dinormalisasi. Gunakan huruf, angka, "-" atau "_".');
-      return;
+      setError(
+        'ID tim tidak valid setelah dinormalisasi. Gunakan huruf, angka, "-" atau "_".',
+      )
+      return
     }
-    if (!name) return;
+    if (!name) return
     if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) {
-      setError(`ID hasil "${id}" tidak valid. Coba ID lain.`);
-      return;
+      setError(`ID hasil "${id}" tidak valid. Coba ID lain.`)
+      return
     }
-    setBusy(true);
-    setError(null);
+    setBusy(true)
+    setError(null)
     try {
       await api('/api/v1/teams', {
         method: 'POST',
         body: JSON.stringify({ id, name }),
-      });
-      setNewId('');
-      setNewName('');
-      setIdTouched(false);
-      setSheetOpen(false);
-      toast({ title: 'Tim dibuat.' });
-      await load();
-      onOpenTeam(id);
+      })
+      setNewId('')
+      setNewName('')
+      setIdTouched(false)
+      setSheetOpen(false)
+      toast({ title: 'Tim dibuat.' })
+      await load()
+      onOpenTeam(id)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setBusy(false);
+      setBusy(false)
     }
   }
 
   async function confirmDelete() {
-    if (!deleteTarget) return;
-    setDeleteBusy(true);
-    setError(null);
+    if (!deleteTarget) return
+    setDeleteBusy(true)
+    setError(null)
     try {
-      await api(`/api/v1/teams/${encodeURIComponent(deleteTarget.id)}`, { method: 'DELETE' });
-      setDeleteTarget(null);
-      toast({ title: 'Tim dihapus.' });
-      await load();
+      await api(`/api/v1/teams/${encodeURIComponent(deleteTarget.id)}`, {
+        method: 'DELETE',
+      })
+      setDeleteTarget(null)
+      toast({ title: 'Tim dihapus.' })
+      await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(err instanceof Error ? err.message : String(err))
     } finally {
-      setDeleteBusy(false);
+      setDeleteBusy(false)
     }
   }
 
@@ -164,15 +192,20 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
               <SheetHeader>
                 <SheetTitle>Buat tim baru</SheetTitle>
               </SheetHeader>
-              <form className="mt-4 space-y-4" onSubmit={(e) => void onCreate(e)}>
-                {error ? <p className="text-sm text-destructive">{error}</p> : null}
+              <form
+                className="mt-4 space-y-4"
+                onSubmit={(e) => void onCreate(e)}
+              >
+                {error ? (
+                  <p className="text-sm text-destructive">{error}</p>
+                ) : null}
                 <div className="space-y-2">
                   <Label>Nama</Label>
                   <Input
                     value={newName}
                     onChange={(ev) => {
-                      setNewName(ev.target.value);
-                      if (!idTouched) setNewId(slugify(ev.target.value));
+                      setNewName(ev.target.value)
+                      if (!idTouched) setNewId(slugify(ev.target.value))
                     }}
                     placeholder="Tim Kerja A"
                     required
@@ -183,13 +216,14 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
                   <Input
                     value={newId}
                     onChange={(ev) => {
-                      setIdTouched(true);
-                      setNewId(slugify(ev.target.value));
+                      setIdTouched(true)
+                      setNewId(slugify(ev.target.value))
                     }}
                     placeholder="tim-kerja-a"
                   />
                   <p className="text-xs text-muted-foreground">
-                    Huruf kecil, angka, &quot;-&quot;, atau &quot;_&quot;. Maks 64 karakter.
+                    Huruf kecil, angka, &quot;-&quot;, atau &quot;_&quot;. Maks
+                    64 karakter.
                   </p>
                 </div>
                 <Button type="submit" disabled={busy}>
@@ -209,7 +243,10 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
-          <DataStatePanel state={busy && rows.length === 0 ? 'loading' : 'ready'} title="">
+          <DataStatePanel
+            state={busy && rows.length === 0 ? 'loading' : 'ready'}
+            title=""
+          >
             <DataTable<TeamRow>
               columns={columns}
               rows={pageRows}
@@ -218,21 +255,16 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
               rowActions={(t) => (
                 <>
                   <RowActionDetail onClick={() => onOpenTeam(t.id)} />
-                  <RowActionDelete onClick={() => setDeleteTarget(t)} disabled={busy} label="Hapus tim" />
+                  <RowActionDelete
+                    onClick={() => setDeleteTarget(t)}
+                    disabled={busy}
+                    label="Hapus tim"
+                  />
                 </>
               )}
               footer={
                 usePager ? (
-                  <DataTablePager
-                    mode="offset"
-                    busy={busy}
-                    skip={page * PAGE_SIZE}
-                    take={PAGE_SIZE}
-                    currentCount={pageRows.length}
-                    hasNextOverride={(page + 1) * PAGE_SIZE < rows.length}
-                    onPrev={() => setPage((p) => Math.max(0, p - 1))}
-                    onNext={() => setPage((p) => p + 1)}
-                  />
+                  <TablePagination page={page + 1} pageSize={PAGE_SIZE} total={rows.length} onPageChange={(next) => setPage(next - 1)} />
                 ) : null
               }
             />
@@ -246,15 +278,17 @@ export function TeamsPage({ onOpenTeam }: { onOpenTeam: (id: string) => void }) 
         description={
           deleteTarget ? (
             <>
-              Tim <strong>{deleteTarget.name}</strong> akan dihapus. Anggota akan dilepas dari tim ini.
+              Tim <strong>{deleteTarget.name}</strong> akan dihapus. Anggota
+              akan dilepas dari tim ini.
             </>
           ) : null
         }
         confirmLabel="Hapus"
         busy={deleteBusy}
-        onConfirm={() => void confirmDelete()}
+        showReason={false}
+        onConfirm={confirmDelete}
         onCancel={() => (!deleteBusy ? setDeleteTarget(null) : undefined)}
       />
     </div>
-  );
+  )
 }

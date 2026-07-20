@@ -1,5 +1,5 @@
-import { Button, cn } from '@bpsprovkaltara/design-system';
-import { RefreshCcw } from 'lucide-react';
+import { Button, cn } from '@bpsprovkaltara/design-system'
+import { RefreshCcw } from 'lucide-react'
 
 export function RefreshButton({
   onClick,
@@ -8,11 +8,11 @@ export function RefreshButton({
   iconOnly = false,
   className,
 }: {
-  onClick: () => void;
-  busy?: boolean;
-  label?: string;
-  iconOnly?: boolean;
-  className?: string;
+  onClick: () => void
+  busy?: boolean
+  label?: string
+  iconOnly?: boolean
+  className?: string
 }) {
   return (
     <Button
@@ -24,8 +24,13 @@ export function RefreshButton({
       aria-label={label}
       className={className}
     >
-      <RefreshCcw className={cn(iconOnly ? 'h-4 w-4' : 'mr-2 h-4 w-4', busy && 'animate-spin')} />
+      <RefreshCcw
+        className={cn(
+          iconOnly ? 'h-4 w-4' : 'mr-2 h-4 w-4',
+          busy && 'animate-spin',
+        )}
+      />
       {iconOnly ? null : label}
     </Button>
-  );
+  )
 }

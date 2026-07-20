@@ -1,13 +1,17 @@
-import { Button } from '@bpsprovkaltara/design-system';
-import { Eye, Pencil, Trash2 } from 'lucide-react';
+import { Button } from '@bpsprovkaltara/design-system'
+import { Eye, Pencil, Trash2 } from 'lucide-react'
 
 type Props = {
-  onClick: () => void;
-  disabled?: boolean;
-  label?: string;
-};
+  onClick: () => void
+  disabled?: boolean
+  label?: string
+}
 
-export function RowActionDetail({ onClick, disabled, label = 'Detail' }: Props) {
+export function RowActionDetail({
+  onClick,
+  disabled,
+  label = 'Detail',
+}: Props) {
   return (
     <Button
       type="button"
@@ -21,7 +25,7 @@ export function RowActionDetail({ onClick, disabled, label = 'Detail' }: Props) 
     >
       <Eye className="h-4 w-4" />
     </Button>
-  );
+  )
 }
 
 export function RowActionEdit({ onClick, disabled, label = 'Edit' }: Props) {
@@ -38,7 +42,7 @@ export function RowActionEdit({ onClick, disabled, label = 'Edit' }: Props) {
     >
       <Pencil className="h-4 w-4" />
     </Button>
-  );
+  )
 }
 
 export function RowActionDelete({ onClick, disabled, label = 'Hapus' }: Props) {
@@ -55,5 +59,5 @@ export function RowActionDelete({ onClick, disabled, label = 'Hapus' }: Props) {
     >
       <Trash2 className="h-4 w-4" />
     </Button>
-  );
+  )
 }

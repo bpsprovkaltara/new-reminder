@@ -1,4 +1,5 @@
-import { Fragment, type ReactNode } from 'react';
+import { Fragment  } from 'react'
+import type {ReactNode} from 'react';
 import {
   EmptyState,
   Skeleton,
@@ -8,39 +9,39 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@bpsprovkaltara/design-system';
+} from '@bpsprovkaltara/design-system'
 
 export type DataTableColumn<T> = {
-  key: string;
-  header: ReactNode;
-  cell: (row: T, index: number) => ReactNode;
-  mobileLabel?: string;
-  className?: string;
-  headerClassName?: string;
-  hideOnMobile?: boolean;
-  align?: 'left' | 'right';
-};
+  key: string
+  header: ReactNode
+  cell: (row: T, index: number) => ReactNode
+  mobileLabel?: string
+  className?: string
+  headerClassName?: string
+  hideOnMobile?: boolean
+  align?: 'left' | 'right'
+}
 
 export type DataTableProps<T> = {
-  columns: DataTableColumn<T>[];
-  rows: T[];
-  getRowKey: (row: T, index: number) => string;
-  loading?: boolean;
-  empty?: ReactNode;
-  rowActions?: (row: T, index: number) => ReactNode;
-  onRowClick?: (row: T) => void;
-  footer?: ReactNode;
-  dense?: boolean;
-  caption?: string;
-};
+  columns: DataTableColumn<T>[]
+  rows: T[]
+  getRowKey: (row: T, index: number) => string
+  loading?: boolean
+  empty?: ReactNode
+  rowActions?: (row: T, index: number) => ReactNode
+  onRowClick?: (row: T) => void
+  footer?: ReactNode
+  dense?: boolean
+  caption?: string
+}
 
 function joinClasses(...parts: Array<string | undefined | false>) {
-  return parts.filter(Boolean).join(' ');
+  return parts.filter(Boolean).join(' ')
 }
 
 function headerLabel(node: ReactNode): string {
-  if (typeof node === 'string' || typeof node === 'number') return String(node);
-  return '';
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  return ''
 }
 
 export function DataTable<T>({
@@ -55,12 +56,12 @@ export function DataTable<T>({
   dense,
   caption,
 }: DataTableProps<T>) {
-  const cellPad = dense ? 'dt-cell--dense' : 'dt-cell';
-  const isEmpty = !loading && rows.length === 0;
-  const isInitialLoading = loading && rows.length === 0;
-  const totalDesktopCols = columns.length + (rowActions ? 1 : 0);
+  const cellPad = dense ? 'dt-cell--dense' : 'dt-cell'
+  const isEmpty = !loading && rows.length === 0
+  const isInitialLoading = loading && rows.length === 0
+  const totalDesktopCols = columns.length + (rowActions ? 1 : 0)
 
-  const emptyNode = empty ?? <EmptyState title="Tidak ada data." />;
+  const emptyNode = empty ?? <EmptyState title="Tidak ada data." />
 
   return (
     <div className="flex w-full flex-col">
@@ -82,7 +83,9 @@ export function DataTable<T>({
                     {col.header}
                   </TableHead>
                 ))}
-                {rowActions ? <TableHead className="dt-header text-right">Aksi</TableHead> : null}
+                {rowActions ? (
+                  <TableHead className="dt-header text-right">Aksi</TableHead>
+                ) : null}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -96,11 +99,14 @@ export function DataTable<T>({
                 </TableRow>
               ) : (
                 rows.map((row, idx) => {
-                  const clickable = Boolean(onRowClick);
+                  const clickable = Boolean(onRowClick)
                   return (
                     <TableRow
                       key={getRowKey(row, idx)}
-                      className={joinClasses('dt-row', clickable && 'dt-row--clickable')}
+                      className={joinClasses(
+                        'dt-row',
+                        clickable && 'dt-row--clickable',
+                      )}
                       onClick={clickable ? () => onRowClick!(row) : undefined}
                     >
                       {columns.map((col) => (
@@ -116,7 +122,9 @@ export function DataTable<T>({
                         </TableCell>
                       ))}
                       {rowActions ? (
-                        <TableCell className={joinClasses(cellPad, 'text-right')}>
+                        <TableCell
+                          className={joinClasses(cellPad, 'text-right')}
+                        >
                           <div
                             className="flex flex-wrap justify-end gap-2"
                             onClick={(e) => e.stopPropagation()}
@@ -126,7 +134,7 @@ export function DataTable<T>({
                         </TableCell>
                       ) : null}
                     </TableRow>
-                  );
+                  )
                 })
               )}
             </TableBody>
@@ -142,11 +150,14 @@ export function DataTable<T>({
         ) : (
           <ul className="space-y-2 p-3">
             {rows.map((row, idx) => {
-              const clickable = Boolean(onRowClick);
+              const clickable = Boolean(onRowClick)
               return (
                 <li
                   key={getRowKey(row, idx)}
-                  className={joinClasses('dt-card', clickable && 'dt-row--clickable')}
+                  className={joinClasses(
+                    'dt-card',
+                    clickable && 'dt-row--clickable',
+                  )}
                   onClick={clickable ? () => onRowClick!(row) : undefined}
                 >
                   <dl className="grid grid-cols-1 gap-y-1.5">
@@ -161,7 +172,9 @@ export function DataTable<T>({
                             <dd
                               className={joinClasses(
                                 'text-sm',
-                                col.align === 'right' ? 'text-right' : undefined,
+                                col.align === 'right'
+                                  ? 'text-right'
+                                  : undefined,
                                 col.className,
                               )}
                             >
@@ -180,7 +193,7 @@ export function DataTable<T>({
                     </div>
                   ) : null}
                 </li>
-              );
+              )
             })}
           </ul>
         )}
@@ -188,11 +201,17 @@ export function DataTable<T>({
 
       {footer ? <div className="dt-footer">{footer}</div> : null}
     </div>
-  );
+  )
 }
 
-function DesktopSkeletonRows({ cols, dense }: { cols: number; dense?: boolean }) {
-  const cellPad = dense ? 'dt-cell--dense' : 'dt-cell';
+function DesktopSkeletonRows({
+  cols,
+  dense,
+}: {
+  cols: number
+  dense?: boolean
+}) {
+  const cellPad = dense ? 'dt-cell--dense' : 'dt-cell'
   return (
     <>
       {Array.from({ length: 5 }).map((_, r) => (
@@ -205,7 +224,7 @@ function DesktopSkeletonRows({ cols, dense }: { cols: number; dense?: boolean })
         </TableRow>
       ))}
     </>
-  );
+  )
 }
 
 function MobileSkeletonCards({ cols }: { cols: number }) {
@@ -215,7 +234,10 @@ function MobileSkeletonCards({ cols }: { cols: number }) {
         <li key={i} className="dt-card">
           <div className="space-y-2">
             {Array.from({ length: Math.min(cols, 4) }).map((__, j) => (
-              <div key={j} className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3">
+              <div
+                key={j}
+                className="grid grid-cols-[6rem_minmax(0,1fr)] gap-3"
+              >
                 <Skeleton className="h-3 w-full" />
                 <Skeleton className="h-4 w-full" />
               </div>
@@ -224,5 +246,5 @@ function MobileSkeletonCards({ cols }: { cols: number }) {
         </li>
       ))}
     </ul>
-  );
+  )
 }
