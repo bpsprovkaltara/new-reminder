@@ -9,7 +9,7 @@ WhatsApp attendance reminder bot for BPS employees. Sends scheduled morning and 
 - BullMQ job queue with Redis-backed per-phone throttle
 - Delivery audit trail: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`
 - Fibonacci follow-up sequence: 5, 8, 13, 21, 34 … minutes after initial send
-- REST API (NestJS) + TanStack Start dashboard (`REMINDER_ROLE=web`)
+- REST API (Fastify) + TanStack Start dashboard (`REMINDER_ROLE=web`)
 - Work teams (`tim kerja`): kelompokkan pegawai M:N, reminder dapat menarget `all_active`, satu tim, atau daftar nomor kustom
 - Health endpoints (`/livez`, `/readyz`, `/health`) and Prometheus metrics (`/metrics`)
 - Four deployment roles: monolith, scheduler-only, worker-only, web-only
@@ -20,13 +20,13 @@ WhatsApp attendance reminder bot for BPS employees. Sends scheduled morning and 
 
 | Package | Purpose |
 | --- | --- |
-| `@nestjs/core` ^11 | Application framework (web / scheduler / worker / all) |
+| `fastify` ^5.8.5 | HTTP framework (web / scheduler / worker / all) |
 | `@tanstack/react-start` | Dashboard UI (file routes + Vite) |
 | `@whiskeysockets/baileys` ^7.0.0-rc.9 | WhatsApp Web protocol |
 | `@prisma/client` / `prisma` ^6.19.0 | PostgreSQL ORM |
 | `bullmq` ^5.34.5 | Redis-backed job queue |
 | `ioredis` ^5.4.2 | Redis client |
-| `@nestjs/platform-fastify` | HTTP adapter for Nest (API) |
+| `@fastify/cookie` / `@fastify/rate-limit` / `@fastify/static` | Cookies, rate limiting, SPA assets |
 | `jsonwebtoken` ^9.0.3 + `argon2` ^0.44.0 | Admin auth |
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
@@ -93,7 +93,7 @@ npm run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 # Build API + dashboard
 npm run build
 
-# Dev: Nest API (port 3000) + Start UI (port 5173, proxies /api)
+# Dev: Fastify API (port 3000) + Start UI (port 5173, proxies /api)
 npm run dev:stack
 # Open http://localhost:5173
 ```
@@ -153,14 +153,14 @@ For **Coolify** (or any external Postgres/Redis), use [`docker-compose.coolify.y
 
 | Script | Description |
 | --- | --- |
-| `npm run dev` | Nest monolith (`REMINDER_ROLE=all`, watch) |
-| `npm run dev:api` | Nest web API watch |
+| `npm run dev` | Monolith (`REMINDER_ROLE=all`, watch) |
+| `npm run dev:api` | Web API watch |
 | `npm run dev:web` | TanStack Start UI (proxies `/api` → API) |
 | `npm run dev:stack` | API + Start concurrently |
-| `npm run start` | Production Nest monolith |
+| `npm run start` | Production monolith |
 | `npm run start:scheduler` | Scheduler role |
 | `npm run start:worker` | Worker role (Baileys + queue) |
-| `npm run start:web` | Web role (Nest API; Docker also runs Start + proxy) |
+| `npm run start:web` | Web role (Fastify REST API + serves the SPA build) |
 | `npm run build` | Build `apps/api` + `apps/web` |
 | `npm run lint` | Type-check API |
 | `npm run users:import -- <csv>` | Bulk import employees from CSV |
@@ -237,7 +237,7 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `WEB_JWT_REFRESH_SECRET` | **yes** (web) | — | JWT refresh token secret (≥32 chars in production) |
 | `WEB_ACCESS_TOKEN_TTL_SECONDS` | | `900` | Access token TTL (15 minutes) |
 | `WEB_REFRESH_TOKEN_TTL_SECONDS` | | `604800` | Refresh token TTL (7 days) |
-| `WEB_DASHBOARD_STATIC_DIR` | | `dashboard/dist` | Absolute path to built SPA |
+| `WEB_DASHBOARD_STATIC_DIR` | | `apps/web/.output/public` | Absolute path to built SPA |
 | `WEB_COOKIE_SECURE` | | `false` | Set `true` in production (HTTPS) |
 | `WEB_TRUST_PROXY` | | `false` | Set `true` behind a reverse proxy |
 | `WEB_LOGIN_RATE_MAX` | | `20` | Max login attempts per IP per window |

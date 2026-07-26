@@ -42,10 +42,11 @@ COPY prisma ./prisma
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
-COPY --from=builder /app/apps/web/.output ./apps/web/.output
-COPY --from=builder /app/apps/web/package.json ./apps/web/package.json
+# Fastify serves this directory as the static SPA (registerStaticRoutes) —
+# .output/server (the nitro SSR/prerender server) is build-time only and
+# never runs in production, so it doesn't need to ship.
+COPY --from=builder /app/apps/web/.output/public ./apps/web/.output/public
 COPY scripts/docker-entrypoint.sh /docker-entrypoint.sh
-COPY scripts/web-proxy.cjs /app/scripts/web-proxy.cjs
 RUN chmod +x /docker-entrypoint.sh
 
 RUN npx prisma generate
