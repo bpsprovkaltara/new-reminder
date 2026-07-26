@@ -80,8 +80,9 @@ class ErrorBoundary extends Component<
             <AlertDescription>
               <pre className="mt-2 overflow-x-auto whitespace-pre-wrap break-all font-mono text-xs">
                 {this.state.error.message}
-                {'\n\n'}
-                {this.state.error.stack}
+                {import.meta.env.DEV && this.state.error.stack
+                  ? `\n\n${this.state.error.stack}`
+                  : null}
               </pre>
             </AlertDescription>
           </Alert>

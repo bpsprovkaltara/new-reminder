@@ -14,11 +14,25 @@ import {
   requireAuth,
 } from '../auth';
 
+// Kicked off once at module load (not awaited here — top-level await isn't
+// available under CommonJS) so an unknown-email login still pays the same
+// argon2.verify() cost as a real one instead of short-circuiting, which
+// would otherwise leak via response timing which emails are registered.
+const dummyPasswordHash: Promise<string> = argon2.hash(
+  randomBytes(32).toString('hex'),
+);
 
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/api/v1/auth/login',
-    { config: { rateLimit: { max: env.WEB_LOGIN_RATE_MAX, timeWindow: env.WEB_LOGIN_RATE_TIME_WINDOW_MS } } },
+    {
+      config: {
+        rateLimit: {
+          max: env.WEB_LOGIN_RATE_MAX,
+          timeWindow: env.WEB_LOGIN_RATE_TIME_WINDOW_MS,
+        },
+      },
+    },
     async (req, reply) => {
       const body = req.body as { email?: string; password?: string };
       if (!body?.email || !body?.password) {
@@ -26,12 +40,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
         return;
       }
       const user = await db.findAdminUserByEmail(body.email);
-      if (!user) {
-        reply.code(401).send({ error: 'invalid_credentials' });
-        return;
-      }
-      const ok = await argon2.verify(user.passwordHash, body.password);
-      if (!ok) {
+      const hashToVerify = user ? user.passwordHash : await dummyPasswordHash;
+      const ok = await argon2.verify(hashToVerify, body.password);
+      if (!user || !ok) {
         reply.code(401).send({ error: 'invalid_credentials' });
         return;
       }
@@ -39,7 +50,9 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       const refreshHash = hashToken(refreshRaw);
       const familyId = randomUUID();
       const tokenId = randomUUID();
-      const exp = new Date(Date.now() + env.WEB_REFRESH_TOKEN_TTL_SECONDS * 1000);
+      const exp = new Date(
+        Date.now() + env.WEB_REFRESH_TOKEN_TTL_SECONDS * 1000,
+      );
       await db.createAdminRefreshToken({
         id: tokenId,
         adminUserId: user.id,
@@ -93,20 +106,32 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       reply.code(401).send({ error: 'invalid_admin' });
       return;
     }
-    await db.markAdminRefreshRotated(anyRow.id);
     const refreshRaw = randomBytes(32).toString('hex');
     const refreshHash = hashToken(refreshRaw);
     const tokenId = randomUUID();
     const exp = new Date(Date.now() + env.WEB_REFRESH_TOKEN_TTL_SECONDS * 1000);
-    await db.createAdminRefreshToken({
-      id: tokenId,
-      adminUserId: admin.id,
-      tokenHash: refreshHash,
-      familyId: anyRow.familyId,
-      expiresAt: exp,
-      userAgentHash: null,
-      ipHash: null,
+    // Atomic: mark-rotated + create-new-token run in one Prisma transaction with a
+    // conditional WHERE (revokedAt: null), so two parallel refreshes on the same
+    // token can't both succeed — the loser's update affects 0 rows and rotate()
+    // returns false instead of minting a second valid token for the same family.
+    const rotated = await db.rotateAdminRefreshToken({
+      oldTokenId: anyRow.id,
+      newToken: {
+        id: tokenId,
+        adminUserId: admin.id,
+        tokenHash: refreshHash,
+        familyId: anyRow.familyId,
+        expiresAt: exp,
+        userAgentHash: null,
+        ipHash: null,
+      },
     });
+    if (!rotated) {
+      await db.revokeAdminRefreshFamily(anyRow.familyId);
+      clearAuthCookies(reply);
+      reply.code(401).send({ error: 'refresh_reuse' });
+      return;
+    }
     const csrf = randomBytes(16).toString('hex');
     const access = signAccess(admin.id, admin.email);
     setAuthCookies(reply, access, refreshRaw, csrf);

@@ -20,7 +20,9 @@ export async function countAdminUsers() {
   return adminUserRepo.countAdmins(p());
 }
 
-export async function createAdminRefreshToken(params: Parameters<typeof adminRefreshRepo.createToken>[1]) {
+export async function createAdminRefreshToken(
+  params: Parameters<typeof adminRefreshRepo.createToken>[1],
+) {
   return adminRefreshRepo.createToken(p(), params);
 }
 
@@ -36,8 +38,10 @@ export async function revokeAdminRefreshFamily(familyId: string) {
   return adminRefreshRepo.revokeFamily(p(), familyId);
 }
 
-export async function markAdminRefreshRotated(id: string) {
-  return adminRefreshRepo.markRotated(p(), id);
+export async function rotateAdminRefreshToken(
+  params: Parameters<typeof adminRefreshRepo.rotateToken>[1],
+) {
+  return adminRefreshRepo.rotateToken(p(), params);
 }
 
 export async function revokeAdminRefreshById(id: string) {
@@ -67,7 +71,9 @@ export async function revokeApiKeyById(id: string) {
   return apiKeyRepo.revoke(p(), id);
 }
 
-export async function writeAdminAudit(params: Parameters<typeof adminAuditRepo.writeAudit>[1]) {
+export async function writeAdminAudit(
+  params: Parameters<typeof adminAuditRepo.writeAudit>[1],
+) {
   return adminAuditRepo.writeAudit(p(), params);
 }
 
