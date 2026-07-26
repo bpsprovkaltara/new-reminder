@@ -1,63 +1,106 @@
 import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
-import { requireRead, requireWrite, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 
+// Matches getCurrentDate() in domain/config/time.ts (en-CA locale -> YYYY-MM-DD).
+// No minLength/required duplication: `date_and_name_required` already owns
+// the missing/empty case in the handler.
+const DATE_PATTERN = '^\\d{4}-\\d{2}-\\d{2}$';
 
-export async function registerHolidaysRoutes(app: FastifyInstance): Promise<void> {
-  app.get('/api/v1/holidays', async (req, reply) => {
-    const r = req as WebRequest;
-    if (!(await requireRead(r, reply))) return;
-    const q = req.query as { limit?: string };
-    const limit = Math.min(100, Math.max(1, Number.parseInt(q.limit ?? '30', 10) || 30));
-    const holidays = await db.getUpcomingHolidays(limit);
-    const counts = await db.countHolidays();
-    reply.send({ holidays, counts });
-  });
+const CreateHolidayBody = {
+  type: 'object',
+  properties: {
+    date: { type: 'string', pattern: DATE_PATTERN },
+    name: { type: 'string' },
+    isNational: { type: 'boolean' },
+  },
+};
 
-  app.post('/api/v1/holidays', async (req, reply) => {
-    const r = req as WebRequest;
-    if (!(await requireWrite(r, reply))) return;
-    if (r.webAuth?.kind !== 'admin') {
-      reply.code(403).send({ error: 'forbidden' });
-      return;
-    }
-    const body = req.body as { date?: string; name?: string; isNational?: boolean };
-    if (!body?.date?.trim() || !body?.name?.trim()) {
-      reply.code(400).send({ error: 'date_and_name_required' });
-      return;
-    }
-    await db.addHoliday(body.date.trim(), body.name.trim(), body.isNational === true);
-    await db.writeAdminAudit({
-      actorAdminId: r.webAuth.adminId,
-      action: 'holiday_upsert',
-      targetType: 'holiday',
-      targetId: body.date.trim(),
-      metadata: { name: body.name.trim(), isNational: body.isNational === true },
-    });
-    reply.send({ ok: true });
-  });
+export async function registerHolidaysRoutes(
+  app: FastifyInstance,
+): Promise<void> {
+  await app.register(
+    async (scope) => {
+      scope.addHook('preHandler', requireReadHook);
 
-  app.delete('/api/v1/holidays/:date', async (req, reply) => {
-    const r = req as WebRequest;
-    if (!(await requireWrite(r, reply))) return;
-    if (r.webAuth?.kind !== 'admin') {
-      reply.code(403).send({ error: 'forbidden' });
-      return;
-    }
-    const { date } = req.params as { date: string };
-    const ok = await db.deleteHoliday(date);
-    if (!ok) {
-      reply.code(404).send({ error: 'not_found' });
-      return;
-    }
-    await db.writeAdminAudit({
-      actorAdminId: r.webAuth.adminId,
-      action: 'holiday_delete',
-      targetType: 'holiday',
-      targetId: date,
-      metadata: {},
-    });
-    reply.send({ ok: true });
-  });
+      scope.get('/holidays', async (req, reply) => {
+        const q = req.query as { limit?: string };
+        const limit = Math.min(
+          100,
+          Math.max(1, Number.parseInt(q.limit ?? '30', 10) || 30),
+        );
+        const holidays = await db.getUpcomingHolidays(limit);
+        const counts = await db.countHolidays();
+        reply.send({ holidays, counts });
+      });
+    },
+    { prefix: '/api/v1' },
+  );
+
+  await app.register(
+    async (scope) => {
+      scope.addHook('preHandler', requireWriteHook);
+
+      scope.post(
+        '/holidays',
+        { schema: { body: CreateHolidayBody } },
+        async (req, reply) => {
+          const r = req as WebRequest;
+          if (r.webAuth?.kind !== 'admin') {
+            reply.code(403).send({ error: 'forbidden' });
+            return;
+          }
+          const body = req.body as {
+            date?: string;
+            name?: string;
+            isNational?: boolean;
+          };
+          if (!body?.date?.trim() || !body?.name?.trim()) {
+            reply.code(400).send({ error: 'date_and_name_required' });
+            return;
+          }
+          await db.addHoliday(
+            body.date.trim(),
+            body.name.trim(),
+            body.isNational === true,
+          );
+          await db.writeAdminAudit({
+            actorAdminId: r.webAuth.adminId,
+            action: 'holiday_upsert',
+            targetType: 'holiday',
+            targetId: body.date.trim(),
+            metadata: {
+              name: body.name.trim(),
+              isNational: body.isNational === true,
+            },
+          });
+          reply.send({ ok: true });
+        },
+      );
+
+      scope.delete('/holidays/:date', async (req, reply) => {
+        const r = req as WebRequest;
+        if (r.webAuth?.kind !== 'admin') {
+          reply.code(403).send({ error: 'forbidden' });
+          return;
+        }
+        const { date } = req.params as { date: string };
+        const ok = await db.deleteHoliday(date);
+        if (!ok) {
+          reply.code(404).send({ error: 'not_found' });
+          return;
+        }
+        await db.writeAdminAudit({
+          actorAdminId: r.webAuth.adminId,
+          action: 'holiday_delete',
+          targetType: 'holiday',
+          targetId: date,
+          metadata: {},
+        });
+        reply.send({ ok: true });
+      });
+    },
+    { prefix: '/api/v1' },
+  );
 }

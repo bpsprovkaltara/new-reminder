@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
@@ -20,21 +20,39 @@ export function hashToken(raw: string): string {
 }
 
 export function assertWebSecrets(): void {
-  if (env.WEB_JWT_ACCESS_SECRET.trim().length < 32 || env.WEB_JWT_REFRESH_SECRET.trim().length < 32) {
-    throw new Error('WEB_JWT_ACCESS_SECRET and WEB_JWT_REFRESH_SECRET must each be at least 32 characters');
+  if (
+    env.WEB_JWT_ACCESS_SECRET.trim().length < 32 ||
+    env.WEB_JWT_REFRESH_SECRET.trim().length < 32
+  ) {
+    throw new Error(
+      'WEB_JWT_ACCESS_SECRET and WEB_JWT_REFRESH_SECRET must each be at least 32 characters',
+    );
   }
 }
 
-export function setAuthCookies(reply: FastifyReply, accessToken: string, refreshRaw: string, csrf: string): void {
+export function setAuthCookies(
+  reply: FastifyReply,
+  accessToken: string,
+  refreshRaw: string,
+  csrf: string,
+): void {
   const secure = env.WEB_COOKIE_SECURE;
   const base = { path: '/', sameSite: 'lax' as const, secure };
-  reply.setCookie(COOKIE_ACCESS, accessToken, { ...base, httpOnly: true, maxAge: env.WEB_ACCESS_TOKEN_TTL_SECONDS });
+  reply.setCookie(COOKIE_ACCESS, accessToken, {
+    ...base,
+    httpOnly: true,
+    maxAge: env.WEB_ACCESS_TOKEN_TTL_SECONDS,
+  });
   reply.setCookie(COOKIE_REFRESH, refreshRaw, {
     ...base,
     httpOnly: true,
     maxAge: env.WEB_REFRESH_TOKEN_TTL_SECONDS,
   });
-  reply.setCookie(COOKIE_CSRF, csrf, { ...base, httpOnly: false, maxAge: env.WEB_REFRESH_TOKEN_TTL_SECONDS });
+  reply.setCookie(COOKIE_CSRF, csrf, {
+    ...base,
+    httpOnly: false,
+    maxAge: env.WEB_REFRESH_TOKEN_TTL_SECONDS,
+  });
 }
 
 export function clearAuthCookies(reply: FastifyReply): void {
@@ -46,23 +64,39 @@ export function clearAuthCookies(reply: FastifyReply): void {
 }
 
 export function signAccess(adminId: string, email: string): string {
-  return jwt.sign({ sub: adminId, email, typ: 'access' }, env.WEB_JWT_ACCESS_SECRET, {
-    algorithm: 'HS256',
-    expiresIn: env.WEB_ACCESS_TOKEN_TTL_SECONDS,
-  });
+  return jwt.sign(
+    { sub: adminId, email, typ: 'access' },
+    env.WEB_JWT_ACCESS_SECRET,
+    {
+      algorithm: 'HS256',
+      expiresIn: env.WEB_ACCESS_TOKEN_TTL_SECONDS,
+    },
+  );
 }
 
-export function verifyAccessToken(token: string): { sub: string; email: string } | null {
+export function verifyAccessToken(
+  token: string,
+): { sub: string; email: string } | null {
   try {
-    const p = jwt.verify(token, env.WEB_JWT_ACCESS_SECRET, { algorithms: ['HS256'] }) as jwt.JwtPayload;
-    if (p.typ !== 'access' || typeof p.sub !== 'string' || typeof p.email !== 'string') return null;
+    const p = jwt.verify(token, env.WEB_JWT_ACCESS_SECRET, {
+      algorithms: ['HS256'],
+    }) as jwt.JwtPayload;
+    if (
+      p.typ !== 'access' ||
+      typeof p.sub !== 'string' ||
+      typeof p.email !== 'string'
+    )
+      return null;
     return { sub: p.sub, email: p.email };
   } catch {
     return null;
   }
 }
 
-export async function requireAuth(req: WebRequest, reply: FastifyReply): Promise<void> {
+export async function requireAuth(
+  req: WebRequest,
+  reply: FastifyReply,
+): Promise<void> {
   const authHeader = req.headers.authorization;
   const headerKey =
     typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
@@ -76,7 +110,11 @@ export async function requireAuth(req: WebRequest, reply: FastifyReply): Promise
       reply.code(401).send({ error: 'invalid_api_key' });
       return;
     }
-    req.webAuth = { kind: 'apiKey', keyId: row.id, scopes: parseScopes(row.scopes) };
+    req.webAuth = {
+      kind: 'apiKey',
+      keyId: row.id,
+      scopes: parseScopes(row.scopes),
+    };
     return;
   }
   const access = req.cookies[COOKIE_ACCESS];
@@ -92,36 +130,58 @@ export async function requireAuth(req: WebRequest, reply: FastifyReply): Promise
   req.webAuth = { kind: 'admin', adminId: v.sub, email: v.email };
 }
 
-export function requireCsrfForAdmin(req: WebRequest, reply: FastifyReply): boolean {
+export function requireCsrfForAdmin(
+  req: WebRequest,
+  reply: FastifyReply,
+): boolean {
   if (req.webAuth?.kind !== 'admin') return true;
   const c = req.cookies[COOKIE_CSRF];
   const h = req.headers['x-csrf-token'];
-  if (!c || typeof h !== 'string' || c !== h) {
+  if (!c || typeof h !== 'string') {
+    reply.code(403).send({ error: 'csrf_required' });
+    return false;
+  }
+  const cBuf = Buffer.from(c);
+  const hBuf = Buffer.from(h);
+  if (cBuf.length !== hBuf.length || !timingSafeEqual(cBuf, hBuf)) {
     reply.code(403).send({ error: 'csrf_required' });
     return false;
   }
   return true;
 }
 
-export async function requireWrite(req: WebRequest, reply: FastifyReply): Promise<boolean> {
-  await requireAuth(req, reply);
-  if (reply.sent) return false;
-  if (req.webAuth?.kind === 'apiKey' && !hasWriteScope(req.webAuth.scopes)) {
+/**
+ * Fastify preHandler hooks — structural replacement for the old boolean-returning
+ * requireRead/requireWrite that callers had to remember to check manually.
+ * Register these via `r.addHook('preHandler', requireReadHook | requireWriteHook)`
+ * in an encapsulated scope so protection can't be forgotten on a new route.
+ */
+export async function requireWriteHook(
+  req: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply | undefined> {
+  const r = req as WebRequest;
+  await requireAuth(r, reply);
+  if (reply.sent) return reply;
+  if (r.webAuth?.kind === 'apiKey' && !hasWriteScope(r.webAuth.scopes)) {
     reply.code(403).send({ error: 'forbidden' });
-    return false;
+    return reply;
   }
-  if (req.webAuth?.kind === 'apiKey') return true;
-  return requireCsrfForAdmin(req, reply);
+  if (r.webAuth?.kind === 'apiKey') return;
+  if (!requireCsrfForAdmin(r, reply)) return reply;
 }
 
-export async function requireRead(req: WebRequest, reply: FastifyReply): Promise<boolean> {
-  await requireAuth(req, reply);
-  if (reply.sent) return false;
-  if (req.webAuth?.kind === 'apiKey' && !hasReadScope(req.webAuth.scopes)) {
+export async function requireReadHook(
+  req: FastifyRequest,
+  reply: FastifyReply,
+): Promise<FastifyReply | undefined> {
+  const r = req as WebRequest;
+  await requireAuth(r, reply);
+  if (reply.sent) return reply;
+  if (r.webAuth?.kind === 'apiKey' && !hasReadScope(r.webAuth.scopes)) {
     reply.code(403).send({ error: 'forbidden' });
-    return false;
+    return reply;
   }
-  return true;
 }
 
 /** Re-export for login refresh token generation. */
