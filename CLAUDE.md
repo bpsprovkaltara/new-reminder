@@ -1,155 +1,109 @@
 # CLAUDE Project Guide
 
-Dokumen ini berisi konteks proyek agar agent/kontributor bisa bekerja konsisten.
+Konteks proyek agar agent/kontributor bekerja konsisten. **Repo adalah satu-satunya sumber kebenaran** — JANGAN dokumentasikan atau asumsikan arsitektur, perintah, dependensi, atau path yang tidak bisa diverifikasi dari repo.
 
 ## Ringkasan Proyek
 
-- **Nama**: `new-reminder`
-- **Tujuan**: Bot WhatsApp untuk reminder kegiatan pegawai (absensi pagi/sore)
-- **Runtime**: Node.js (CommonJS) + TypeScript
-- **Versi**: 0.1.0
-- **Entry point**: `src/index.ts`
-- **Package manager**: npm
+- **Nama**: `new-reminder` · **Versi**: 0.1.0
+- **Tujuan**: Bot WhatsApp reminder absensi pegawai (pagi/sore) + dashboard operasi
+- **Runtime**: Node.js 22 · TypeScript 5.8 (api) / 6.x (web)
+- **Monorepo**: npm workspaces (`apps/*`, `packages/*`)
+
+| Workspace | Nama paket | Stack |
+|-----------|-----------|-------|
+| `apps/api` | `api` | Fastify 5, Prisma 6, BullMQ 5, Baileys 7 |
+| `apps/web` | `web` | TanStack Start (React 19 + Vite), Tailwind 4, `@bpsprovkaltara/design-system` 4.5.1 |
+| `packages/shared` | `@new-reminder/shared` | Konstanta bersama |
+
+Domain logic ada di `apps/api/src/domain/` (symlink `src/` → dir ini). Web static di-serve oleh role `web` (lihat `WEB_DASHBOARD_STATIC_DIR`).
+
+## Prasyarat Install
+
+Design system di-host di GitHub Packages. `.npmrc` butuh token — tanpa ini `npm install` **gagal**:
+
+```bash
+export GITHUB_TOKEN=<token dengan scope read:packages>
+npm install   # postinstall menjalankan prisma generate
+```
 
 ## Arsitektur Sistem
 
-Aplikasi berjalan dalam tiga mode via `REMINDER_ROLE`:
+Satu binary, empat role via `REMINDER_ROLE` (`apps/api/src/main.ts` → `resolveRole()`):
 
-| Mode | Deskripsi |
-|------|-----------|
-| `all` | Monolith — default lokal, menjalankan scheduler + worker sekaligus |
-| `scheduler` | Hanya enqueue job ke BullMQ + HTTP health |
-| `worker` | Hanya konsumsi antrian BullMQ + koneksi Baileys (WhatsApp) |
+| Role | Deskripsi | Port (docker) |
+|------|-----------|---------------|
+| `all` | Monolith — web + scheduler + worker | — |
+| `scheduler` | Enqueue cron + health | 3000 |
+| `worker` | Baileys + konsumer BullMQ | 3001 |
+| `web` | REST API Fastify (`/api/v1/*`) + serve SPA | 3002 |
 
-**Alur reminder**: Scheduler (cron tiap menit) → `enqueueInitialReminder` → BullMQ Redis queue → Worker → Baileys → WhatsApp user → Quick reply → `handleMessage` → DB
+**Alur reminder**: Scheduler → BullMQ (Redis) → Worker → Baileys → WhatsApp → `handleMessage` → Postgres (Prisma).
 
-## Struktur Kode Penting
-
-```
-src/
-├── index.ts                          # Bootstrap, health server, lifecycle
-├── logger.ts                         # Pino child loggers per layer
-├── metrics.ts                        # Prometheus metrics (prom-client)
-├── config/
-│   ├── env.ts                        # Semua env vars dengan default
-│   ├── defaults.ts                   # Konstanta domain (pesan, waktu, dsb.)
-│   └── time.ts                       # Helper waktu & speed multiplier
-├── db/
-│   ├── database.ts                   # Facade query (abstraksi atas repositories)
-│   └── types.ts                      # Tipe domain DB (ReminderDefinition, dll.)
-├── infra/
-│   ├── prisma.ts                     # Prisma client singleton
-│   ├── redis.ts                      # ioredis connection (+ duplicateRedis)
-│   └── outbound-throttle.ts          # Throttle per nomor berbasis Redis
-├── adapters/messaging/
-│   ├── port.ts                       # Interface MessagingPort
-│   └── baileys.adapter.ts            # Implementasi Baileys
-├── interfaces/whatsapp/
-│   ├── incoming-message.ts           # Tipe IncomingMessage
-│   └── message.controller.ts         # Routing pesan & semua command WhatsApp
-├── modules/
-│   ├── handler.ts                    # Re-export stabil IncomingMessage + handleMessage
-│   ├── whatsapp.ts                   # Baileys client lifecycle
-│   ├── scheduler.ts                  # Cron reminder, health report, holiday sync
-│   └── reminder-events.ts            # Event emitter antar modul
-├── queues/
-│   └── reminder-queue.ts             # BullMQ Queue + Worker + job payload types
-├── repositories/
-│   ├── user.repository.ts
-│   ├── reminder.repository.ts
-│   ├── reminder-delivery.repository.ts
-│   ├── flow.repository.ts
-│   ├── pending.repository.ts
-│   ├── auto-resend.repository.ts
-│   ├── holiday.repository.ts
-│   ├── leave.repository.ts
-│   ├── rate-limit.repository.ts
-│   ├── sent-message.repository.ts
-│   └── settings.repository.ts
-├── services/
-│   ├── reminder-eligibility.service.ts   # Cek hari kerja user
-│   ├── followup-message.service.ts       # Template pesan susulan
-│   └── quick-reply.service.ts            # Logika quick reply
-├── scripts/
-│   └── import-users.ts               # Skrip import massal user dari CSV
-└── utils/
-    └── messageBody.ts                # Helper ekstrak body pesan WhatsApp
-
-prisma/
-└── schema.prisma                     # Skema Prisma (PostgreSQL)
-
-test/
-├── *.test.ts / *.test.js             # Unit test umum
-├── unit/                             # Unit test per service
-└── integration/                      # Integration test (butuh DB nyata)
-```
-
-## Model Data (Prisma)
-
-| Model | Tabel | Keterangan |
-|-------|-------|------------|
-| `User` | `users` | Pegawai, preferensi waktu, hari kerja |
-| `ReminderDelivery` | `reminder_deliveries` | Audit status outbound: `QUEUED/SENT/FAILED/SKIPPED/EXPIRED` |
-| `SentMessageLog` | `sent_message_log` | Idempotency key pengiriman |
-| `AttendanceLog` | `attendance_log` | Log konfirmasi absensi |
-| + lainnya | | Holiday, leave, settings, flow state, dll. |
-
-## Command WhatsApp
-
-**User**: `#help`, `#status`, `#jadwal`, `#nama`, `#hari`, `#setwaktu`, `#maxpengingat`, `#pause`
-
-**Admin**: `#users`, `#adduser`, `#removeuser`, `#broadcast`, `#setdefault`, `#statuspegawai`, `#libur`, `#test`, `#reminderlist`, `#reminderadd`, `#reminderedit`, `#reminderon`, `#reminderoff`, `#remindertest`
-
-**Quick reply**: `1` (hadir pagi), `2` (hadir sore), `3`, `4`
-
-## Perintah yang Sering Dipakai
+## Perintah
 
 ```bash
-npm install
-npm run dev                    # Jalankan monolith (all)
-npm run start:scheduler        # Hanya scheduler
-npm run start:worker           # Hanya worker
-npm run lint                   # Type-check (tsc --noEmit)
-npm run test                   # Semua test
-npm run test:integration       # Integration test saja
-npm run build                  # Compile TypeScript ke dist/
-npx prisma migrate deploy      # Terapkan migrasi DB
-npx prisma generate            # Regenerate Prisma client
-npm run users:import -- <csv>  # Import massal pegawai dari CSV
+# Dev
+npm run dev              # monolith REMINDER_ROLE=all (watch)
+npm run dev:api          # role=web (watch, :3000)
+npm run dev:web          # TanStack Start UI (:5173, proxy /api → :3000)
+npm run dev:stack        # api + web bersamaan
+
+# Build
+npm run build            # build -w api (tsc) + build -w web (vite)
+
+# Produksi (per role)
+npm run start:scheduler  # / start:worker / start:web / start (all)
+
+# Database
+npx prisma migrate deploy      # apply migrasi
+npx prisma generate            # regen client (juga jalan di postinstall)
+
+# Skrip domain
+npm run users:import                                   # import pegawai dari CSV
+npm run web:bootstrap-admin -- <email> '<password>'    # buat admin pertama
 ```
 
-## Aturan Kontribusi Teknis
+## Kualitas & Test
 
-- Gunakan TypeScript dengan style existing project (CommonJS, strict)
-- Prioritaskan perubahan kecil, jelas, dan teruji
-- Jika menambah variabel env baru, update:
-  - `src/config/env.ts`
-  - `.env.example`
-  - README.md (tabel env vars)
-- Jangan mengubah perilaku command WhatsApp tanpa update dokumentasi user/admin
-- Logika domain baru masuk `src/services/`, akses DB baru masuk `src/repositories/`
-- Jangan simpan state penting di in-memory (gunakan Redis atau DB)
+| Area | Perintah | Isi |
+|------|----------|-----|
+| Lint api | `npm run lint -w api` | `tsc --noEmit` (type-check) |
+| Lint/format web | `npm run lint -w web` · `npm run typecheck -w web` · `npm run check -w web` | eslint · tsc · prettier |
+| Test (root) | `npm test` · `npm run test:integration` | `node --import tsx --test` atas `test/{,unit/,integration/}*` |
+| Test web | `npm run test -w web` | vitest (jsdom + testing-library) |
 
-## Checklist Sebelum Selesai
+- Bug fix MUST mulai dari test yang gagal & reproducible di framework yang relevan, lalu perbaiki. Refactor MUST menjaga perilaku teramati — verifikasi sebelum & sesudah.
+- Logika non-trivial (branch/loop/parser/jalur uang/keamanan) MUST meninggalkan minimal satu check runnable.
 
-1. `npm run lint` harus lolos (no TypeScript errors)
-2. `npm run test` untuk area yang terdampak
-3. Health endpoint `/readyz` dan `/livez` masih berjalan
-4. Tulis update di `CHANGELOG.md` jika ada perubahan fungsional
-5. Jika ada skema DB baru: buat Prisma migration dan update `docs/data-migration.md`
+## Konfigurasi (env)
 
-## Keamanan dan Rahasia
+Semua env di `.env.example` — pakai sebagai referensi kanonik. Kunci penting:
 
-- Jangan commit secret/kredensial ke repository
-- `DATABASE_URL`, `REDIS_URL`, token, dan nomor sensitif harus dari environment
-- Hindari logging data sensitif (`body` dan `*.body` sudah di-redact di Pino)
-- `HEALTH_TOKEN` untuk mengamankan endpoint health di produksi
+| Var | Fungsi |
+|-----|--------|
+| `DATABASE_URL` · `REDIS_URL` | Postgres + Redis (wajib) |
+| `REMINDER_ROLE` | `all` \| `scheduler` \| `worker` \| `web` |
+| `PRIMARY_ADMIN` · `BOT_PHONE` · `BAILEYS_SESSION_ID` | WhatsApp/admin |
+| `WEB_JWT_ACCESS_SECRET` · `WEB_JWT_REFRESH_SECRET` | Auth dashboard — MUST ≥ 32 char di produksi |
+| `NOTIFY_WEBHOOK_SECRET` · `NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS` | HMAC callback + SSRF guard |
+| `THROTTLE_*` · `OUTBOUND_*` | Rate/throttle kirim WhatsApp (warm-up pasca-463) |
 
-## Dokumentasi Referensi
+## Konvensi
 
-- `README.md` — dokumentasi umum & cara penggunaan
-- `docs/notification-integration-guide.md` — pedoman integrasi notifikasi WhatsApp untuk aplikasi lain
-- `docs/docker-deployment.md` — deployment di VPS dengan Docker
-- `docs/data-migration.md` — catatan migrasi skema Prisma
-- `docs/technical-architecture.md` — arsitektur teknis detail
-- `CHANGELOG.md` — riwayat perubahan fungsional
+- **Data**: akses DB HANYA lewat Prisma (`prisma/schema.prisma`). Perubahan skema MUST via migrasi (`prisma/migrations/`) — JANGAN edit DB manual atau ubah migrasi yang sudah rilis.
+- **API**: REST di bawah prefix `/api/v1/*`; health `/livez`, `/readyz`, `/metrics` (Prometheus). Auth admin JWT (argon2 hash), integrasi eksternal via API key scope (`nrk_...`).
+- **Keamanan**: JANGAN longgarkan validasi di trust boundary, SSRF guard webhook, verifikasi HMAC, atau secret handling. JANGAN commit secret/token.
+
+## Prinsip Kerja (WAJIB)
+
+- **Pikir dulu**: nyatakan asumsi material sebelum implement; angkat ambiguitas/tradeoff, jangan pilih diam-diam. Berhenti & tanya bila ambiguitas mempengaruhi korektnes. JANGAN mengarang konteks yang hilang.
+- **Simplicity first**: implement solusi minimum yang memenuhi permintaan. TIDAK ada fitur tak diminta, abstraksi spekulatif, config untuk nilai yang tak pernah berubah, atau penanganan skenario yang mustahil di bawah constraint terverifikasi.
+- **Surgical changes**: ubah HANYA file/baris yang diperlukan; jaga arsitektur, konvensi, gaya. JANGAN refactor/rename/reformat tak terkait — laporkan terpisah. Setiap baris berubah MUST bisa dilacak ke outcome yang diminta.
+- **Goal-driven**: terjemahkan tugas ke kriteria terverifikasi (`[Langkah] → verify: [check]`), iterasi sampai lolos atau blocker konkret teridentifikasi.
+
+## Definition of Done
+
+1. `npm run lint -w api` hijau; web: `typecheck` + `lint` + `test` bila tersentuh
+2. `npm run build -w api` dan `npm run build -w web` sukses
+3. Health `/readyz` + `/livez` OK per role terdampak
+4. `CHANGELOG.md` di-update untuk perubahan fungsional

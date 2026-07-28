@@ -1,0 +1,120 @@
+import Fastify, { type FastifyError } from 'fastify';
+import cookie from '@fastify/cookie';
+import rateLimit from '@fastify/rate-limit';
+import { env } from '../config/env';
+import { metrics } from '../metrics';
+import { getRedisConnection } from '../infra/redis';
+import { assertWebSecrets } from './auth';
+import { registerHealthRoutes } from './routes/health';
+import { registerAuthRoutes } from './routes/auth';
+import { registerRemindersRoutes } from './routes/reminders';
+import { registerTeamsRoutes } from './routes/teams';
+import { registerUsersRoutes } from './routes/users';
+import { registerDeliveriesRoutes } from './routes/deliveries';
+import { registerNotificationsRoutes } from './routes/notifications';
+import { registerOpsRoutes } from './routes/ops';
+import { registerApiKeysRoutes } from './routes/api-keys';
+import { registerHolidaysRoutes } from './routes/holidays';
+import { registerLeavesRoutes } from './routes/leaves';
+import { registerAnalyticsRoutes } from './routes/analytics';
+import { registerWaRoutes } from './routes/wa';
+import { registerStaticRoutes } from './routes/static';
+
+export type { WebAuth, WebRequest } from './auth';
+
+/** Generic snake_case codes for the global error handler — mirrors codes routes already send by hand. */
+const HTTP_ERROR_CODES: Record<number, string> = {
+  400: 'bad_request',
+  401: 'unauthorized',
+  403: 'forbidden',
+  404: 'not_found',
+  405: 'method_not_allowed',
+  409: 'conflict',
+  413: 'payload_too_large',
+  415: 'unsupported_media_type',
+  429: 'rate_limited',
+};
+
+export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
+  assertWebSecrets();
+
+  const app = Fastify({
+    logger: false,
+    trustProxy: env.WEB_TRUST_PROXY,
+    bodyLimit: 1_048_576,
+  });
+
+  await app.register(cookie, { hook: 'onRequest' });
+
+  const redis = getRedisConnection();
+  await app.register(rateLimit, {
+    global: true,
+    max: env.WEB_RATE_LIMIT_MAX,
+    timeWindow: env.WEB_RATE_LIMIT_TIME_WINDOW_MS,
+    redis,
+  });
+
+  app.setErrorHandler((err: FastifyError, _req, reply) => {
+    if (err.validation) {
+      reply.code(400).send({ error: 'validation_error' });
+      return;
+    }
+    const statusCode =
+      typeof err.statusCode === 'number' ? err.statusCode : 500;
+    if (statusCode >= 400 && statusCode < 500) {
+      reply
+        .code(statusCode)
+        .send({ error: HTTP_ERROR_CODES[statusCode] ?? 'bad_request' });
+      return;
+    }
+    console.error('[web] unhandled error', err);
+    reply.code(500).send({ error: 'internal_error' });
+  });
+
+  // Routes with `schema: { body: ... }` (Tahap 1b) validate against `type: 'object'`
+  // during Fastify's `preValidation -> Validation -> preHandler` lifecycle — i.e.
+  // BEFORE requireReadHook/requireWriteHook run. A request sent with no body at all
+  // leaves `req.body` as `undefined`, which fails that object check and would turn
+  // `401 unauthorized` (guard) into `400 validation_error` for any unauthenticated,
+  // bodyless request to a schema'd route. Defaulting to `{}` here keeps schema
+  // validation a no-op for a missing body, exactly like before this hook existed,
+  // without touching the guard/preHandler structure itself.
+  app.addHook('preValidation', async (req) => {
+    if (req.body === undefined) req.body = {};
+  });
+
+  app.addHook('onSend', async (_req, reply) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+  });
+
+  app.addHook('onResponse', async (req, reply) => {
+    const route =
+      (req as { routerPath?: string }).routerPath ??
+      req.url.split('?')[0] ??
+      '';
+    metrics.webHttpRequests.inc({
+      method: req.method,
+      route: route.slice(0, 80),
+      status: String(reply.statusCode),
+    });
+  });
+
+  await registerHealthRoutes(app);
+  await registerAuthRoutes(app);
+  await registerRemindersRoutes(app);
+  await registerTeamsRoutes(app);
+  await registerUsersRoutes(app);
+  await registerDeliveriesRoutes(app);
+  await registerNotificationsRoutes(app);
+  await registerOpsRoutes(app);
+  await registerApiKeysRoutes(app);
+  await registerHolidaysRoutes(app);
+  await registerLeavesRoutes(app);
+  await registerAnalyticsRoutes(app);
+  await registerWaRoutes(app);
+  await registerStaticRoutes(app);
+
+  return app;
+}

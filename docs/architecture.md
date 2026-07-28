@@ -115,3 +115,5 @@ Prisma provides compile-time type safety for all DB queries, a declarative migra
 ### Fibonacci follow-up rationale
 
 A linear or constant follow-up interval would either flood the employee early (short interval) or be unresponsive late in the day (long interval). The Fibonacci sequence (5, 8, 13, 21 … minutes) provides aggressive early follow-up while backing off gracefully, mimicking an exponential backoff without growing too fast. The capped maximum (377 minutes ≈ 6 hours) ensures that even with many follow-up slots configured, the bot does not send messages outside working hours.
+
+**Code path:** intervals live in `defaults.FIBONACCI_INTERVALS` (`src/config/defaults.ts`); after each successful send the worker schedules the next slot and the scheduler later calls `enqueueFollowupReminder()` in `src/queues/reminder-queue.ts` to place a delayed BullMQ job.

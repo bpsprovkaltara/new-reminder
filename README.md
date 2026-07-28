@@ -9,7 +9,7 @@ WhatsApp attendance reminder bot for BPS employees. Sends scheduled morning and 
 - BullMQ job queue with Redis-backed per-phone throttle
 - Delivery audit trail: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`
 - Fibonacci follow-up sequence: 5, 8, 13, 21, 34 … minutes after initial send
-- REST API + React/Vite SPA dashboard (`REMINDER_ROLE=web`)
+- REST API (Fastify) + TanStack Start dashboard (`REMINDER_ROLE=web`)
 - Work teams (`tim kerja`): kelompokkan pegawai M:N, reminder dapat menarget `all_active`, satu tim, atau daftar nomor kustom
 - Health endpoints (`/livez`, `/readyz`, `/health`) and Prometheus metrics (`/metrics`)
 - Four deployment roles: monolith, scheduler-only, worker-only, web-only
@@ -20,19 +20,20 @@ WhatsApp attendance reminder bot for BPS employees. Sends scheduled morning and 
 
 | Package | Purpose |
 | --- | --- |
+| `fastify` ^5.8.5 | HTTP framework (web / scheduler / worker / all) |
+| `@tanstack/react-start` | Dashboard UI (file routes + Vite) |
 | `@whiskeysockets/baileys` ^7.0.0-rc.9 | WhatsApp Web protocol |
 | `@prisma/client` / `prisma` ^6.19.0 | PostgreSQL ORM |
 | `bullmq` ^5.34.5 | Redis-backed job queue |
 | `ioredis` ^5.4.2 | Redis client |
-| `fastify` ^5.8.5 | HTTP framework (web role) |
+| `@fastify/cookie` / `@fastify/rate-limit` / `@fastify/static` | Cookies, rate limiting, SPA assets |
 | `jsonwebtoken` ^9.0.3 + `argon2` ^0.44.0 | Admin auth |
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
 | `@sentry/node` ^10.50.0 | Error tracking (optional) |
-| `react` ^18.3.1 + `vite` ^8.0.10 | SPA dashboard + design system host |
-| `typescript` ^5.8.3 + `tsx` ^4.20.3 | Runtime + compilation |
+| `typescript` ^5.8.3 | Compilation |
 
-**Runtime:** Node.js 22, TypeScript 5 (CommonJS)
+**Runtime:** Node.js 22 · monorepo npm workspaces (`apps/api`, `apps/web`)
 
 ## Prerequisites
 
@@ -89,15 +90,12 @@ WEB_JWT_REFRESH_SECRET=<secret-2>
 # Create first admin account
 npm run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 
-# Build the SPA
-npm run build:dashboard
+# Build API + dashboard
+npm run build
 
-# Dashboard now uses @bpsprovkaltara/design-system (Tailwind + shadcn/ui)
-# and loads Fraunces + IBM Plex fonts from Google Fonts.
-
-# Start web role
-npm run start:web
-# Open http://localhost:3000
+# Dev: Fastify API (port 3000) + Start UI (port 5173, proxies /api)
+npm run dev:stack
+# Open http://localhost:5173
 ```
 
 ## Quick start (Docker Compose)
@@ -155,18 +153,16 @@ For **Coolify** (or any external Postgres/Redis), use [`docker-compose.coolify.y
 
 | Script | Description |
 | --- | --- |
-| `npm run dev` | Run monolith with `tsx` (all roles) |
-| `npm run start` | Alias for monolith start |
-| `npm run start:scheduler` | Scheduler role only |
-| `npm run start:worker` | Worker role only (Baileys + queue consumer) |
-| `npm run start:web` | Web role — Fastify REST API + SPA |
-| `npm run dev:dashboard` | Vite dev server (default `http://localhost:5173`); proxies `/api`, `/livez`, `/readyz` to `http://127.0.0.1:$PORT` from repo `.env` |
-| `npm run dev:dashboard:stack` | Runs `start:web` and `dev:dashboard` in one terminal; waits until `PORT` accepts TCP before starting Vite (reduces proxy `ECONNREFUSED` races) |
-| `npm run build:dashboard` | Build React/Vite SPA to `dashboard/dist` |
-| `npm run build` | Build dashboard then compile TypeScript to `dist/` |
-| `npm run lint` | Type-check without emit (`tsc --noEmit`) |
-| `npm run test` | Run all unit and integration tests |
-| `npm run test:integration` | Run integration tests only (requires live DB) |
+| `npm run dev` | Monolith (`REMINDER_ROLE=all`, watch) |
+| `npm run dev:api` | Web API watch |
+| `npm run dev:web` | TanStack Start UI (proxies `/api` → API) |
+| `npm run dev:stack` | API + Start concurrently |
+| `npm run start` | Production monolith |
+| `npm run start:scheduler` | Scheduler role |
+| `npm run start:worker` | Worker role (Baileys + queue) |
+| `npm run start:web` | Web role (Fastify REST API + serves the SPA build) |
+| `npm run build` | Build `apps/api` + `apps/web` |
+| `npm run lint` | Type-check API |
 | `npm run users:import -- <csv>` | Bulk import employees from CSV |
 | `npm run web:bootstrap-admin` | Create the first admin user |
 | `npm run prisma:generate` | Regenerate Prisma client |
@@ -241,7 +237,7 @@ Numbers starting with `08` are automatically normalized to `628`. The operation 
 | `WEB_JWT_REFRESH_SECRET` | **yes** (web) | — | JWT refresh token secret (≥32 chars in production) |
 | `WEB_ACCESS_TOKEN_TTL_SECONDS` | | `900` | Access token TTL (15 minutes) |
 | `WEB_REFRESH_TOKEN_TTL_SECONDS` | | `604800` | Refresh token TTL (7 days) |
-| `WEB_DASHBOARD_STATIC_DIR` | | `dashboard/dist` | Absolute path to built SPA |
+| `WEB_DASHBOARD_STATIC_DIR` | | `apps/web/.output/public` | Absolute path to built SPA |
 | `WEB_COOKIE_SECURE` | | `false` | Set `true` in production (HTTPS) |
 | `WEB_TRUST_PROXY` | | `false` | Set `true` behind a reverse proxy |
 | `WEB_LOGIN_RATE_MAX` | | `20` | Max login attempts per IP per window |

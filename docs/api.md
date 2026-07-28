@@ -753,7 +753,7 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/api-keys/clbbb/revoke \
 
 ### GET /api/v1/overview
 
-Dashboard summary: date, statistics, active reminders, delivery counts by status, and recent failures.
+Dashboard summary: date, statistics, active reminders, delivery counts by status, recent failures, and ops signals (reach-out blocks + outbound queue depth).
 
 **Auth:** cookie session or API key (`read`)
 
@@ -791,13 +791,89 @@ Dashboard summary: date, statistics, active reminders, delivery counts by status
       "skipReason": null,
       "updatedAt": "2026-05-02T00:26:00.000Z"
     }
-  ]
+  ],
+  "ops": {
+    "reachoutBlockedCount": 1,
+    "reachoutRestrictedToday": 4,
+    "outboundQueueDepth": 12,
+    "queueCounts": { "waiting": 3, "active": 1, "delayed": 8, "failed": 0 }
+  }
 }
 ```
 
 ```bash
 curl -b cookies.txt http://localhost:3000/api/v1/overview
 ```
+
+---
+
+### GET /api/v1/ops/reachout-blocks
+
+List phones currently blocked after WhatsApp Ack 463 (reach-out restriction), with remaining TTL.
+
+**Auth:** cookie session (admin only)
+
+**Response 200:**
+
+```json
+{
+  "blocks": [
+    {
+      "phone": "628120000099",
+      "ttlMs": 3500000,
+      "expiresAt": "2026-05-02T01:30:00.000Z"
+    }
+  ]
+}
+```
+
+---
+
+### DELETE /api/v1/ops/reachout-blocks/:phone
+
+Manually clear a reach-out block so outreach can resume. Writes admin audit `reachout_block_clear`.
+
+**Auth:** cookie session (admin) + CSRF
+
+```bash
+curl -X DELETE -b cookies.txt -H "X-CSRF-Token: $CSRF" \
+  http://localhost:3000/api/v1/ops/reachout-blocks/628120000099
+```
+
+---
+
+### GET /api/v1/analytics/completions
+
+Light completion analytics for the current operations date.
+
+**Auth:** cookie session or API key (`read`)
+
+**Response 200:**
+
+```json
+{
+  "date": "2026-05-02",
+  "sent": 98,
+  "completed": 40,
+  "completionRate": 0.408,
+  "byReminder": [{ "reminderId": "pagi", "title": "Reminder Pagi", "completions": 40 }]
+}
+```
+
+---
+
+### Holidays & leaves
+
+| Method | Path | Auth | Notes |
+| --- | --- | --- | --- |
+| `GET` | `/api/v1/holidays?limit=30` | read | Upcoming holidays + national/manual counts |
+| `POST` | `/api/v1/holidays` | admin + CSRF | Body: `{ date, name, isNational? }` |
+| `DELETE` | `/api/v1/holidays/:date` | admin + CSRF | Soft operational delete from DB |
+| `GET` | `/api/v1/leaves?take=50` | read | Recent leaves; or `?phone=` for one user |
+| `POST` | `/api/v1/leaves` | admin + CSRF | Body: `{ phone, startDate, endDate, reason? }` |
+| `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Sets leave status to `cancelled` |
+
+`DELETE /api/v1/reminders/:id` soft-deactivates the reminder (sets `isActive=false`, response `{ softDeleted: true }`) when delivery history exists; otherwise hard-deletes (`softDeleted: false`).
 
 ---
 

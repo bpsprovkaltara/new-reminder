@@ -8,6 +8,37 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed
+
+- **Big-bang framework migration**: backend is **NestJS** (`apps/api`, roles `web`/`scheduler`/`worker`/`all`); dashboard is **TanStack Start** (`apps/web`). Fastify monolith entry (`src/index.ts`) and Vite `dashboard/` are removed. Prisma/Redis/BullMQ/Baileys contracts (`/api/v1/*`, job payloads) unchanged.
+- Monorepo npm workspaces: `apps/api`, `apps/web`, `packages/shared`.
+- Docker: single Fastify process per role (see "Single-process web deployment" below for `web`/`all`).
+
+### Changed — Single-process web deployment
+
+- **`web`/`all` roles now run one Node process, not three.** TanStack Start builds in SPA mode (`spa: { enabled: true }` in `apps/web/vite.config.ts`) instead of server-rendering; Fastify (`registerStaticRoutes`, `apps/api/src/domain/web/routes/static.ts`) serves the built SPA — default `apps/web/.output/public`, overridable via `WEB_DASHBOARD_STATIC_DIR` — falling back to the prerendered `_shell.html` app shell (read once at boot, not per request) for any non-`/api/` route that doesn't match a static file, so deep links (e.g. `/reminders`) work on refresh. `/api/v1/*` keeps winning over the static `/` prefix.
+- `scripts/web-proxy.cjs` and the internal Nitro UI process are removed; `scripts/docker-entrypoint.sh` no longer forks three processes behind a hand-rolled reverse proxy. This also fixes two latent bugs the proxy had: no socket timeout / no `req.on('error')` (an aborted client request could crash the process with an unhandled `ECONNRESET`), and it never forwarded the real client IP (`X-Forwarded-For`) while overwriting `Host`, so with `WEB_TRUST_PROXY=false` Fastify saw every request as `127.0.0.1` — the login rate limit was effectively one shared bucket for all clients, not per-IP.
+- `prisma migrate deploy` in `docker-entrypoint.sh` now runs only for the `web`/`all` roles instead of every role, so `scheduler`/`worker`/`web` starting together no longer race the same migration concurrently.
+- `Dockerfile` runner stage only copies `apps/web/.output/public` (the static SPA) from the builder, not the unused `.output/server` (Nitro SSR/prerender bundle, build-time only).
+
+### Added
+
+- **Ops visibility (Ack 463 / reach-out)**: `GET/DELETE /api/v1/ops/reachout-blocks`, overview enrichment (`ops.outboundQueueDepth`, `reachoutRestrictedToday`), kartu blokir di dashboard Overview dengan clear manual + audit log.
+- **Hari libur & cuti di dashboard**: API `/api/v1/holidays`, `/api/v1/leaves` (+ cancel) dan halaman `#holidays` / `#leaves`.
+- **Analytics ringan**: `GET /api/v1/analytics/completions` (completion rate hari ini per reminder).
+- Soft-delete reminder: `DELETE /api/v1/reminders/:id` menonaktifkan (bukan hard delete) jika sudah ada riwayat `reminder_deliveries`.
+
+### Changed
+
+- **Architecture split (no behavior change)**:
+  - Doc↔code Fibonacci: `defaults.FIBONACCI_INTERVALS` + `enqueueFollowupReminder` cross-linked with `docs/architecture.md`.
+  - DB facade split into `src/db/facades/*` with `database.ts` as barrel re-export (callers unchanged).
+  - Web routes split into `src/web/routes/*` + `src/web/auth.ts`; `server.ts` is bootstrap-only.
+  - WhatsApp module split into `src/modules/whatsapp/*` with thin re-export at `whatsapp.ts`.
+- **Dashboard UI/UX consistency**: StatusBadge memakai `variant` DS (mapping tone terpusat), konfirmasi destruktif via `ConfirmDialog` (bukan `window.confirm`), tabel Schedule/Audit/TeamDetail memakai `DataTable`, login/shell memakai token semantic, refresh seragam "Muat ulang", dan komponen mati lokal (`PageHeader`/`SectionLabel`/`skeletons`) dihapus.
+- Breadcrumb multi-level untuk detail reminder/tim; filter bar Reminder/Pengguna dalam `Card`; toast setelah create/delete.
+- Overview: KPI completion rate + link pengiriman `SKIPPED` dari kartu blokir reach-out.
+
 ### Fixed
 
 - **Notifikasi aplikasi eksternal stuck "pending" akibat WhatsApp ack error 463 ("account reach-out restriction")**. Sebelumnya `wa.sendMessage` mengembalikan sukses begitu socket menerima pesan tanpa menunggu ack; ack 463 yang datang asinkron lewat `messages.update` hanya di-log sehingga notifikasi tidak pernah jadi `FAILED` dan webhook gagal tidak terkirim — pemanggil (mis. suaraku) tidak pernah tahu pengiriman gagal. Sekarang:

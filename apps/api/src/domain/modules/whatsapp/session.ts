@@ -1,0 +1,413 @@
+import qrcode from 'qrcode-terminal';
+import makeWASocket, {
+  DisconnectReason,
+  fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
+  makeCacheableSignalKeyStore,
+  proto,
+  type AnyMessageContent,
+  type WAMessage,
+  type WASocket,
+} from '@whiskeysockets/baileys';
+import { Boom } from '@hapi/boom';
+import { useDBAuthState } from '../../adapters/messaging/db-auth-state';
+import * as waAuthRepo from '../../repositories/wa-auth.repository';
+import { defaults } from '../../config/defaults';
+import { env } from '../../config/env';
+import { getCurrentTime } from '../../config/time';
+import * as db from '../../db/database';
+import { takeNotificationMsgId } from '../../infra/notification-msgid-map';
+import { blockReachOut } from '../../infra/reachout-suppression';
+import { logWhatsapp as logger } from '../../logger';
+import { metrics } from '../../metrics';
+import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
+import { normalizeIncomingMessage } from './incoming';
+import { ingestContacts, prefetchLidMappingsForKnownUsers } from './lid-map';
+import { sendMessage } from './outbound';
+import {
+  MAX_RECONNECT_ATTEMPTS,
+  POST_CONNECT_SYNC_DELAY_MS,
+  WA_ACK_ERROR_ACCOUNT_RESTRICTION,
+  waState,
+  type WaVersion,
+} from './state';
+import {
+  getPairingPhone,
+  getSessionId,
+  jidToPhone,
+  phoneToJid,
+  postLogoutAlert,
+  reconnectDelayMs,
+  shouldRequestPairingCode,
+  sleep,
+} from './util';
+
+export async function clearFailedPairingCredentials(currentSock: WASocket): Promise<void> {
+  if (currentSock.authState.creds.registered) return;
+  currentSock.authState.creds.pairingCode = undefined;
+  delete currentSock.authState.creds.me;
+  waState.lastPairingCode = null;
+  waState.lastPairingGeneratedAt = null;
+  waState.pairingRequestGeneration = 0;
+  if (waState.saveCredsRef) await waState.saveCredsRef();
+}
+
+export async function requestPairingCodeForSocket(generation: number): Promise<void> {
+  const currentSock = waState.sock;
+  if (!currentSock || generation !== waState.socketGeneration || currentSock.authState.creds.registered) return;
+  if (!env.BAILEYS_PAIRING_CODE || waState.pairingRequestGeneration === generation) return;
+
+  const phone = getPairingPhone();
+  if (!phone) {
+    waState.pairingRequestGeneration = generation;
+    logger.warn(
+      '[WhatsApp] BAILEYS_PAIRING_CODE enabled but BAILEYS_PAIRING_PHONE/BOT_PHONE is empty; QR login remains available when enabled',
+    );
+    return;
+  }
+
+  waState.pairingRequestGeneration = generation;
+  waState.lastPairingPhone = phone;
+  try {
+    const pairingCode = await currentSock.requestPairingCode(phone);
+    if (generation !== waState.socketGeneration) return;
+    waState.lastPairingCode = pairingCode;
+    waState.lastPairingGeneratedAt = new Date().toISOString();
+    logger.warn(
+      { phone, pairingCode },
+      '[WhatsApp] Pairing code generated; open WhatsApp Linked Devices > Link with phone number',
+    );
+  } catch (error) {
+    if (generation !== waState.socketGeneration) return;
+    waState.lastPairingCode = null;
+    waState.lastPairingGeneratedAt = null;
+    waState.pairingRequestGeneration = 0;
+    await clearFailedPairingCredentials(currentSock);
+    logger.error({ error, phone }, '[WhatsApp] Failed requesting pairing code; QR login remains available when enabled');
+  }
+}
+
+export function getDisconnectStatusCode(error: unknown): number | undefined {
+  return error instanceof Boom
+    ? error.output?.statusCode
+    : (error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+}
+
+export async function notifyAdmins(type: keyof typeof defaults.MESSAGES): Promise<void> {
+  const template = defaults.MESSAGES[type];
+  if (!template) return;
+
+  const message = template.replace('{time}', getCurrentTime());
+  await sleep(1500);
+
+  const targets = new Set<string>();
+  if (defaults.PRIMARY_ADMIN) targets.add(defaults.PRIMARY_ADMIN);
+  try {
+    const admins = await db.getAllAdmins();
+    for (const admin of admins) {
+      if (admin.phone) targets.add(admin.phone);
+    }
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] Failed to fetch admins for notification');
+  }
+
+  for (const phone of targets) {
+    await sendMessage(phone, message);
+  }
+}
+
+export async function resolveWaVersion(): Promise<{ version?: WaVersion; source: string }> {
+  try {
+    const waWeb = await fetchLatestWaWebVersion();
+    if (waWeb.version && waWeb.version.length === 3) {
+      return { version: waWeb.version as WaVersion, source: 'wa_web' };
+    }
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] Failed fetching latest WA Web version');
+  }
+
+  try {
+    const baileys = await fetchLatestBaileysVersion();
+    if (baileys.version && baileys.version.length === 3) {
+      return { version: baileys.version as WaVersion, source: 'baileys_latest' };
+    }
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] Failed fetching latest Baileys version');
+  }
+
+  return { source: 'default' };
+}
+
+export async function connectSocket(): Promise<WASocket> {
+  const { state, saveCreds } = await useDBAuthState(getSessionId());
+  waState.saveCredsRef = saveCreds;
+  const baileysLogger = logger.child({ lib: 'baileys' });
+  const { version, source } = await resolveWaVersion();
+  logger.info({ version, source }, '[WhatsApp] Using WA version');
+  const generation = waState.socketGeneration + 1;
+  waState.socketGeneration = generation;
+
+  const previousSock = waState.sock;
+  if (previousSock?.ev?.removeAllListeners) {
+    previousSock.ev.removeAllListeners('creds.update');
+    previousSock.ev.removeAllListeners('connection.update');
+    previousSock.ev.removeAllListeners('messages.upsert');
+    previousSock.ev.removeAllListeners('contacts.upsert');
+    previousSock.ev.removeAllListeners('contacts.update');
+    previousSock.ev.removeAllListeners('messages.update');
+  }
+  if (previousSock?.end) {
+    try {
+      previousSock.end(new Error('Replacing socket'));
+    } catch {
+      // Ignore best-effort socket shutdown failures.
+    }
+  }
+
+  waState.sock = makeWASocket({
+    ...(version ? { version } : {}),
+    auth: {
+      creds: state.creds,
+      keys: makeCacheableSignalKeyStore(state.keys, baileysLogger),
+    },
+    logger: baileysLogger,
+    printQRInTerminal: false,
+    browser: ['Reminder Kegiatan BPS', 'Chrome', '1.0.0'],
+  });
+
+  waState.sock.ev.on('creds.update', async () => {
+    if (generation !== waState.socketGeneration) return;
+    if (waState.saveCredsRef) await waState.saveCredsRef();
+  });
+
+  waState.sock.ev.on('contacts.upsert', (contacts) => {
+    const withLid = contacts.filter((c) => c.lid);
+    logger.info(
+      { total: contacts.length, withLid: withLid.length, sample: withLid.slice(0, 3).map((c) => ({ id: c.id, lid: c.lid })) },
+      '[WhatsApp] contacts.upsert',
+    );
+    ingestContacts(contacts);
+  });
+
+  waState.sock.ev.on('contacts.update', (contacts) => {
+    ingestContacts(contacts);
+  });
+
+  waState.sock.ev.on('messages.update', (updates) => {
+    if (generation !== waState.socketGeneration) return;
+    for (const { key, update } of updates) {
+      const errorCode = update.messageStubParameters?.[0];
+      if (update.status !== proto.WebMessageInfo.Status.ERROR || errorCode !== WA_ACK_ERROR_ACCOUNT_RESTRICTION) {
+        continue;
+      }
+      logger.warn(
+        { jid: key.remoteJid, msgId: key.id, errorCode },
+        '[WhatsApp] Outbound ack error 463 (account reach-out restriction); delay new outreach until user replies',
+      );
+      metrics.messagesFailed.inc({ stage: 'ack_463' });
+
+      // Suppress further outreach to this phone until the user replies.
+      const blockedPhone = jidToPhone(key.remoteJid ?? '');
+      void blockReachOut(blockedPhone, env.REACHOUT_BLOCK_TTL_MS).catch((e: unknown) => {
+        logger.warn({ e, phone: blockedPhone }, '[WhatsApp] blockReachOut failed');
+      });
+
+      // Reconcile the notification row and fire the failure webhook (if applicable).
+      if (key.id) {
+        const msgId = key.id;
+        const phone = blockedPhone;
+        void (async () => {
+          try {
+            const notificationId = await takeNotificationMsgId(msgId);
+            if (!notificationId) return;
+            const row = await db.getNotification(notificationId);
+            if (!row || row.status === 'FAILED' || row.status === 'EXPIRED') return;
+            await db.updateNotification(notificationId, { status: 'FAILED', lastError: 'wa_ack_463_reachout' });
+            if (row.callbackUrl) {
+              const { enqueueNotificationWebhook } = await import('../../queues/notification-queue');
+              await enqueueNotificationWebhook({
+                notificationId,
+                phone,
+                status: 'FAILED',
+                callbackUrl: row.callbackUrl,
+                error: 'reachout_restricted',
+              });
+            }
+          } catch (e) {
+            logger.warn({ e, msgId }, '[WhatsApp] 463 notification reconcile failed');
+          }
+        })();
+      }
+    }
+  });
+
+  waState.sock.ev.on('connection.update', async (update) => {
+    if (generation !== waState.socketGeneration) return;
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      waState.lastQr = qr;
+      waState.lastQrGeneratedAt = new Date().toISOString();
+      if (shouldRequestPairingCode()) {
+        void requestPairingCodeForSocket(generation);
+      } else if (env.BAILEYS_PRINT_QR_IN_TERMINAL) {
+        qrcode.generate(qr, { small: true });
+      }
+    }
+
+    if (connection === 'open') {
+      waState.isReady = true;
+      waState.lastQr = null;
+      waState.lastQrGeneratedAt = null;
+      waState.lastPairingCode = null;
+      waState.lastPairingPhone = null;
+      waState.lastPairingGeneratedAt = null;
+      waState.pairingRequestGeneration = 0;
+      waState.reconnectAttempts = 0;
+      waState.reconnectBusy = false;
+      metrics.reconnectSuccess.inc();
+      const userJid = waState.sock?.user?.id;
+      waState.adminPhone = userJid ? jidToPhone(userJid) : null;
+      try {
+        const { resumeReminderWorker } = await import('../../queues/reminder-queue');
+        await resumeReminderWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] resumeReminderWorker skipped');
+      }
+      try {
+        const { resumeNotificationWorker } = await import('../../queues/notification-queue');
+        await resumeNotificationWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] resumeNotificationWorker skipped');
+      }
+      if (waState.sock) {
+        void prefetchLidMappingsForKnownUsers(waState.sock);
+      }
+      void (async () => {
+        await sleep(POST_CONNECT_SYNC_DELAY_MS);
+        if (generation !== waState.socketGeneration || !waState.isReady) return;
+        await notifyAdmins('BOT_STARTED');
+      })();
+      for (const callback of waState.readyCallbacks) {
+        await callback();
+      }
+    }
+
+    if (connection === 'close') {
+      const wasReady = waState.isReady;
+      waState.isReady = false;
+      if (wasReady) await notifyAdmins('BOT_STOPPED');
+
+      try {
+        const { pauseReminderWorker } = await import('../../queues/reminder-queue');
+        await pauseReminderWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] pauseReminderWorker skipped');
+      }
+      try {
+        const { pauseNotificationWorker } = await import('../../queues/notification-queue');
+        await pauseNotificationWorker();
+      } catch (error) {
+        logger.warn({ error }, '[WhatsApp] pauseNotificationWorker skipped');
+      }
+
+      const statusCode = getDisconnectStatusCode(lastDisconnect?.error);
+      // Saat Baileys meminta "restart required", pairing biasanya perlu restart cepat.
+      // Backoff reconnect yang panjang bisa bikin sesi jadi invalid hingga butuh re-auth.
+      if (statusCode === DisconnectReason.restartRequired) {
+        logger.info({ statusCode }, '[WhatsApp] Restart required; reconnect quickly');
+        if (waState.reconnectTimer) {
+          clearTimeout(waState.reconnectTimer);
+          waState.reconnectTimer = null;
+        }
+        waState.reconnectAttempts = 0;
+        waState.reconnectBusy = false;
+        waState.reconnectTimer = setTimeout(() => {
+          waState.reconnectTimer = null;
+          waState.reconnectBusy = false;
+          void connectSocket().catch((error: unknown) => {
+            logger.error({ error }, '[WhatsApp] Quick reconnect failed');
+            metrics.reconnectFailures.inc();
+            scheduleReconnect();
+          });
+        }, 1000);
+        return;
+      }
+      if (statusCode === DisconnectReason.loggedOut) {
+        if (env.BAILEYS_PAIRING_CODE && waState.sock && !waState.sock.authState.creds.registered) {
+          logger.warn({ statusCode }, '[WhatsApp] Pairing session rejected before registration; clearing stale pairing state');
+          await clearFailedPairingCredentials(waState.sock);
+          scheduleReconnect();
+          return;
+        }
+        logger.error({ statusCode }, '[WhatsApp] Logged out (401); queue worker paused; alerting');
+        waState.lastQr = null;
+        waState.lastQrGeneratedAt = null;
+        try {
+          await waAuthRepo.waAuthClear(getSessionId());
+        } catch (clearError) {
+          logger.warn({ error: clearError }, '[WhatsApp] Failed to clear auth state on logout');
+        }
+        void postLogoutAlert(
+          `WhatsApp session logged out (401) at ${getCurrentTime()}. Re-authenticate manually; auto QR is disabled.`,
+        );
+        return;
+      }
+      if (env.BAILEYS_PAIRING_CODE && waState.sock && !waState.sock.authState.creds.registered) {
+        await clearFailedPairingCredentials(waState.sock);
+      }
+      scheduleReconnect();
+    }
+  });
+
+  waState.sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (generation !== waState.socketGeneration) return;
+    // Baileys can emit different upsert types depending on the source (new message vs append/history-like events).
+    // We only handle user-facing incoming messages, but both `notify` and `append` are relevant.
+    if (type !== 'notify' && type !== 'append') return;
+    for (const message of messages) {
+      if (message.key.fromMe) continue;
+      const normalized = await normalizeIncomingMessage(message);
+      for (const callback of waState.messageCallbacks) {
+        await callback(normalized);
+      }
+    }
+  });
+
+  return waState.sock;
+}
+
+export function scheduleReconnect(): void {
+  if (waState.reconnectBusy) return;
+  if (waState.reconnectTimer) {
+    clearTimeout(waState.reconnectTimer);
+    waState.reconnectTimer = null;
+  }
+  if (waState.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+    metrics.messagesFailed.inc({ stage: 'reconnect_exhausted' });
+    return;
+  }
+
+  waState.reconnectBusy = true;
+  waState.reconnectAttempts += 1;
+  metrics.reconnectAttempts.inc();
+  const delay = reconnectDelayMs();
+  waState.reconnectTimer = setTimeout(() => {
+    waState.reconnectTimer = null;
+    waState.reconnectBusy = false;
+    void connectSocket().catch((error: unknown) => {
+      logger.error({ error }, '[WhatsApp] Reconnect failed');
+      metrics.reconnectFailures.inc();
+      scheduleReconnect();
+    });
+  }, delay);
+}
+
+export function createClient(): void {
+  void connectSocket().catch((error: unknown) => {
+    logger.error({ error }, '[WhatsApp] Initial connect failed');
+    metrics.reconnectFailures.inc();
+    scheduleReconnect();
+  });
+}
+
