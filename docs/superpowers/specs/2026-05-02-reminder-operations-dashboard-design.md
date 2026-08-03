@@ -217,5 +217,5 @@ Pages:
 - Unit test auth JWT, refresh rotation, API key verification, dan CSRF helper.
 - Unit test reminder target resolver untuk `all_active` dan `custom`.
 - Integration test login, CRUD reminder, add/remove participant, list deliveries.
-- Type check dengan `npm run lint`.
+- Type check dengan `pnpm lint`.
 

@@ -5,7 +5,7 @@
 
 | Environment | Infrastructure                          | Notes                                                                   |
 | ----------- | --------------------------------------- | ----------------------------------------------------------------------- |
-| Local       | Single machine, `npm run dev` monolith  | Uses `.env`, Baileys QR in terminal                                     |
+| Local       | Single machine, `pnpm dev` monolith  | Uses `.env`, Baileys QR in terminal                                     |
 | Staging     | Docker Compose on a VPS                 | Mirrors production config; used for testing migrations and new features |
 | Production  | Docker Compose on a VPS (or equivalent) | All roles separated; TLS via reverse proxy; `WEB_COOKIE_SECURE=true`    |
 | Coolify     | `docker-compose.coolify.yml` + managed Postgres/Redis in the same project | See [`docker-deployment.md`](docker-deployment.md#10-coolify-postgresql--redis-terpisah) § 10 |
@@ -61,7 +61,7 @@ On first start the worker container prints a QR code. See the QR scan procedure 
 
 ```bash
 # 6. Verify migrations applied (runs automatically in CMD, but confirm)
-docker compose exec reminder-worker npx prisma migrate deploy
+docker compose exec reminder-worker pnpm exec prisma migrate deploy
 
 # 7. Create the first web admin
 docker compose exec reminder-web \
@@ -255,7 +255,7 @@ docker compose up -d --no-deps reminder-scheduler
 docker compose up -d --no-deps reminder-worker
 
 # 4. Apply any new migrations
-docker compose exec reminder-worker npx prisma migrate deploy
+docker compose exec reminder-worker pnpm exec prisma migrate deploy
 
 # 5. Verify health
 curl http://localhost:3000/readyz   # scheduler

@@ -3,12 +3,12 @@
 ## Prerequisites
 
 | Tool | Minimum version | Notes |
-|------|----------------|-------|
+| ------ | ---------------- | ------- |
 | Node.js | 22 | Use `nvm` or `fnm` to manage versions |
-| npm | 10 | Bundled with Node.js 22 |
+| pnpm | 11 | Enabled via Corepack (`packageManager` field) |
 | PostgreSQL | 16 | Local install or Docker |
 | Redis | 7 | Local install or Docker |
-| TypeScript | 5.8 | Installed as devDependency via npm |
+| TypeScript | 5.8 | Installed as devDependency via pnpm |
 
 ## Local setup
 
@@ -17,8 +17,15 @@
 git clone https://github.com/<org>/new-reminder.git
 cd new-reminder
 
+# 1b. Authenticate to GitHub Packages (one-time). pnpm does NOT expand
+#     ${GITHUB_TOKEN} in the committed .npmrc, so the token must live in
+#     your user-level ~/.npmrc. If you use the gh CLI token already there:
+gh auth refresh -h github.com -s read:packages
+#     ...or add a PAT with read:packages to ~/.npmrc:
+#     //npm.pkg.github.com/:_authToken=<your-PAT>
+
 # 2. Install dependencies
-npm install
+pnpm install
 
 # 3. Copy and configure environment
 cp .env.example .env
@@ -28,11 +35,11 @@ cp .env.example .env
 docker compose up -d postgres redis
 
 # 5. Apply schema and generate Prisma client
-npx prisma migrate deploy
-npx prisma generate
+pnpm exec prisma migrate deploy
+pnpm exec prisma generate
 
 # 6. Start the monolith
-npm run dev
+pnpm dev
 ```
 
 The process prints a QR code to the terminal. Scan it with WhatsApp to link the bot session. After scanning, the log shows `WhatsApp connection open`.
@@ -43,21 +50,21 @@ Run each role in a separate terminal. All share the same `.env`.
 
 ```bash
 # Terminal 1 — scheduler only (enqueue jobs, no WhatsApp)
-npm run start:scheduler
+pnpm start:scheduler
 
 # Terminal 2 — worker only (consume jobs, requires WhatsApp session)
-npm run start:worker
+pnpm start:worker
 
 # Terminal 3 — web role only (REST API + SPA, no WhatsApp)
-npm run start:web
+pnpm start:web
 ```
 
 The web role requires `WEB_JWT_ACCESS_SECRET` and `WEB_JWT_REFRESH_SECRET` to be set. Create the first admin before starting:
 
 ```bash
-npm run web:bootstrap-admin -- admin@example.com 'Password123!'
-npm run build:dashboard   # optional, builds the SPA to dashboard/dist
-npm run start:web
+pnpm web:bootstrap-admin -- admin@example.com 'Password123!'
+pnpm build:dashboard   # optional, builds the SPA to dashboard/dist
+pnpm start:web
 ```
 
 ## Simulation mode
@@ -66,19 +73,19 @@ npm run start:web
 
 ```bash
 # Override the current time (HH:MM format)
-npm run dev -- --time 07:24
+pnpm dev -- --time 07:24
 
 # Override the current date (YYYY-MM-DD)
-npm run dev -- --date 2026-05-02
+pnpm dev -- --date 2026-05-02
 
 # Override the day of week (1=Monday … 7=Sunday)
-npm run dev -- --day 1
+pnpm dev -- --day 1
 
 # Speed multiplier — compress time (e.g. 60 = 1 real minute = 1 simulated hour)
-npm run dev -- --speed 60
+pnpm dev -- --speed 60
 
 # Combine: simulate Monday 07:24 at 60x speed
-npm run dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60
+pnpm dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60
 ```
 
 The `--speed N` flag divides the scheduler's `setInterval` period by N, so `60000ms / 60 = 1000ms` — one tick per second instead of per minute. Useful for testing follow-up sequences without waiting real minutes.
@@ -87,16 +94,16 @@ The `--speed N` flag divides the scheduler's `setInterval` period by N, so `6000
 
 ```bash
 # All tests (unit + integration)
-npm run test
+pnpm test
 
 # Unit tests only (no DB or Redis required)
 node --import tsx --test test/*.test.ts test/unit/*.test.ts
 
 # Integration tests only (requires live DB + Redis)
-npm run test:integration
+pnpm test:integration
 
 # Type-check without running tests
-npm run lint
+pnpm lint
 ```
 
 ### Unit tests
@@ -122,7 +129,7 @@ LOG_LEVEL=warn    # quiet — only warnings and errors
 Pino outputs structured JSON. Pipe through `pino-pretty` for readable output:
 
 ```bash
-npm run dev | npx pino-pretty
+pnpm dev | pnpm dlx pino-pretty
 ```
 
 ### Filtering by layer
@@ -130,10 +137,10 @@ npm run dev | npx pino-pretty
 Each layer has a named child logger. Filter by the `name` field:
 
 ```bash
-npm run dev 2>&1 | grep '"name":"scheduler"'
-npm run dev 2>&1 | grep '"name":"queue"'
-npm run dev 2>&1 | grep '"name":"whatsapp"'
-npm run dev 2>&1 | grep '"name":"handler"'
+pnpm dev 2>&1 | grep '"name":"scheduler"'
+pnpm dev 2>&1 | grep '"name":"queue"'
+pnpm dev 2>&1 | grep '"name":"whatsapp"'
+pnpm dev 2>&1 | grep '"name":"handler"'
 ```
 
 ### Re-scanning the WhatsApp QR code
@@ -143,7 +150,7 @@ If the Baileys session is invalid or expired, delete the auth directory and rest
 ```bash
 # Local dev
 rm -rf .baileys_auth
-npm run dev
+pnpm dev
 # A new QR code will be printed — scan it to re-link
 ```
 
@@ -205,12 +212,12 @@ GROUP BY status;
 ## Common issues and fixes
 
 | Symptom | Likely cause | Fix |
-|---------|-------------|-----|
+| --------- | ------------- | ----- |
 | QR code never appears | Auth dir has a valid existing session | Delete `.baileys_auth` and restart |
 | Worker stays `not_ready` indefinitely | WhatsApp session expired or banned | Re-scan QR; check if account is restricted |
 | Jobs stuck in `wait` state | Worker not running or paused | Start worker; verify `REDIS_URL` matches scheduler |
 | `EXPIRED` deliveries increasing | Worker was down during the SLA window | Investigate worker restarts; adjust `REMINDER_SLA_MINUTES` |
-| `npm run lint` fails after `git pull` | Schema or dependency changed | Run `npx prisma generate && npm install` |
+| `pnpm lint` fails after `git pull` | Schema or dependency changed | Run `pnpm exec prisma generate && pnpm install` |
 | Integration tests fail with connection error | DB/Redis not running | `docker compose up -d postgres redis` |
 | Web role crashes on startup with JWT error | `WEB_JWT_*` secrets not set or too short | Set both to ≥32-character strings |
 | Login rate limit hit during local testing | `WEB_LOGIN_RATE_MAX` default too low | Set `WEB_LOGIN_RATE_MAX=100` in `.env` for local dev |
@@ -224,7 +231,7 @@ GROUP BY status;
 5. Update the `#help` command response to mention the new command.
 6. Update the WhatsApp commands table in `README.md`.
 7. Add a unit test in `test/unit/` covering the new logic.
-8. Run `npm run lint && npm run test`.
+8. Run `pnpm lint && pnpm test`.
 
 Example skeleton:
 
@@ -257,7 +264,7 @@ Client-side paging is fine for small admin catalogs (reminders/teams). Server pa
 4. Add CSRF check for mutating routes: call `requireCsrf(request, reply)`.
 5. If new DB access is needed, add a method to the relevant repository in `src/repositories/`.
 6. Document the endpoint in `docs/api.md` with method, path, auth, request/response schema, and a curl example.
-7. Run `npm run lint`.
+7. Run `pnpm lint`.
 
 Example skeleton:
 
