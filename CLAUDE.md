@@ -172,43 +172,40 @@ python3 -c "from graphify.watch import _rebuild_code; from pathlib import Path; 
 Perubahan dokumentasi saja tidak memerlukan rebuild graph kode.
 
 <!-- SKILL-ROUTING:START -->
-## Skill Routing
+## Skill Routing — Claude Code
 
-Katalog lengkap ada di level user dan tidak dipangkas. Blok ini cuma menunjuk
-yang relevan untuk repo ini. Regenerasi: `/skill-routing`.
-Terakhir diperbarui: 2026-07-28
+Terakhir diaudit: 2026-07-29
 
-### NOW
-| Skill | Untuk apa di repo ini | Frasa pemicu |
+Repository instructions override skills. Classify effects as `READ_ONLY`, `LOCAL_WRITE`, `EXTERNAL_WRITE`, or `DESTRUCTIVE`; the last two need explicit approval. Lifecycle: `everything-claude-code:coding-standards`/context → `superpowers:brainstorming` or `superpowers:writing-plans` → `superpowers:test-driven-development` or `superpowers:systematic-debugging` → domain work → review → `superpowers:verification-before-completion`.
+
+### Skills
+
+`backend-patterns`, `api-design`, `api-connector-builder`, `database-migrations`, `postgres-patterns`, `everything-claude-code:documentation-lookup`, `frontend-patterns`, `design-system`, `impeccable`, `accessibility`, `browser-qa`, `docker-patterns`, `deployment-patterns`, dan `graphify`. Review keamanan wajib untuk JWT, CSRF, SSRF, webhook, Baileys, dan worker.
+
+### Pemicu repo
+
+| Kelompok | Pemicu repo | Rute dan alasan |
 |---|---|---|
-| agent `everything-claude-code:security-reviewer` | riwayat nyata: SSRF, IDOR lintas aktor, API key eksternal, hardening web layer | "cek keamanan", "audit endpoint", "API key aman?" |
-| agent `everything-claude-code:silent-failure-hunter` | worker BullMQ dan rekonsiliasi ack WhatsApp gampang menelan error diam-diam | "notifikasi nggak terkirim", "job gagal diam", "ack nyangkut" |
-| `everything-claude-code:backend-patterns` | Fastify langsung tanpa framework opinionated; pola route/plugin harus konsisten | "tambah endpoint", "struktur route", "middleware auth" |
-| `everything-claude-code:api-design` | API notifikasi dipakai aplikasi eksternal (Suaraku), kontraknya publik internal | "desain API", "kontrak notifikasi", "versi endpoint" |
-| `everything-claude-code:postgres-patterns` | Prisma + Postgres menyimpan auth Baileys, jadwal, dan log kirim | "query lambat", "tambah index", "migrasi prisma" |
-| agent `everything-claude-code:database-reviewer` | review schema/migrasi sebelum `prisma:migrate` | "review schema", "cek migrasi" |
-| `everything-claude-code:docker-patterns` | riwayat panjang `fix(docker)`: build pnpm dep git, prune dev deps, runner image | "docker gagal build", "image kegedean", "compose error" |
-| `everything-claude-code:deployment-patterns` | deploy Coolify satu proses per kontainer, SPA disajikan Fastify | "deploy gagal", "compose coolify", "env produksi" |
-| `superpowers:systematic-debugging` | bug protokol WhatsApp (`@lid`, ack 463) tidak bisa ditebak, harus diisolasi | "kenapa WA gagal", "pesan nggak sampai", "QR nggak muncul" |
-| `everything-claude-code:build-fix` | npm workspaces dua paket, `tsc` lintas workspace mudah pecah | "build gagal", "typecheck merah" |
-| `graphify` | `graphify-out/` ada; alur reminder → queue → WA → rekonsiliasi lebar | "rebuild graph", "peta alur" |
-| `superpowers:verification-before-completion` | DoD + matriks kualitas ada di `CLAUDE.md` | "sudah selesai?", "cek DoD" |
-| `commit-commands:commit` | Conventional Commits konsisten di riwayat | "commit", "buat commit" |
+| Arsitektur/backend | “endpoint Fastify”, “queue BullMQ”, “Baileys” | API, connector, dan penanganan error. |
+| Data/security | “JWT/CSRF/SSRF”, “migrasi Prisma”, “worker” | PostgreSQL dan review keamanan wajib. |
+| Frontend | “dashboard Vite”, “DS”, “polish” | UI visual dan a11y. |
+| QA/ops | “pesan tidak terkirim”, “Coolify”, “graph” | debugging, audit produksi, dan deploy. |
+
+### Agents
+
+Use `everything-claude-code:code-reviewer` and `everything-claude-code:typescript-reviewer` for JS/TS; use `everything-claude-code:database-reviewer` for PostgreSQL/Prisma; use `everything-claude-code:security-reviewer` for sensitive work.
+
+### Commands
+
+Explicit-only: `/everything-claude-code:build-fix`, `/everything-claude-code:test-coverage`, `/everything-claude-code:refactor-clean`, `/everything-claude-code:code-review`; `/commit-commands:commit` only on an explicit commit request.
 
 ### LATER
-- `everything-claude-code:e2e-testing` — aktifkan kalau dashboard SPA dapat suite Playwright.
-- `everything-claude-code:test-coverage` — aktifkan kalau script `test` bukan lagi placeholder dan coverage gate dipasang.
-- `impeccable` dan `ui-ux-pro-max` — aktifkan pada siklus polish dashboard berikutnya; DS 4.6.0 baru saja diadopsi.
-- `everything-claude-code:mcp-server-patterns` — aktifkan kalau API notifikasi diekspos sebagai MCP server.
-- `claude-api` — aktifkan kalau bot menambah balasan atau klasifikasi berbasis LLM.
-- `everything-claude-code:eval-harness` — aktifkan setelah ada komponen LLM yang perlu diukur.
-- `everything-claude-code:security-review` (skill) — tumpang tindih dengan agent `security-reviewer`; agent menang karena membaca kode nyata. Pakai skill ini kalau butuh checklist tanpa spawn agent.
 
-### NEVER
-`nestjs-patterns` dan `nestjs-best-practices` — NestJS sudah dilepas di commit `136e5e0 refactor(api)!: drop NestJS, boot Fastify directly`. Juga: bahasa lain (Go, Rust, Java/Spring, Kotlin, C++, C#, Python, Perl, Dart/Flutter, Swift), framework frontend lain (Vue, Svelte, Angular, Laravel, Django), domain bisnis lain (healthcare, logistik, finance, energy, customs, investor/market research, web3/DeFi) — tetap terpasang untuk proyek lain.
+- `everything-claude-code:mcp-server-patterns` hanya setelah server MCP benar-benar diperkenalkan.
+- `e2e-testing` hanya setelah suite Playwright dipelihara.
+- Jangan rute NestJS, Next.js/Turbopack, Bun, shadcn, notification-ops, atau `production-scheduling`.
 
-### BROKEN
-- `everything-claude-code:docs-lookup` (agent) — frontmatter `tools:` menyebut `mcp__context7__*`, nama nyata di harness `mcp__plugin_everything-claude-code_context7__*`; agent tidak bisa memanggil MCP-nya.
-- `~/.claude/skills/learned/` — direktori kosong tanpa `SKILL.md`, tidak pernah termuat.
-- Sebagian besar command `everything-claude-code:*` (mis. `jira`, `instinct-*`, `pm2`) tidak punya `description`, jadi tidak pernah tersaring otomatis — panggil eksplisit atau abaikan.
+### Conditional and anti-routing rules
+
+Frontend order when relevant: `frontend-patterns` → `impeccable` → `vercel-react-best-practices` → `vercel-composition-patterns` for component APIs → `accessibility` → `browser-qa` → `superpowers:verification-before-completion`. `impeccable` is for visual/UX work and requires product/design context (initialize it when absent), not nonvisual client API, transforms, state, or types. Do not default-route `tdd-workflow`; use `test-driven-development`. `verification-loop` is broad-QA explicit-only. Graphify reports are read-only; regeneration is explicit `LOCAL_WRITE`. Do not default-route AI/eval/content/media/social/investor skills. `security-scan` audits agent configuration; dashboard skills are not product UI; notification-ops skills operate live services.
 <!-- SKILL-ROUTING:END -->
