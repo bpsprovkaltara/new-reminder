@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  whatsapp-rust-bridge@0.5.4: 32df800ac45704bfaa3fe6562560044a3e2964e890ed07def499d0de90afa108
+
 importers:
 
   .:
@@ -7460,7 +7463,7 @@ snapshots:
       pino: 9.14.0
       protobufjs: 7.6.5
       sharp: 0.35.3(@types/node@22.20.1)
-      whatsapp-rust-bridge: 0.5.4
+      whatsapp-rust-bridge: 0.5.4(patch_hash=32df800ac45704bfaa3fe6562560044a3e2964e890ed07def499d0de90afa108)
       ws: 8.21.1
     transitivePeerDependencies:
       - bufferutil
@@ -9496,7 +9499,7 @@ snapshots:
 
   webpack-virtual-modules@0.6.2: {}
 
-  whatsapp-rust-bridge@0.5.4: {}
+  whatsapp-rust-bridge@0.5.4(patch_hash=32df800ac45704bfaa3fe6562560044a3e2964e890ed07def499d0de90afa108): {}
 
   whatwg-mimetype@5.0.0: {}
 

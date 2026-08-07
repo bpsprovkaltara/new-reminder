@@ -1,0 +1,14 @@
+diff --git a/package.json b/package.json
+index 5739f7b7229de4585ffc1ba0d8ca64657483cbbb..3863ef4a6389d07d6b0aaf866eb290569555fe1f 100644
+--- a/package.json
++++ b/package.json
+@@ -17,7 +17,8 @@
+     "exports": {
+         ".": {
+             "import": "./dist/index.js",
+-            "types": "./dist/index.d.ts"
++            "types": "./dist/index.d.ts",
++            "default": "./dist/index.js"
+         }
+     },
+     "scripts": {

@@ -21,3 +21,6 @@ allowBuilds:
   prisma: true
   protobufjs: true
   unrs-resolver: true
+
+patchedDependencies:
+  whatsapp-rust-bridge@0.5.4: patches/whatsapp-rust-bridge@0.5.4.patch
