@@ -28,7 +28,10 @@ export function mapUserRow(row: {
   };
 }
 
-export async function findUserByPhone(prisma: PrismaClient, phone: string): Promise<UserRow | null> {
+export async function findUserByPhone(
+  prisma: PrismaClient,
+  phone: string,
+): Promise<UserRow | null> {
   const row = await prisma.user.findUnique({
     where: { phone },
     select: {
@@ -61,15 +64,25 @@ export async function upsertUserRow(
 export async function updateUserField(
   prisma: PrismaClient,
   phone: string,
-  field: 'reminderPagi' | 'reminderSore' | 'hariKerja' | 'maxFollowups' | 'isActive',
+  field:
+    'reminderPagi' | 'reminderSore' | 'hariKerja' | 'maxFollowups' | 'isActive',
   value: string | number | boolean | object,
 ): Promise<void> {
   const data: Record<string, unknown> = { [field]: value };
-  await prisma.user.updateMany({ where: { phone }, data: data as Record<string, never> });
+  await prisma.user.updateMany({
+    where: { phone },
+    data: data as Record<string, never>,
+  });
 }
 
-export async function deleteUserCascade(prisma: PrismaClient, phone: string): Promise<boolean> {
-  const exists = await prisma.user.findUnique({ where: { phone }, select: { phone: true } });
+export async function deleteUserCascade(
+  prisma: PrismaClient,
+  phone: string,
+): Promise<boolean> {
+  const exists = await prisma.user.findUnique({
+    where: { phone },
+    select: { phone: true },
+  });
   if (!exists) return false;
   await prisma.$transaction([
     prisma.attendanceLog.deleteMany({ where: { phone } }),
@@ -100,14 +113,36 @@ export async function listAllUsers(prisma: PrismaClient): Promise<UserRow[]> {
   return rows.map(mapUserRow);
 }
 
-export async function listActivePhones(prisma: PrismaClient): Promise<Array<{ phone: string }>> {
+export async function listActivePhones(
+  prisma: PrismaClient,
+): Promise<Array<{ phone: string }>> {
   return prisma.user.findMany({
     where: { isActive: true },
     select: { phone: true },
   });
 }
 
-export async function listAdminPhones(prisma: PrismaClient): Promise<Array<{ phone: string }>> {
+/**
+ * Returns the subset of `phones` that have at least one interaction record
+ * (a ReminderCompletion = the user replied/confirmed at least once).
+ * Used to detect "cold contacts" that should be skipped during blast.
+ */
+export async function findPhonesWithInteraction(
+  prisma: PrismaClient,
+  phones: string[],
+): Promise<Set<string>> {
+  if (phones.length === 0) return new Set();
+  const rows = await prisma.reminderCompletion.findMany({
+    where: { phone: { in: phones } },
+    select: { phone: true },
+    distinct: ['phone'],
+  });
+  return new Set(rows.map((r) => r.phone));
+}
+
+export async function listAdminPhones(
+  prisma: PrismaClient,
+): Promise<Array<{ phone: string }>> {
   return prisma.user.findMany({
     where: { role: 'admin' },
     select: { phone: true },

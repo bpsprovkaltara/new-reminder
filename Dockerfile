@@ -9,23 +9,24 @@ RUN apt-get update -y \
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 
-COPY package.json package-lock.json .npmrc ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 COPY prisma ./prisma
 
 RUN --mount=type=secret,id=github_token \
-  GITHUB_TOKEN=$(cat /run/secrets/github_token) npm ci --include=dev
+  printf '//npm.pkg.github.com/:_authToken=%s\n' "$(cat /run/secrets/github_token)" >> ~/.npmrc \
+  && pnpm install --frozen-lockfile
 
 COPY apps ./apps
 COPY packages ./packages
 COPY scripts ./scripts
 
-RUN npx prisma generate
-RUN npm run build -w api
-RUN npm run build -w web
-RUN npm prune --omit=dev
+RUN pnpm exec prisma generate
+RUN pnpm --filter api run build
+RUN pnpm --filter web run build
+RUN pnpm prune --prod
 
 FROM node:22-bookworm-slim AS runner
 
@@ -37,7 +38,7 @@ RUN apt-get update -y \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
 
-COPY package.json package-lock.json ./
+COPY package.json ./
 COPY prisma ./prisma
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
@@ -49,7 +50,7 @@ COPY --from=builder /app/apps/web/.output/public ./apps/web/.output/public
 COPY scripts/docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
 
-RUN npx prisma generate
+RUN pnpm exec prisma generate
 
 EXPOSE 3000
 

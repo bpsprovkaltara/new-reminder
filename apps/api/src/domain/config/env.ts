@@ -82,6 +82,11 @@ export const env = {
     process.env.REACHOUT_BLOCK_TTL_MS,
     24 * 60 * 60 * 1000,
   ),
+  /** --- Blast / broadcast anti-ban settings --- */
+  /** Hard cap on the number of recipients per #broadcast invocation. */
+  BLAST_MAX_RECIPIENTS: toInt(process.env.BLAST_MAX_RECIPIENTS, 100),
+  /** When true, skip users who have never interacted with the bot (cold contacts are the #1 trigger for error 463). */
+  BLAST_SKIP_COLD_CONTACTS: toBool(process.env.BLAST_SKIP_COLD_CONTACTS, true),
   /** `all` = monolith (dev). `scheduler` = enqueue only + HTTP. `worker` = Baileys + queue consumer. `web` = dashboard + public API. */
   REMINDER_ROLE: ((): 'all' | 'scheduler' | 'worker' | 'web' => {
     const r = (process.env.REMINDER_ROLE ?? 'all').toLowerCase();

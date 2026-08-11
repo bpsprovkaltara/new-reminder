@@ -8,8 +8,24 @@ import {
   listReachOutBlocks,
 } from '../../infra/reachout-suppression';
 import { env } from '../../config/env';
+import { metrics } from '../../metrics';
 import { mapReminderOut } from '../mappers';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+
+/** Read blast_total Prometheus counter values into a simple summary object. */
+async function readBlastStats(): Promise<Record<string, number>> {
+  try {
+    const metricObject = await metrics.blastTotal.get();
+    const result: Record<string, number> = {};
+    for (const v of metricObject.values) {
+      const label = (v.labels as Record<string, string>)?.result ?? 'unknown';
+      result[label] = v.value;
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
 
 export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
   await app.register(
@@ -89,6 +105,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             skipReason: f.skipReason,
             updatedAt: f.updatedAt,
           })),
+          blastStats: await readBlastStats(),
           ops: {
             reachoutBlockedCount: reachoutBlocks.length,
             reachoutRestrictedToday: reachoutRestrictedCount,

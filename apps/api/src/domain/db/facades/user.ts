@@ -5,13 +5,22 @@ export async function getUser(phone: string) {
   return userRepo.findUserByPhone(p(), phone);
 }
 
-export async function upsertUser(phone: string, name: string, role: import('../types').Role = 'user'): Promise<void> {
+export async function upsertUser(
+  phone: string,
+  name: string,
+  role: import('../types').Role = 'user',
+): Promise<void> {
   await userRepo.upsertUserRow(p(), phone, name, role);
 }
 
 export async function updateUserSetting(
   phone: string,
-  field: 'reminder_pagi' | 'reminder_sore' | 'hari_kerja' | 'max_followups' | 'is_active',
+  field:
+    | 'reminder_pagi'
+    | 'reminder_sore'
+    | 'hari_kerja'
+    | 'max_followups'
+    | 'is_active',
   value: string | number | boolean,
 ): Promise<void> {
   const map = {
@@ -39,19 +48,29 @@ export async function removeUser(phone: string): Promise<boolean> {
 
 export async function bulkUpsertUsers(
   rows: Array<{ phone: string; name: string }>,
-): Promise<{ inserted: number; updated: number; errors: Array<{ phone: string; reason: string }> }> {
+): Promise<{
+  inserted: number;
+  updated: number;
+  errors: Array<{ phone: string; reason: string }>;
+}> {
   let inserted = 0;
   let updated = 0;
   const errors: Array<{ phone: string; reason: string }> = [];
   const prisma = p();
   for (const row of rows) {
     try {
-      const existing = await prisma.user.findUnique({ where: { phone: row.phone }, select: { phone: true } });
+      const existing = await prisma.user.findUnique({
+        where: { phone: row.phone },
+        select: { phone: true },
+      });
       await userRepo.upsertUserRow(prisma, row.phone, row.name, 'user');
       if (existing) updated += 1;
       else inserted += 1;
     } catch (e) {
-      errors.push({ phone: row.phone, reason: e instanceof Error ? e.message : String(e) });
+      errors.push({
+        phone: row.phone,
+        reason: e instanceof Error ? e.message : String(e),
+      });
     }
   }
   return { inserted, updated, errors };
@@ -70,29 +89,44 @@ export async function getAllActiveUsers() {
   return userRepo.listActivePhones(p());
 }
 
+/**
+ * Returns the subset of `phones` that have interacted with the bot at least once
+ * (i.e. have a ReminderCompletion record).  Phones NOT in the returned set are
+ * considered "cold contacts" — the primary trigger for WhatsApp error 463.
+ */
+export async function getPhonesWithInteraction(
+  phones: string[],
+): Promise<Set<string>> {
+  return userRepo.findPhonesWithInteraction(p(), phones);
+}
+
 export async function getAllAdmins() {
   return userRepo.listAdminPhones(p());
 }
 
-export async function getUserStatsForDate(date: string): Promise<import('../types').UserStats> {
+export async function getUserStatsForDate(
+  date: string,
+): Promise<import('../types').UserStats> {
   const prisma = p();
-  const [totalUsers, activeUsers, leavePhones, summaryRows] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.count({ where: { isActive: true } }),
-    prisma.leaveRequest.groupBy({
-      by: ['phone'],
-      where: {
-        status: 'approved',
-        startDate: { lte: date },
-        endDate: { gte: date },
-      },
-    }),
-    prisma.reminderCompletion.groupBy({
-      by: ['reminderId'],
-      where: { date },
-      _count: { reminderId: true },
-    }),
-  ]);
+  const [totalUsers, activeUsers, leavePhones, summaryRows] = await Promise.all(
+    [
+      prisma.user.count(),
+      prisma.user.count({ where: { isActive: true } }),
+      prisma.leaveRequest.groupBy({
+        by: ['phone'],
+        where: {
+          status: 'approved',
+          startDate: { lte: date },
+          endDate: { gte: date },
+        },
+      }),
+      prisma.reminderCompletion.groupBy({
+        by: ['reminderId'],
+        where: { date },
+        _count: { reminderId: true },
+      }),
+    ],
+  );
 
   const titles = await prisma.reminderDefinition.findMany({
     select: { id: true, title: true },
@@ -111,6 +145,10 @@ export async function getUserStatsForDate(date: string): Promise<import('../type
   };
 }
 
-export async function listUsersSearchWeb(q: string | undefined, take: number, skip: number) {
+export async function listUsersSearchWeb(
+  q: string | undefined,
+  take: number,
+  skip: number,
+) {
   return userRepo.listUsersSearch(p(), { q, take, skip });
 }

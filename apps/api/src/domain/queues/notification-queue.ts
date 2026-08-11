@@ -38,9 +38,15 @@ export type NotificationWebhookJobPayload = {
 
 function throttleMs(): number {
   if (env.THROTTLE_PROFILE === 'trusted') {
-    return env.THROTTLE_MIN_MS_TRUSTED + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS_TRUSTED + 1));
+    return (
+      env.THROTTLE_MIN_MS_TRUSTED +
+      Math.floor(Math.random() * (env.THROTTLE_JITTER_MS_TRUSTED + 1))
+    );
   }
-  return env.THROTTLE_MIN_MS + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS + 1));
+  return (
+    env.THROTTLE_MIN_MS +
+    Math.floor(Math.random() * (env.THROTTLE_JITTER_MS + 1))
+  );
 }
 
 async function throttleSend(phone: string): Promise<void> {
@@ -54,7 +60,10 @@ async function touchNotification(
   try {
     await fn(notificationId);
   } catch (err) {
-    logger.warn({ err, notificationId }, '[NotificationQueue] Status update failed');
+    logger.warn(
+      { err, notificationId },
+      '[NotificationQueue] Status update failed',
+    );
   }
 }
 
@@ -69,23 +78,31 @@ let webhookWorkerInstance: Worker<NotificationWebhookJobPayload> | null = null;
 
 export function getNotificationQueue(): Queue<NotificationJobPayload> {
   if (!notificationQueueInstance) {
-    notificationQueueInstance = new Queue<NotificationJobPayload>(NOTIFICATION_QUEUE_NAME, {
-      connection: duplicateRedis(),
-    });
+    notificationQueueInstance = new Queue<NotificationJobPayload>(
+      NOTIFICATION_QUEUE_NAME,
+      {
+        connection: duplicateRedis(),
+      },
+    );
   }
   return notificationQueueInstance;
 }
 
 function getWebhookQueue(): Queue<NotificationWebhookJobPayload> {
   if (!webhookQueueInstance) {
-    webhookQueueInstance = new Queue<NotificationWebhookJobPayload>(NOTIFICATION_WEBHOOK_QUEUE_NAME, {
-      connection: duplicateRedis(),
-    });
+    webhookQueueInstance = new Queue<NotificationWebhookJobPayload>(
+      NOTIFICATION_WEBHOOK_QUEUE_NAME,
+      {
+        connection: duplicateRedis(),
+      },
+    );
   }
   return webhookQueueInstance;
 }
 
-export async function enqueueNotificationWebhook(params: NotificationWebhookJobPayload): Promise<void> {
+export async function enqueueNotificationWebhook(
+  params: NotificationWebhookJobPayload,
+): Promise<void> {
   const jobId = `webhook|${params.notificationId}|${params.status}`;
   await getWebhookQueue().add('deliver', params, {
     jobId,
@@ -94,17 +111,27 @@ export async function enqueueNotificationWebhook(params: NotificationWebhookJobP
   });
 }
 
-async function processNotificationJob(job: Job<NotificationJobPayload>): Promise<void> {
+async function processNotificationJob(
+  job: Job<NotificationJobPayload>,
+): Promise<void> {
   const payload = job.data;
   const bullJobId = job.id != null ? String(job.id) : undefined;
   if (bullJobId) {
-    await touchNotification(payload.notificationId, (id) => db.setNotificationBullJobId(id, bullJobId));
+    await touchNotification(payload.notificationId, (id) =>
+      db.setNotificationBullJobId(id, bullJobId),
+    );
   }
 
   if (Date.now() > payload.expiresAtMs) {
-    logger.warn({ jobId: job.id, notificationId: payload.notificationId }, '[NotificationQueue] Job expired (SLA)');
+    logger.warn(
+      { jobId: job.id, notificationId: payload.notificationId },
+      '[NotificationQueue] Job expired (SLA)',
+    );
     await touchNotification(payload.notificationId, (id) =>
-      db.updateNotification(id, { status: 'EXPIRED', lastError: 'sla_expired' }),
+      db.updateNotification(id, {
+        status: 'EXPIRED',
+        lastError: 'sla_expired',
+      }),
     );
     metrics.notificationsSent.inc({ status: 'EXPIRED' });
     if (payload.callbackUrl) {
@@ -124,9 +151,15 @@ async function processNotificationJob(job: Job<NotificationJobPayload>): Promise
   }
 
   if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ notificationId: payload.notificationId, phone: payload.phone }, '[NotificationQueue] Skipping send: phone is reachout-blocked (ack 463)');
+    logger.warn(
+      { notificationId: payload.notificationId, phone: payload.phone },
+      '[NotificationQueue] Skipping send: phone is reachout-blocked (ack 463)',
+    );
     await touchNotification(payload.notificationId, (id) =>
-      db.updateNotification(id, { status: 'FAILED', lastError: 'reachout_restricted' }),
+      db.updateNotification(id, {
+        status: 'FAILED',
+        lastError: 'reachout_restricted',
+      }),
     );
     metrics.notificationsSent.inc({ status: 'FAILED' });
     if (payload.callbackUrl) {
@@ -144,13 +177,18 @@ async function processNotificationJob(job: Job<NotificationJobPayload>): Promise
   await throttleSend(payload.phone);
   let waMsgId: string | null = null;
   try {
-    const sent = (await wa.sendMessage(payload.phone, payload.message)) as { key?: { id?: string | null } } | null;
+    const sent = (await wa.sendMessage(payload.phone, payload.message)) as {
+      key?: { id?: string | null };
+    } | null;
     if (!sent) throw new Error('WhatsApp send failed');
     waMsgId = sent?.key?.id ?? null;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     await touchNotification(payload.notificationId, (id) =>
-      db.updateNotification(id, { status: 'FAILED', lastError: msg.slice(0, 4000) }),
+      db.updateNotification(id, {
+        status: 'FAILED',
+        lastError: msg.slice(0, 4000),
+      }),
     );
     metrics.notificationsSent.inc({ status: 'FAILED' });
     if (payload.callbackUrl) {
@@ -168,9 +206,14 @@ async function processNotificationJob(job: Job<NotificationJobPayload>): Promise
   // Store the WA message-id so the async 463 ack handler can reconcile this notification.
   if (waMsgId) {
     const ttlMs = Math.max(60_000, payload.expiresAtMs - Date.now());
-    setNotificationMsgId(waMsgId, payload.notificationId, ttlMs).catch((e: unknown) => {
-      logger.warn({ e, waMsgId }, '[NotificationQueue] Failed storing notification msgid map');
-    });
+    setNotificationMsgId(waMsgId, payload.notificationId, ttlMs).catch(
+      (e: unknown) => {
+        logger.warn(
+          { e, waMsgId },
+          '[NotificationQueue] Failed storing notification msgid map',
+        );
+      },
+    );
   }
 
   const sentAt = new Date();
@@ -190,11 +233,16 @@ async function processNotificationJob(job: Job<NotificationJobPayload>): Promise
   }
 }
 
-async function processNotificationWebhookJob(job: Job<NotificationWebhookJobPayload>): Promise<void> {
+async function processNotificationWebhookJob(
+  job: Job<NotificationWebhookJobPayload>,
+): Promise<void> {
   const payload = job.data;
   const secret = env.NOTIFY_WEBHOOK_SECRET.trim();
   if (!secret) {
-    logger.warn({ notificationId: payload.notificationId }, '[NotificationWebhook] NOTIFY_WEBHOOK_SECRET empty; skipping');
+    logger.warn(
+      { notificationId: payload.notificationId },
+      '[NotificationWebhook] NOTIFY_WEBHOOK_SECRET empty; skipping',
+    );
     return;
   }
 
@@ -214,7 +262,10 @@ async function processNotificationWebhookJob(job: Job<NotificationWebhookJobPayl
   // record it and return without throwing so BullMQ does not retry.
   let target: URL;
   try {
-    target = await assertPublicHttpUrl(payload.callbackUrl, env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS);
+    target = await assertPublicHttpUrl(
+      payload.callbackUrl,
+      env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS,
+    );
   } catch (err) {
     if (err instanceof UnsafeCallbackUrlError) {
       metrics.notificationWebhook.inc({ result: 'blocked' });
@@ -288,9 +339,14 @@ export function startNotificationWorker(): Worker<NotificationJobPayload> {
     if (!payload?.notificationId) return;
     const msg = err instanceof Error ? err.message : String(err);
     void (async () => {
-      await db.markNotificationFailedIfStillQueued(payload.notificationId, msg).catch((e: unknown) => {
-        logger.warn({ e, notificationId: payload.notificationId }, '[NotificationQueue] markNotificationFailedIfStillQueued failed');
-      });
+      await db
+        .markNotificationFailedIfStillQueued(payload.notificationId, msg)
+        .catch((e: unknown) => {
+          logger.warn(
+            { e, notificationId: payload.notificationId },
+            '[NotificationQueue] markNotificationFailedIfStillQueued failed',
+          );
+        });
       if (!payload.callbackUrl) return;
       const row = await db.getNotification(payload.notificationId);
       if (!row || row.status !== 'FAILED') return;
@@ -371,4 +427,34 @@ export async function enqueueNotification(params: {
   const safePhone = params.phone.replace(/:/g, '_');
   const jobId = `notify|${safePhone}|${params.notificationId}|${suffix}`;
   await getNotificationQueue().add('send', payload, { jobId });
+}
+
+/**
+ * Bulk-enqueue a broadcast message to multiple recipients via the notification
+ * queue. Each recipient gets its own Notification record (persisted, retryable,
+ * throttled, reachout-checked) instead of a fire-and-forget inline send.
+ *
+ * Returns the list of notification IDs enqueued (phones that were blocked or
+ * cold are excluded by the caller before calling this).
+ */
+export async function enqueueBroadcast(params: {
+  phones: string[];
+  message: string;
+}): Promise<{ enqueued: number; notificationIds: string[] }> {
+  const batchId = randomBytes(6).toString('hex');
+  const notificationIds: string[] = [];
+  for (const phone of params.phones) {
+    const row = await db.createNotificationQueued({
+      phone,
+      message: params.message,
+      idempotencyKey: `blast-${batchId}-${phone}`,
+    });
+    notificationIds.push(row.id);
+    await enqueueNotification({
+      notificationId: row.id,
+      phone,
+      message: params.message,
+    });
+  }
+  return { enqueued: notificationIds.length, notificationIds };
 }

@@ -114,6 +114,13 @@ const notificationWebhook = new Counter({
   registers: [register],
 });
 
+const blastTotal = new Counter({
+  name: 'blast_total',
+  help: 'Broadcast (#broadcast) recipients by outcome',
+  labelNames: ['result'],
+  registers: [register],
+});
+
 export const metrics = {
   register,
   messagesFailed,
@@ -133,5 +140,5 @@ export const metrics = {
   webHttpRequests,
   notificationsSent,
   notificationWebhook,
+  blastTotal,
 } as const;
-
