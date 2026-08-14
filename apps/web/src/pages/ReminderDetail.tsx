@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   FormSection,
@@ -27,7 +27,7 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { ChevronLeft } from 'lucide-react'
-import { api, parseDaysJson, previewTemplate } from '../api'
+import { parseDaysJson, previewTemplate } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
@@ -35,6 +35,16 @@ import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import { WhatsAppMessagePreview } from '../components/WhatsAppMessagePreview'
 import { activeTone } from '../lib/status-tone'
+import {
+  useDeleteReminderDetail,
+  useReminderDetail,
+  useReminderParticipants,
+  useRemoveReminderParticipant,
+  useTeams,
+  useTestReminder,
+  useToggleReminderActive,
+  useUpdateReminderDetail,
+} from '../queries'
 
 type ReminderDetail = {
   id: string
@@ -92,18 +102,25 @@ export function ReminderDetailPage({
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
   const { toast: showToast } = useToast()
+  const detailQuery = useReminderDetail<{
+    reminder?: ReminderDetail
+    participants?: string[]
+    team?: TeamOption | null
+  }>(id)
+  const teamsQuery = useTeams()
+  const updateReminder = useUpdateReminderDetail(id)
+  const addParticipantMutation = useReminderParticipants(id)
+  const removeParticipantMutation = useRemoveReminderParticipant(id)
+  const testReminder = useTestReminder(id)
+  const toggleActive = useToggleReminderActive(id)
+  const deleteReminder = useDeleteReminderDetail(id)
+  const queryBusy = detailQuery.isFetching || teamsQuery.isFetching
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{
-        reminder?: ReminderDetail
-        participants?: string[]
-        team?: TeamOption | null
-      }>(`/api/v1/reminders/${encodeURIComponent(id)}`)
+  useEffect(() => {
+    const res = detailQuery.data
+    if (!res) return
       const r = res.reminder
-      if (!r) throw new Error('reminder not found')
+      if (!r) return
       setReminder(r)
       setParticipants(res.participants ?? [])
       setTitle(r.title)
@@ -120,28 +137,11 @@ export function ReminderDetailPage({
       setTeamInfo(res.team ?? null)
       setMaxFollowups(r.maxFollowups)
       setDayBits(parseDaysJson(r.days))
-    } catch (e) {
-      setReminder(null)
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [id])
+  }, [detailQuery.data])
 
   useEffect(() => {
-    void load()
-  }, [load])
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await api<{ teams?: TeamOption[] }>('/api/v1/teams')
-        setTeams(res.teams ?? [])
-      } catch {
-        setTeams([])
-      }
-    })()
-  }, [])
+    setTeams(teamsQuery.data ?? [])
+  }, [teamsQuery.data])
 
   async function onSave(e: FormEvent) {
     e.preventDefault()
@@ -153,9 +153,7 @@ export function ReminderDetailPage({
     setBusy(true)
     setError(null)
     try {
-      await api(`/api/v1/reminders/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
+      await updateReminder.mutateAsync({
           title,
           time,
           days: dayBits,
@@ -163,10 +161,8 @@ export function ReminderDetailPage({
           target,
           teamId: target === 'team' ? teamId : null,
           maxFollowups,
-        }),
       })
       showToast({ title: 'Perubahan disimpan.' })
-      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -183,13 +179,9 @@ export function ReminderDetailPage({
     setBusy(true)
     setError(null)
     try {
-      await api(`/api/v1/reminders/${encodeURIComponent(id)}/participants`, {
-        method: 'POST',
-        body: JSON.stringify({ phones }),
-      })
+      await addParticipantMutation.mutateAsync(phones)
       setPhonesToAdd('')
       showToast({ title: `${phones.length} nomor ditambahkan (jika valid).` })
-      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
@@ -203,13 +195,7 @@ export function ReminderDetailPage({
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ deliveryId?: string }>(
-        `/api/v1/reminders/${encodeURIComponent(id)}/test`,
-        {
-          method: 'POST',
-          body: JSON.stringify({ phone }),
-        },
-      )
+      const res = await testReminder.mutateAsync(phone)
       showToast({
         title: 'Tes diantrekan.',
         description: `deliveryId: ${res.deliveryId ?? '—'}`,
@@ -227,30 +213,17 @@ export function ReminderDetailPage({
     setError(null)
     try {
       if (confirm.kind === 'active') {
-        await api(`/api/v1/reminders/${encodeURIComponent(id)}/active`, {
-          method: 'PATCH',
-          body: JSON.stringify({ isActive: confirm.isActive }),
-        })
+        await toggleActive.mutateAsync(confirm.isActive)
         showToast({
           title: confirm.isActive ? 'Diaktifkan.' : 'Dinonaktifkan.',
         })
         setConfirm(null)
-        await load()
       } else if (confirm.kind === 'removeParticipant') {
-        await api(
-          `/api/v1/reminders/${encodeURIComponent(id)}/participants/${encodeURIComponent(confirm.phone)}`,
-          { method: 'DELETE' },
-        )
+        await removeParticipantMutation.mutateAsync(confirm.phone)
         showToast({ title: 'Peserta dihapus.' })
         setConfirm(null)
-        await load()
       } else {
-        const res = await api<{ softDeleted?: boolean }>(
-          `/api/v1/reminders/${encodeURIComponent(id)}`,
-          {
-            method: 'DELETE',
-          },
-        )
+        const res = await deleteReminder.mutateAsync()
         showToast({
           title: res.softDeleted
             ? 'Reminder dinonaktifkan (punya riwayat pengiriman).'
@@ -335,7 +308,11 @@ export function ReminderDetailPage({
                 Aktifkan
               </Button>
             )}
-            <RefreshButton onClick={() => void load()} busy={busy} iconOnly />
+            <RefreshButton
+              onClick={() => void detailQuery.refetch()}
+              busy={busy || queryBusy}
+              iconOnly
+            />
             <Button
               type="button"
               variant="destructive"
