@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   DataStatePanel,
@@ -37,6 +37,7 @@ import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
 import type { User as SharedUser } from '@new-reminder/shared'
+import { useUsers } from '../queries'
 
 export type UserRow = SharedUser
 
@@ -72,12 +73,10 @@ const USER_COLUMNS: DataTableColumn<UserRow>[] = [
 ]
 
 export function UsersPage() {
-  const [users, setUsers] = useState<UserRow[]>([])
   const [q, setQ] = useState('')
   const [skip, setSkip] = useState(0)
   const take = 50
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [edit, setEdit] = useState<UserRow | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null)
   const [deleteBusy, setDeleteBusy] = useState(false)
@@ -86,30 +85,14 @@ export function UsersPage() {
   const [newPhone, setNewPhone] = useState('')
   const [newName, setNewName] = useState('')
   const { toast } = useToast()
-
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const qs = new URLSearchParams({ take: String(take), skip: String(skip) })
-      if (q.trim()) qs.set('q', q.trim())
-      const res = await api<{ users?: UserRow[] }>(`/api/v1/users?${qs}`)
-      setUsers(res.users ?? [])
-    } catch (e) {
-      setUsers([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [q, skip])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const search = new URLSearchParams({ take: String(take), skip: String(skip) })
+  if (q.trim()) search.set('q', q.trim())
+  const usersQuery = useUsers(search.toString())
+  const users = usersQuery.data ?? []
+  const busy = usersQuery.isFetching
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
     setError(null)
     try {
       await api('/api/v1/users', {
@@ -124,11 +107,9 @@ export function UsersPage() {
       setNewName('')
       setSheetOpen(false)
       toast({ title: 'Pengguna ditambahkan.' })
-      await load()
+      await usersQuery.refetch()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -140,7 +121,7 @@ export function UsersPage() {
         method: 'DELETE',
       })
       setDeleteTarget(null)
-      await load()
+      await usersQuery.refetch()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -275,7 +256,7 @@ export function UsersPage() {
           onClose={() => setEdit(null)}
           onSaved={async () => {
             setEdit(null)
-            await load()
+            await usersQuery.refetch()
           }}
           onRequestDelete={(u) => {
             setEdit(null)
@@ -288,7 +269,7 @@ export function UsersPage() {
         <BulkAddModal
           onClose={() => setBulkOpen(false)}
           onDone={async () => {
-            await load()
+            await usersQuery.refetch()
           }}
         />
       ) : null}
