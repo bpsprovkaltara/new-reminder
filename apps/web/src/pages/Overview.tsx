@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   DataStatePanel,
   KpiCard,
@@ -22,14 +22,18 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react'
-import { api, fetchWaQr } from '../api'
+import { fetchWaQr } from '../api'
 import type { WaQrData } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import { deliveryStatusTone } from '../lib/status-tone'
-import { useOverview } from '../queries'
+import {
+  useClearReachOutBlock,
+  useOverview,
+  useReachOutBlocks,
+} from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -297,49 +301,20 @@ function ReachOutOpsCard({
   onOpenDeliveries?: () => void
   onChanged: () => void
 }) {
-  const [blocks, setBlocks] = useState<ReachOutBlock[]>([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [clearTarget, setClearTarget] = useState<ReachOutBlock | null>(null)
-  const [clearBusy, setClearBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ blocks?: ReachOutBlock[] }>(
-        '/api/v1/ops/reachout-blocks',
-      )
-      setBlocks(res.blocks ?? [])
-    } catch (e) {
-      setBlocks([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const blocksQuery = useReachOutBlocks<ReachOutBlock>()
+  const clearBlock = useClearReachOutBlock(clearTarget?.phone ?? '')
+  const blocks = blocksQuery.data ?? []
+  const busy = blocksQuery.isFetching
+  const error = blocksQuery.error?.message ?? null
 
   async function confirmClear() {
     if (!clearTarget) return
-    setClearBusy(true)
     try {
-      await api(
-        `/api/v1/ops/reachout-blocks/${encodeURIComponent(clearTarget.phone)}`,
-        {
-          method: 'DELETE',
-        },
-      )
+      await clearBlock.mutateAsync()
       setClearTarget(null)
-      await load()
       onChanged()
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setClearBusy(false)
+    } catch {
     }
   }
 
@@ -374,7 +349,10 @@ function ReachOutOpsCard({
           <p className="px-4 pt-2 text-sm text-destructive">{error}</p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
-          <RefreshButton onClick={() => void load()} busy={busy} />
+          <RefreshButton
+            onClick={() => void blocksQuery.refetch()}
+            busy={busy}
+          />
           {onOpenDeliveries ? (
             <Button
               type="button"
@@ -417,9 +395,9 @@ function ReachOutOpsCard({
         confirmLabel="Buka blokir"
         variant="default"
         showReason={false}
-        busy={clearBusy}
+        busy={clearBlock.isPending}
         onConfirm={confirmClear}
-        onCancel={() => (!clearBusy ? setClearTarget(null) : undefined)}
+        onCancel={() => (!clearBlock.isPending ? setClearTarget(null) : undefined)}
       />
     </Card>
   )
