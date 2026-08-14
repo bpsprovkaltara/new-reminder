@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  mapAuditLogOut,
   mapDeliveryOut,
   mapReminderOut,
   mapUserOut,
@@ -69,4 +70,56 @@ test('mapDeliveryOut serializes date fields without exposing Prisma Date objects
   assert.equal(result.sentAt, '2026-08-14T00:00:00.000Z');
   assert.equal(result.createdAt, '2026-08-14T00:00:00.000Z');
   assert.equal(result.updatedAt, '2026-08-14T00:01:00.000Z');
+});
+
+test('mapAuditLogOut serializes createdAt to ISO and strips upstream additions', () => {
+  const result = mapAuditLogOut({
+    id: 'audit-1',
+    actorAdminId: 'admin-1',
+    actorApiKeyId: null,
+    action: 'reminder_soft_delete',
+    targetType: 'reminder',
+    targetId: 'r-deleted',
+    metadata: { reason: 'cleanup' },
+    createdAt: new Date('2026-08-14T00:00:00.000Z'),
+  });
+
+  assert.equal(result.id, 'audit-1');
+  assert.equal(result.actorAdminId, 'admin-1');
+  assert.equal(result.actorApiKeyId, null);
+  assert.equal(result.action, 'reminder_soft_delete');
+  assert.equal(result.targetType, 'reminder');
+  assert.equal(result.targetId, 'r-deleted');
+  assert.deepEqual(result.metadata, { reason: 'cleanup' });
+  assert.equal(result.createdAt, '2026-08-14T00:00:00.000Z');
+
+  // Defensive: the mapper must only emit declared AuditLog DTO keys; any
+  // upstream column added later would otherwise leak through the wire.
+  const allowedKeys = new Set([
+    'id',
+    'actorAdminId',
+    'actorApiKeyId',
+    'action',
+    'targetType',
+    'targetId',
+    'metadata',
+    'createdAt',
+  ]);
+  for (const key of Object.keys(result)) {
+    assert.ok(allowedKeys.has(key), `unexpected key emitted by mapAuditLogOut: ${key}`);
+  }
+});
+
+test('mapAuditLogOut coerces non-object metadata to {}', () => {
+  const result = mapAuditLogOut({
+    id: 'audit-2',
+    actorAdminId: null,
+    actorApiKeyId: 'key-1',
+    action: 'team_upsert',
+    targetType: 'team',
+    targetId: 't1',
+    metadata: null,
+    createdAt: new Date('2026-08-14T00:00:00.000Z'),
+  });
+  assert.deepEqual(result.metadata, {});
 });

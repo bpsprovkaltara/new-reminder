@@ -598,13 +598,13 @@ List delivery records with filters and cursor-based pagination.
       "id": "clxxx",
       "phone": "628120000001",
       "date": "2026-05-02",
-      "reminder_id": "pagi",
+      "reminderId": "pagi",
       "kind": "INITIAL",
-      "followup_seq": 0,
-      "slot_time": "07:25",
+      "followupSeq": 0,
+      "slotTime": "07:25",
       "status": "SENT",
-      "sent_at": "2026-05-02T00:26:10.000Z",
-      "created_at": "2026-05-02T00:25:00.000Z"
+      "sentAt": "2026-05-02T00:26:10.000Z",
+      "createdAt": "2026-05-02T00:25:00.000Z"
     }
   ],
   "nextCursor": "clyyy"
@@ -629,15 +629,18 @@ Returns today's active reminder definitions.
 **Response 200:**
 
 ```json
-[
-  {
-    "id": "pagi",
-    "title": "Reminder Pagi",
-    "time": "07:25",
-    "days": [1, 2, 3, 4, 5],
-    "isActive": true
-  }
-]
+{
+  "date": "2026-08-14",
+  "reminders": [
+    {
+      "id": "pagi",
+      "title": "Reminder Pagi",
+      "time": "07:25",
+      "days": [1, 2, 3, 4, 5],
+      "isActive": true
+    }
+  ]
+}
 ```
 
 ```bash
@@ -659,18 +662,20 @@ Returns the last 100 audit log entries.
 **Response 200:**
 
 ```json
-[
-  {
-    "id": "clzzz",
-    "actor_admin_id": "claaa",
-    "actor_api_key_id": null,
-    "action": "reminder.update",
-    "target_type": "ReminderDefinition",
-    "target_id": "pagi",
-    "metadata": {},
-    "created_at": "2026-05-02T10:00:00.000Z"
-  }
-]
+{
+  "logs": [
+    {
+      "id": "clzzz",
+      "actorAdminId": "claaa",
+      "actorApiKeyId": null,
+      "action": "reminder.update",
+      "targetType": "ReminderDefinition",
+      "targetId": "pagi",
+      "metadata": {},
+      "createdAt": "2026-05-02T10:00:00.000Z"
+    }
+  ]
+}
 ```
 
 ```bash
@@ -688,15 +693,17 @@ List active (non-revoked) API keys.
 **Response 200:**
 
 ```json
-[
-  {
-    "id": "clbbb",
-    "name": "CI integration",
-    "key_prefix": "nrk_abc",
-    "scopes": ["read"],
-    "created_at": "2026-05-01T00:00:00.000Z"
-  }
-]
+{
+  "keys": [
+    {
+      "id": "clbbb",
+      "name": "CI integration",
+      "keyPrefix": "nrk_abc",
+      "scopes": ["read"],
+      "createdAt": "2026-05-01T00:00:00.000Z"
+    }
+  ]
+}
 ```
 
 ```bash

@@ -1,6 +1,7 @@
 import type { NotificationStatus } from '@prisma/client';
 import type { ReminderDefinition, TeamRecord, TeamMemberRecord, UserRow } from '../db/types';
 import type {
+  AuditLog,
   Delivery,
   DeliveryFailure,
   Notification,
@@ -125,5 +126,37 @@ export function mapNotificationOut(row: {
     callbackedAt: row.callbackedAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/** Maps a raw prisma AdminAuditLog row to the API AuditLog DTO.
+ *  Today the /audit-logs route passes prisma rows straight to reply.send; a
+ *  future column added upstream (e.g. a new field for instrumentation) would
+ *  leak onto the wire. Going through this mapper keeps the boundary explicit
+ *  and lets the response schema serializer treat createdAt as string. */
+export function mapAuditLogOut(row: {
+  id: string;
+  actorAdminId: string | null;
+  actorApiKeyId: string | null;
+  action: string;
+  targetType: string;
+  targetId: string | null;
+  metadata: unknown;
+  createdAt: Date;
+}): AuditLog {
+  return {
+    id: row.id,
+    actorAdminId: row.actorAdminId,
+    actorApiKeyId: row.actorApiKeyId,
+    action: row.action,
+    targetType: row.targetType,
+    targetId: row.targetId,
+    metadata:
+      row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+        ? (row.metadata as Record<string, unknown>)
+        : {},
+    createdAt: row.createdAt instanceof Date
+      ? row.createdAt.toISOString()
+      : new Date(row.createdAt).toISOString(),
   };
 }

@@ -9,7 +9,14 @@ import {
 } from '../../infra/reachout-suppression';
 import { env } from '../../config/env';
 import { metrics } from '../../metrics';
-import { mapReminderOut } from '../mappers';
+import { mapAuditLogOut, mapReminderOut } from '../mappers';
+import {
+  auditLogsResponseSchema,
+  overviewResponseSchema,
+  reachOutBlocksResponseSchema,
+  scheduleTodayResponseSchema,
+  statusResponseSchema,
+} from '../response-schemas';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 
 /** Read blast_total Prometheus counter values into a simple summary object. */
@@ -32,22 +39,23 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/schedule/today', async (_req, reply) => {
+      scope.get('/schedule/today', { schema: { response: { 200: scheduleTodayResponseSchema } } }, async (_req, reply) => {
         const date = getCurrentDate();
         const defs = await db.listReminderDefinitions(false);
         reply.send({ date, reminders: defs.map((d) => mapReminderOut(d)) });
       });
 
-      scope.get('/audit-logs', async (req, reply) => {
+      scope.get('/audit-logs', { schema: { response: { 200: auditLogsResponseSchema, 403: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const r = req as WebRequest;
         if (r.webAuth?.kind === 'apiKey') {
           reply.code(403).send({ error: 'forbidden' });
           return;
         }
-        reply.send({ logs: await db.listAdminAuditRecent(100) });
+        const logs = await db.listAdminAuditRecent(100);
+        reply.send({ logs: logs.map((l) => mapAuditLogOut(l as never)) });
       });
 
-      scope.get('/overview', async (_req, reply) => {
+      scope.get('/overview', { schema: { response: { 200: overviewResponseSchema } } }, async (_req, reply) => {
         const date = getCurrentDate();
         const [
           stats,
@@ -120,7 +128,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
         });
       });
 
-      scope.get('/ops/reachout-blocks', async (req, reply) => {
+      scope.get('/ops/reachout-blocks', { schema: { response: { 200: reachOutBlocksResponseSchema, 403: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const r = req as WebRequest;
         if (r.webAuth?.kind !== 'admin') {
           reply.code(403).send({ error: 'forbidden' });
@@ -137,7 +145,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
         });
       });
 
-      scope.get('/status', async (_req, reply) => {
+      scope.get('/status', { schema: { response: { 200: statusResponseSchema } } }, async (_req, reply) => {
         try {
           const res = await fetch(`${env.WORKER_HEALTH_URL}/health`, {
             signal: AbortSignal.timeout(3000),

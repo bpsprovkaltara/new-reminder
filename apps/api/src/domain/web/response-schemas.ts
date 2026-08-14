@@ -149,7 +149,11 @@ export const auditLogResponseSchema = {
     action: { type: 'string' },
     targetType: { type: 'string' },
     targetId: nullableString,
-    metadata: { type: 'object' },
+    // metadata is opaque JSON (Prisma.Json). `additionalProperties: true` lets
+    // fast-json-stringify serialize arbitrary keys verbatim — declaring only
+    // `type: 'object'` would strip unknown keys (we discovered this live when
+    // the /audit-logs route first attached this schema as a response contract).
+    metadata: { type: ['object', 'null'], additionalProperties: true },
     createdAt: { type: 'string' },
   },
   additionalProperties: false,
@@ -173,3 +177,164 @@ export const paginated = (itemSchema: object) => ({
   },
   additionalProperties: false,
 });
+
+// GET /api/v1/schedule/today — wraps an array of reminders for today's slots.
+export const scheduleTodayResponseSchema = {
+  type: 'object',
+  properties: {
+    date: { type: 'string' },
+    reminders: { type: 'array', items: reminderResponseSchema },
+  },
+  additionalProperties: false,
+} as const;
+
+// GET /api/v1/audit-logs — admin-only. The route-fed prisma rows are mapped
+// through mapAuditLogOut so createdAt is an ISO string before serialization.
+export const auditLogsResponseSchema = {
+  type: 'object',
+  properties: {
+    logs: { type: 'array', items: auditLogResponseSchema },
+  },
+  additionalProperties: false,
+} as const;
+
+// GET /api/v1/ops/reachout-blocks — admin-only Redis-backed suppression list.
+export const reachOutBlockResponseSchema = {
+  type: 'object',
+  properties: {
+    phone: { type: 'string' },
+    ttlMs: { type: 'integer' },
+    expiresAt: { type: ['string', 'null'] },
+  },
+  additionalProperties: false,
+} as const;
+
+export const reachOutBlocksResponseSchema = {
+  type: 'object',
+  properties: {
+    blocks: { type: 'array', items: reachOutBlockResponseSchema },
+  },
+  additionalProperties: false,
+} as const;
+
+// GET /api/v1/overview — composite dashboard snapshot. All nested objects
+// declare additionalProperties:false so any newly-added field upstream is
+// stripped at the wire boundary rather than leaked to the dashboard client.
+export const overviewResponseSchema = {
+  type: 'object',
+  properties: {
+    date: { type: 'string' },
+    stats: {
+      type: 'object',
+      properties: {
+        totalUsers: { type: 'integer', minimum: 0 },
+        activeUsers: { type: 'integer', minimum: 0 },
+        onLeaveToday: { type: 'integer', minimum: 0 },
+        completionSummary: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              reminderId: { type: 'string' },
+              title: { type: 'string' },
+              count: { type: 'integer', minimum: 0 },
+            },
+            additionalProperties: false,
+          },
+        },
+      },
+      additionalProperties: false,
+    },
+    activeReminders: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          title: { type: 'string' },
+          time: { type: 'string' },
+          target: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+    inactiveReminderCount: { type: 'integer', minimum: 0 },
+    totalReminders: { type: 'integer', minimum: 0 },
+    deliveryCounts: {
+      type: 'object',
+      additionalProperties: { type: 'integer', minimum: 0 },
+    },
+    recentFailures: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          phone: { type: 'string' },
+          date: { type: 'string' },
+          reminderId: { type: 'string' },
+          status: { type: 'string' },
+          lastError: nullableString,
+          skipReason: nullableString,
+          updatedAt: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+    blastStats: {
+      type: 'object',
+      additionalProperties: { type: 'number' },
+    },
+    ops: {
+      type: 'object',
+      properties: {
+        reachoutBlockedCount: { type: 'integer', minimum: 0 },
+        reachoutRestrictedToday: { type: 'integer', minimum: 0 },
+        outboundQueueDepth: { type: 'integer', minimum: 0 },
+        queueCounts: {
+          type: 'object',
+          properties: {
+            waiting: { type: 'integer', minimum: 0 },
+            active: { type: 'integer', minimum: 0 },
+            delayed: { type: 'integer', minimum: 0 },
+            failed: { type: 'integer', minimum: 0 },
+          },
+          additionalProperties: false,
+        },
+      },
+      additionalProperties: false,
+    },
+  },
+  additionalProperties: false,
+} as const;
+
+// GET /api/v1/status — worker health summary (whatsapp, pairing). The route
+// always returns 200 and uses 'unreachable' as the sentinel on fetch failure.
+export const statusResponseSchema = {
+  type: 'object',
+  properties: {
+    whatsapp: { type: 'string' },
+    reconnectAttempts: { type: 'integer', minimum: 0 },
+    adminPhone: { type: ['string', 'null'] },
+    pairing: {
+      type: 'object',
+      properties: {
+        enabled: { type: 'boolean' },
+        phone: { type: ['string', 'null'] },
+        code: { type: ['string', 'null'] },
+        generatedAt: { type: ['string', 'null'] },
+      },
+      additionalProperties: false,
+    },
+  },
+  additionalProperties: false,
+} as const;
+
+// GET /api/v1/reminders/:id/participants — phones of custom-target reminder.
+export const reminderParticipantsResponseSchema = {
+  type: 'object',
+  properties: {
+    phones: { type: 'array', items: { type: 'string' } },
+  },
+  additionalProperties: false,
+} as const;

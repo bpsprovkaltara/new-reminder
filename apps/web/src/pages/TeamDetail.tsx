@@ -18,6 +18,7 @@ import { ChevronLeft } from 'lucide-react'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
+import type { User } from '@new-reminder/shared'
 import {
   useSaveTeamMembers,
   useTeamDetail,
@@ -27,7 +28,7 @@ import {
 
 type TeamInfo = { id: string; name: string; member_count?: number }
 type MemberRow = { phone: string; name: string }
-type UserRow = { phone: string; name: string; isActive: boolean }
+type UserRow = Pick<User, 'phone' | 'name' | 'isActive'>
 
 export function TeamDetailPage({
   id,

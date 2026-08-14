@@ -5,7 +5,7 @@ import type { ReminderDefinition } from '../../db/types';
 import { getCurrentDate } from '../../config/time';
 import { enqueueInitialReminderAdhoc } from '../../queues/reminder-queue';
 import { mapReminderOut, normalizeTarget } from '../mappers';
-import { reminderResponseSchema } from '../response-schemas';
+import { reminderResponseSchema, reminderParticipantsResponseSchema } from '../response-schemas';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 
 // HH:MM, zero-padded, matched verbatim against scheduler.ts's formatMinuteLabel()
@@ -101,7 +101,7 @@ export async function registerRemindersRoutes(
         reply.send({ reminder: mapReminderOut(d), participants, team });
       });
 
-      scope.get('/reminders/:id/participants', async (req, reply) => {
+      scope.get('/reminders/:id/participants', { schema: { response: { 200: reminderParticipantsResponseSchema, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const { id } = req.params as { id: string };
         const reminder = await db.getReminderDefinitionById(id);
         if (!reminder) {
