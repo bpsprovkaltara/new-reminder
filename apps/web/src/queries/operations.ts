@@ -79,6 +79,34 @@ export function useDeleteUser(phone: string) {
   })
 }
 
+export function useUpdateUser(phone: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: Record<string, unknown>) =>
+      api(`/api/v1/users/${encodeURIComponent(phone)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
+}
+
+export function useBulkUsers() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (csv: string) =>
+      api<{ ok?: boolean; summary?: unknown }>('/api/v1/users/bulk', {
+        method: 'POST',
+        body: JSON.stringify({ csv }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
+}
+
 export function useTeams() {
   return useQuery({
     queryKey: queryKeys.teams.all,

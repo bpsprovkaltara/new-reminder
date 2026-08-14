@@ -29,7 +29,7 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { Plus, Upload } from 'lucide-react'
-import { api, parseDaysJson } from '../api'
+import { parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
@@ -37,7 +37,13 @@ import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
 import type { User as SharedUser } from '@new-reminder/shared'
-import { useCreateUser, useDeleteUser, useUsers } from '../queries'
+import {
+  useBulkUsers,
+  useCreateUser,
+  useDeleteUser,
+  useUpdateUser,
+  useUsers,
+} from '../queries'
 
 export type UserRow = SharedUser
 
@@ -308,6 +314,7 @@ function UserEditModal({
   const [dayBits, setDayBits] = useState(() =>
     parseDaysJson(user.hariKerja),
   )
+  const updateUser = useUpdateUser(user.phone)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -315,16 +322,13 @@ function UserEditModal({
     setBusy(true)
     setErr(null)
     try {
-      await api(`/api/v1/users/${encodeURIComponent(user.phone)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({
+      await updateUser.mutateAsync({
           name,
           role,
           isActive,
           hariKerja: dayBits,
           maxFollowups,
-        }),
-      })
+        })
       await onSaved()
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))
@@ -430,19 +434,14 @@ function BulkAddModal({
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   const [summary, setSummary] = useState<BulkSummary | null>(null)
+  const bulkUsers = useBulkUsers()
 
   async function submit() {
     setBusy(true)
     setErr(null)
     setSummary(null)
     try {
-      const res = await api<{ ok?: boolean; summary?: BulkSummary }>(
-        '/api/v1/users/bulk',
-        {
-          method: 'POST',
-          body: JSON.stringify({ csv }),
-        },
-      )
+      const res = await bulkUsers.mutateAsync(csv)
       const rawSummary = res.summary as Partial<BulkSummary> | undefined
       if (!rawSummary) throw new Error('invalid response')
       setSummary({
