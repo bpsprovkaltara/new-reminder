@@ -1,6 +1,9 @@
 import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { Toaster, TooltipProvider } from '@bpsprovkaltara/design-system'
+import { useState } from 'react'
 import appCss from '../styles.css?url'
+import { makeQueryClient } from '../lib/query-client'
 
 export const Route = createRootRoute({
   head: () => ({
@@ -15,17 +18,20 @@ export const Route = createRootRoute({
 })
 
 function RootDocument({ children }: { children: React.ReactNode }) {
+  const [queryClient] = useState(() => makeQueryClient())
   return (
     <html lang="id">
       <head>
         <HeadContent />
       </head>
       <body className="min-h-screen bg-background text-foreground antialiased">
-        <TooltipProvider>
-          {children}
-          <Toaster />
-          <Scripts />
-        </TooltipProvider>
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            {children}
+            <Toaster />
+            <Scripts />
+          </TooltipProvider>
+        </QueryClientProvider>
       </body>
     </html>
   )

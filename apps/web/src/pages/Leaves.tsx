@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   DataStatePanel,
@@ -18,12 +18,12 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { Plus } from 'lucide-react'
-import { api } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import type { Leave } from '@new-reminder/shared'
+import { useCancelLeave, useCreateLeave, useLeaves } from '../queries'
 
 type LeaveRow = Leave
 
@@ -34,49 +34,30 @@ function leaveTone(status: string) {
 }
 
 export function LeavesPage() {
-  const [rows, setRows] = useState<LeaveRow[]>([])
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [phone, setPhone] = useState('')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [reason, setReason] = useState('Cuti')
   const [cancelTarget, setCancelTarget] = useState<LeaveRow | null>(null)
-  const [cancelBusy, setCancelBusy] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const { toast } = useToast()
-
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ leaves?: LeaveRow[] }>('/api/v1/leaves?take=100')
-      setRows(res.leaves ?? [])
-    } catch (e) {
-      setRows([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const leavesQuery = useLeaves<LeaveRow>()
+  const createLeave = useCreateLeave()
+  const cancelLeave = useCancelLeave(cancelTarget?.id ?? '')
+  const rows = leavesQuery.data ?? []
+  const busy = leavesQuery.isFetching || createLeave.isPending
+  const error = formError ?? leavesQuery.error?.message ?? createLeave.error?.message ?? null
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
-    setError(null)
+    setFormError(null)
     try {
-      await api('/api/v1/leaves', {
-        method: 'POST',
-        body: JSON.stringify({
+      await createLeave.mutateAsync({
           phone: phone.trim(),
           startDate: startDate.trim(),
           endDate: endDate.trim(),
           reason: reason.trim() || 'Cuti',
-        }),
       })
       setPhone('')
       setStartDate('')
@@ -84,29 +65,19 @@ export function LeavesPage() {
       setReason('Cuti')
       setSheetOpen(false)
       toast({ title: 'Cuti ditambahkan.' })
-      await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
+      setFormError(err instanceof Error ? err.message : String(err))
     }
   }
 
   async function confirmCancel() {
     if (!cancelTarget) return
-    setCancelBusy(true)
     try {
-      await api(`/api/v1/leaves/${cancelTarget.id}/cancel`, {
-        method: 'POST',
-        body: '{}',
-      })
+      await cancelLeave.mutateAsync()
       setCancelTarget(null)
       toast({ title: 'Cuti dibatalkan.' })
-      await load()
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setCancelBusy(false)
+      setFormError(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -206,7 +177,10 @@ export function LeavesPage() {
       />
 
       <div className="flex justify-end">
-        <RefreshButton onClick={() => void load()} busy={busy} />
+          <RefreshButton
+            onClick={() => void leavesQuery.refetch()}
+            busy={busy}
+          />
       </div>
       {error && !sheetOpen ? (
         <p className="text-sm text-destructive">{error}</p>
@@ -250,10 +224,10 @@ export function LeavesPage() {
           ) : null
         }
         confirmLabel="Batalkan"
-        busy={cancelBusy}
+        busy={cancelLeave.isPending}
         showReason={false}
         onConfirm={confirmCancel}
-        onCancel={() => (!cancelBusy ? setCancelTarget(null) : undefined)}
+        onCancel={() => (!cancelLeave.isPending ? setCancelTarget(null) : undefined)}
       />
     </div>
   )

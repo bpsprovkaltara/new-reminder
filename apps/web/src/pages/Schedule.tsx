@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   DataStatePanel,
   PageHeader,
@@ -8,10 +8,11 @@ import {
   CardTitle,
   EmptyState,
 } from '@bpsprovkaltara/design-system'
-import { addDaysYmd, api, parseDaysJson, weekdayMakassar } from '../api'
+import { addDaysYmd, parseDaysJson, weekdayMakassar } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
+import { useSchedule } from '../queries'
 
 type RemRow = {
   id: string
@@ -38,31 +39,10 @@ const SCHEDULE_COLUMNS: DataTableColumn<RemRow>[] = [
 ]
 
 export function SchedulePage() {
-  const [serverDate, setServerDate] = useState('')
-  const [reminders, setReminders] = useState<RemRow[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ date?: string; reminders?: RemRow[] }>(
-        '/api/v1/schedule/today',
-      )
-      setServerDate(res.date ?? '')
-      setReminders(res.reminders ?? [])
-    } catch (e) {
-      setReminders([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const scheduleQuery = useSchedule<{ date?: string; reminders?: RemRow[] }>()
+  const serverDate = scheduleQuery.data?.date ?? ''
+  const reminders = scheduleQuery.data?.reminders ?? []
+  const error = scheduleQuery.error?.message ?? null
 
   const tomorrowYmd = serverDate ? addDaysYmd(serverDate, 1) : ''
 
@@ -113,7 +93,12 @@ export function SchedulePage() {
       <PageHeader
         title="Jadwal (hari aktif)"
         description={`Server: ${serverDate} — besok: ${tomorrowYmd}`}
-        action={<RefreshButton onClick={() => void load()} busy={busy} />}
+        action={
+          <RefreshButton
+            onClick={() => void scheduleQuery.refetch()}
+            busy={scheduleQuery.isFetching}
+          />
+        }
       />
 
       <div className="grid gap-4 lg:grid-cols-2">

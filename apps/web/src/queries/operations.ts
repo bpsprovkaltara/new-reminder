@@ -1,0 +1,105 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Delivery, Leave, Team, User } from '@new-reminder/shared'
+import { api } from '../api'
+import { queryKeys } from '../lib/query-keys'
+
+export function useOverview<T = unknown>() {
+  return useQuery({ queryKey: queryKeys.overview, queryFn: () => api<T>('/api/v1/overview') })
+}
+
+export function useReachOutBlocks<T>() {
+  return useQuery({
+    queryKey: queryKeys.reachoutBlocks,
+    queryFn: async () =>
+      (await api<{ blocks?: T[] }>('/api/v1/ops/reachout-blocks')).blocks ?? [],
+  })
+}
+
+export function useClearReachOutBlock(phone: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api(`/api/v1/ops/reachout-blocks/${encodeURIComponent(phone)}`, {
+        method: 'DELETE',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.reachoutBlocks })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.overview })
+    },
+  })
+}
+
+export function useDeliveries<T = Delivery>(search: string) {
+  return useQuery({
+    queryKey: queryKeys.deliveries(search),
+    queryFn: () => api<T>(`/api/v1/deliveries?${search}`),
+  })
+}
+
+export function useUsers(search: string) {
+  return useQuery({
+    queryKey: queryKeys.users(search),
+    queryFn: async () =>
+      (await api<{ users?: User[] }>(`/api/v1/users?${search}`)).users ?? [],
+  })
+}
+
+export function useTeams() {
+  return useQuery({
+    queryKey: queryKeys.teams.all,
+    queryFn: async () =>
+      (await api<{ teams?: Team[] }>('/api/v1/teams')).teams ?? [],
+  })
+}
+
+export function useLeaves<T = Leave>() {
+  return useQuery({
+    queryKey: queryKeys.leaves,
+    queryFn: async () =>
+      (await api<{ leaves?: T[] }>('/api/v1/leaves?take=100')).leaves ?? [],
+  })
+}
+
+export function useCreateLeave() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: {
+      phone: string
+      startDate: string
+      endDate: string
+      reason: string
+    }) => api('/api/v1/leaves', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.leaves })
+    },
+  })
+}
+
+export function useCancelLeave(id: number | string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api(`/api/v1/leaves/${encodeURIComponent(id)}/cancel`, {
+        method: 'POST',
+        body: '{}',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.leaves })
+    },
+  })
+}
+
+export function useSchedule<T = unknown>() {
+  return useQuery({
+    queryKey: queryKeys.schedule,
+    queryFn: () => api<T>('/api/v1/schedule/today'),
+  })
+}
+
+export function useAuditLogs<T = unknown>() {
+  return useQuery({
+    queryKey: queryKeys.auditLogs,
+    queryFn: async () =>
+      (await api<{ logs?: T[] }>('/api/v1/audit-logs')).logs ?? [],
+  })
+}

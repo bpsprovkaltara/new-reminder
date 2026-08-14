@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import {
   DataStatePanel,
   PageHeader,
   Card,
   CardContent,
 } from '@bpsprovkaltara/design-system'
-import { api } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
+import { useAuditLogs } from '../queries'
 
 type LogRow = {
   id: string
@@ -22,27 +22,9 @@ type LogRow = {
 }
 
 export function AuditPage() {
-  const [logs, setLogs] = useState<LogRow[]>([])
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ logs?: LogRow[] }>('/api/v1/audit-logs')
-      setLogs(res.logs ?? [])
-    } catch (e) {
-      setLogs([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const logsQuery = useAuditLogs<LogRow>()
+  const logs = logsQuery.data ?? []
+  const error = logsQuery.error?.message ?? null
 
   const columns: DataTableColumn<LogRow>[] = useMemo(
     () => [
@@ -66,21 +48,30 @@ export function AuditPage() {
         description={
           logs.length > 0 ? `${logs.length} entri` : 'Log perubahan sistem'
         }
-        action={<RefreshButton onClick={() => void load()} busy={busy} />}
+        action={
+          <RefreshButton
+            onClick={() => void logsQuery.refetch()}
+            busy={logsQuery.isFetching}
+          />
+        }
       />
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           <DataStatePanel
             state={
-              busy && logs.length === 0 ? 'loading' : error ? 'error' : 'ready'
+              logsQuery.isFetching && logs.length === 0
+                ? 'loading'
+                : error
+                  ? 'error'
+                  : 'ready'
             }
             title={error ?? 'Gagal memuat log'}
-            onRetry={load}
+            onRetry={() => void logsQuery.refetch()}
           >
             <DataTable<LogRow>
               columns={columns}
               rows={logs}
-              loading={busy}
+              loading={logsQuery.isFetching}
               getRowKey={(l) => l.id}
             />
           </DataStatePanel>

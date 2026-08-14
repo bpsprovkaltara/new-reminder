@@ -29,6 +29,7 @@ import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import { deliveryStatusTone } from '../lib/status-tone'
+import { useOverview } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -120,27 +121,12 @@ export function OverviewPage({
   onOpenReminder: (id: string) => void
   onOpenDeliveries?: () => void
 }) {
-  const [data, setData] = useState<OverviewData | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const response = await api<unknown>('/api/v1/overview')
-      setData(normalizeOverviewData(response))
-    } catch (e) {
-      setData(null)
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const overviewQuery = useOverview<unknown>()
+  const data = overviewQuery.data
+    ? normalizeOverviewData(overviewQuery.data)
+    : null
+  const error = overviewQuery.error?.message ?? null
+  const busy = overviewQuery.isFetching
 
   if (error) return <p className="text-sm text-destructive">{error}</p>
   if (!data) {
@@ -180,7 +166,12 @@ export function OverviewPage({
       <PageHeader
         title="Ringkasan"
         description={`Tanggal operasi: ${data.date}`}
-        action={<RefreshButton onClick={() => void load()} busy={busy} />}
+        action={
+          <RefreshButton
+            onClick={() => void overviewQuery.refetch()}
+            busy={busy}
+          />
+        }
       />
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
         <KpiCard
@@ -223,7 +214,7 @@ export function OverviewPage({
       <ReachOutOpsCard
         restrictedToday={ops?.reachoutRestrictedToday ?? 0}
         onOpenDeliveries={onOpenDeliveries}
-        onChanged={() => void load()}
+        onChanged={() => void overviewQuery.refetch()}
       />
 
       <Card className="overflow-hidden">

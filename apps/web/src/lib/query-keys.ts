@@ -1,0 +1,21 @@
+export const queryKeys = {
+  me: ['auth', 'me'] as const,
+  status: ['status'] as const,
+  overview: ['overview'] as const,
+  reachoutBlocks: ['ops', 'reachout-blocks'] as const,
+  reminders: {
+    all: ['reminders'] as const,
+    detail: (id: string) => ['reminders', id] as const,
+  },
+  teams: {
+    all: ['teams'] as const,
+    detail: (id: string) => ['teams', id] as const,
+  },
+  users: (search: string) => ['users', search] as const,
+  deliveries: (search: string) => ['deliveries', search] as const,
+  schedule: ['schedule', 'today'] as const,
+  holidays: ['holidays'] as const,
+  leaves: ['leaves'] as const,
+  auditLogs: ['audit-logs'] as const,
+  apiKeys: ['api-keys'] as const,
+} as const

@@ -52,10 +52,16 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react'
-import { api } from './api'
 import { waStatusDotClass, waStatusTone } from './lib/status-tone'
 import { activeNavigationId, toNavigationGroups } from './lib/app-adapters'
 import { renderDashboardLink } from './lib/dashboard-link'
+import {
+  useLogin,
+  useLogout,
+  useMe,
+  useReminders,
+  useWhatsAppStatus,
+} from './queries'
 
 class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -132,10 +138,6 @@ const TeamDetailPage = lazy(() =>
   import('./pages/TeamDetail').then((m) => ({ default: m.TeamDetailPage })),
 )
 
-type Me =
-  | { kind: 'admin'; id?: string; email?: string }
-  | { kind: 'apiKey'; keyId?: string }
-
 type Route =
   | { view: 'overview' }
   | { view: 'reminders' }
@@ -160,18 +162,6 @@ type NavItem = {
 }
 type WhatsAppStatus =
   'connected' | 'disconnected' | 'unreachable' | 'unknown' | null
-type WhatsAppStatusDetail = {
-  whatsapp: WhatsAppStatus
-  reconnectAttempts: number
-  adminPhone: string | null
-  pairing?: {
-    enabled: boolean
-    phone: string | null
-    code: string | null
-    generatedAt: string | null
-  }
-}
-
 const PAGE_LABELS: Record<string, string> = {
   overview: 'Ringkasan',
   reminders: 'Reminder',
@@ -290,75 +280,35 @@ export function DashboardApp() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [authChecked, setAuthChecked] = useState(false)
-  const [me, setMe] = useState<Me | null>(null)
   const [route, setRoute] = useState<Route>(() => parseRoute())
-  const [reminderIds, setReminderIds] = useState<string[]>([])
-  const [waStatus, setWaStatus] = useState<WhatsAppStatus>(null)
-  const [waDetail, setWaDetail] = useState<WhatsAppStatusDetail | null>(null)
-  const [waCheckedAt, setWaCheckedAt] = useState<Date | null>(null)
-  const [waRefreshing, setWaRefreshing] = useState(false)
   const [waCodeCopied, setWaCodeCopied] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
-  const pairingCode = waDetail?.pairing?.code ?? null
-
-  const refreshMe = useCallback(async () => {
-    try {
-      const m = await api<Me>('/api/v1/auth/me')
-      setMe(m)
-    } catch {
-      setMe(null)
-    } finally {
-      setAuthChecked(true)
-    }
-  }, [])
-
-  const loadReminderIds = useCallback(async () => {
-    try {
-      const res = await api<{ reminders: { id: string }[] }>(
-        '/api/v1/reminders',
-      )
-      setReminderIds(res.reminders.map((r) => r.id))
-    } catch {
-      setReminderIds([])
-    }
-  }, [])
-
-  const refreshWhatsAppStatus = useCallback(async () => {
-    setWaRefreshing(true)
-    try {
-      const s = await api<WhatsAppStatusDetail>('/api/v1/status')
-      setWaStatus(s.whatsapp)
-      setWaDetail(s)
-    } catch {
-      setWaStatus('unreachable')
-      setWaDetail({
-        whatsapp: 'unreachable',
-        reconnectAttempts: 0,
-        adminPhone: null,
-        pairing: { enabled: false, phone: null, code: null, generatedAt: null },
-      })
-    } finally {
-      setWaCheckedAt(new Date())
-      setWaRefreshing(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void refreshMe()
-  }, [refreshMe])
-
-  useEffect(() => {
-    if (me) void loadReminderIds()
-  }, [me, loadReminderIds])
-
-  useEffect(() => {
-    if (!me) return
-    void refreshWhatsAppStatus()
-    const id = setInterval(() => void refreshWhatsAppStatus(), 30_000)
-    return () => clearInterval(id)
-  }, [me, refreshWhatsAppStatus])
+  const meQuery = useMe()
+  const me = meQuery.data ?? null
+  const authChecked = !meQuery.isPending
+  const remindersQuery = useReminders(Boolean(me))
+  const reminderIds = (remindersQuery.data ?? []).map((reminder) => reminder.id)
+  const statusQuery = useWhatsAppStatus(Boolean(me))
+  const loginMutation = useLogin()
+  const logoutMutation = useLogout()
+  const busy = loginMutation.isPending || logoutMutation.isPending
+  const waDetail = statusQuery.data ?? {
+    whatsapp: 'unreachable' as const,
+    reconnectAttempts: 0,
+    adminPhone: null,
+    pairing: {
+      enabled: false,
+      phone: null,
+      code: null,
+      generatedAt: null,
+    },
+  }
+  const waStatus = waDetail.whatsapp as WhatsAppStatus
+  const waCheckedAt = statusQuery.dataUpdatedAt
+    ? new Date(statusQuery.dataUpdatedAt)
+    : null
+  const waRefreshing = statusQuery.isFetching
+  const pairingCode = waDetail.pairing.code
 
   const copyPairingCode = useCallback(async () => {
     if (!pairingCode) return
@@ -385,31 +335,20 @@ export function DashboardApp() {
 
   async function onLogin(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
     setError(null)
     try {
-      await api('/api/v1/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      })
-      await refreshMe()
+      await loginMutation.mutateAsync({ email, password })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
   async function onLogout() {
-    setBusy(true)
     try {
-      await api('/api/v1/auth/logout', { method: 'POST', body: '{}' })
-      setMe(null)
+      await logoutMutation.mutateAsync()
       navigateHash('/')
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -566,7 +505,7 @@ export function DashboardApp() {
   const userInitial =
     (me.kind === 'admin' ? me.email?.[0] : 'K')?.toUpperCase() ?? '?'
   const userLabel =
-    me.kind === 'admin' ? (me.email ?? '') : `key ${me.keyId ?? ''}`
+    me.kind === 'admin' ? (me.email || '') : `key ${me.keyId || ''}`
   const waMeta = getWhatsAppStatusMeta(waStatus)
 
   const groups = toNavigationGroups(
@@ -694,7 +633,7 @@ export function DashboardApp() {
               variant="outline"
               size="sm"
               disabled={waRefreshing}
-              onClick={() => void refreshWhatsAppStatus()}
+              onClick={() => void statusQuery.refetch()}
             >
               <RefreshCcw
                 className={cn('mr-2 h-4 w-4', waRefreshing && 'animate-spin')}

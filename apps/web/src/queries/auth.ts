@@ -1,0 +1,63 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import type { Me } from '@new-reminder/shared'
+import { api } from '../api'
+import { queryKeys } from '../lib/query-keys'
+
+export type WhatsAppStatusDetail = {
+  whatsapp: string
+  reconnectAttempts: number
+  adminPhone: string | null
+  pairing: {
+    enabled: boolean
+    phone: string | null
+    code: string | null
+    generatedAt: string | null
+  }
+}
+
+export function useMe() {
+  return useQuery({
+    queryKey: queryKeys.me,
+    queryFn: async () => {
+      try {
+        return await api<Me>('/api/v1/auth/me')
+      } catch {
+        return null
+      }
+    },
+  })
+}
+
+export function useLogin() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { email: string; password: string }) =>
+      api('/api/v1/auth/login', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me })
+    },
+  })
+}
+
+export function useLogout() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api('/api/v1/auth/logout', { method: 'POST', body: '{}' }),
+    onSuccess: () => {
+      queryClient.clear()
+    },
+  })
+}
+
+export function useWhatsAppStatus(enabled: boolean) {
+  return useQuery({
+    queryKey: queryKeys.status,
+    enabled,
+    refetchInterval: 30_000,
+    queryFn: () => api<WhatsAppStatusDetail>('/api/v1/status'),
+  })
+}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   DataStatePanel,
@@ -26,7 +26,7 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { Plus } from 'lucide-react'
-import { api, parseDaysJson } from '../api'
+import { parseDaysJson } from '../api'
 import { DayOfWeekPicker, DAY_LABELS } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
@@ -34,27 +34,32 @@ import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
 import type { Reminder as SharedReminder } from '@new-reminder/shared'
+import {
+  useCreateReminder,
+  useDeleteReminder,
+  useReminders,
+  useTeams,
+} from '../queries'
 
 const PAGE_SIZE = 10
 
 export type ReminderRow = SharedReminder
-
-type TeamOption = { id: string; name: string }
 
 export function RemindersPage({
   onOpenReminder,
 }: {
   onOpenReminder: (id: string) => void
 }) {
-  const [rows, setRows] = useState<ReminderRow[]>([])
   const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [page, setPage] = useState(0)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ReminderRow | null>(null)
-  const [deleteBusy, setDeleteBusy] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
   const { toast } = useToast()
+  const remindersQuery = useReminders()
+  const teamsQuery = useTeams()
+  const createReminder = useCreateReminder()
+  const deleteReminder = useDeleteReminder(deleteTarget?.id ?? '')
 
   const [newId, setNewId] = useState('')
   const [newTitle, setNewTitle] = useState('')
@@ -66,95 +71,56 @@ export function RemindersPage({
     'all_active',
   )
   const [newTeamId, setNewTeamId] = useState<string>('')
-  const [teams, setTeams] = useState<TeamOption[]>([])
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5])
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ reminders?: ReminderRow[] }>('/api/v1/reminders')
-      setRows(res.reminders ?? [])
-    } catch (e) {
-      setRows([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const res = await api<{ teams?: TeamOption[] }>('/api/v1/teams')
-        setTeams(res.teams ?? [])
-      } catch {
-        setTeams([])
-      }
-    })()
-  }, [])
+  const rows = remindersQuery.data ?? []
+  const teams = teamsQuery.data ?? []
+  const busy = remindersQuery.isFetching || createReminder.isPending
+  const error =
+    formError ?? remindersQuery.error?.message ?? createReminder.error?.message ?? null
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     const createdId = newId.trim()
     if (newTarget === 'team' && !newTeamId) {
-      setError('Pilih tim terlebih dahulu')
+      setFormError('Pilih tim terlebih dahulu')
       return
     }
-    setBusy(true)
-    setError(null)
+    setFormError(null)
     try {
-      await api('/api/v1/reminders', {
-        method: 'POST',
-        body: JSON.stringify({
-          id: createdId,
-          title: newTitle.trim(),
-          time: newTime,
-          days: dayBits,
-          messageTemplate: newTemplate,
-          target: newTarget,
-          teamId: newTarget === 'team' ? newTeamId : null,
-          maxFollowups: 1,
-          isActive: true,
-        }),
+      await createReminder.mutateAsync({
+        id: createdId,
+        title: newTitle.trim(),
+        time: newTime,
+        days: dayBits,
+        messageTemplate: newTemplate,
+        target: newTarget,
+        teamId: newTarget === 'team' ? newTeamId : null,
+        maxFollowups: 1,
+        isActive: true,
       })
       setNewId('')
       setNewTitle('')
       setSheetOpen(false)
       toast({ title: 'Reminder dibuat.' })
-      await load()
       onOpenReminder(createdId)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
+      setFormError(err instanceof Error ? err.message : String(err))
     }
   }
 
   async function confirmDelete() {
     if (!deleteTarget) return
-    setDeleteBusy(true)
-    setError(null)
     try {
-      const res = await api<{ softDeleted?: boolean }>(
-        `/api/v1/reminders/${encodeURIComponent(deleteTarget.id)}`,
-        { method: 'DELETE' },
-      )
+      const res = await deleteReminder.mutateAsync()
       setDeleteTarget(null)
       toast({
         title: res.softDeleted
           ? 'Reminder dinonaktifkan (punya riwayat pengiriman).'
           : 'Reminder dihapus.',
       })
-      await load()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setDeleteBusy(false)
+      setFormError(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -355,7 +321,7 @@ export function RemindersPage({
       <FilterBar
         onSubmit={() => {
           setPage(0)
-          void load()
+          void remindersQuery.refetch()
         }}
         onReset={() => {
           setFilter('all')
@@ -380,7 +346,7 @@ export function RemindersPage({
           </Select>
         </div>
         <div className="flex items-end">
-          <RefreshButton onClick={() => void load()} busy={busy} />
+          <RefreshButton onClick={() => void remindersQuery.refetch()} busy={busy} />
         </div>
       </FilterBar>
       {error && !sheetOpen ? (
@@ -436,10 +402,10 @@ export function RemindersPage({
           ) : null
         }
         confirmLabel="Hapus"
-        busy={deleteBusy}
+        busy={deleteReminder.isPending}
         showReason={false}
         onConfirm={confirmDelete}
-        onCancel={() => (!deleteBusy ? setDeleteTarget(null) : undefined)}
+        onCancel={() => (!deleteReminder.isPending ? setDeleteTarget(null) : undefined)}
       />
     </div>
   )
