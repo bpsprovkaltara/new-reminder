@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   FormSection,
@@ -19,6 +19,7 @@ import { api } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
+import { useTeamDetail, useUsers } from '../queries'
 
 type TeamInfo = { id: string; name: string; member_count?: number }
 type MemberRow = { phone: string; name: string }
@@ -31,53 +32,24 @@ export function TeamDetailPage({
   id: string
   goList: () => void
 }) {
-  const [team, setTeam] = useState<TeamInfo | null>(null)
-  const [members, setMembers] = useState<MemberRow[]>([])
-  const [allUsers, setAllUsers] = useState<UserRow[]>([])
   const [search, setSearch] = useState('')
   const [name, setName] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const { toast: showToast } = useToast()
+  const teamQuery = useTeamDetail<{ team?: TeamInfo; members?: MemberRow[] }>(id)
+  const usersQuery = useUsers('take=500&skip=0')
+  const team = teamQuery.data?.team ?? null
+  const members = teamQuery.data?.members ?? []
+  const allUsers = (usersQuery.data ?? []).filter((user) => user.isActive)
+  const busy = teamQuery.isFetching
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ team?: TeamInfo; members?: MemberRow[] }>(
-        `/api/v1/teams/${encodeURIComponent(id)}`,
-      )
-      const loadedTeam = res.team
-      const loadedMembers = res.members ?? []
-      if (!loadedTeam) throw new Error('team not found')
-      setTeam(loadedTeam)
-      setMembers(loadedMembers)
-      setName(loadedTeam.name)
-      setSelected(new Set(loadedMembers.map((m) => m.phone)))
-    } catch (e) {
-      setTeam(null)
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
+  useEffect(() => {
+    if (team) {
+      setName(team.name)
+      setSelected(new Set(members.map((member) => member.phone)))
     }
-  }, [id])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const qs = new URLSearchParams({ take: '500', skip: '0' })
-        const res = await api<{ users?: UserRow[] }>(`/api/v1/users?${qs}`)
-        setAllUsers((res.users ?? []).filter((u) => u.isActive))
-      } catch {
-        setAllUsers([])
-      }
-    })()
-  }, [])
+  }, [members, team])
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -102,7 +74,6 @@ export function TeamDetailPage({
     if (!team) return
     const trimmed = name.trim()
     if (!trimmed) return
-    setBusy(true)
     setError(null)
     try {
       await api(`/api/v1/teams/${encodeURIComponent(id)}`, {
@@ -110,16 +81,13 @@ export function TeamDetailPage({
         body: JSON.stringify({ name: trimmed }),
       })
       showToast({ title: 'Nama tim diperbarui.' })
-      await load()
+      await teamQuery.refetch()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
   async function onSaveMembers() {
-    setBusy(true)
     setError(null)
     try {
       await api(`/api/v1/teams/${encodeURIComponent(id)}/members`, {
@@ -127,11 +95,9 @@ export function TeamDetailPage({
         body: JSON.stringify({ phones: Array.from(selected) }),
       })
       showToast({ title: 'Anggota tersimpan.' })
-      await load()
+      await teamQuery.refetch()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
@@ -172,7 +138,11 @@ export function TeamDetailPage({
         title={`Tim: ${team.name}`}
         description={`ID: ${team.id} · ${members.length} anggota`}
         action={
-          <RefreshButton onClick={() => void load()} busy={busy} iconOnly />
+          <RefreshButton
+            onClick={() => void teamQuery.refetch()}
+            busy={busy}
+            iconOnly
+          />
         }
       />
 

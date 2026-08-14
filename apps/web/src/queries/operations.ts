@@ -52,6 +52,13 @@ export function useTeams() {
   })
 }
 
+export function useTeamDetail<T = unknown>(id: string) {
+  return useQuery({
+    queryKey: queryKeys.teams.detail(id),
+    queryFn: () => api<T>(`/api/v1/teams/${encodeURIComponent(id)}`),
+  })
+}
+
 export function useCreateTeam() {
   const queryClient = useQueryClient()
   return useMutation({
