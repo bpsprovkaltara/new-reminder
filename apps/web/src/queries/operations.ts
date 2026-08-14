@@ -57,6 +57,28 @@ export function useUsers(search: string) {
   })
 }
 
+export function useCreateUser() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { phone: string; name: string; role: 'user' | 'admin' }) =>
+      api('/api/v1/users', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
+}
+
+export function useDeleteUser(phone: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api(`/api/v1/users/${encodeURIComponent(phone)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['users'] })
+    },
+  })
+}
+
 export function useTeams() {
   return useQuery({
     queryKey: queryKeys.teams.all,

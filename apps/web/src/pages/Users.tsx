@@ -37,7 +37,7 @@ import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
 import type { User as SharedUser } from '@new-reminder/shared'
-import { useUsers } from '../queries'
+import { useCreateUser, useDeleteUser, useUsers } from '../queries'
 
 export type UserRow = SharedUser
 
@@ -79,7 +79,6 @@ export function UsersPage() {
   const [error, setError] = useState<string | null>(null)
   const [edit, setEdit] = useState<UserRow | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null)
-  const [deleteBusy, setDeleteBusy] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const [newPhone, setNewPhone] = useState('')
@@ -88,21 +87,20 @@ export function UsersPage() {
   const search = new URLSearchParams({ take: String(take), skip: String(skip) })
   if (q.trim()) search.set('q', q.trim())
   const usersQuery = useUsers(search.toString())
+  const createUser = useCreateUser()
+  const deleteUser = useDeleteUser(deleteTarget?.phone ?? '')
   const users = usersQuery.data ?? []
-  const busy = usersQuery.isFetching
+  const busy = usersQuery.isFetching || createUser.isPending
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     setError(null)
     try {
-      await api('/api/v1/users', {
-        method: 'POST',
-        body: JSON.stringify({
+      await createUser.mutateAsync({
           phone: newPhone.trim(),
           name: newName.trim(),
           role: 'user',
-        }),
-      })
+        })
       setNewPhone('')
       setNewName('')
       setSheetOpen(false)
@@ -113,19 +111,14 @@ export function UsersPage() {
     }
   }
 
-  async function handleDelete(u: UserRow) {
-    setDeleteBusy(true)
+  async function handleDelete() {
     setError(null)
     try {
-      await api(`/api/v1/users/${encodeURIComponent(u.phone)}`, {
-        method: 'DELETE',
-      })
+      await deleteUser.mutateAsync()
       setDeleteTarget(null)
       await usersQuery.refetch()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setDeleteBusy(false)
     }
   }
 
@@ -288,10 +281,10 @@ export function UsersPage() {
           ) : null
         }
         confirmLabel="Hapus"
-        busy={deleteBusy}
+        busy={deleteUser.isPending}
         showReason={false}
-        onConfirm={() => (deleteTarget ? handleDelete(deleteTarget) : false)}
-        onCancel={() => (!deleteBusy ? setDeleteTarget(null) : undefined)}
+        onConfirm={() => (deleteTarget ? handleDelete() : false)}
+        onCancel={() => (!deleteUser.isPending ? setDeleteTarget(null) : undefined)}
       />
     </div>
   )
