@@ -15,11 +15,15 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { ChevronLeft } from 'lucide-react'
-import { api } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
-import { useTeamDetail, useUsers } from '../queries'
+import {
+  useSaveTeamMembers,
+  useTeamDetail,
+  useUpdateTeam,
+  useUsers,
+} from '../queries'
 
 type TeamInfo = { id: string; name: string; member_count?: number }
 type MemberRow = { phone: string; name: string }
@@ -39,10 +43,13 @@ export function TeamDetailPage({
   const { toast: showToast } = useToast()
   const teamQuery = useTeamDetail<{ team?: TeamInfo; members?: MemberRow[] }>(id)
   const usersQuery = useUsers('take=500&skip=0')
+  const updateTeam = useUpdateTeam(id)
+  const saveTeamMembers = useSaveTeamMembers(id)
   const team = teamQuery.data?.team ?? null
   const members = teamQuery.data?.members ?? []
   const allUsers = (usersQuery.data ?? []).filter((user) => user.isActive)
-  const busy = teamQuery.isFetching
+  const busy =
+    teamQuery.isFetching || updateTeam.isPending || saveTeamMembers.isPending
 
   useEffect(() => {
     if (team) {
@@ -76,10 +83,7 @@ export function TeamDetailPage({
     if (!trimmed) return
     setError(null)
     try {
-      await api(`/api/v1/teams/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ name: trimmed }),
-      })
+      await updateTeam.mutateAsync({ name: trimmed })
       showToast({ title: 'Nama tim diperbarui.' })
       await teamQuery.refetch()
     } catch (err) {
@@ -90,10 +94,7 @@ export function TeamDetailPage({
   async function onSaveMembers() {
     setError(null)
     try {
-      await api(`/api/v1/teams/${encodeURIComponent(id)}/members`, {
-        method: 'PUT',
-        body: JSON.stringify({ phones: Array.from(selected) }),
-      })
+      await saveTeamMembers.mutateAsync(Array.from(selected))
       showToast({ title: 'Anggota tersimpan.' })
       await teamQuery.refetch()
     } catch (err) {

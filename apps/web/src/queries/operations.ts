@@ -36,6 +36,19 @@ export function useDeliveries<T = Delivery>(search: string) {
   })
 }
 
+export function useDeliveryPage<T = Delivery>(
+  search: string,
+  cursor: string | null,
+) {
+  const suffix = cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
+  return useQuery({
+    queryKey: queryKeys.deliveries(`${search}${suffix}`),
+    queryFn: () => api<{ items?: T[]; nextCursor?: string | null }>(
+      `/api/v1/deliveries?${search}${suffix}`,
+    ),
+  })
+}
+
 export function useUsers(search: string) {
   return useQuery({
     queryKey: queryKeys.users(search),
@@ -76,6 +89,36 @@ export function useDeleteTeam(id: string) {
     mutationFn: () =>
       api(`/api/v1/teams/${encodeURIComponent(id)}`, { method: 'DELETE' }),
     onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
+    },
+  })
+}
+
+export function useUpdateTeam(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { name: string }) =>
+      api(`/api/v1/teams/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.detail(id) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
+    },
+  })
+}
+
+export function useSaveTeamMembers(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (phones: string[]) =>
+      api(`/api/v1/teams/${encodeURIComponent(id)}/members`, {
+        method: 'PUT',
+        body: JSON.stringify({ phones }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.detail(id) })
       void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
     },
   })

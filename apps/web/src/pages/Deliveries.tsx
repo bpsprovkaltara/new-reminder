@@ -16,7 +16,6 @@ import {
   Separator,
   StatusBadge,
 } from '@bpsprovkaltara/design-system'
-import { api } from '../api'
 import { DashboardDatePicker } from '../components/DashboardDatePicker'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
@@ -27,6 +26,7 @@ import {
   deliveryFilterReset,
   shouldAutoFetchDeliveryFilters,
 } from '../lib/app-adapters'
+import { useDeliveryPage } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -88,42 +88,37 @@ export function DeliveriesPage({
   const [phone, setPhone] = useState('')
   const [items, setItems] = useState<DeliveryItem[]>([])
   const [nextCursor, setNextCursor] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [resetVersion, setResetVersion] = useState(0)
   const resetPending = useRef(false)
+  const appendPending = useRef(false)
+  const [request, setRequest] = useState({ search: 'take=50', cursor: null as string | null })
+  const deliveriesQuery = useDeliveryPage<DeliveryItem>(request.search, request.cursor)
+  const busy = deliveriesQuery.isFetching
+  const error = deliveriesQuery.error?.message ?? null
 
   const filters = useRef({ date, status, reminderId, phone })
   filters.current = { date, status, reminderId, phone }
 
-  const fetchPage = useCallback(
-    async (cursor: string | null, append: boolean) => {
-      const f = filters.current
-      setBusy(true)
-      setError(null)
-      try {
-        const qs = new URLSearchParams({ take: '50' })
-        if (f.date) qs.set('date', f.date)
-        if (f.status) qs.set('status', f.status)
-        if (f.reminderId) qs.set('reminderId', f.reminderId)
-        if (f.phone.trim()) qs.set('phone', f.phone.trim())
-        if (cursor) qs.set('cursor', cursor)
-        const res = await api<{
-          items?: DeliveryItem[]
-          nextCursor?: string | null
-        }>(`/api/v1/deliveries?${qs}`)
-        const fetchedItems = res.items ?? []
-        setItems((prev) => (append ? [...prev, ...fetchedItems] : fetchedItems))
-        setNextCursor(res.nextCursor ?? null)
-      } catch (e) {
-        if (!append) setItems([])
-        setError(e instanceof Error ? e.message : String(e))
-      } finally {
-        setBusy(false)
-      }
-    },
-    [],
-  )
+  const fetchPage = useCallback((cursor: string | null, append: boolean) => {
+    const f = filters.current
+    const qs = new URLSearchParams({ take: '50' })
+    if (f.date) qs.set('date', f.date)
+    if (f.status) qs.set('status', f.status)
+    if (f.reminderId) qs.set('reminderId', f.reminderId)
+    if (f.phone.trim()) qs.set('phone', f.phone.trim())
+    appendPending.current = append
+    setRequest({ search: qs.toString(), cursor })
+  }, [])
+
+  useEffect(() => {
+    if (!deliveriesQuery.data) return
+    const fetchedItems = deliveriesQuery.data.items ?? []
+    setItems((prev) =>
+      appendPending.current ? [...prev, ...fetchedItems] : fetchedItems,
+    )
+    setNextCursor(deliveriesQuery.data.nextCursor ?? null)
+    appendPending.current = false
+  }, [deliveriesQuery.data])
 
   useEffect(() => {
     if (!shouldAutoFetchDeliveryFilters(resetPending.current)) return
