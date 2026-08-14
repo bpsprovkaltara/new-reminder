@@ -52,6 +52,92 @@ export function useTeams() {
   })
 }
 
+export function useCreateTeam() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { id: string; name: string }) =>
+      api('/api/v1/teams', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
+    },
+  })
+}
+
+export function useDeleteTeam(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api(`/api/v1/teams/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
+    },
+  })
+}
+
+export function useHolidays<T = unknown>() {
+  return useQuery({
+    queryKey: queryKeys.holidays,
+    queryFn: () => api<T>('/api/v1/holidays?limit=60'),
+  })
+}
+
+export function useCreateHoliday() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { date: string; name: string }) =>
+      api('/api/v1/holidays', { method: 'POST', body: JSON.stringify(input) }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.holidays })
+    },
+  })
+}
+
+export function useDeleteHoliday(date: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api(`/api/v1/holidays/${encodeURIComponent(date)}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.holidays })
+    },
+  })
+}
+
+export function useApiKeys<T = unknown>() {
+  return useQuery({
+    queryKey: queryKeys.apiKeys,
+    queryFn: () => api<T>('/api/v1/api-keys'),
+  })
+}
+
+export function useCreateApiKey() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { name: string; scopes: string[] }) =>
+      api<{ key: string }>('/api/v1/api-keys', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
+    },
+  })
+}
+
+export function useRevokeApiKey(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api(`/api/v1/api-keys/${encodeURIComponent(id)}/revoke`, {
+        method: 'POST',
+        body: '{}',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
+    },
+  })
+}
+
 export function useLeaves<T = Leave>() {
   return useQuery({
     queryKey: queryKeys.leaves,

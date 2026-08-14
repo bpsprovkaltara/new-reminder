@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   DataStatePanel,
@@ -18,90 +18,61 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { Plus } from 'lucide-react'
-import { api } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
+import {
+  useCreateHoliday,
+  useDeleteHoliday,
+  useHolidays,
+} from '../queries'
 
 type HolidayRow = { date: string; name: string; is_national: boolean }
 
 export function HolidaysPage() {
-  const [rows, setRows] = useState<HolidayRow[]>([])
-  const [counts, setCounts] = useState<{
-    national: number
-    manual: number
-  } | null>(null)
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [date, setDate] = useState('')
   const [name, setName] = useState('')
   const [deleteTarget, setDeleteTarget] = useState<HolidayRow | null>(null)
-  const [deleteBusy, setDeleteBusy] = useState(false)
   const { toast } = useToast()
-
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{
-        holidays?: HolidayRow[]
-        counts?: { national: number; manual: number }
-      }>('/api/v1/holidays?limit=60')
-      setRows(res.holidays ?? [])
-      setCounts(res.counts ?? null)
-    } catch (e) {
-      setRows([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
+  const holidaysQuery = useHolidays<{
+    holidays?: HolidayRow[]
+    counts?: { national: number; manual: number }
+  }>()
+  const createHoliday = useCreateHoliday()
+  const deleteHoliday = useDeleteHoliday(deleteTarget?.date ?? '')
+  const rows = holidaysQuery.data?.holidays ?? []
+  const counts = holidaysQuery.data?.counts ?? null
+  const busy = holidaysQuery.isFetching || createHoliday.isPending
+  const queryError = holidaysQuery.error?.message ?? null
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
-    setBusy(true)
     setError(null)
     try {
-      await api('/api/v1/holidays', {
-        method: 'POST',
-        body: JSON.stringify({
+      await createHoliday.mutateAsync({
           date: date.trim(),
           name: name.trim(),
-          isNational: false,
-        }),
-      })
+        })
       setDate('')
       setName('')
       setSheetOpen(false)
       toast({ title: 'Hari libur disimpan.' })
-      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
   async function confirmDelete() {
     if (!deleteTarget) return
-    setDeleteBusy(true)
     try {
-      await api(`/api/v1/holidays/${encodeURIComponent(deleteTarget.date)}`, {
-        method: 'DELETE',
-      })
+      await deleteHoliday.mutateAsync()
       setDeleteTarget(null)
       toast({ title: 'Hari libur dihapus.' })
-      await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setDeleteBusy(false)
     }
   }
 
@@ -152,7 +123,7 @@ export function HolidaysPage() {
                 className="mt-4 space-y-4"
                 onSubmit={(e) => void onCreate(e)}
               >
-                {error && sheetOpen ? (
+                {(error ?? queryError) && sheetOpen ? (
                   <p className="text-sm text-destructive">{error}</p>
                 ) : null}
                 <div className="space-y-2">
@@ -182,10 +153,13 @@ export function HolidaysPage() {
       />
 
       <div className="flex justify-end">
-        <RefreshButton onClick={() => void load()} busy={busy} />
+        <RefreshButton
+          onClick={() => void holidaysQuery.refetch()}
+          busy={busy}
+        />
       </div>
-      {error && !sheetOpen ? (
-        <p className="text-sm text-destructive">{error}</p>
+      {(error ?? queryError) && !sheetOpen ? (
+        <p className="text-sm text-destructive">{error ?? queryError}</p>
       ) : null}
 
       <Card className="overflow-hidden">
@@ -224,10 +198,10 @@ export function HolidaysPage() {
             </>
           ) : null
         }
-        busy={deleteBusy}
+        busy={deleteHoliday.isPending}
         showReason={false}
         onConfirm={confirmDelete}
-        onCancel={() => (!deleteBusy ? setDeleteTarget(null) : undefined)}
+        onCancel={() => (!deleteHoliday.isPending ? setDeleteTarget(null) : undefined)}
       />
     </div>
   )

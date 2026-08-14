@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   Alert,
@@ -22,11 +22,11 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { Check, Copy, Plus } from 'lucide-react'
-import { api } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
+import { useApiKeys, useCreateApiKey, useRevokeApiKey } from '../queries'
 
 const PAGE_SIZE = 10
 
@@ -39,9 +39,7 @@ type KeyRow = {
 }
 
 export function SettingsPage() {
-  const [keys, setKeys] = useState<KeyRow[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [newName, setNewName] = useState('')
   const [scopeRead, setScopeRead] = useState(true)
   const [scopeWrite, setScopeWrite] = useState(false)
@@ -50,8 +48,12 @@ export function SettingsPage() {
   const [copied, setCopied] = useState(false)
   const [page, setPage] = useState(0)
   const [revokeTarget, setRevokeTarget] = useState<KeyRow | null>(null)
-  const [revokeBusy, setRevokeBusy] = useState(false)
   const { toast: showToast } = useToast()
+  const keysQuery = useApiKeys<{ keys?: KeyRow[] }>()
+  const createKey = useCreateApiKey()
+  const revokeKey = useRevokeApiKey(revokeTarget?.id ?? '')
+  const keys = keysQuery.data?.keys ?? []
+  const busy = keysQuery.isFetching || createKey.isPending
 
   useEffect(() => {
     setPage(0)
@@ -87,24 +89,6 @@ export function SettingsPage() {
     [],
   )
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ keys?: KeyRow[] }>('/api/v1/api-keys')
-      setKeys(res.keys ?? [])
-    } catch (e) {
-      setKeys([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
   useEffect(() => {
     setCopied(false)
   }, [revealed])
@@ -118,42 +102,25 @@ export function SettingsPage() {
       setError('Pilih minimal satu scope.')
       return
     }
-    setBusy(true)
     setError(null)
     try {
-      const res = await api<{ key: string }>('/api/v1/api-keys', {
-        method: 'POST',
-        body: JSON.stringify({ name: newName.trim(), scopes }),
-      })
+      const res = await createKey.mutateAsync({ name: newName.trim(), scopes })
       setRevealed(res.key)
       setNewName('')
       setSheetOpen(false)
-      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
   async function confirmRevoke() {
     if (!revokeTarget) return
-    setRevokeBusy(true)
     setError(null)
     try {
-      await api(
-        `/api/v1/api-keys/${encodeURIComponent(revokeTarget.id)}/revoke`,
-        {
-          method: 'POST',
-          body: '{}',
-        },
-      )
+      await revokeKey.mutateAsync()
       setRevokeTarget(null)
-      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setRevokeBusy(false)
     }
   }
 
@@ -286,7 +253,10 @@ export function SettingsPage() {
         <p className="text-sm font-medium text-muted-foreground">
           Key aktif ({keys.length})
         </p>
-        <RefreshButton onClick={() => void load()} busy={busy} />
+        <RefreshButton
+          onClick={() => void keysQuery.refetch()}
+          busy={busy}
+        />
       </div>
 
       <Card className="overflow-hidden">
@@ -335,10 +305,10 @@ export function SettingsPage() {
           ) : null
         }
         confirmLabel="Cabut"
-        busy={revokeBusy}
+        busy={revokeKey.isPending}
         showReason={false}
         onConfirm={confirmRevoke}
-        onCancel={() => (!revokeBusy ? setRevokeTarget(null) : undefined)}
+        onCancel={() => (!revokeKey.isPending ? setRevokeTarget(null) : undefined)}
       />
     </div>
   )

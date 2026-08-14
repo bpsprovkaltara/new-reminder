@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
   DataStatePanel,
@@ -18,12 +18,12 @@ import {
   useToast,
 } from '@bpsprovkaltara/design-system'
 import { Plus } from 'lucide-react'
-import { api } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 import type { Team as SharedTeam } from '@new-reminder/shared'
+import { useCreateTeam, useDeleteTeam, useTeams } from '../queries'
 
 const PAGE_SIZE = 10
 
@@ -34,17 +34,19 @@ export function TeamsPage({
 }: {
   onOpenTeam: (id: string) => void
 }) {
-  const [rows, setRows] = useState<TeamRow[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [newId, setNewId] = useState('')
   const [newName, setNewName] = useState('')
   const [idTouched, setIdTouched] = useState(false)
   const [page, setPage] = useState(0)
   const [deleteTarget, setDeleteTarget] = useState<TeamRow | null>(null)
-  const [deleteBusy, setDeleteBusy] = useState(false)
   const { toast } = useToast()
+  const teamsQuery = useTeams()
+  const createTeam = useCreateTeam()
+  const deleteTeam = useDeleteTeam(deleteTarget?.id ?? '')
+  const rows = teamsQuery.data ?? []
+  const busy = teamsQuery.isFetching || createTeam.isPending
 
   useEffect(() => {
     setPage(0)
@@ -94,24 +96,6 @@ export function TeamsPage({
       .slice(0, 64)
   }
 
-  const load = useCallback(async () => {
-    setBusy(true)
-    setError(null)
-    try {
-      const res = await api<{ teams?: TeamRow[] }>('/api/v1/teams')
-      setRows(res.teams ?? [])
-    } catch (e) {
-      setRows([])
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    void load()
-  }, [load])
-
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     const id = slugify(newId.trim() || newName.trim())
@@ -127,42 +111,29 @@ export function TeamsPage({
       setError(`ID hasil "${id}" tidak valid. Coba ID lain.`)
       return
     }
-    setBusy(true)
     setError(null)
     try {
-      await api('/api/v1/teams', {
-        method: 'POST',
-        body: JSON.stringify({ id, name }),
-      })
+      await createTeam.mutateAsync({ id, name })
       setNewId('')
       setNewName('')
       setIdTouched(false)
       setSheetOpen(false)
       toast({ title: 'Tim dibuat.' })
-      await load()
       onOpenTeam(id)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setBusy(false)
     }
   }
 
   async function confirmDelete() {
     if (!deleteTarget) return
-    setDeleteBusy(true)
     setError(null)
     try {
-      await api(`/api/v1/teams/${encodeURIComponent(deleteTarget.id)}`, {
-        method: 'DELETE',
-      })
+      await deleteTeam.mutateAsync()
       setDeleteTarget(null)
       toast({ title: 'Tim dihapus.' })
-      await load()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
-    } finally {
-      setDeleteBusy(false)
     }
   }
 
@@ -227,7 +198,10 @@ export function TeamsPage({
       />
 
       <div className="flex items-center justify-end">
-        <RefreshButton onClick={() => void load()} busy={busy} />
+        <RefreshButton
+          onClick={() => void teamsQuery.refetch()}
+          busy={busy}
+        />
       </div>
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
@@ -280,10 +254,10 @@ export function TeamsPage({
           ) : null
         }
         confirmLabel="Hapus"
-        busy={deleteBusy}
+        busy={deleteTeam.isPending}
         showReason={false}
         onConfirm={confirmDelete}
-        onCancel={() => (!deleteBusy ? setDeleteTarget(null) : undefined)}
+        onCancel={() => (!deleteTeam.isPending ? setDeleteTarget(null) : undefined)}
       />
     </div>
   )
