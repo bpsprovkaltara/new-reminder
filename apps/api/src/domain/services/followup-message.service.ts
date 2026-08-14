@@ -8,11 +8,11 @@ export function pickFollowupTemplate(count: number): string {
 }
 
 export function buildFollowupMessage(row: AutoResendRecord): string {
-  const count = row.followup_count + 1;
+  const count = row.followupCount + 1;
   const template = pickFollowupTemplate(count);
   return template
     .replace(/\{count\}/g, String(count))
-    .replace(/\{max\}/g, String(row.max_followups))
-    .replace(/\{type\}/g, row.reminder_title ?? row.reminder_id ?? 'reminder')
+    .replace(/\{max\}/g, String(row.maxFollowups))
+    .replace(/\{type\}/g, row.reminderTitle ?? row.reminderId ?? 'reminder')
     .replace(/\{name\}/g, row.name);
 }

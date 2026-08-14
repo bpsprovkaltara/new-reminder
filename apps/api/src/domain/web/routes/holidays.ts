@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { holidayResponseSchema } from '../response-schemas';
 
 // Matches getCurrentDate() in domain/config/time.ts (en-CA locale -> YYYY-MM-DD).
 // No minLength/required duplication: `date_and_name_required` already owns
@@ -24,7 +25,7 @@ export async function registerHolidaysRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/holidays', async (req, reply) => {
+      scope.get('/holidays', { schema: { response: { 200: { type: 'object', properties: { holidays: { type: 'array', items: holidayResponseSchema }, counts: { type: 'object' } }, additionalProperties: false } } } }, async (req, reply) => {
         const q = req.query as { limit?: string };
         const limit = Math.min(
           100,

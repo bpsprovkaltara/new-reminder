@@ -70,12 +70,12 @@ export async function getAttendanceHistory(phone: string, limit = 14) {
     phone: row.phone,
     date: row.date,
     type:
-      row.reminder_id === 'absen_pagi'
+      row.reminderId === 'absen_pagi'
         ? 'pagi'
-        : row.reminder_id === 'absen_sore'
+        : row.reminderId === 'absen_sore'
           ? 'sore'
-          : row.reminder_id,
-    confirmed_at: row.confirmed_at,
+          : row.reminderId,
+    confirmedAt: row.confirmedAt,
     method: row.method,
   }));
 }

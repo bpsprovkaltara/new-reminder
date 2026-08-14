@@ -47,11 +47,11 @@ export function SchedulePage() {
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ date: string; reminders: RemRow[] }>(
+      const res = await api<{ date?: string; reminders?: RemRow[] }>(
         '/api/v1/schedule/today',
       )
-      setServerDate(res.date)
-      setReminders(res.reminders)
+      setServerDate(res.date ?? '')
+      setReminders(res.reminders ?? [])
     } catch (e) {
       setReminders([])
       setError(e instanceof Error ? e.message : String(e))

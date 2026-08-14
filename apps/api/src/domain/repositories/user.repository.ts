@@ -20,11 +20,11 @@ export function mapUserRow(row: {
     phone: row.phone,
     name: row.name,
     role: row.role as Role,
-    is_active: row.isActive,
-    reminder_pagi: row.reminderPagi,
-    reminder_sore: row.reminderSore,
-    hari_kerja: jsonToString(row.hariKerja),
-    max_followups: row.maxFollowups,
+    isActive: row.isActive,
+    reminderPagi: row.reminderPagi,
+    reminderSore: row.reminderSore,
+    hariKerja: jsonToString(row.hariKerja),
+    maxFollowups: row.maxFollowups,
   };
 }
 

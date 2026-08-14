@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import type { ReminderDeliveryStatus } from '@prisma/client';
 import * as db from '../../db/database';
 import { requireReadHook } from '../auth';
+import { mapDeliveryOut } from '../mappers';
+import { paginated, deliveryResponseSchema } from '../response-schemas';
 
 export async function registerDeliveriesRoutes(
   app: FastifyInstance,
@@ -11,7 +13,7 @@ export async function registerDeliveriesRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/deliveries', async (req, reply) => {
+      scope.get('/deliveries', { schema: { response: { 200: paginated(deliveryResponseSchema) } } }, async (req, reply) => {
         const q = req.query as {
           date?: string;
           dateFrom?: string;
@@ -39,7 +41,7 @@ export async function registerDeliveriesRoutes(
           take,
           q.cursor,
         );
-        reply.send({ items, nextCursor });
+        reply.send({ items: items.map(mapDeliveryOut), nextCursor });
       });
     },
     { prefix: '/api/v1' },

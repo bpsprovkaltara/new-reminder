@@ -46,11 +46,11 @@ export function HolidaysPage() {
     setError(null)
     try {
       const res = await api<{
-        holidays: HolidayRow[]
-        counts: { national: number; manual: number }
+        holidays?: HolidayRow[]
+        counts?: { national: number; manual: number }
       }>('/api/v1/holidays?limit=60')
-      setRows(res.holidays)
-      setCounts(res.counts)
+      setRows(res.holidays ?? [])
+      setCounts(res.counts ?? null)
     } catch (e) {
       setRows([])
       setError(e instanceof Error ? e.message : String(e))

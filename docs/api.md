@@ -4,6 +4,15 @@ Base URL for all `/api/v1/*` endpoints: `http://localhost:3000` (web role, `REMI
 
 Health endpoints are available on all roles at the same port.
 
+## Contract conventions
+
+All API request and response fields use `camelCase`. In particular, reminder
+payloads use `messageTemplate`, `teamId`, `maxFollowups`, and `isActive`, while
+user payloads use `reminderPagi`, `reminderSore`, `hariKerja`, `maxFollowups`,
+and `isActive`. `hariKerja` is a numeric weekday array (`0` Sunday through `6`
+Saturday). Database column names may remain snake_case internally; they are not
+part of the API contract.
+
 ## Authentication
 
 Two authentication methods are accepted for API endpoints:
@@ -238,12 +247,11 @@ List all reminder definitions.
     "title": "Reminder Pagi",
     "time": "07:25",
     "days": [1, 2, 3, 4, 5],
-    "message_template": "Selamat pagi {name}, jangan lupa absen!",
+    "messageTemplate": "Selamat pagi {name}, jangan lupa absen!",
     "target": "all_active",
-    "max_followups": 1,
-    "is_active": true,
-    "created_at": "2026-04-28T00:00:00.000Z",
-    "updated_at": "2026-04-28T00:00:00.000Z"
+    "maxFollowups": 1,
+    "isActive": true,
+    "teamId": null
   }
 ]
 ```
@@ -268,10 +276,10 @@ Single reminder definition including participants list.
   "title": "Reminder Pagi",
   "time": "07:25",
   "days": [1, 2, 3, 4, 5],
-  "message_template": "Selamat pagi {name}!",
+  "messageTemplate": "Selamat pagi {name}!",
   "target": "all_active",
-  "max_followups": 1,
-  "is_active": true,
+  "maxFollowups": 1,
+  "isActive": true,
   "participants": []
 }
 ```
@@ -298,14 +306,14 @@ Create or upsert a reminder definition.
   "title": "Reminder Sore",
   "time": "16:05",
   "days": [1, 2, 3, 4, 5],
-  "message_template": "Selamat sore {name}, jangan lupa absen pulang!",
+  "messageTemplate": "Selamat sore {name}, jangan lupa absen pulang!",
   "target": "all_active",
-  "max_followups": 2,
-  "is_active": true
+  "maxFollowups": 2,
+  "isActive": true
 }
 ```
 
-Fields `target`, `max_followups`, and `is_active` are optional (defaults: `all_active`, `1`, `true`).
+Fields `target`, `maxFollowups`, and `isActive` are optional (defaults: `all_active`, `1`, `true`).
 
 **Response 200:** the created/updated definition (same shape as GET).
 
@@ -313,7 +321,7 @@ Fields `target`, `max_followups`, and `is_active` are optional (defaults: `all_a
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders \
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: <csrf-value>" \
-  -d '{"id":"sore","title":"Reminder Sore","time":"16:05","days":[1,2,3,4,5],"message_template":"Selamat sore {name}!"}'
+  -d '{"id":"sore","title":"Reminder Sore","time":"16:05","days":[1,2,3,4,5],"messageTemplate":"Selamat sore {name}!"}'
 ```
 
 ---
@@ -327,7 +335,7 @@ Partial update of a reminder definition.
 **Request body** (any subset):
 
 ```json
-{ "is_active": false, "max_followups": 3 }
+{ "isActive": false, "maxFollowups": 3 }
 ```
 
 **Response 200:** updated definition.
@@ -336,7 +344,7 @@ Partial update of a reminder definition.
 curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore \
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: <csrf-value>" \
-  -d '{"is_active":false}'
+  -d '{"isActive":false}'
 ```
 
 ---
@@ -482,11 +490,11 @@ List users with optional search and pagination.
     "phone": "628120000001",
     "name": "Budi Santoso",
     "role": "user",
-    "is_active": true,
-    "reminder_pagi": "07:25",
-    "reminder_sore": "16:05",
-    "hari_kerja": [1, 2, 3, 4, 5],
-    "max_followups": 1
+    "isActive": true,
+    "reminderPagi": "07:25",
+    "reminderSore": "16:05",
+    "hariKerja": [1, 2, 3, 4, 5],
+    "maxFollowups": 1
   }
 ]
 ```
@@ -539,11 +547,11 @@ Partially update a user.
 {
   "name": "Budi S.",
   "role": "admin",
-  "reminder_pagi": "07:30",
-  "reminder_sore": "16:00",
-  "hari_kerja": [1, 2, 3, 4, 5],
-  "max_followups": 2,
-  "is_active": false
+  "reminderPagi": "07:30",
+  "reminderSore": "16:00",
+  "hariKerja": [1, 2, 3, 4, 5],
+  "maxFollowups": 2,
+  "isActive": false
 }
 ```
 
@@ -553,7 +561,7 @@ Partially update a user.
 curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/users/628120000001 \
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: <csrf-value>" \
-  -d '{"is_active":false}'
+  -d '{"isActive":false}'
 ```
 
 ---
@@ -627,7 +635,7 @@ Returns today's active reminder definitions.
     "title": "Reminder Pagi",
     "time": "07:25",
     "days": [1, 2, 3, 4, 5],
-    "is_active": true
+    "isActive": true
   }
 ]
 ```
@@ -1026,4 +1034,3 @@ X-Notification-Id: <notification id>
 ```
 
 Verify `X-Signature` with `NOTIFY_WEBHOOK_SECRET` (HMAC-SHA256 over the raw JSON body). See [notification-integration-guide.md](notification-integration-guide.md) for code examples.
-

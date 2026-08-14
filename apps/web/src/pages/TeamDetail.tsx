@@ -22,7 +22,7 @@ import { RefreshButton } from '../components/RefreshButton'
 
 type TeamInfo = { id: string; name: string; member_count?: number }
 type MemberRow = { phone: string; name: string }
-type UserRow = { phone: string; name: string; is_active: boolean }
+type UserRow = { phone: string; name: string; isActive: boolean }
 
 export function TeamDetailPage({
   id,
@@ -45,13 +45,16 @@ export function TeamDetailPage({
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ team: TeamInfo; members: MemberRow[] }>(
+      const res = await api<{ team?: TeamInfo; members?: MemberRow[] }>(
         `/api/v1/teams/${encodeURIComponent(id)}`,
       )
-      setTeam(res.team)
-      setMembers(res.members)
-      setName(res.team.name)
-      setSelected(new Set(res.members.map((m) => m.phone)))
+      const loadedTeam = res.team
+      const loadedMembers = res.members ?? []
+      if (!loadedTeam) throw new Error('team not found')
+      setTeam(loadedTeam)
+      setMembers(loadedMembers)
+      setName(loadedTeam.name)
+      setSelected(new Set(loadedMembers.map((m) => m.phone)))
     } catch (e) {
       setTeam(null)
       setError(e instanceof Error ? e.message : String(e))
@@ -68,8 +71,8 @@ export function TeamDetailPage({
     void (async () => {
       try {
         const qs = new URLSearchParams({ take: '500', skip: '0' })
-        const res = await api<{ users: UserRow[] }>(`/api/v1/users?${qs}`)
-        setAllUsers(res.users.filter((u) => u.is_active))
+        const res = await api<{ users?: UserRow[] }>(`/api/v1/users?${qs}`)
+        setAllUsers((res.users ?? []).filter((u) => u.isActive))
       } catch {
         setAllUsers([])
       }

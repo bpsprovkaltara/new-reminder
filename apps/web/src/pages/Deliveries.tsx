@@ -22,6 +22,7 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { deliveryStatusTone } from '../lib/status-tone'
+import type { Delivery } from '@new-reminder/shared'
 import {
   deliveryFilterReset,
   shouldAutoFetchDeliveryFilters,
@@ -35,18 +36,7 @@ const STATUS_LABEL: Record<string, string> = {
   EXPIRED: 'Kadaluarsa',
 }
 
-type DeliveryItem = {
-  id: string
-  phone: string
-  date: string
-  reminderId: string
-  kind: string
-  followupSeq: number | null
-  slotTime: string
-  status: string
-  sentAt: string | null
-  createdAt: string
-}
+type DeliveryItem = Delivery
 
 const DELIVERY_COLUMNS: DataTableColumn<DeliveryItem>[] = [
   {
@@ -119,11 +109,12 @@ export function DeliveriesPage({
         if (f.phone.trim()) qs.set('phone', f.phone.trim())
         if (cursor) qs.set('cursor', cursor)
         const res = await api<{
-          items: DeliveryItem[]
-          nextCursor: string | null
+          items?: DeliveryItem[]
+          nextCursor?: string | null
         }>(`/api/v1/deliveries?${qs}`)
-        setItems((prev) => (append ? [...prev, ...res.items] : res.items))
-        setNextCursor(res.nextCursor)
+        const fetchedItems = res.items ?? []
+        setItems((prev) => (append ? [...prev, ...fetchedItems] : fetchedItems))
+        setNextCursor(res.nextCursor ?? null)
       } catch (e) {
         if (!append) setItems([])
         setError(e instanceof Error ? e.message : String(e))

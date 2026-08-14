@@ -33,21 +33,11 @@ import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
+import type { Reminder as SharedReminder } from '@new-reminder/shared'
 
 const PAGE_SIZE = 10
 
-export type ReminderRow = {
-  id: string
-  title: string
-  time: string
-  days: string
-  messageTemplate: string
-  target: string
-  teamId?: string | null
-  maxFollowups: number
-  isActive: boolean
-  participantCount?: number
-}
+export type ReminderRow = SharedReminder
 
 type TeamOption = { id: string; name: string }
 
@@ -83,8 +73,8 @@ export function RemindersPage({
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ reminders: ReminderRow[] }>('/api/v1/reminders')
-      setRows(res.reminders)
+      const res = await api<{ reminders?: ReminderRow[] }>('/api/v1/reminders')
+      setRows(res.reminders ?? [])
     } catch (e) {
       setRows([])
       setError(e instanceof Error ? e.message : String(e))
@@ -100,8 +90,8 @@ export function RemindersPage({
   useEffect(() => {
     void (async () => {
       try {
-        const res = await api<{ teams: TeamOption[] }>('/api/v1/teams')
-        setTeams(res.teams)
+        const res = await api<{ teams?: TeamOption[] }>('/api/v1/teams')
+        setTeams(res.teams ?? [])
       } catch {
         setTeams([])
       }
@@ -125,11 +115,11 @@ export function RemindersPage({
           title: newTitle.trim(),
           time: newTime,
           days: dayBits,
-          message_template: newTemplate,
+          messageTemplate: newTemplate,
           target: newTarget,
-          team_id: newTarget === 'team' ? newTeamId : null,
-          max_followups: 1,
-          is_active: true,
+          teamId: newTarget === 'team' ? newTeamId : null,
+          maxFollowups: 1,
+          isActive: true,
         }),
       })
       setNewId('')

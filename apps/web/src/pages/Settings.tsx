@@ -91,8 +91,8 @@ export function SettingsPage() {
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ keys: KeyRow[] }>('/api/v1/api-keys')
-      setKeys(res.keys)
+      const res = await api<{ keys?: KeyRow[] }>('/api/v1/api-keys')
+      setKeys(res.keys ?? [])
     } catch (e) {
       setKeys([])
       setError(e instanceof Error ? e.message : String(e))

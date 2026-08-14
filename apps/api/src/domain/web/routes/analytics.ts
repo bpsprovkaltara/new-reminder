@@ -11,7 +11,7 @@ export async function registerAnalyticsRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/analytics/completions', async (_req, reply) => {
+      scope.get('/analytics/completions', { schema: { response: { 200: { type: 'object', properties: { date: { type: 'string' }, sent: { type: 'integer' }, completed: { type: 'integer' }, completionRate: { type: ['number', 'null'] }, byReminder: { type: 'array', items: { type: 'object', properties: { reminderId: { type: 'string' }, title: { type: 'string' }, completions: { type: 'integer' } }, additionalProperties: false } } }, additionalProperties: false } } } }, async (_req, reply) => {
         const date = getCurrentDate();
         const [stats, counts] = await Promise.all([
           db.getUserStatsForDate(date),

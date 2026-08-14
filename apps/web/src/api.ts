@@ -133,7 +133,7 @@ export type WaQrData = {
   qr: string | null
   dataUrl: string | null
   generatedAt: string | null
-  pairing: {
+  pairing?: {
     enabled: boolean
     phone: string | null
     code: string | null

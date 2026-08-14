@@ -108,7 +108,7 @@ function addMinutesToIso(iso: string, minutes: number): string {
 
 async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   const date = getCurrentDate();
-  // Hari libur nasional override `user.hari_kerja`: tidak ada reminder yang dikirim hari ini.
+  // Hari libur nasional override `user.hariKerja`: tidak ada reminder yang dikirim hari ini.
   if (await db.isHoliday(date)) {
     return;
   }
@@ -117,7 +117,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   const day = getCurrentDay();
   const userByPhone = new Map(users.map((u) => [u.phone, u]));
   const eligible = users.filter((user) => {
-    if (!user.is_active) return false;
+    if (!user.isActive) return false;
     if (!user.phone || user.phone === defaults.BOT_PHONE) return false;
     return userHasWorkingDay(user, day);
   });
@@ -144,7 +144,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   ): void => {
     for (const phone of phones) {
       const user = userByPhone.get(phone);
-      if (!user || !user.is_active) continue;
+      if (!user || !user.isActive) continue;
       if (!user.phone || user.phone === defaults.BOT_PHONE) continue;
       if (!userHasWorkingDay(user, day)) continue;
       reminders.push({ user, reminder });
@@ -165,11 +165,11 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
       const phones = await db.listReminderParticipantPhones(reminder.id);
       pushPhonesForReminder(reminder, phones);
     } else {
-      if (!reminder.team_id) {
+      if (!reminder.teamId) {
         logger.warn({ reminderId: reminder.id }, '[Scheduler] Skip team reminder without team_id');
         continue;
       }
-      const phones = await db.listTeamMemberPhones(reminder.team_id);
+      const phones = await db.listTeamMemberPhones(reminder.teamId);
       pushPhonesForReminder(reminder, phones);
     }
   }
@@ -185,7 +185,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
         reminder.user.phone,
         reminder.reminder,
         reminder.user.name,
-        reminder.reminder.max_followups ?? reminder.user.max_followups ?? 1,
+        reminder.reminder.maxFollowups ?? reminder.user.maxFollowups ?? 1,
         { date, slotTime: minuteLabel },
       );
     } catch (error) {
@@ -198,14 +198,14 @@ async function processDueAutoResends(): Promise<void> {
   const nowIso = getCurrentDateTimeIso();
   const dueRows = await db.getDueAutoResendStates(nowIso);
   for (const row of dueRows) {
-    const reminderId = row.reminder_id ?? 'absen_pagi';
+    const reminderId = row.reminderId ?? 'absen_pagi';
     const attendance = await db.getReminderCompletion(row.phone, reminderId, row.date);
     if (attendance) {
       await db.removeAutoResendState(row.phone, row.date, reminderId);
       continue;
     }
 
-    if (row.followup_count >= row.max_followups) {
+    if (row.followupCount >= row.maxFollowups) {
       await db.removeAutoResendState(row.phone, row.date, reminderId);
       continue;
     }
@@ -215,12 +215,12 @@ async function processDueAutoResends(): Promise<void> {
       row.phone,
       row.date,
       reminderId,
-      row.followup_count,
+      row.followupCount,
       claimRunAt,
     );
     if (!claimed) continue;
 
-    const idempotencyKey = `${row.phone}|${row.date}|${reminderId}|${row.followup_count + 1}`;
+    const idempotencyKey = `${row.phone}|${row.date}|${reminderId}|${row.followupCount + 1}`;
     const isFirstDispatch = await db.markMessageDispatched(idempotencyKey);
     if (!isFirstDispatch) {
       logger.warn({ idempotencyKey }, '[Scheduler] Skipping duplicate follow-up dispatch');
@@ -234,7 +234,7 @@ async function processDueAutoResends(): Promise<void> {
         date: row.date,
         reminderId,
         kind: 'FOLLOWUP',
-        followupSeq: row.followup_count + 1,
+        followupSeq: row.followupCount + 1,
         slotTime: 'followup',
       });
       deliveryId = d.id;
@@ -244,10 +244,10 @@ async function processDueAutoResends(): Promise<void> {
         date: row.date,
         idempotencyKey,
         message: buildFollowupMessage(row),
-        maxFollowups: row.max_followups,
+        maxFollowups: row.maxFollowups,
         name: row.name,
-        reminderTitle: row.reminder_title ?? row.reminder_id ?? reminderId,
-        prevFollowupCount: row.followup_count,
+        reminderTitle: row.reminderTitle ?? row.reminderId ?? reminderId,
+        prevFollowupCount: row.followupCount,
         deliveryId,
       });
     } catch (error) {
@@ -398,4 +398,3 @@ export const _test = {
   },
   dispatchRemindersForMinute,
 };
-

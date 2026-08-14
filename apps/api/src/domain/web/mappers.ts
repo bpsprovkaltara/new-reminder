@@ -1,18 +1,94 @@
 import type { NotificationStatus } from '@prisma/client';
-import type { ReminderDefinition } from '../db/types';
+import type { ReminderDefinition, TeamRecord, TeamMemberRecord, UserRow } from '../db/types';
+import type {
+  Delivery,
+  DeliveryFailure,
+  Notification,
+  Reminder,
+  Team,
+  TeamMember,
+  User,
+} from '@new-reminder/shared';
 
-export function mapReminderOut(d: ReminderDefinition) {
+export function mapReminderOut(d: ReminderDefinition): Reminder {
   return {
     id: d.id,
     title: d.title,
     time: d.time,
-    days: d.days,
-    messageTemplate: d.message_template,
-    target: d.target,
-    teamId: d.team_id ?? null,
-    maxFollowups: d.max_followups,
-    isActive: d.is_active,
+    days: parseDays(d.days),
+    messageTemplate: d.messageTemplate,
+    target: normalizeTarget(d.target) ?? 'all_active',
+    teamId: d.teamId ?? null,
+    maxFollowups: d.maxFollowups,
+    isActive: d.isActive,
   };
+}
+
+function parseDays(value: string): number[] {
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return Array.isArray(parsed) ? parsed.map(Number).filter(Number.isInteger) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function mapUserOut(user: UserRow): User {
+  return {
+    phone: user.phone,
+    name: user.name,
+    role: user.role,
+    isActive: user.isActive,
+    reminderPagi: user.reminderPagi ?? '07:25',
+    reminderSore: user.reminderSore ?? '16:05',
+    hariKerja: parseDays(user.hariKerja ?? '[]'),
+    maxFollowups: user.maxFollowups ?? 1,
+  };
+}
+
+export function mapTeamOut(team: TeamRecord): Team {
+  return { ...team };
+}
+
+export function mapTeamMemberOut(member: TeamMemberRecord): TeamMember {
+  return { ...member, name: member.name ?? '' };
+}
+
+export function mapDeliveryOut(row: {
+  id: string;
+  phone: string;
+  date: string;
+  reminderId: string;
+  kind: Delivery['kind'];
+  followupSeq: number | null;
+  slotTime: string;
+  status: Delivery['status'];
+  bullJobId: string | null;
+  lastError: string | null;
+  skipReason: string | null;
+  sentAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): Delivery {
+  return {
+    ...row,
+    sentAt: row.sentAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export function mapDeliveryFailureOut(row: {
+  id: string;
+  phone: string;
+  date: string;
+  reminderId: string;
+  status: DeliveryFailure['status'];
+  lastError: string | null;
+  skipReason: string | null;
+  updatedAt: Date;
+}): DeliveryFailure {
+  return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
 
 export function normalizeTarget(t: unknown): 'all_active' | 'team' | 'custom' | null {
@@ -34,20 +110,20 @@ export function mapNotificationOut(row: {
   callbackedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
-}) {
+}): Notification {
   return {
     id: row.id,
     phone: row.phone,
     message: row.message,
     status: row.status,
     lastError: row.lastError,
-    sentAt: row.sentAt,
+    sentAt: row.sentAt?.toISOString() ?? null,
     idempotencyKey: row.idempotencyKey,
     callbackUrl: row.callbackUrl,
     callbackStatus: row.callbackStatus,
     callbackAttempts: row.callbackAttempts,
-    callbackedAt: row.callbackedAt,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
+    callbackedAt: row.callbackedAt?.toISOString() ?? null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   };
 }

@@ -5,6 +5,7 @@ import type { ReminderDefinition } from '../../db/types';
 import { getCurrentDate } from '../../config/time';
 import { enqueueInitialReminderAdhoc } from '../../queues/reminder-queue';
 import { mapReminderOut, normalizeTarget } from '../mappers';
+import { reminderResponseSchema } from '../response-schemas';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 
 // HH:MM, zero-padded, matched verbatim against scheduler.ts's formatMinuteLabel()
@@ -37,12 +38,11 @@ const ReminderBodySchema = {
     title: { type: 'string' },
     time: { type: 'string', pattern: TIME_PATTERN },
     days: DAYS_SCHEMA,
-    message_template: { type: 'string' },
+    messageTemplate: { type: 'string' },
     target: { type: 'string', enum: ['all_active', 'team', 'custom'] },
-    team_id: { type: ['string', 'null'] },
     teamId: { type: ['string', 'null'] },
-    max_followups: { type: 'integer', minimum: 0, maximum: 100 },
-    is_active: { type: 'boolean' },
+    maxFollowups: { type: 'integer', minimum: 0, maximum: 100 },
+    isActive: { type: 'boolean' },
   },
 };
 
@@ -71,7 +71,7 @@ export async function registerRemindersRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/reminders', async (_req, reply) => {
+      scope.get('/reminders', { schema: { response: { 200: { type: 'object', properties: { reminders: { type: 'array', items: reminderResponseSchema } }, additionalProperties: false } } } }, async (_req, reply) => {
         const defs = await db.listReminderDefinitions(true);
         const customIds = defs
           .filter((d) => d.target === 'custom')
@@ -85,7 +85,7 @@ export async function registerRemindersRoutes(
         reply.send({ reminders: out });
       });
 
-      scope.get('/reminders/:id', async (req, reply) => {
+      scope.get('/reminders/:id', { schema: { response: { 200: { type: 'object', properties: { reminder: reminderResponseSchema, participants: { type: 'array', items: { type: 'string' } }, team: { type: ['object', 'null'] } }, additionalProperties: false }, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const { id } = req.params as { id: string };
         const d = await db.getReminderDefinitionById(id);
         if (!d) {
@@ -97,7 +97,7 @@ export async function registerRemindersRoutes(
             ? await db.listReminderParticipantPhones(id)
             : [];
         const team =
-          d.target === 'team' && d.team_id ? await db.getTeam(d.team_id) : null;
+          d.target === 'team' && d.teamId ? await db.getTeam(d.teamId) : null;
         reply.send({ reminder: mapReminderOut(d), participants, team });
       });
 
@@ -125,7 +125,6 @@ export async function registerRemindersRoutes(
           const r = req as WebRequest;
           const body = req.body as Partial<ReminderDefinition> & {
             id?: string;
-            team_id?: string | null;
             teamId?: string | null;
           };
           if (
@@ -133,13 +132,13 @@ export async function registerRemindersRoutes(
             !body.title ||
             !body.time ||
             !body.days ||
-            !body.message_template
+             !body.messageTemplate
           ) {
             reply.code(400).send({ error: 'missing_fields' });
             return;
           }
           const target = normalizeTarget(body.target) ?? 'all_active';
-          const teamId = (body.team_id ?? body.teamId ?? null) || null;
+          const teamId = body.teamId ?? null;
           if (target === 'team') {
             if (!teamId) {
               reply.code(400).send({ error: 'team_id_required' });
@@ -159,11 +158,11 @@ export async function registerRemindersRoutes(
               typeof body.days === 'string'
                 ? body.days
                 : JSON.stringify(body.days),
-            message_template: body.message_template,
+            messageTemplate: body.messageTemplate,
             target,
-            team_id: target === 'team' ? teamId : null,
-            max_followups: body.max_followups ?? 1,
-            is_active: body.is_active !== false,
+            teamId: target === 'team' ? teamId : null,
+            maxFollowups: body.maxFollowups ?? 1,
+            isActive: body.isActive !== false,
           };
           await db.upsertReminderDefinition(rem);
           await db.writeAdminAudit({
@@ -192,16 +191,11 @@ export async function registerRemindersRoutes(
             return;
           }
           const body = req.body as Partial<ReminderDefinition> & {
-            team_id?: string | null;
             teamId?: string | null;
           };
           const nextTarget = normalizeTarget(body.target) ?? existing.target;
           const nextTeamIdRaw =
-            body.team_id !== undefined
-              ? body.team_id
-              : body.teamId !== undefined
-                ? body.teamId
-                : (existing.team_id ?? null);
+            body.teamId !== undefined ? body.teamId : (existing.teamId ?? null);
           const nextTeamId =
             nextTarget === 'team' ? (nextTeamIdRaw ?? null) : null;
           if (nextTarget === 'team') {
@@ -225,12 +219,11 @@ export async function registerRemindersRoutes(
                   ? body.days
                   : JSON.stringify(body.days)
                 : existing.days,
-            message_template:
-              body.message_template ?? existing.message_template,
+            messageTemplate: body.messageTemplate ?? existing.messageTemplate,
             target: nextTarget,
-            team_id: nextTeamId,
-            max_followups: body.max_followups ?? existing.max_followups,
-            is_active: body.is_active ?? existing.is_active,
+            teamId: nextTeamId,
+            maxFollowups: body.maxFollowups ?? existing.maxFollowups,
+            isActive: body.isActive ?? existing.isActive,
           };
           await db.upsertReminderDefinition(merged);
           await db.writeAdminAudit({
@@ -414,7 +407,7 @@ export async function registerRemindersRoutes(
             phone: targetPhone,
             reminderId: id,
             name: u.name,
-            maxFollowups: def.max_followups ?? u.max_followups ?? 1,
+            maxFollowups: def.maxFollowups ?? u.maxFollowups ?? 1,
             date,
             deliveryId: row.id,
           });

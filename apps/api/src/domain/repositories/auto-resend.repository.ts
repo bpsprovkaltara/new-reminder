@@ -9,8 +9,8 @@ export function normalizeReminderId(value?: string): string {
 }
 
 export async function upsertAutoResend(prisma: PrismaClient, record: AutoResendRecord): Promise<void> {
-  const reminderId = normalizeReminderId(record.reminder_id ?? record.type);
-  const reminderTitle = record.reminder_title ?? reminderId;
+  const reminderId = normalizeReminderId(record.reminderId ?? record.type);
+  const reminderTitle = record.reminderTitle ?? reminderId;
   await prisma.autoResendState.upsert({
     where: {
       phone_date_reminderId: {
@@ -23,16 +23,16 @@ export async function upsertAutoResend(prisma: PrismaClient, record: AutoResendR
       phone: record.phone,
       date: record.date,
       reminderId,
-      followupCount: record.followup_count,
-      maxFollowups: record.max_followups,
-      nextRunAt: record.next_run_at,
+      followupCount: record.followupCount,
+      maxFollowups: record.maxFollowups,
+      nextRunAt: record.nextRunAt,
       name: record.name,
       reminderTitle,
     },
     update: {
-      followupCount: record.followup_count,
-      maxFollowups: record.max_followups,
-      nextRunAt: record.next_run_at,
+      followupCount: record.followupCount,
+      maxFollowups: record.maxFollowups,
+      nextRunAt: record.nextRunAt,
       name: record.name,
       reminderTitle,
     },
@@ -46,12 +46,12 @@ export async function listDueAutoResend(prisma: PrismaClient, nowIso: string): P
   return rows.map((r) => ({
     phone: r.phone,
     date: r.date,
-    reminder_id: r.reminderId,
-    followup_count: r.followupCount,
-    max_followups: r.maxFollowups,
-    next_run_at: r.nextRunAt,
+    reminderId: r.reminderId,
+    followupCount: r.followupCount,
+    maxFollowups: r.maxFollowups,
+    nextRunAt: r.nextRunAt,
     name: r.name,
-    reminder_title: r.reminderTitle,
+    reminderTitle: r.reminderTitle,
   }));
 }
 

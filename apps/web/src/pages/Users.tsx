@@ -36,17 +36,9 @@ import type { DataTableColumn } from '../components/data-table'
 import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
+import type { User as SharedUser } from '@new-reminder/shared'
 
-export type UserRow = {
-  phone: string
-  name: string
-  role: string
-  is_active: boolean
-  reminder_pagi?: string
-  reminder_sore?: string
-  hari_kerja?: string
-  max_followups?: number
-}
+export type UserRow = SharedUser
 
 type BulkSummary = {
   total: number
@@ -72,8 +64,8 @@ const USER_COLUMNS: DataTableColumn<UserRow>[] = [
     key: 'active',
     header: 'Aktif',
     cell: (u) => (
-      <StatusBadge variant={activeTone(u.is_active)}>
-        {u.is_active ? 'Ya' : 'Tidak'}
+      <StatusBadge variant={activeTone(u.isActive)}>
+        {u.isActive ? 'Ya' : 'Tidak'}
       </StatusBadge>
     ),
   },
@@ -101,8 +93,8 @@ export function UsersPage() {
     try {
       const qs = new URLSearchParams({ take: String(take), skip: String(skip) })
       if (q.trim()) qs.set('q', q.trim())
-      const res = await api<{ users: UserRow[] }>(`/api/v1/users?${qs}`)
-      setUsers(res.users)
+      const res = await api<{ users?: UserRow[] }>(`/api/v1/users?${qs}`)
+      setUsers(res.users ?? [])
     } catch (e) {
       setUsers([])
       setError(e instanceof Error ? e.message : String(e))
@@ -337,10 +329,10 @@ function UserEditModal({
 }) {
   const [name, setName] = useState(user.name)
   const [role, setRole] = useState(user.role)
-  const [isActive, setIsActive] = useState(user.is_active)
-  const [maxFollowups, setMaxFollowups] = useState(user.max_followups ?? 1)
+  const [isActive, setIsActive] = useState(user.isActive)
+  const [maxFollowups, setMaxFollowups] = useState(user.maxFollowups)
   const [dayBits, setDayBits] = useState(() =>
-    parseDaysJson(user.hari_kerja ?? '[]'),
+    parseDaysJson(user.hariKerja),
   )
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -354,9 +346,9 @@ function UserEditModal({
         body: JSON.stringify({
           name,
           role,
-          is_active: isActive,
-          hari_kerja: dayBits,
-          max_followups: maxFollowups,
+          isActive,
+          hariKerja: dayBits,
+          maxFollowups,
         }),
       })
       await onSaved()
@@ -381,7 +373,7 @@ function UserEditModal({
           </div>
           <div className="space-y-2">
             <Label>Role</Label>
-            <Select value={role} onValueChange={setRole}>
+            <Select value={role} onValueChange={(value) => setRole(value as UserRow['role'])}>
               <SelectTrigger>
                 <SelectValue />
               </SelectTrigger>
@@ -470,14 +462,25 @@ function BulkAddModal({
     setErr(null)
     setSummary(null)
     try {
-      const res = await api<{ ok: boolean; summary: BulkSummary }>(
+      const res = await api<{ ok?: boolean; summary?: BulkSummary }>(
         '/api/v1/users/bulk',
         {
           method: 'POST',
           body: JSON.stringify({ csv }),
         },
       )
-      setSummary(res.summary)
+      const rawSummary = res.summary as Partial<BulkSummary> | undefined
+      if (!rawSummary) throw new Error('invalid response')
+      setSummary({
+        total: rawSummary.total ?? 0,
+        unique: rawSummary.unique ?? 0,
+        inserted: rawSummary.inserted ?? 0,
+        updated: rawSummary.updated ?? 0,
+        skipped: rawSummary.skipped ?? 0,
+        failed: rawSummary.failed ?? 0,
+        skippedRows: rawSummary.skippedRows ?? [],
+        errors: rawSummary.errors ?? [],
+      })
       await onDone()
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e))

@@ -74,7 +74,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
               paused: 0,
             })),
         ]);
-        const activeList = allDefs.filter((d) => d.is_active);
+        const activeList = allDefs.filter((d) => d.isActive);
         const deliveryCounts: Record<string, number> = {};
         for (const row of counts) {
           deliveryCounts[row.status] = row.count;
@@ -92,7 +92,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             time: d.time,
             target: d.target,
           })),
-          inactiveReminderCount: allDefs.filter((d) => !d.is_active).length,
+        inactiveReminderCount: allDefs.filter((d) => !d.isActive).length,
           totalReminders: allDefs.length,
           deliveryCounts,
           recentFailures: failures.map((f) => ({

@@ -65,7 +65,7 @@ function post(payload: unknown) {
 const basePayload = {
   id: 'r-schema-test',
   title: 'Schema test reminder',
-  message_template: 'hi {name}',
+  messageTemplate: 'hi {name}',
 };
 
 test('malformed time is rejected with 400 validation_error', async () => {
@@ -105,7 +105,7 @@ test('days with an out-of-range weekday integer is rejected with 400 validation_
 test('a missing required field still gets the handler\'s missing_fields, not validation_error', async () => {
   // `title` omitted entirely; time/days are well-formed so schema itself has nothing to
   // object to — this is the case that proves `required` was NOT added to the schema.
-  const res = await post({ id: 'r-schema-missing', time: '10:00', days: [1], message_template: 'x' });
+  const res = await post({ id: 'r-schema-missing', time: '10:00', days: [1], messageTemplate: 'x' });
   assert.equal(res.statusCode, 400, `expected 400, got ${res.statusCode} (body: ${res.body})`);
   assert.equal(res.json().error, 'missing_fields');
 });

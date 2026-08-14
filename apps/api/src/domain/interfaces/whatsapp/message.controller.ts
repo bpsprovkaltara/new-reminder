@@ -213,7 +213,7 @@ async function cmdStatus(msg: IncomingMessage, phone: string): Promise<void> {
       '',
       ...completionRows.map(({ definition, completion }) =>
         completion
-          ? `✅ ${definition.title}: sudah _(${completion.confirmed_at})_`
+          ? `✅ ${definition.title}: sudah _(${completion.confirmedAt})_`
           : `⏳ ${definition.title}: belum`,
       ),
     ].join('\n'),
@@ -248,7 +248,7 @@ async function cmdJadwal(msg: IncomingMessage, phone: string): Promise<void> {
       '─────────────────────',
       ...reminderLines,
       '',
-      `_Maks pengingat susulan: ${user.max_followups ?? 1}×_`,
+        `_Maks pengingat susulan: ${user.maxFollowups ?? 1}×_`,
     ].join('\n'),
   );
 }
@@ -298,7 +298,7 @@ async function cmdHari(
   const parts = body.split(/\s+/);
   if (parts.length < 2) {
     const user = await db.getUser(phone);
-    const raw = user?.hari_kerja ?? JSON.stringify(defaults.HARI_KERJA);
+    const raw = user?.hariKerja ?? JSON.stringify(defaults.HARI_KERJA);
     let days: number[] = [...defaults.HARI_KERJA];
     try {
       days = JSON.parse(raw) as number[];
@@ -321,7 +321,7 @@ async function cmdHari(
     return;
   }
   const jsDays = csv.map((v) => (v === 7 ? 0 : v));
-  await db.updateUserSetting(phone, 'hari_kerja', JSON.stringify(jsDays));
+  await db.updateUserSetting(phone, 'hariKerja', JSON.stringify(jsDays));
   await msg.reply(
     `Hari kerja diperbarui: ${jsDays.map((d) => defaults.HARI_NAMES[d]).join(', ')}`,
   );
@@ -336,13 +336,13 @@ async function cmdMaxPengingat(
   if (parts.length < 2) {
     const user = await db.getUser(phone);
     await msg.reply(
-      `🔔 *Max pengingat susulan saat ini:* ${user?.max_followups ?? 1}×`,
+      `🔔 *Max pengingat susulan saat ini:* ${user?.maxFollowups ?? 1}×`,
     );
     return;
   }
   const value = parts[1]?.toLowerCase();
   if (value === 'reset' || value === 'default') {
-    await db.updateUserSetting(phone, 'max_followups', 1);
+    await db.updateUserSetting(phone, 'maxFollowups', 1);
     await msg.reply('✅ Max pengingat susulan direset ke default *(1×)*.');
     return;
   }
@@ -351,7 +351,7 @@ async function cmdMaxPengingat(
     await msg.reply('❌ Nilai maxpengingat harus 1–10 atau *reset*.');
     return;
   }
-  await db.updateUserSetting(phone, 'max_followups', count);
+  await db.updateUserSetting(phone, 'maxFollowups', count);
   await msg.reply(`✅ Max pengingat susulan diatur ke *${count}×*.`);
 }
 
@@ -380,14 +380,14 @@ async function cmdNama(
 }
 
 async function cmdPause(msg: IncomingMessage, phone: string): Promise<void> {
-  await db.updateUserSetting(phone, 'is_active', false);
+  await db.updateUserSetting(phone, 'isActive', false);
   await msg.reply(
     '⏸ *Reminder dinonaktifkan sementara.*\n\nGunakan *#resume* untuk mengaktifkan kembali.',
   );
 }
 
 async function cmdResume(msg: IncomingMessage, phone: string): Promise<void> {
-  await db.updateUserSetting(phone, 'is_active', true);
+  await db.updateUserSetting(phone, 'isActive', true);
   await msg.reply(
     '▶️ *Reminder diaktifkan kembali.* Kamu akan menerima pengingat seperti biasa.',
   );
@@ -404,7 +404,7 @@ async function cmdRiwayat(msg: IncomingMessage, phone: string): Promise<void> {
   const lines = ['📜 *Riwayat Reminder (14 hari)*', '─────────────────────'];
   rows.forEach((row, idx) => {
     lines.push(
-      `${idx + 1}. ✅ ${row.date} · *${titleById.get(row.reminder_id) ?? row.reminder_id}* · _${row.confirmed_at}_ (${row.method})`,
+        `${idx + 1}. ✅ ${row.date} · *${titleById.get(row.reminderId) ?? row.reminderId}* · _${row.confirmedAt}_ (${row.method})`,
     );
   });
   await msg.reply(lines.join('\n'));
@@ -459,17 +459,17 @@ async function handleLeaveApproval(
     await db.setLeaveStatus(leaveId, 'cancelled');
     await baileysMessaging.sendText(
       row.phone,
-      `❌ *Izin ditolak* oleh admin.\n📆 Periode: ${row.start_date} s/d ${row.end_date}`,
+      `❌ *Izin ditolak* oleh admin.\n📆 Periode: ${row.startDate} s/d ${row.endDate}`,
     );
     await msg.reply('✅ Permintaan izin berhasil *ditolak*.');
     return;
   }
   await db.setLeaveStatus(leaveId, 'approved');
-  await stopAutoResend(row.phone, 'absen_pagi', row.start_date);
-  await stopAutoResend(row.phone, 'absen_sore', row.start_date);
+  await stopAutoResend(row.phone, 'absen_pagi', row.startDate);
+  await stopAutoResend(row.phone, 'absen_sore', row.startDate);
   await baileysMessaging.sendText(
     row.phone,
-    `✅ *Izin disetujui* oleh admin.\n📆 Periode: *${row.start_date}* s/d *${row.end_date}*\n_Reminder dinonaktifkan selama periode izin._`,
+    `✅ *Izin disetujui* oleh admin.\n📆 Periode: *${row.startDate}* s/d *${row.endDate}*\n_Reminder dinonaktifkan selama periode izin._`,
   );
   await msg.reply('✅ Permintaan izin berhasil *disetujui*.');
 }
@@ -497,7 +497,7 @@ async function cmdIzin(
     leaves.slice(0, 10).forEach((leave, idx) => {
       const icon = statusIcon[leave.status] ?? '•';
       lines.push(
-        `${idx + 1}. ${icon} *${leave.start_date}* s/d *${leave.end_date}*\n    ${leave.reason} _[${leave.status}]_`,
+          `${idx + 1}. ${icon} *${leave.startDate}* s/d *${leave.endDate}*\n    ${leave.reason} _[${leave.status}]_`,
       );
     });
     await msg.reply(lines.join('\n'));
@@ -519,7 +519,7 @@ async function cmdIzin(
       const lines = ['Pilih izin yang ingin dibatalkan:'];
       active.forEach((leave, index) => {
         lines.push(
-          `${index + 1}. ${leave.start_date} s/d ${leave.end_date} (${leave.reason})`,
+          `${index + 1}. ${leave.startDate} s/d ${leave.endDate} (${leave.reason})`,
         );
       });
       lines.push('Gunakan: #izin batal <nomor>');
@@ -533,7 +533,7 @@ async function cmdIzin(
     }
     await db.cancelLeave(target.id, phone);
     await msg.reply(
-      `Izin dibatalkan untuk ${target.start_date} s/d ${target.end_date}.`,
+      `Izin dibatalkan untuk ${target.startDate} s/d ${target.endDate}.`,
     );
     return;
   }
@@ -605,7 +605,7 @@ async function cmdUsers(msg: IncomingMessage): Promise<void> {
   }
   const lines = [`👥 *Daftar User (${users.length})*`, '─────────────────────'];
   users.slice(0, 50).forEach((user, idx) => {
-    const status = user.is_active ? '🟢' : '🔴';
+  const status = user.isActive ? '🟢' : '🔴';
     const role = user.role === 'admin' ? ' 👑' : '';
     lines.push(
       `${idx + 1}. ${status} *${user.name}*${role}\n    _${user.phone}_`,
@@ -867,7 +867,7 @@ async function cmdTest(
   }
   const user = await db.getUser(phone);
   const name = user?.name ?? phone;
-  const max = reminder.max_followups ?? user?.max_followups ?? 1;
+  const max = reminder.maxFollowups ?? user?.maxFollowups ?? 1;
   const ok = await sendReminder(phone, reminder, name, max);
   if (ok) {
     await msg.reply(`Reminder test ${reminder.title} berhasil dikirim.`);
@@ -906,7 +906,7 @@ async function cmdReminderList(msg: IncomingMessage): Promise<void> {
     } catch {
       // keep raw label
     }
-    const status = reminder.is_active ? '🟢' : '🔴';
+  const status = reminder.isActive ? '🟢' : '🔴';
     lines.push(
       `${status} *${reminder.title}* · \`${reminder.id}\`\n   ⏰ ${reminder.time} · 📅 ${daysLabel}`,
     );
@@ -946,10 +946,10 @@ async function cmdReminderAdd(
     title,
     time,
     days: JSON.stringify(days),
-    message_template: template,
+    messageTemplate: template,
     target: 'all_active',
-    max_followups: 1,
-    is_active: true,
+    maxFollowups: 1,
+    isActive: true,
   });
   await msg.reply(`Reminder ${id} berhasil ditambahkan.`);
 }
@@ -987,7 +987,7 @@ async function cmdReminderEdit(
     title,
     time,
     days: JSON.stringify(days),
-    message_template: templateParts.join('|'),
+    messageTemplate: templateParts.join('|'),
   });
   await msg.reply(`Reminder ${id} berhasil diperbarui.`);
 }
@@ -1045,7 +1045,7 @@ async function handleQuickReply(
         defaults.MESSAGES.ALREADY_CONFIRMED.replace(
           '{type}',
           reminderLabel,
-        ).replace('{time}', existing.confirmed_at),
+    ).replace('{time}', existing.confirmedAt),
       );
     } else {
       const confirmed = await db.confirmReminderCompletion(
@@ -1060,7 +1060,7 @@ async function handleQuickReply(
       await msg.reply(
         defaults.MESSAGES.CONFIRMED.replace('{type}', reminderLabel)
           .replace('{name}', name)
-          .replace('{time}', confirmed.confirmed_at),
+          .replace('{time}', confirmed.confirmedAt),
       );
     }
 

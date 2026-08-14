@@ -13,6 +13,7 @@ import {
   type WebRequest,
   requireAuth,
 } from '../auth';
+import { meResponseSchema } from '../response-schemas';
 
 // Kicked off once at module load (not awaited here — top-level await isn't
 // available under CommonJS) so an unknown-email login still pays the same
@@ -148,7 +149,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
     reply.send({ ok: true });
   });
 
-  app.get('/api/v1/auth/me', async (req, reply) => {
+  app.get('/api/v1/auth/me', { schema: { response: { 200: meResponseSchema } } }, async (req, reply) => {
     const r = req as WebRequest;
     await requireAuth(r, reply);
     if (reply.sent) return;

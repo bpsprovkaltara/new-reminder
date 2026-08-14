@@ -156,7 +156,7 @@ type NavItem = {
   key: NavView
   href: `/${string}`
   label: string
-  icon: React.ElementType
+  icon: React.ReactNode
 }
 type WhatsAppStatus =
   'connected' | 'disconnected' | 'unreachable' | 'unknown' | null
@@ -164,7 +164,7 @@ type WhatsAppStatusDetail = {
   whatsapp: WhatsAppStatus
   reconnectAttempts: number
   adminPhone: string | null
-  pairing: {
+  pairing?: {
     enabled: boolean
     phone: string | null
     code: string | null
@@ -301,6 +301,7 @@ export function DashboardApp() {
   const [waRefreshing, setWaRefreshing] = useState(false)
   const [waCodeCopied, setWaCodeCopied] = useState(false)
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const pairingCode = waDetail?.pairing?.code ?? null
 
   const refreshMe = useCallback(async () => {
     try {
@@ -360,16 +361,15 @@ export function DashboardApp() {
   }, [me, refreshWhatsAppStatus])
 
   const copyPairingCode = useCallback(async () => {
-    const code = waDetail?.pairing.code
-    if (!code) return
+    if (!pairingCode) return
     try {
-      await navigator.clipboard.writeText(code)
+      await navigator.clipboard.writeText(pairingCode)
       setWaCodeCopied(true)
       window.setTimeout(() => setWaCodeCopied(false), 1500)
     } catch {
       setWaCodeCopied(false)
     }
-  }, [waDetail?.pairing.code])
+  }, [pairingCode])
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute())
@@ -417,21 +417,31 @@ export function DashboardApp() {
 
   const monitoringItems = useMemo<NavItem[]>(
     () => [
-      { key: 'overview', href: '/', label: 'Ringkasan', icon: LayoutDashboard },
+       {
+         key: 'overview',
+         href: '/',
+         label: 'Ringkasan',
+         icon: <LayoutDashboard className="size-4" />,
+       },
       {
         key: 'deliveries',
         href: '/deliveries',
         label: 'Pengiriman',
-        icon: ClipboardList,
+         icon: <ClipboardList className="size-4" />,
       },
-      { key: 'schedule', href: '/schedule', label: 'Jadwal', icon: Clock3 },
+       {
+         key: 'schedule',
+         href: '/schedule',
+         label: 'Jadwal',
+         icon: <Clock3 className="size-4" />,
+       },
       ...(isAdmin
         ? [
             {
               key: 'audit' as const,
               href: '/audit' as const,
               label: 'Audit',
-              icon: ShieldCheck,
+               icon: <ShieldCheck className="size-4" />,
             },
           ]
         : []),
@@ -445,24 +455,39 @@ export function DashboardApp() {
         key: 'reminders',
         href: '/reminders',
         label: 'Reminder',
-        icon: ListChecks,
+         icon: <ListChecks className="size-4" />,
       },
-      { key: 'users', href: '/users', label: 'Pengguna', icon: Users },
-      { key: 'teams', href: '/teams', label: 'Tim Kerja', icon: UsersRound },
+       {
+         key: 'users',
+         href: '/users',
+         label: 'Pengguna',
+         icon: <Users className="size-4" />,
+       },
+       {
+         key: 'teams',
+         href: '/teams',
+         label: 'Tim Kerja',
+         icon: <UsersRound className="size-4" />,
+       },
       {
         key: 'holidays',
         href: '/holidays',
         label: 'Hari Libur',
-        icon: CalendarDays,
+         icon: <CalendarDays className="size-4" />,
       },
-      { key: 'leaves', href: '/leaves', label: 'Cuti', icon: CalendarOff },
+       {
+         key: 'leaves',
+         href: '/leaves',
+         label: 'Cuti',
+         icon: <CalendarOff className="size-4" />,
+       },
       ...(isAdmin
         ? [
             {
               key: 'settings' as const,
               href: '/settings' as const,
               label: 'API Keys',
-              icon: KeyRound,
+               icon: <KeyRound className="size-4" />,
             },
           ]
         : []),
@@ -653,7 +678,7 @@ export function DashboardApp() {
             <p className="text-xs text-muted-foreground">
               Terakhir dicek: {formatStatusTime(waCheckedAt)}
             </p>
-            {waDetail?.pairing.code ? (
+            {pairingCode ? (
               <Button
                 type="button"
                 variant="outline"

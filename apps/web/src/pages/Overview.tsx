@@ -92,6 +92,27 @@ function formatTtl(ttlMs: number): string {
   return rem ? `${hours} jam ${rem} mnt` : `${hours} jam`
 }
 
+function normalizeOverviewData(value: unknown): OverviewData {
+  const raw = (value ?? {}) as Partial<OverviewData> & {
+    stats?: Partial<OverviewData['stats']>
+  }
+  return {
+    date: raw.date ?? '',
+    stats: {
+      totalUsers: raw.stats?.totalUsers ?? 0,
+      activeUsers: raw.stats?.activeUsers ?? 0,
+      onLeaveToday: raw.stats?.onLeaveToday ?? 0,
+      completionSummary: raw.stats?.completionSummary ?? [],
+    },
+    activeReminders: raw.activeReminders ?? [],
+    inactiveReminderCount: raw.inactiveReminderCount ?? 0,
+    totalReminders: raw.totalReminders ?? 0,
+    deliveryCounts: raw.deliveryCounts ?? {},
+    recentFailures: raw.recentFailures ?? [],
+    ops: raw.ops,
+  }
+}
+
 export function OverviewPage({
   onOpenReminder,
   onOpenDeliveries,
@@ -107,7 +128,8 @@ export function OverviewPage({
     setBusy(true)
     setError(null)
     try {
-      setData(await api<OverviewData>('/api/v1/overview'))
+      const response = await api<unknown>('/api/v1/overview')
+      setData(normalizeOverviewData(response))
     } catch (e) {
       setData(null)
       setError(e instanceof Error ? e.message : String(e))
@@ -294,10 +316,10 @@ function ReachOutOpsCard({
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ blocks: ReachOutBlock[] }>(
+      const res = await api<{ blocks?: ReachOutBlock[] }>(
         '/api/v1/ops/reachout-blocks',
       )
-      setBlocks(res.blocks)
+      setBlocks(res.blocks ?? [])
     } catch (e) {
       setBlocks([])
       setError(e instanceof Error ? e.message : String(e))
@@ -516,7 +538,7 @@ export function WaConnectionCard() {
     )
 
   const connected = data.connected
-  const pairingCode = data.pairing.code
+  const pairingCode = data.pairing?.code
 
   return (
     <Card>
@@ -555,7 +577,7 @@ export function WaConnectionCard() {
             <p className="font-mono text-2xl font-bold tracking-widest">
               {pairingCode}
             </p>
-            {data.pairing.generatedAt && (
+            {data.pairing?.generatedAt && (
               <p className="text-xs text-muted-foreground">
                 Dibuat:{' '}
                 {new Date(data.pairing.generatedAt).toLocaleString('id-ID')}

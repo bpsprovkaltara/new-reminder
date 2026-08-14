@@ -2,6 +2,10 @@ import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import type { LeaveRecord } from '../../db/types';
+import { leaveResponseSchema } from '../response-schemas';
+
+const mapLeave = (leave: LeaveRecord): LeaveRecord => leave;
 
 // Matches getCurrentDate() in domain/config/time.ts (en-CA locale -> YYYY-MM-DD).
 // No minLength/required duplication: `phone_start_end_required` already owns
@@ -25,11 +29,11 @@ export async function registerLeavesRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/leaves', async (req, reply) => {
+      scope.get('/leaves', { schema: { response: { 200: { type: 'object', properties: { leaves: { type: 'array', items: leaveResponseSchema } }, additionalProperties: false } } } }, async (req, reply) => {
         const q = req.query as { take?: string; phone?: string };
         if (q.phone?.trim()) {
           const leaves = await db.getAllLeaves(q.phone.trim());
-          reply.send({ leaves });
+          reply.send({ leaves: leaves.map(mapLeave) });
           return;
         }
         const take = Math.min(
@@ -37,7 +41,7 @@ export async function registerLeavesRoutes(
           Math.max(1, Number.parseInt(q.take ?? '50', 10) || 50),
         );
         const leaves = await db.listRecentLeaves(take);
-        reply.send({ leaves });
+        reply.send({ leaves: leaves.map(mapLeave) });
       });
     },
     { prefix: '/api/v1' },

@@ -8,6 +8,8 @@ import {
   normalizePhone,
 } from '../../services/user-import.service';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { mapUserOut } from '../mappers';
+import { userResponseSchema } from '../response-schemas';
 
 // Same format as reminders.ts's HH:MM check — reminder_pagi/reminder_sore are
 // plain `String` columns (default "07:25"/"16:05" in prisma/schema.prisma).
@@ -42,11 +44,11 @@ const PatchUserBody = {
   properties: {
     name: { type: 'string' },
     role: { type: 'string', enum: ['user', 'admin'] },
-    reminder_pagi: { type: 'string', pattern: TIME_PATTERN },
-    reminder_sore: { type: 'string', pattern: TIME_PATTERN },
-    hari_kerja: HARI_KERJA_SCHEMA,
-    max_followups: { type: 'integer', minimum: 0, maximum: 100 },
-    is_active: { type: 'boolean' },
+    reminderPagi: { type: 'string', pattern: TIME_PATTERN },
+    reminderSore: { type: 'string', pattern: TIME_PATTERN },
+    hariKerja: HARI_KERJA_SCHEMA,
+    maxFollowups: { type: 'integer', minimum: 0, maximum: 100 },
+    isActive: { type: 'boolean' },
   },
 };
 
@@ -63,14 +65,15 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/users', async (req, reply) => {
+      scope.get('/users', { schema: { response: { 200: { type: 'object', properties: { users: { type: 'array', items: userResponseSchema } }, additionalProperties: false } } } }, async (req, reply) => {
         const q = req.query as { q?: string; take?: string; skip?: string };
         const take = Math.min(
           200,
           Math.max(1, Number.parseInt(q.take ?? '50', 10) || 50),
         );
         const skip = Math.max(0, Number.parseInt(q.skip ?? '0', 10) || 0);
-        reply.send({ users: await db.listUsersSearchWeb(q.q, take, skip) });
+        const users = await db.listUsersSearchWeb(q.q, take, skip);
+        reply.send({ users: users.map(mapUserOut) });
       });
     },
     { prefix: '/api/v1' },
@@ -131,28 +134,28 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
               body.role ?? existing.role,
             );
           }
-          if (body.reminder_pagi !== undefined)
+          if (body.reminderPagi !== undefined)
             await db.updateUserSetting(
               phone,
-              'reminder_pagi',
-              body.reminder_pagi,
+              'reminderPagi',
+              body.reminderPagi,
             );
-          if (body.reminder_sore !== undefined)
+          if (body.reminderSore !== undefined)
             await db.updateUserSetting(
               phone,
-              'reminder_sore',
-              body.reminder_sore,
+              'reminderSore',
+              body.reminderSore,
             );
-          if (body.hari_kerja !== undefined)
-            await db.updateUserSetting(phone, 'hari_kerja', body.hari_kerja);
-          if (body.max_followups !== undefined)
+          if (body.hariKerja !== undefined)
+            await db.updateUserSetting(phone, 'hariKerja', body.hariKerja);
+          if (body.maxFollowups !== undefined)
             await db.updateUserSetting(
               phone,
-              'max_followups',
-              body.max_followups,
+              'maxFollowups',
+              body.maxFollowups,
             );
-          if (body.is_active !== undefined)
-            await db.updateUserSetting(phone, 'is_active', body.is_active);
+          if (body.isActive !== undefined)
+            await db.updateUserSetting(phone, 'isActive', body.isActive);
           await db.writeAdminAudit({
             actorAdminId:
               r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,

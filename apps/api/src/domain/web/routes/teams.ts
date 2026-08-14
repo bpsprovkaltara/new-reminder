@@ -2,6 +2,8 @@ import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { mapTeamMemberOut, mapTeamOut } from '../mappers';
+import { teamMemberResponseSchema, teamResponseSchema } from '../response-schemas';
 
 // No `required`/id-pattern here: `missing_fields` and `invalid_id` are already
 // handler-owned specific codes (the id regex check happens after this schema
@@ -36,11 +38,11 @@ export async function registerTeamsRoutes(app: FastifyInstance): Promise<void> {
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/teams', async (_req, reply) => {
-        reply.send({ teams: await db.listTeams() });
+      scope.get('/teams', { schema: { response: { 200: { type: 'object', properties: { teams: { type: 'array', items: teamResponseSchema } }, additionalProperties: false } } } }, async (_req, reply) => {
+        reply.send({ teams: (await db.listTeams()).map(mapTeamOut) });
       });
 
-      scope.get('/teams/:id', async (req, reply) => {
+      scope.get('/teams/:id', { schema: { response: { 200: { type: 'object', properties: { team: teamResponseSchema, members: { type: 'array', items: teamMemberResponseSchema } }, additionalProperties: false }, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const { id } = req.params as { id: string };
         const team = await db.getTeam(id);
         if (!team) {
@@ -48,12 +50,12 @@ export async function registerTeamsRoutes(app: FastifyInstance): Promise<void> {
           return;
         }
         const members = await db.listTeamMembers(id);
-        reply.send({ team, members });
+        reply.send({ team: mapTeamOut(team), members: members.map(mapTeamMemberOut) });
       });
 
-      scope.get('/teams/:id/members', async (req, reply) => {
+      scope.get('/teams/:id/members', { schema: { response: { 200: { type: 'object', properties: { members: { type: 'array', items: teamMemberResponseSchema } }, additionalProperties: false } } } }, async (req, reply) => {
         const { id } = req.params as { id: string };
-        reply.send({ members: await db.listTeamMembers(id) });
+        reply.send({ members: (await db.listTeamMembers(id)).map(mapTeamMemberOut) });
       });
     },
     { prefix: '/api/v1' },
@@ -90,7 +92,7 @@ export async function registerTeamsRoutes(app: FastifyInstance): Promise<void> {
             targetId: id,
             metadata: { name },
           });
-          reply.send({ ok: true, team });
+          reply.send({ ok: true, team: mapTeamOut(team) });
         },
       );
 
@@ -121,7 +123,7 @@ export async function registerTeamsRoutes(app: FastifyInstance): Promise<void> {
             targetId: id,
             metadata: { name },
           });
-          reply.send({ ok: true, team });
+          reply.send({ ok: true, team: mapTeamOut(team) });
         },
       );
 

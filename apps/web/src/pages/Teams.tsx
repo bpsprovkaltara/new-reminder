@@ -23,14 +23,11 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
+import type { Team as SharedTeam } from '@new-reminder/shared'
 
 const PAGE_SIZE = 10
 
-export type TeamRow = {
-  id: string
-  name: string
-  member_count?: number
-}
+export type TeamRow = SharedTeam
 
 export function TeamsPage({
   onOpenTeam,
@@ -79,7 +76,7 @@ export function TeamsPage({
       {
         key: 'member_count',
         header: 'Anggota',
-        cell: (t) => t.member_count ?? 0,
+        cell: (t) => t.memberCount ?? 0,
         align: 'right',
       },
     ],
@@ -101,8 +98,8 @@ export function TeamsPage({
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ teams: TeamRow[] }>('/api/v1/teams')
-      setRows(res.teams)
+      const res = await api<{ teams?: TeamRow[] }>('/api/v1/teams')
+      setRows(res.teams ?? [])
     } catch (e) {
       setRows([])
       setError(e instanceof Error ? e.message : String(e))

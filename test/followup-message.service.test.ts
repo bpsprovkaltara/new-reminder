@@ -14,12 +14,12 @@ describe('followup-message.service', () => {
     const row: AutoResendRecord = {
       phone: '6281',
       date: '2026-04-30',
-      reminder_id: 'absen_pagi',
-      followup_count: 0,
-      max_followups: 3,
-      next_run_at: '',
+      reminderId: 'absen_pagi',
+      followupCount: 0,
+      maxFollowups: 3,
+      nextRunAt: '',
       name: 'Budi',
-      reminder_title: 'Pagi',
+      reminderTitle: 'Pagi',
     };
     const text = buildFollowupMessage(row);
     assert.ok(text.includes('1'));

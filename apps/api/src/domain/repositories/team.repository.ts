@@ -11,9 +11,9 @@ function toTeamRecord(row: {
   return {
     id: row.id,
     name: row.name,
-    member_count: row._count?.members,
-    created_at: row.createdAt?.toISOString(),
-    updated_at: row.updatedAt?.toISOString(),
+    memberCount: row._count?.members,
+    createdAt: row.createdAt?.toISOString(),
+    updatedAt: row.updatedAt?.toISOString(),
   };
 }
 
@@ -78,7 +78,7 @@ export async function listTeamMembers(
     orderBy: [{ phone: 'asc' }],
   });
   return rows.map((r) => ({
-    team_id: r.teamId,
+    teamId: r.teamId,
     phone: r.phone,
     name: r.user?.name ?? '',
   }));

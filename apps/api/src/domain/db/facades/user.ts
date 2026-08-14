@@ -16,23 +16,23 @@ export async function upsertUser(
 export async function updateUserSetting(
   phone: string,
   field:
-    | 'reminder_pagi'
-    | 'reminder_sore'
-    | 'hari_kerja'
-    | 'max_followups'
-    | 'is_active',
+    | 'reminderPagi'
+    | 'reminderSore'
+    | 'hariKerja'
+    | 'maxFollowups'
+    | 'isActive',
   value: string | number | boolean,
 ): Promise<void> {
   const map = {
-    reminder_pagi: 'reminderPagi',
-    reminder_sore: 'reminderSore',
-    hari_kerja: 'hariKerja',
-    max_followups: 'maxFollowups',
-    is_active: 'isActive',
+    reminderPagi: 'reminderPagi',
+    reminderSore: 'reminderSore',
+    hariKerja: 'hariKerja',
+    maxFollowups: 'maxFollowups',
+    isActive: 'isActive',
   } as const;
   const prismaField = map[field];
   let v: string | number | boolean | object = value;
-  if (field === 'hari_kerja' && typeof value === 'string') {
+  if (field === 'hariKerja' && typeof value === 'string') {
     try {
       v = JSON.parse(value) as object;
     } catch {

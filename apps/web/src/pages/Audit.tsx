@@ -30,8 +30,8 @@ export function AuditPage() {
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ logs: LogRow[] }>('/api/v1/audit-logs')
-      setLogs(res.logs)
+      const res = await api<{ logs?: LogRow[] }>('/api/v1/audit-logs')
+      setLogs(res.logs ?? [])
     } catch (e) {
       setLogs([])
       setError(e instanceof Error ? e.message : String(e))

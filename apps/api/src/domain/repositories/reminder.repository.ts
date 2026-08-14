@@ -22,11 +22,11 @@ export function mapReminderDefinition(row: {
     title: row.title,
     time: row.time,
     days: jsonToString(row.days),
-    message_template: row.messageTemplate,
+    messageTemplate: row.messageTemplate,
     target: row.target,
-    team_id: row.teamId ?? null,
-    max_followups: row.maxFollowups,
-    is_active: row.isActive,
+    teamId: row.teamId ?? null,
+    maxFollowups: row.maxFollowups,
+    isActive: row.isActive,
   };
 }
 
@@ -59,7 +59,7 @@ function parseDaysJson(days: string): object {
 
 export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderDefinition): Promise<void> {
   const daysJson = parseDaysJson(reminder.days);
-  const teamId = reminder.target === 'team' ? reminder.team_id ?? null : null;
+  const teamId = reminder.target === 'team' ? reminder.teamId ?? null : null;
   await prisma.reminderDefinition.upsert({
     where: { id: reminder.id },
     create: {
@@ -67,21 +67,21 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
       title: reminder.title,
       time: reminder.time,
       days: daysJson,
-      messageTemplate: reminder.message_template,
+      messageTemplate: reminder.messageTemplate,
       target: reminder.target,
       teamId,
-      maxFollowups: reminder.max_followups,
-      isActive: reminder.is_active,
+      maxFollowups: reminder.maxFollowups,
+      isActive: reminder.isActive,
     },
     update: {
       title: reminder.title,
       time: reminder.time,
       days: daysJson,
-      messageTemplate: reminder.message_template,
+      messageTemplate: reminder.messageTemplate,
       target: reminder.target,
       teamId,
-      maxFollowups: reminder.max_followups,
-      isActive: reminder.is_active,
+      maxFollowups: reminder.maxFollowups,
+      isActive: reminder.isActive,
     },
   });
 }
@@ -121,8 +121,8 @@ export async function findCompletion(
     return {
       phone: row.phone,
       date: row.date,
-      reminder_id: row.reminderId,
-      confirmed_at: row.confirmedAt,
+      reminderId: row.reminderId,
+      confirmedAt: row.confirmedAt,
       method: row.method as ReminderCompletionRecord['method'],
     };
   }
@@ -136,8 +136,8 @@ export async function findCompletion(
   return {
     phone: legacy.phone,
     date: legacy.date,
-    reminder_id: reminderId,
-    confirmed_at: legacy.confirmedAt,
+    reminderId,
+    confirmedAt: legacy.confirmedAt,
     method: legacy.method as ReminderCompletionRecord['method'],
   };
 }
@@ -155,8 +155,8 @@ export async function listCompletionHistory(
   return rows.map((r) => ({
     phone: r.phone,
     date: r.date,
-    reminder_id: r.reminderId,
-    confirmed_at: r.confirmedAt,
+    reminderId: r.reminderId,
+    confirmedAt: r.confirmedAt,
     method: r.method as ReminderCompletionRecord['method'],
   }));
 }
@@ -179,8 +179,8 @@ export async function upsertCompletion(
   return {
     phone: row.phone,
     date: row.date,
-    reminder_id: row.reminderId,
-    confirmed_at: row.confirmedAt,
+    reminderId: row.reminderId,
+    confirmedAt: row.confirmedAt,
     method: row.method as ReminderCompletionRecord['method'],
   };
 }
@@ -204,7 +204,7 @@ export async function getAttendanceToday(
     phone: completion.phone,
     date: completion.date,
     type,
-    confirmed_at: completion.confirmed_at,
+    confirmedAt: completion.confirmedAt,
     method: completion.method,
   };
 }
@@ -223,7 +223,7 @@ export async function confirmAttendanceRecord(
     phone: completion.phone,
     date: completion.date,
     type,
-    confirmed_at: completion.confirmed_at,
+    confirmedAt: completion.confirmedAt,
     method: completion.method,
   };
 }

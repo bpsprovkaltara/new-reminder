@@ -5,6 +5,7 @@ import * as db from '../../db/database';
 import { hashApiKey } from '../../repositories/api-key.repository';
 import { parseScopes } from '../auth-helpers';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { apiKeyResponseSchema } from '../response-schemas';
 
 // No enum restriction on scope values: hasWriteScope/hasReadScope (auth-helpers.ts)
 // also accept '*', 'read:*', 'write:*' beyond the 'read'/'write' documented in
@@ -25,7 +26,7 @@ export async function registerApiKeysRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/api-keys', async (req, reply) => {
+      scope.get('/api-keys', { schema: { response: { 200: { type: 'object', properties: { keys: { type: 'array', items: apiKeyResponseSchema } }, additionalProperties: false }, 403: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const r = req as WebRequest;
         if (r.webAuth?.kind === 'apiKey') {
           reply.code(403).send({ error: 'forbidden' });

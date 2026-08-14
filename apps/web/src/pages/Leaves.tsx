@@ -23,15 +23,9 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
+import type { Leave } from '@new-reminder/shared'
 
-type LeaveRow = {
-  id: number
-  phone: string
-  start_date: string
-  end_date: string
-  reason: string
-  status: string
-}
+type LeaveRow = Leave
 
 function leaveTone(status: string) {
   if (status === 'approved') return 'approved' as const
@@ -56,8 +50,8 @@ export function LeavesPage() {
     setBusy(true)
     setError(null)
     try {
-      const res = await api<{ leaves: LeaveRow[] }>('/api/v1/leaves?take=100')
-      setRows(res.leaves)
+      const res = await api<{ leaves?: LeaveRow[] }>('/api/v1/leaves?take=100')
+      setRows(res.leaves ?? [])
     } catch (e) {
       setRows([])
       setError(e instanceof Error ? e.message : String(e))
@@ -127,7 +121,7 @@ export function LeavesPage() {
       {
         key: 'range',
         header: 'Periode',
-        cell: (l) => `${l.start_date} → ${l.end_date}`,
+        cell: (l) => `${l.startDate} → ${l.endDate}`,
         className: 'whitespace-nowrap',
       },
       { key: 'reason', header: 'Alasan', cell: (l) => l.reason },
@@ -250,7 +244,7 @@ export function LeavesPage() {
           cancelTarget ? (
             <>
               Cuti <strong className="font-mono">{cancelTarget.phone}</strong> (
-              {cancelTarget.start_date} → {cancelTarget.end_date}) akan
+              {cancelTarget.startDate} → {cancelTarget.endDate}) akan
               dibatalkan.
             </>
           ) : null

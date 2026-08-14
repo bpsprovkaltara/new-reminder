@@ -65,10 +65,10 @@ async function touchDelivery(deliveryId: string | undefined, fn: (id: string) =>
 }
 
 function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFollowups: number): string {
-  return reminder.message_template
+  return reminder.messageTemplate
     .replace(/\{name\}/g, name || reminder.id)
     .replace(/\{title\}/g, reminder.title)
-    .replace(/\{maxpengingat\}/g, String(reminder.max_followups ?? maxFollowups ?? 1));
+    .replace(/\{maxpengingat\}/g, String(reminder.maxFollowups ?? maxFollowups ?? 1));
 }
 
 async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
@@ -149,12 +149,12 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
       await db.upsertAutoResendState({
         phone: payload.phone,
         date: payload.date,
-        reminder_id: payload.reminderId,
-        followup_count: 0,
-        max_followups: payload.maxFollowups,
-        next_run_at: addMinutesIso(nowIso, first),
+        reminderId: payload.reminderId,
+        followupCount: 0,
+        maxFollowups: payload.maxFollowups,
+        nextRunAt: addMinutesIso(nowIso, first),
         name: payload.name,
-        reminder_title: reminder.title,
+        reminderTitle: reminder.title,
       });
     }
     return;
@@ -197,12 +197,12 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   await db.upsertAutoResendState({
     phone: payload.phone,
     date: payload.date,
-    reminder_id: payload.reminderId,
-    followup_count: nextCount,
-    max_followups: payload.maxFollowups,
-    next_run_at: addMinutesIso(nowIso, nextInterval),
+    reminderId: payload.reminderId,
+    followupCount: nextCount,
+    maxFollowups: payload.maxFollowups,
+    nextRunAt: addMinutesIso(nowIso, nextInterval),
     name: payload.name,
-    reminder_title: payload.reminderTitle,
+    reminderTitle: payload.reminderTitle,
   });
 }
 

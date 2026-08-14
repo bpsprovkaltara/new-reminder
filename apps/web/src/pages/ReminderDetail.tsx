@@ -98,13 +98,14 @@ export function ReminderDetailPage({
     setError(null)
     try {
       const res = await api<{
-        reminder: ReminderDetail
-        participants: string[]
-        team: TeamOption | null
+        reminder?: ReminderDetail
+        participants?: string[]
+        team?: TeamOption | null
       }>(`/api/v1/reminders/${encodeURIComponent(id)}`)
       const r = res.reminder
+      if (!r) throw new Error('reminder not found')
       setReminder(r)
-      setParticipants(res.participants)
+      setParticipants(res.participants ?? [])
       setTitle(r.title)
       setTime(r.time)
       setMessageTemplate(r.messageTemplate)
@@ -134,8 +135,8 @@ export function ReminderDetailPage({
   useEffect(() => {
     void (async () => {
       try {
-        const res = await api<{ teams: TeamOption[] }>('/api/v1/teams')
-        setTeams(res.teams)
+        const res = await api<{ teams?: TeamOption[] }>('/api/v1/teams')
+        setTeams(res.teams ?? [])
       } catch {
         setTeams([])
       }
@@ -158,10 +159,10 @@ export function ReminderDetailPage({
           title,
           time,
           days: dayBits,
-          message_template: messageTemplate,
+          messageTemplate,
           target,
-          team_id: target === 'team' ? teamId : null,
-          max_followups: maxFollowups,
+          teamId: target === 'team' ? teamId : null,
+          maxFollowups,
         }),
       })
       showToast({ title: 'Perubahan disimpan.' })

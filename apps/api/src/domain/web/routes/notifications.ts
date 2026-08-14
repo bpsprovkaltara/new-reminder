@@ -9,6 +9,7 @@ import { isValidCallbackUrl } from '../../services/notification-webhook.service'
 import { normalizePhone } from '../../services/user-import.service';
 import { mapNotificationOut } from '../mappers';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { notificationResponseSchema, paginated } from '../response-schemas';
 
 // Type-only: phone_message_required (presence), message_too_long (length),
 // invalid_phone (normalizePhone format), and invalid_callback_url (URL format)
@@ -140,7 +141,7 @@ export async function registerNotificationsRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/notifications/:id', async (req, reply) => {
+      scope.get('/notifications/:id', { schema: { response: { 200: { type: 'object', properties: { notification: notificationResponseSchema }, additionalProperties: false }, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const r = req as WebRequest;
         const { id } = req.params as { id: string };
         const notification = await db.getNotification(id);
@@ -159,7 +160,7 @@ export async function registerNotificationsRoutes(
         reply.send({ notification: mapNotificationOut(notification) });
       });
 
-      scope.get('/notifications', async (req, reply) => {
+      scope.get('/notifications', { schema: { response: { 200: paginated(notificationResponseSchema) } } }, async (req, reply) => {
         const r = req as WebRequest;
         const q = req.query as {
           phone?: string;

@@ -12,8 +12,8 @@ function mapLeave(row: {
   return {
     id: Number(row.id),
     phone: row.phone,
-    start_date: row.startDate,
-    end_date: row.endDate,
+    startDate: row.startDate,
+    endDate: row.endDate,
     reason: row.reason,
     status: row.status as LeaveStatus,
   };
