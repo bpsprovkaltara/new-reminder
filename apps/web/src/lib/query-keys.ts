@@ -1,6 +1,7 @@
 export const queryKeys = {
   me: ['auth', 'me'] as const,
   status: ['status'] as const,
+  waQr: ['status', 'wa-qr'] as const,
   overview: ['overview'] as const,
   reachoutBlocks: ['ops', 'reachout-blocks'] as const,
   reminders: {
@@ -11,7 +12,10 @@ export const queryKeys = {
     all: ['teams'] as const,
     detail: (id: string) => ['teams', id] as const,
   },
-  users: (search: string) => ['users', search] as const,
+  users: {
+    all: ['users'] as const,
+    search: (search: string) => ['users', search] as const,
+  },
   deliveries: (search: string) => ['deliveries', search] as const,
   schedule: ['schedule', 'today'] as const,
   holidays: ['holidays'] as const,

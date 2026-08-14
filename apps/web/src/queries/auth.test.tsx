@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useMe } from './auth'
 import { renderWithQueryClient } from './query-test-utils'
 import { useEffect } from 'react'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function Probe({ onValue }: { onValue: (value: unknown) => void }) {
   const query = useMe()
@@ -30,6 +34,5 @@ describe('auth query hooks', () => {
       id: 'admin-1',
       email: 'a@b.test',
     })
-    vi.unstubAllGlobals()
   })
 })

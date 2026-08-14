@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import {
   DataStatePanel,
   KpiCard,
@@ -22,8 +22,6 @@ import {
   Wifi,
   WifiOff,
 } from 'lucide-react'
-import { fetchWaQr } from '../api'
-import type { WaQrData } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
@@ -33,6 +31,7 @@ import {
   useClearReachOutBlock,
   useOverview,
   useReachOutBlocks,
+  useWaQr,
 } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -305,16 +304,16 @@ function ReachOutOpsCard({
   const blocksQuery = useReachOutBlocks<ReachOutBlock>()
   const clearBlock = useClearReachOutBlock(clearTarget?.phone ?? '')
   const blocks = blocksQuery.data ?? []
-  const busy = blocksQuery.isFetching
-  const error = blocksQuery.error?.message ?? null
+  const busy = blocksQuery.isFetching || clearBlock.isPending
+  const error =
+    clearBlock.error?.message ?? blocksQuery.error?.message ?? null
 
   async function confirmClear() {
     if (!clearTarget) return
-    try {
-      await clearBlock.mutateAsync()
+    await clearBlock.mutateAsync().catch(() => undefined)
+    if (clearBlock.isSuccess) {
       setClearTarget(null)
       onChanged()
-    } catch {
     }
   }
 
@@ -467,37 +466,10 @@ function activeReminderColumns(
 }
 
 export function WaConnectionCard() {
-  const [data, setData] = useState<WaQrData | null>(null)
-  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const qrQuery = useWaQr()
+  const data = qrQuery.data
 
-  const poll = async () => {
-    try {
-      const d = await fetchWaQr()
-      setData(d)
-    } catch {
-      // silently ignore
-    }
-  }
-
-  useEffect(() => {
-    void poll()
-    timerRef.current = setInterval(() => {
-      void poll()
-    }, 4000)
-    return () => {
-      if (timerRef.current) clearInterval(timerRef.current)
-    }
-  }, [])
-
-  // Stop polling once connected
-  useEffect(() => {
-    if (data !== null && data.connected && timerRef.current) {
-      clearInterval(timerRef.current)
-      timerRef.current = null
-    }
-  }, [data])
-
-  if (data === null)
+  if (!data)
     return (
       <Card>
         <CardContent className="p-4 text-sm text-muted-foreground">

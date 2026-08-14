@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Me } from '@new-reminder/shared'
-import { api } from '../api'
+import { api, fetchWaQr } from '../api'
 import { queryKeys } from '../lib/query-keys'
 
 export type WhatsAppStatusDetail = {
@@ -59,5 +59,14 @@ export function useWhatsAppStatus(enabled: boolean) {
     enabled,
     refetchInterval: 30_000,
     queryFn: () => api<WhatsAppStatusDetail>('/api/v1/status'),
+  })
+}
+
+export function useWaQr() {
+  return useQuery({
+    queryKey: queryKeys.waQr,
+    queryFn: fetchWaQr,
+    refetchInterval: (query) =>
+      query.state.data?.connected ? false : 4_000,
   })
 }

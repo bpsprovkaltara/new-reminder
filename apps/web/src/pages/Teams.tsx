@@ -47,6 +47,7 @@ export function TeamsPage({
   const deleteTeam = useDeleteTeam(deleteTarget?.id ?? '')
   const rows = teamsQuery.data ?? []
   const busy = teamsQuery.isFetching || createTeam.isPending
+  const loadError = error ?? teamsQuery.error?.message ?? null
 
   useEffect(() => {
     setPage(0)
@@ -204,7 +205,9 @@ export function TeamsPage({
         />
       </div>
 
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {loadError ? (
+        <p className="text-sm text-destructive">{loadError}</p>
+      ) : null}
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">

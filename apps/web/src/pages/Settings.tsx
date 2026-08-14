@@ -54,6 +54,7 @@ export function SettingsPage() {
   const revokeKey = useRevokeApiKey(revokeTarget?.id ?? '')
   const keys = keysQuery.data?.keys ?? []
   const busy = keysQuery.isFetching || createKey.isPending
+  const loadError = error ?? keysQuery.error?.message ?? null
 
   useEffect(() => {
     setPage(0)
@@ -200,8 +201,8 @@ export function SettingsPage() {
         }
       />
 
-      {error && !sheetOpen ? (
-        <p className="text-sm text-destructive">{error}</p>
+      {loadError && !sheetOpen ? (
+        <p className="text-sm text-destructive">{loadError}</p>
       ) : null}
 
       {revealed ? (

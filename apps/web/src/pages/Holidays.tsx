@@ -124,7 +124,9 @@ export function HolidaysPage() {
                 onSubmit={(e) => void onCreate(e)}
               >
                 {(error ?? queryError) && sheetOpen ? (
-                  <p className="text-sm text-destructive">{error}</p>
+                  <p className="text-sm text-destructive">
+                    {error ?? queryError}
+                  </p>
                 ) : null}
                 <div className="space-y-2">
                   <Label>Tanggal (YYYY-MM-DD)</Label>

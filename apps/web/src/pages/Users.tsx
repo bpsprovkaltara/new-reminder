@@ -97,6 +97,7 @@ export function UsersPage() {
   const deleteUser = useDeleteUser(deleteTarget?.phone ?? '')
   const users = usersQuery.data ?? []
   const busy = usersQuery.isFetching || createUser.isPending
+  const loadError = error ?? usersQuery.error?.message ?? null
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
@@ -212,8 +213,8 @@ export function UsersPage() {
           </Button>
         </div>
       </FilterBar>
-      {error && !sheetOpen ? (
-        <p className="text-sm text-destructive">{error}</p>
+      {loadError && !sheetOpen ? (
+        <p className="text-sm text-destructive">{loadError}</p>
       ) : null}
 
       <Card className="overflow-hidden">

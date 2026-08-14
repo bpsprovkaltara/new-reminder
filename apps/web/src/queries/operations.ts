@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import type { Delivery, Leave, Team, User } from '@new-reminder/shared'
 import { api } from '../api'
 import { queryKeys } from '../lib/query-keys'
@@ -29,29 +34,24 @@ export function useClearReachOutBlock(phone: string) {
   })
 }
 
-export function useDeliveries<T = Delivery>(search: string) {
-  return useQuery({
+export function useDeliveryPages<T = Delivery>(search: string) {
+  return useInfiniteQuery({
     queryKey: queryKeys.deliveries(search),
-    queryFn: () => api<T>(`/api/v1/deliveries?${search}`),
-  })
-}
-
-export function useDeliveryPage<T = Delivery>(
-  search: string,
-  cursor: string | null,
-) {
-  const suffix = cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''
-  return useQuery({
-    queryKey: queryKeys.deliveries(`${search}${suffix}`),
-    queryFn: () => api<{ items?: T[]; nextCursor?: string | null }>(
-      `/api/v1/deliveries?${search}${suffix}`,
-    ),
+    queryFn: ({ pageParam }) => {
+      const qs = new URLSearchParams(search)
+      if (pageParam) qs.set('cursor', pageParam)
+      return api<{ items?: T[]; nextCursor?: string | null }>(
+        `/api/v1/deliveries?${qs}`,
+      )
+    },
+    initialPageParam: null as string | null,
+    getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
   })
 }
 
 export function useUsers(search: string) {
   return useQuery({
-    queryKey: queryKeys.users(search),
+    queryKey: queryKeys.users.search(search),
     queryFn: async () =>
       (await api<{ users?: User[] }>(`/api/v1/users?${search}`)).users ?? [],
   })
@@ -63,7 +63,7 @@ export function useCreateUser() {
     mutationFn: (input: { phone: string; name: string; role: 'user' | 'admin' }) =>
       api('/api/v1/users', { method: 'POST', body: JSON.stringify(input) }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },
   })
 }
@@ -74,7 +74,7 @@ export function useDeleteUser(phone: string) {
     mutationFn: () =>
       api(`/api/v1/users/${encodeURIComponent(phone)}`, { method: 'DELETE' }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },
   })
 }
@@ -88,7 +88,7 @@ export function useUpdateUser(phone: string) {
         body: JSON.stringify(input),
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },
   })
 }
@@ -102,7 +102,7 @@ export function useBulkUsers() {
         body: JSON.stringify({ csv }),
       }),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['users'] })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },
   })
 }

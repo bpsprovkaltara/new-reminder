@@ -29,11 +29,11 @@
 - Modify: `apps/web/src/routes/__root.tsx`
 - Test: `apps/web/src/queries/query-test-utils.tsx`
 
-- [ ] Add `makeQueryClient()` with `staleTime: 15_000`, `retry: 1`, `refetchOnWindowFocus: false`, and mutation retry disabled.
-- [ ] Add resource query keys for auth, status, overview, reminders, teams, users, deliveries, schedule, holidays, leaves, audit logs, and API keys.
-- [ ] Add `QueryClientProvider` to the root document using `useState(() => makeQueryClient())`.
-- [ ] Add a test wrapper that creates an isolated QueryClient per test.
-- [ ] Verify with `pnpm --filter web run typecheck` and `pnpm --filter web run build`.
+- [x] Add `makeQueryClient()` with `staleTime: 15_000`, `retry: 1`, `refetchOnWindowFocus: false`, and mutation retry disabled.
+- [x] Add resource query keys for auth, status, overview, reminders, teams, users, deliveries, schedule, holidays, leaves, audit logs, and API keys.
+- [x] Add `QueryClientProvider` to the root document using `useState(() => makeQueryClient())`.
+- [x] Add a test wrapper that creates an isolated QueryClient per test.
+- [x] Verify with `pnpm --filter web run typecheck` and `pnpm --filter web run build`.
 
 ### Task 2: Shared query hooks
 
@@ -46,12 +46,12 @@
 - Create: `apps/web/src/queries/index.ts`
 - Test: `apps/web/src/queries/*.test.tsx`
 
-- [ ] Implement typed `useQuery` hooks for the existing GET endpoints.
-- [ ] Implement mutation hooks for existing POST/PATCH/DELETE endpoints.
-- [ ] Reuse `api<T>()`; do not duplicate fetch, refresh, or CSRF logic.
-- [ ] Invalidate list/detail keys after successful mutations.
-- [ ] Use `refetchInterval: 30_000` for WhatsApp status instead of the page-local interval.
-- [ ] Test successful reads, mutation request methods, and invalidation behavior with mocked `fetch`.
+- [x] Implement typed `useQuery` hooks for the existing GET endpoints.
+- [x] Implement mutation hooks for existing POST/PATCH/DELETE endpoints.
+- [x] Reuse `api<T>()`; do not duplicate fetch, refresh, or CSRF logic.
+- [x] Invalidate list/detail keys after successful mutations.
+- [x] Use `refetchInterval: 30_000` for WhatsApp status instead of the page-local interval.
+- [x] Test successful reads, mutation request methods, and invalidation behavior with mocked `fetch`.
 
 ### Task 3: Migrate DashboardApp and high-traffic pages
 
@@ -62,11 +62,11 @@
 - Modify: `apps/web/src/pages/ReminderDetail.tsx`
 - Modify: `apps/web/src/pages/Deliveries.tsx`
 
-- [ ] Replace auth/status/reminder-id manual effects with query hooks.
-- [ ] Replace list/detail loading callbacks with query data and mutation state.
-- [ ] Preserve existing loading, error, toast, and navigation behavior.
-- [ ] Ensure reminder mutations invalidate overview and reminder list/detail data.
-- [ ] Add/adjust component tests for query-backed loading and mutation paths.
+- [x] Replace auth/status/reminder-id manual effects with query hooks.
+- [x] Replace list/detail loading callbacks with query data and mutation state.
+- [x] Preserve existing loading, error, toast, and navigation behavior.
+- [x] Ensure reminder mutations invalidate overview and reminder list/detail data.
+- [x] Add/adjust component tests for query-backed loading and mutation paths.
 
 ### Task 4: Migrate administration pages
 
@@ -78,11 +78,11 @@
 - Modify: `apps/web/src/pages/Holidays.tsx`
 - Modify: `apps/web/src/pages/Settings.tsx`
 
-- [ ] Replace list/detail effects with query hooks.
-- [ ] Replace create/update/delete/bulk actions with mutations.
-- [ ] Preserve query-string filters and existing form payloads.
-- [ ] Invalidate the smallest relevant query prefix after each mutation.
-- [ ] Run focused tests after each page group.
+- [x] Replace list/detail effects with query hooks.
+- [x] Replace create/update/delete/bulk actions with mutations.
+- [x] Preserve query-string filters and existing form payloads.
+- [x] Invalidate the smallest relevant query prefix after each mutation.
+- [x] Run focused tests after each page group.
 
 ### Task 5: Migrate read-only pages and cleanup
 
@@ -91,19 +91,19 @@
 - Modify: `apps/web/src/pages/Audit.tsx`
 - Modify: `apps/web/src/api.ts` only if a shared response type is needed
 
-- [ ] Replace schedule and audit manual fetch effects with query hooks.
-- [ ] Remove dead `load` callbacks and duplicated request state from migrated pages.
-- [ ] Confirm no business-data `api()` calls remain inside `useEffect` callbacks.
-- [ ] Do not remove utility functions such as `parseDaysJson`, `weekdayMakassar`, or `addDaysYmd`.
+- [x] Replace schedule and audit manual fetch effects with query hooks.
+- [x] Remove dead `load` callbacks and duplicated request state from migrated pages.
+- [x] Confirm no business-data `api()` calls remain inside `useEffect` callbacks.
+- [x] Do not remove utility functions such as `parseDaysJson`, `weekdayMakassar`, or `addDaysYmd`.
 
 ### Task 6: Final verification
 
-- [ ] Run `pnpm --filter web run typecheck`.
-- [ ] Run `pnpm --filter web run lint`.
-- [ ] Run `pnpm --filter web run test`.
-- [ ] Run `pnpm --filter web run test:coverage` and report actual coverage output.
-- [ ] Run `pnpm --filter web run build`.
-- [ ] Run `git diff --check` and inspect the final diff for routing/API/security regressions.
+- [x] Run `pnpm --filter web run typecheck`.
+- [x] Run `pnpm --filter web run lint`.
+- [x] Run `pnpm --filter web run test`.
+- [x] Run `pnpm --filter web run test:coverage` and report actual coverage output.
+- [x] Run `pnpm --filter web run build`.
+- [x] Run `git diff --check` and inspect the final diff for routing/API/security regressions.
 
 ## Definition of Done
 

@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { useReminders } from './reminders'
 import { renderWithQueryClient } from './query-test-utils'
 import { useEffect } from 'react'
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function Probe({ onValue }: { onValue: (value: unknown) => void }) {
   const query = useReminders()
@@ -26,6 +30,5 @@ describe('reminder query hooks', () => {
     renderWithQueryClient(<Probe onValue={onValue} />)
     await vi.waitFor(() => expect(onValue).toHaveBeenCalled())
     expect(onValue).toHaveBeenCalledWith([{ id: 'r1' }])
-    vi.unstubAllGlobals()
   })
 })

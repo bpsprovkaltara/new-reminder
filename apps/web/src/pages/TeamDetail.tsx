@@ -127,7 +127,9 @@ export function TeamDetailPage({
     [selected],
   )
 
-  if (error && !team) return <p className="text-sm text-destructive">{error}</p>
+  const loadError = error ?? teamQuery.error?.message ?? null
+  if (loadError && !team)
+    return <p className="text-sm text-destructive">{loadError}</p>
   if (!team)
     return (
       <p className="text-sm text-muted-foreground">{busy ? 'Memuat…' : '—'}</p>

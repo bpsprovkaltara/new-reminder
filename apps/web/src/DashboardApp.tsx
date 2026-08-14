@@ -338,6 +338,7 @@ export function DashboardApp() {
     setError(null)
     try {
       await loginMutation.mutateAsync({ email, password })
+      await meQuery.refetch()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }

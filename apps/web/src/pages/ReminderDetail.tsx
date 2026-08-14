@@ -240,8 +240,9 @@ export function ReminderDetailPage({
     }
   }
 
-  if (error && !reminder)
-    return <p className="text-sm text-destructive">{error}</p>
+  const loadError = error ?? detailQuery.error?.message ?? null
+  if (loadError && !reminder)
+    return <p className="text-sm text-destructive">{loadError}</p>
   if (!reminder)
     return (
       <p className="text-sm text-muted-foreground">{busy ? 'Memuat…' : '—'}</p>

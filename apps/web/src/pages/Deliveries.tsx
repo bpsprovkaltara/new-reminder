@@ -26,7 +26,7 @@ import {
   deliveryFilterReset,
   shouldAutoFetchDeliveryFilters,
 } from '../lib/app-adapters'
-import { useDeliveryPage } from '../queries'
+import { useDeliveryPages } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -86,50 +86,38 @@ export function DeliveriesPage({
   const [status, setStatus] = useState(initialStatus)
   const [reminderId, setReminderId] = useState('')
   const [phone, setPhone] = useState('')
-  const [items, setItems] = useState<DeliveryItem[]>([])
-  const [nextCursor, setNextCursor] = useState<string | null>(null)
   const [resetVersion, setResetVersion] = useState(0)
+  const [queryString, setQueryString] = useState('take=50')
   const resetPending = useRef(false)
-  const appendPending = useRef(false)
-  const [request, setRequest] = useState({ search: 'take=50', cursor: null as string | null })
-  const deliveriesQuery = useDeliveryPage<DeliveryItem>(request.search, request.cursor)
+  const deliveriesQuery = useDeliveryPages<DeliveryItem>(queryString)
+  const items =
+    deliveriesQuery.data?.pages.flatMap((page) => page.items ?? []) ?? []
   const busy = deliveriesQuery.isFetching
   const error = deliveriesQuery.error?.message ?? null
 
   const filters = useRef({ date, status, reminderId, phone })
   filters.current = { date, status, reminderId, phone }
 
-  const fetchPage = useCallback((cursor: string | null, append: boolean) => {
+  const applyFilters = useCallback(() => {
     const f = filters.current
     const qs = new URLSearchParams({ take: '50' })
     if (f.date) qs.set('date', f.date)
     if (f.status) qs.set('status', f.status)
     if (f.reminderId) qs.set('reminderId', f.reminderId)
     if (f.phone.trim()) qs.set('phone', f.phone.trim())
-    appendPending.current = append
-    setRequest({ search: qs.toString(), cursor })
+    setQueryString(qs.toString())
   }, [])
 
   useEffect(() => {
-    if (!deliveriesQuery.data) return
-    const fetchedItems = deliveriesQuery.data.items ?? []
-    setItems((prev) =>
-      appendPending.current ? [...prev, ...fetchedItems] : fetchedItems,
-    )
-    setNextCursor(deliveriesQuery.data.nextCursor ?? null)
-    appendPending.current = false
-  }, [deliveriesQuery.data])
-
-  useEffect(() => {
     if (!shouldAutoFetchDeliveryFilters(resetPending.current)) return
-    void fetchPage(null, false)
-  }, [date, status, reminderId, fetchPage])
+    applyFilters()
+  }, [date, status, reminderId, applyFilters])
 
   useEffect(() => {
     if (resetVersion === 0) return
     resetPending.current = false
-    void fetchPage(null, false)
-  }, [resetVersion, fetchPage])
+    applyFilters()
+  }, [resetVersion, applyFilters])
 
   function resetFilters() {
     resetPending.current = true
@@ -152,7 +140,7 @@ export function DeliveriesPage({
         }
       />
       <FilterBar
-        onSubmit={() => void fetchPage(null, false)}
+        onSubmit={applyFilters}
         onReset={resetFilters}
         aria-label="Filter pengiriman"
       >
@@ -227,7 +215,7 @@ export function DeliveriesPage({
               busy && items.length === 0 ? 'loading' : error ? 'error' : 'ready'
             }
             title={error ?? ''}
-            onRetry={() => void fetchPage(null, false)}
+            onRetry={() => void deliveriesQuery.refetch()}
           >
             <DataTable<DeliveryItem>
               columns={DELIVERY_COLUMNS}
@@ -238,8 +226,8 @@ export function DeliveriesPage({
                 <IncrementalTablePager
                   mode="cursor"
                   busy={busy}
-                  hasMore={Boolean(nextCursor)}
-                  onLoadMore={() => void fetchPage(nextCursor, true)}
+                  hasMore={deliveriesQuery.hasNextPage}
+                  onLoadMore={() => void deliveriesQuery.fetchNextPage()}
                   showingCount={items.length}
                 />
               }
