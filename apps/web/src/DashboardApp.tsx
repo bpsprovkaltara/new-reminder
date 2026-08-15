@@ -1,6 +1,5 @@
 import React, {
   Component,
-  lazy,
   Suspense,
   useCallback,
   useEffect,
@@ -97,13 +96,10 @@ class ErrorBoundary extends Component<
   }
 }
 
-const OverviewPage = lazy(() =>
-  import('./pages/Overview').then((m) => ({ default: m.OverviewPage })),
-)
-
 type Route = { view: 'overview' }
 
 const ROUTER_OWNED_PATHS = new Set<string>([
+  '/',
   '/schedule',
   '/holidays',
   '/leaves',
@@ -255,18 +251,6 @@ export function DashboardApp() {
     const path = h.startsWith('/') ? h : `/${h}`
     window.history.pushState({}, '', path === '/overview' ? '/' : path)
     setRoute(parseRoute())
-  }
-
-  function navigateTo(h: string) {
-    const path = h.split('?')[0] || '/'
-    const routerOwned =
-      ROUTER_OWNED_PATHS.has(path) ||
-      [...ROUTER_OWNED_PATHS].some((p) => path.startsWith(`${p}/`))
-    if (routerOwned) {
-      void navigate({ href: h })
-      return
-    }
-    navigateHash(h)
   }
 
   async function onLogin(e: FormEvent) {
@@ -572,12 +556,7 @@ export function DashboardApp() {
               </div>
             }
           >
-            <OverviewPage
-              onOpenReminder={(id) =>
-                navigateTo(`/reminder/${encodeURIComponent(id)}`)
-              }
-              onOpenDeliveries={() => navigateTo('/deliveries?status=SKIPPED')}
-            />
+            {null}
           </Suspense>
         </ErrorBoundary>
       </div>

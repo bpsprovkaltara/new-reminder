@@ -1,3 +1,4 @@
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import {
   DataStatePanel,
@@ -115,6 +116,25 @@ function normalizeOverviewData(value: unknown): OverviewData {
     recentFailures: raw.recentFailures ?? [],
     ops: raw.ops,
   }
+}
+
+export const Route = createFileRoute('/_authenticated/')({
+  staticData: { label: 'Ringkasan' },
+  component: OverviewRoute,
+})
+
+function OverviewRoute() {
+  const navigate = useNavigate()
+  return (
+    <OverviewPage
+      onOpenReminder={(id) =>
+        void navigate({ to: '/reminder/$id', params: { id } })
+      }
+      onOpenDeliveries={() =>
+        void navigate({ to: '/deliveries', search: { status: 'SKIPPED' } })
+      }
+    />
+  )
 }
 
 export function OverviewPage({
