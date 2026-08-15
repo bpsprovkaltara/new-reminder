@@ -1,0 +1,106 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, waitFor } from '@testing-library/react'
+import { renderWithRouter } from './router-test-utils'
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const ADMIN_ME = { kind: 'admin', email: 'admin@example.com' }
+const STATUS = {
+  whatsapp: 'connected',
+  reconnectAttempts: 0,
+  adminPhone: null,
+  pairing: {
+    enabled: false,
+    phone: null,
+    code: null,
+    generatedAt: null,
+  },
+}
+const WA_QR = {
+  connected: true,
+  qr: null,
+  dataUrl: null,
+  generatedAt: null,
+  pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+}
+const OVERVIEW = {
+  date: '2026-08-15',
+  stats: {
+    totalUsers: 10,
+    activeUsers: 8,
+    onLeaveToday: 1,
+    completionSummary: [],
+  },
+  activeReminders: [],
+  inactiveReminderCount: 0,
+  totalReminders: 0,
+  deliveryCounts: {},
+  recentFailures: [],
+}
+
+function stubRoutes(routes: Record<string, unknown>) {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+      const url = typeof input === 'string' ? input : String(input)
+      if (!(url in routes)) return jsonResponse({ error: 'Not Found' }, 404)
+      return jsonResponse(routes[url])
+    }),
+  )
+}
+
+const SHELL_ROUTES = {
+  '/api/v1/auth/me': ADMIN_ME,
+  '/api/v1/status': STATUS,
+  '/api/v1/overview': OVERVIEW,
+  '/api/v1/ops/reachout-blocks': { blocks: [] },
+  '/api/v1/wa/qr': WA_QR,
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
+
+describe('authenticated shell', () => {
+  it('navigates to a sidebar item inside the shell', async () => {
+    stubRoutes({
+      ...SHELL_ROUTES,
+      '/api/v1/schedule/today': { date: '2026-08-15', reminders: [] },
+    })
+    const { findAllByRole, findByText, router } = renderWithRouter({
+      initialEntries: ['/'],
+    })
+
+    await findByText('Pengguna Aktif')
+    const scheduleLink = (await findAllByRole('link', { name: 'Jadwal' }))[0]
+    fireEvent.click(scheduleLink)
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/schedule'),
+    )
+    expect(await findByText('Hari ini')).toBeTruthy()
+  })
+
+  it('logs out and returns to the login page', async () => {
+    stubRoutes({
+      ...SHELL_ROUTES,
+      '/api/v1/auth/logout': { ok: true },
+    })
+    const { findAllByRole, router } = renderWithRouter({
+      initialEntries: ['/'],
+    })
+
+    const logoutButtons = await findAllByRole('button', { name: 'Keluar' })
+    expect(logoutButtons.length).toBeGreaterThanOrEqual(1)
+    fireEvent.click(logoutButtons[0])
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/login'),
+    )
+  })
+})

@@ -10,6 +10,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ### Changed
 
+- **Dashboard routing diganti ke TanStack Router file-based**: hand-rolled `window.location` router di `DashboardApp.tsx` dihapus; tiap view jadi satu file route di `apps/web/src/routes` (contoh `_authenticated.deliveries.tsx`). Layout `_authenticated` (pathless) menjalankan guard auth via `beforeLoad` (`/api/v1/auth/me`, redirect ke `/login`) + guard admin untuk `/audit` dan `/settings`; `AuthenticatedShell` jadi komponen layout. URL tetap kompatibel (`/reminder/$id`, `/team/$id`, filter deliveries kini query param URL via zod `validateSearch`). Path tak dikenal memunculkan 404 terstyled dari splat `_authenticated/$`. `pnpm --filter web exec tsr generate` meregenerasi `routeTree.gen.ts`.
 - **Big-bang framework migration**: backend is **NestJS** (`apps/api`, roles `web`/`scheduler`/`worker`/`all`); dashboard is **TanStack Start** (`apps/web`). Fastify monolith entry (`src/index.ts`) and Vite `dashboard/` are removed. Prisma/Redis/BullMQ/Baileys contracts (`/api/v1/*`, job payloads) unchanged.
 - Monorepo npm workspaces: `apps/api`, `apps/web`, `packages/shared`.
 - Docker: single Fastify process per role (see "Single-process web deployment" below for `web`/`all`).

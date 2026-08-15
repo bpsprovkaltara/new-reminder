@@ -96,6 +96,31 @@ describe('auth guard', () => {
     expect(await findByText('Log perubahan sistem')).toBeTruthy()
   })
 
+  it('shows the session pending screen while the session loads', async () => {
+    let resolveMe: (r: Response) => void = () => {}
+    const mePromise = new Promise<Response>((resolve) => {
+      resolveMe = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        if (url === '/api/v1/auth/me') return mePromise
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+    const { findByText, router } = renderWithRouter({
+      initialEntries: ['/schedule'],
+    })
+
+    expect(await findByText('Memuat sesi dashboard…')).toBeTruthy()
+
+    resolveMe(jsonResponse({ error: 'unauthorized' }, 401))
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/login'),
+    )
+  })
+
   it('returns to the redirect target after a successful login', async () => {
     stubRoutes({
       '/api/v1/auth/login': { body: { ok: true } },

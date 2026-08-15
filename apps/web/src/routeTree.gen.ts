@@ -9,10 +9,10 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as SplatRouteImport } from './routes/$'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated.index'
+import { Route as AuthenticatedSplatRouteImport } from './routes/_authenticated.$'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated.audit'
 import { Route as AuthenticatedDeliveriesRouteImport } from './routes/_authenticated.deliveries'
 import { Route as AuthenticatedHolidaysRouteImport } from './routes/_authenticated.holidays'
@@ -25,11 +25,6 @@ import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated.
 import { Route as AuthenticatedReminderIdRouteImport } from './routes/_authenticated.reminder.$id'
 import { Route as AuthenticatedTeamIdRouteImport } from './routes/_authenticated.team.$id'
 
-const SplatRoute = SplatRouteImport.update({
-  id: '/$',
-  path: '/$',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
@@ -42,6 +37,11 @@ const LoginRoute = LoginRouteImport.update({
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedSplatRoute = AuthenticatedSplatRouteImport.update({
+  id: '/$',
+  path: '/$',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedAuditRoute = AuthenticatedAuditRouteImport.update({
@@ -101,9 +101,9 @@ const AuthenticatedTeamIdRoute = AuthenticatedTeamIdRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/$': typeof SplatRoute
   '/': typeof AuthenticatedIndexRoute
   '/login': typeof LoginRoute
+  '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
@@ -117,8 +117,8 @@ export interface FileRoutesByFullPath {
   '/team/$id': typeof AuthenticatedTeamIdRoute
 }
 export interface FileRoutesByTo {
-  '/$': typeof SplatRoute
   '/login': typeof LoginRoute
+  '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
@@ -134,9 +134,9 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
-  '/$': typeof SplatRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/login': typeof LoginRoute
+  '/_authenticated/$': typeof AuthenticatedSplatRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/deliveries': typeof AuthenticatedDeliveriesRoute
   '/_authenticated/holidays': typeof AuthenticatedHolidaysRoute
@@ -153,9 +153,9 @@ export interface FileRoutesById {
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
-    | '/$'
     | '/'
     | '/login'
+    | '/$'
     | '/audit'
     | '/deliveries'
     | '/holidays'
@@ -169,8 +169,8 @@ export interface FileRouteTypes {
     | '/team/$id'
   fileRoutesByTo: FileRoutesByTo
   to:
-    | '/$'
     | '/login'
+    | '/$'
     | '/audit'
     | '/deliveries'
     | '/holidays'
@@ -185,9 +185,9 @@ export interface FileRouteTypes {
     | '/team/$id'
   id:
     | '__root__'
-    | '/$'
     | '/_authenticated'
     | '/login'
+    | '/_authenticated/$'
     | '/_authenticated/audit'
     | '/_authenticated/deliveries'
     | '/_authenticated/holidays'
@@ -203,20 +203,12 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
-  SplatRoute: typeof SplatRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   LoginRoute: typeof LoginRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/$': {
-      id: '/$'
-      path: '/$'
-      fullPath: '/$'
-      preLoaderRoute: typeof SplatRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/_authenticated': {
       id: '/_authenticated'
       path: ''
@@ -236,6 +228,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof AuthenticatedIndexRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/$': {
+      id: '/_authenticated/$'
+      path: '/$'
+      fullPath: '/$'
+      preLoaderRoute: typeof AuthenticatedSplatRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/audit': {
@@ -319,6 +318,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteChildren {
+  AuthenticatedSplatRoute: typeof AuthenticatedSplatRoute
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
   AuthenticatedDeliveriesRoute: typeof AuthenticatedDeliveriesRoute
   AuthenticatedHolidaysRoute: typeof AuthenticatedHolidaysRoute
@@ -334,6 +334,7 @@ interface AuthenticatedRouteChildren {
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
+  AuthenticatedSplatRoute: AuthenticatedSplatRoute,
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
   AuthenticatedDeliveriesRoute: AuthenticatedDeliveriesRoute,
   AuthenticatedHolidaysRoute: AuthenticatedHolidaysRoute,
@@ -353,7 +354,6 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
 )
 
 const rootRouteChildren: RootRouteChildren = {
-  SplatRoute: SplatRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   LoginRoute: LoginRoute,
 }

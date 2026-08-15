@@ -118,4 +118,27 @@ describe('deliveries route', () => {
     const input = (await findByLabelText('Nomor')) as HTMLInputElement
     expect(input.value).toBe('6281299999999')
   })
+
+  it('applies every filter branch from the URL via auto-fetch', async () => {
+    const fetchMock = stubRoutes({
+      ...BASE_ROUTES,
+      '/api/v1/deliveries?take=50&date=2026-08-15&status=SKIPPED&reminderId=r1&phone=6281200000001':
+        { body: { items: [SKIPPED_DELIVERY], nextCursor: null } },
+    })
+    renderWithRouter({
+      initialEntries: [
+        '/deliveries?date=2026-08-15&status=SKIPPED&reminderId=r1&phone=6281200000001',
+      ],
+    })
+
+    await waitFor(() =>
+      expect(
+        fetchMock.mock.calls.some(([input]) =>
+          String(input).includes(
+            'date=2026-08-15&status=SKIPPED&reminderId=r1&phone=6281200000001',
+          ),
+        ),
+      ).toBe(true),
+    )
+  })
 })

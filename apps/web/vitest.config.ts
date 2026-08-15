@@ -7,7 +7,12 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     coverage: {
       provider: 'v8',
-      include: ['src/lib/app-adapters.ts', 'src/lib/dashboard-link.tsx'],
+      include: [
+        'src/lib/app-adapters.ts',
+        'src/lib/dashboard-link.tsx',
+        'src/routes/_authenticated.tsx',
+        'src/test/router-test-utils.tsx',
+      ],
       thresholds: { lines: 80, functions: 80, branches: 80, statements: 80 },
     },
   },

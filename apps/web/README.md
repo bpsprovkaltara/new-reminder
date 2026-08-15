@@ -71,66 +71,30 @@ This project uses [TanStack Router](https://tanstack.com/router) with file-based
 
 ### Adding A Route
 
-To add a new route to your application just add a new file in the `./src/routes` directory.
+Routes are files in `src/routes`. After adding/renaming a route file, regenerate the type-safe route tree (and re-run typecheck):
 
-TanStack will automatically generate the content of the route file for you.
-
-Now that you have two routes you can use a `Link` component to navigate between them.
-
-### Adding Links
-
-To use SPA (Single Page Application) navigation you will need to import the `Link` component from `@tanstack/react-router`.
-
-```tsx
-import { Link } from "@tanstack/react-router";
+```bash
+pnpm --filter web exec tsr generate
 ```
 
-Then anywhere in your JSX you can use it like so:
+Navigate between routes with `Link` or `useNavigate` from `@tanstack/react-router`:
 
 ```tsx
-<Link to="/about">About</Link>
+<Link to="/deliveries">Pengiriman</Link>
+const navigate = useNavigate()
+navigate({ to: '/reminder/$id', params: { id } })
 ```
 
-This will create a link that will navigate to the `/about` route.
+### Routing Structure
 
-More information on the `Link` component can be found in the [Link documentation](https://tanstack.com/router/v1/docs/framework/react/api/router/linkComponent).
+The dashboard is a SPA served under `/api/v1` by the API process (see `vite.config.ts` `spa: { enabled: true }`). Route files mirror the hand-rolled `window.location` router it replaced:
 
-### Using A Layout
+- `routes/_authenticated.tsx` — pathless layout. Its `beforeLoad` resolves `/api/v1/auth/me` and `redirect`s unauthenticated visitors to `/login?redirect=<href>`; the layout component is `AuthenticatedShell` (sidebar, topbar, breadcrumb, error boundary). Admin-only pages (`/audit`, `/settings`) redirect non-admin users to `/`.
+- `routes/_authenticated.*.tsx` — one file per view (`/`, `/schedule`, `/deliveries`, `/reminders`, `/reminder/$id`, `/users`, `/teams`, `/team/$id`, `/holidays`, `/leaves`, `/audit`, `/settings`). Each exports its `staticData.label` (used by the breadcrumb).
+- `routes/_authenticated.$.tsx` — splat route rendering the styled 404 for any unmatched authenticated path.
+- `routes/login.tsx` — standalone login page.
 
-In the File Based Routing setup the layout is located in `src/routes/__root.tsx`. Anything you add to the root route will appear in all the routes. The route content will appear in the JSX where you render `{children}` in the `shellComponent`.
-
-Here is an example layout that includes a header:
-
-```tsx
-import { HeadContent, Scripts, createRootRoute } from '@tanstack/react-router'
-
-export const Route = createRootRoute({
-  head: () => ({
-    meta: [
-      { charSet: 'utf-8' },
-      { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'My App' },
-    ],
-  }),
-  shellComponent: ({ children }) => (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        <header>
-          <nav>
-            <Link to="/">Home</Link>
-            <Link to="/about">About</Link>
-          </nav>
-        </header>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  ),
-})
-```
+Regenerated files (`routeTree.gen.ts`) are build output — edit route files, never the generated tree.
 
 More information on layouts can be found in the [Layouts documentation](https://tanstack.com/router/latest/docs/framework/react/guide/routing-concepts#layouts).
 

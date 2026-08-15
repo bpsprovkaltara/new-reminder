@@ -87,4 +87,20 @@ describe('AppLink', () => {
       expect(router.state.location.pathname).toBe('/schedule'),
     )
   })
+
+  it('does not navigate when a modifier key is held', async () => {
+    const { router } = renderInRouter(<AppLink href="/schedule">go</AppLink>)
+
+    const anchor = screen.getByRole('link', { name: 'go' })
+    anchor.dispatchEvent(
+      new MouseEvent('click', {
+        bubbles: true,
+        cancelable: true,
+        metaKey: true,
+      }),
+    )
+
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(router.state.location.pathname).toBe('/')
+  })
 })
