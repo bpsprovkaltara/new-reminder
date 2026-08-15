@@ -1,3 +1,4 @@
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -46,6 +47,15 @@ import {
   useUpdateReminderDetail,
 } from '../queries'
 
+export const Route = createFileRoute('/_authenticated/reminder/$id')({
+  staticData: {
+    label: 'Detail Reminder',
+    parentTo: '/reminders',
+    parentLabel: 'Reminder',
+  },
+  component: ReminderDetailPage,
+})
+
 type ReminderDetail = {
   id: string
   title: string
@@ -74,13 +84,10 @@ const PARTICIPANT_COLUMNS: DataTableColumn<string>[] = [
   },
 ]
 
-export function ReminderDetailPage({
-  id,
-  goList,
-}: {
-  id: string
-  goList: () => void
-}) {
+export function ReminderDetailPage() {
+  const { id } = Route.useParams()
+  const navigate = useNavigate()
+  const goList = () => void navigate({ to: '/reminders' })
   const [reminder, setReminder] = useState<ReminderDetail | null>(null)
   const [participants, setParticipants] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)

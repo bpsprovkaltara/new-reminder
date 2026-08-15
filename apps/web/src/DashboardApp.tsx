@@ -106,14 +106,6 @@ const DeliveriesPage = lazy(() =>
 const OverviewPage = lazy(() =>
   import('./pages/Overview').then((m) => ({ default: m.OverviewPage })),
 )
-const ReminderDetailPage = lazy(() =>
-  import('./pages/ReminderDetail').then((m) => ({
-    default: m.ReminderDetailPage,
-  })),
-)
-const RemindersPage = lazy(() =>
-  import('./pages/Reminders').then((m) => ({ default: m.RemindersPage })),
-)
 const TeamsPage = lazy(() =>
   import('./pages/Teams').then((m) => ({ default: m.TeamsPage })),
 )
@@ -123,8 +115,6 @@ const TeamDetailPage = lazy(() =>
 
 type Route =
   | { view: 'overview' }
-  | { view: 'reminders' }
-  | { view: 'reminder'; id: string }
   | { view: 'teams' }
   | { view: 'team'; id: string }
   | { view: 'deliveries'; status?: string }
@@ -136,6 +126,8 @@ const ROUTER_OWNED_PATHS = new Set<string>([
   '/audit',
   '/settings',
   '/users',
+  '/reminders',
+  '/reminder',
 ])
 
 type NavItem = {
@@ -148,8 +140,6 @@ type WhatsAppStatus =
   'connected' | 'disconnected' | 'unreachable' | 'unknown' | null
 const PAGE_LABELS: Record<string, string> = {
   overview: 'Ringkasan',
-  reminders: 'Reminder',
-  reminder: 'Detail Reminder',
   teams: 'Tim Kerja',
   team: 'Detail Tim',
   deliveries: 'Riwayat Pengiriman',
@@ -230,8 +220,6 @@ function parseRoute(): Route {
   ).split('?')
   const parts = pathPart.split('/').filter(Boolean)
   const params = new URLSearchParams(queryPart || window.location.search)
-  if (parts[0] === 'reminder' && parts[1])
-    return { view: 'reminder', id: decodeURIComponent(parts[1]) }
   if (parts[0] === 'team' && parts[1])
     return { view: 'team', id: decodeURIComponent(parts[1]) }
   const v = parts[0] ?? 'overview'
@@ -240,11 +228,7 @@ function parseRoute(): Route {
     const status = params.get('status')?.trim() || undefined
     return status ? { view: 'deliveries', status } : { view: 'deliveries' }
   }
-  if (
-    v === 'reminders' ||
-    v === 'teams'
-  )
-    return { view: v }
+  if (v === 'teams') return { view: v }
   return { view: 'overview' }
 }
 
@@ -304,6 +288,18 @@ export function DashboardApp() {
     const path = h.startsWith('/') ? h : `/${h}`
     window.history.pushState({}, '', path === '/overview' ? '/' : path)
     setRoute(parseRoute())
+  }
+
+  function navigateTo(h: string) {
+    const path = h.split('?')[0] || '/'
+    const routerOwned =
+      ROUTER_OWNED_PATHS.has(path) ||
+      [...ROUTER_OWNED_PATHS].some((p) => path.startsWith(`${p}/`))
+    if (routerOwned) {
+      void navigate({ href: h })
+      return
+    }
+    navigateHash(h)
   }
 
   async function onLogin(e: FormEvent) {
@@ -538,19 +534,17 @@ export function DashboardApp() {
       topbarStart={
         <Breadcrumb>
           <BreadcrumbList>
-            {route.view === 'reminder' || route.view === 'team' ? (
+            {route.view === 'team' ? (
               <>
                 <BreadcrumbItem>
                   <BreadcrumbLink
-                    href={route.view === 'reminder' ? '/reminders' : '/teams'}
+                    href="/teams"
                     onClick={(event) => {
                       event.preventDefault()
-                      navigateHash(
-                        route.view === 'reminder' ? '/reminders' : '/teams',
-                      )
+                      navigateTo('/teams')
                     }}
                   >
-                    {route.view === 'reminder' ? 'Reminder' : 'Tim Kerja'}
+                    Tim Kerja
                   </BreadcrumbLink>
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
@@ -636,37 +630,22 @@ export function DashboardApp() {
             {route.view === 'overview' ? (
               <OverviewPage
                 onOpenReminder={(id) =>
-                  navigateHash(`/reminder/${encodeURIComponent(id)}`)
+                  navigateTo(`/reminder/${encodeURIComponent(id)}`)
                 }
-                onOpenDeliveries={() =>
-                  navigateHash('/deliveries?status=SKIPPED')
-                }
-              />
-            ) : null}
-            {route.view === 'reminders' ? (
-              <RemindersPage
-                onOpenReminder={(id) =>
-                  navigateHash(`/reminder/${encodeURIComponent(id)}`)
-                }
-              />
-            ) : null}
-            {route.view === 'reminder' ? (
-              <ReminderDetailPage
-                id={route.id}
-                goList={() => navigateHash('/reminders')}
+                onOpenDeliveries={() => navigateTo('/deliveries?status=SKIPPED')}
               />
             ) : null}
             {route.view === 'teams' ? (
               <TeamsPage
                 onOpenTeam={(id) =>
-                  navigateHash(`/team/${encodeURIComponent(id)}`)
+                  navigateTo(`/team/${encodeURIComponent(id)}`)
                 }
               />
             ) : null}
             {route.view === 'team' ? (
               <TeamDetailPage
                 id={route.id}
-                goList={() => navigateHash('/teams')}
+                goList={() => navigateTo('/teams')}
               />
             ) : null}
             {route.view === 'deliveries' ? (

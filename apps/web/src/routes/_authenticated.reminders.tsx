@@ -1,3 +1,4 @@
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -43,13 +44,17 @@ import {
 
 const PAGE_SIZE = 10
 
+export const Route = createFileRoute('/_authenticated/reminders')({
+  staticData: { label: 'Reminder' },
+  component: RemindersPage,
+})
+
 export type ReminderRow = SharedReminder
 
-export function RemindersPage({
-  onOpenReminder,
-}: {
-  onOpenReminder: (id: string) => void
-}) {
+export function RemindersPage() {
+  const navigate = useNavigate()
+  const openReminder = (id: string) =>
+    void navigate({ to: '/reminder/$id', params: { id } })
   const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all')
   const [page, setPage] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -103,7 +108,7 @@ export function RemindersPage({
       setNewTitle('')
       setSheetOpen(false)
       toast({ title: 'Reminder dibuat.' })
-      onOpenReminder(createdId)
+      openReminder(createdId)
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err))
     }
@@ -153,7 +158,7 @@ export function RemindersPage({
             type="button"
             variant="link"
             className="h-auto p-0"
-            onClick={() => onOpenReminder(r.id)}
+            onClick={() => openReminder(r.id)}
           >
             {r.id}
           </Button>
@@ -192,7 +197,7 @@ export function RemindersPage({
         ),
       },
     ],
-    [onOpenReminder],
+    [navigate],
   )
 
   return (
@@ -366,7 +371,7 @@ export function RemindersPage({
               getRowKey={(r) => r.id}
               rowActions={(r) => (
                 <>
-                  <RowActionDetail onClick={() => onOpenReminder(r.id)} />
+                  <RowActionDetail onClick={() => openReminder(r.id)} />
                   <RowActionDelete
                     onClick={() => setDeleteTarget(r)}
                     disabled={busy}
