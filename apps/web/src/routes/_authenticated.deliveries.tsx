@@ -1,4 +1,6 @@
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { z } from 'zod'
 import {
   DataStatePanel,
   FilterBar,
@@ -26,7 +28,7 @@ import {
   deliveryFilterReset,
   shouldAutoFetchDeliveryFilters,
 } from '../lib/app-adapters'
-import { useDeliveryPages } from '../queries'
+import { useDeliveryPages, useReminders } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
   QUEUED: 'Antrian',
@@ -75,17 +77,25 @@ const DELIVERY_COLUMNS: DataTableColumn<DeliveryItem>[] = [
   },
 ]
 
-export function DeliveriesPage({
-  reminderIds,
-  initialStatus = '',
-}: {
-  reminderIds: string[]
-  initialStatus?: string
-}) {
-  const [date, setDate] = useState('')
-  const [status, setStatus] = useState(initialStatus)
-  const [reminderId, setReminderId] = useState('')
-  const [phone, setPhone] = useState('')
+const deliveriesSearchSchema = z.object({
+  status: z.coerce.string().optional(),
+  date: z.coerce.string().optional(),
+  reminderId: z.coerce.string().optional(),
+  phone: z.coerce.string().optional(),
+})
+
+export const Route = createFileRoute('/_authenticated/deliveries')({
+  validateSearch: deliveriesSearchSchema,
+  staticData: { label: 'Riwayat Pengiriman' },
+  component: DeliveriesPage,
+})
+
+export function DeliveriesPage() {
+  const navigate = useNavigate()
+  const { status, date, reminderId, phone: phoneParam } = Route.useSearch()
+  const remindersQuery = useReminders()
+  const reminderIds = (remindersQuery.data ?? []).map((r) => r.id)
+  const [phone, setPhone] = useState(phoneParam ?? '')
   const [resetVersion, setResetVersion] = useState(0)
   const [queryString, setQueryString] = useState('take=50')
   const resetPending = useRef(false)
@@ -98,6 +108,9 @@ export function DeliveriesPage({
   const filters = useRef({ date, status, reminderId, phone })
   filters.current = { date, status, reminderId, phone }
 
+  const setSearch = (patch: Partial<z.infer<typeof deliveriesSearchSchema>>) =>
+    void navigate({ to: '/deliveries', search: (prev) => ({ ...prev, ...patch }) })
+
   const applyFilters = useCallback(() => {
     const f = filters.current
     const qs = new URLSearchParams({ take: '50' })
@@ -107,6 +120,20 @@ export function DeliveriesPage({
     if (f.phone.trim()) qs.set('phone', f.phone.trim())
     setQueryString(qs.toString())
   }, [])
+
+  const submitFilters = useCallback(() => {
+    applyFilters()
+    const f = filters.current
+    void navigate({
+      to: '/deliveries',
+      search: {
+        date: f.date || undefined,
+        status: f.status || undefined,
+        reminderId: f.reminderId || undefined,
+        phone: f.phone.trim() || undefined,
+      },
+    })
+  }, [applyFilters, navigate])
 
   useEffect(() => {
     if (!shouldAutoFetchDeliveryFilters(resetPending.current)) return
@@ -121,12 +148,9 @@ export function DeliveriesPage({
 
   function resetFilters() {
     resetPending.current = true
-    const reset = deliveryFilterReset(resetVersion)
-    setDate(reset.date)
-    setStatus(reset.status)
-    setReminderId(reset.reminderId)
-    setPhone(reset.phone)
-    setResetVersion(reset.resetVersion)
+    setPhone('')
+    void navigate({ to: '/deliveries', search: {} })
+    setResetVersion(deliveryFilterReset(resetVersion).resetVersion)
   }
 
   return (
@@ -140,24 +164,26 @@ export function DeliveriesPage({
         }
       />
       <FilterBar
-        onSubmit={applyFilters}
+        onSubmit={submitFilters}
         onReset={resetFilters}
         aria-label="Filter pengiriman"
       >
         <div className="grid gap-3 md:grid-cols-3">
           <DashboardDatePicker
             label="Tanggal"
-            value={date}
-            onChange={setDate}
+            value={date ?? ''}
+            onChange={(v) => setSearch({ date: v || undefined })}
             disabled={busy}
           />
           <div className="space-y-2">
             <Label>Status</Label>
             <Select
               value={status || '__all'}
-              onValueChange={(v) => setStatus(v === '__all' ? '' : v)}
+              onValueChange={(v) =>
+                setSearch({ status: v === '__all' ? undefined : v })
+              }
             >
-              <SelectTrigger>
+              <SelectTrigger aria-label="Status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -174,7 +200,9 @@ export function DeliveriesPage({
             <Label>Reminder</Label>
             <Select
               value={reminderId || '__all'}
-              onValueChange={(v) => setReminderId(v === '__all' ? '' : v)}
+              onValueChange={(v) =>
+                setSearch({ reminderId: v === '__all' ? undefined : v })
+              }
             >
               <SelectTrigger>
                 <SelectValue />
@@ -198,6 +226,7 @@ export function DeliveriesPage({
               inputMode="numeric"
               value={phone}
               onChange={(ev) => setPhone(ev.target.value)}
+              aria-label="Nomor"
             />
           </div>
           <div className="flex items-end">

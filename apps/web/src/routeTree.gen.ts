@@ -14,6 +14,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated.audit'
+import { Route as AuthenticatedDeliveriesRouteImport } from './routes/_authenticated.deliveries'
 import { Route as AuthenticatedHolidaysRouteImport } from './routes/_authenticated.holidays'
 import { Route as AuthenticatedLeavesRouteImport } from './routes/_authenticated.leaves'
 import { Route as AuthenticatedRemindersRouteImport } from './routes/_authenticated.reminders'
@@ -46,6 +47,11 @@ const LoginRoute = LoginRouteImport.update({
 const AuthenticatedAuditRoute = AuthenticatedAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedDeliveriesRoute = AuthenticatedDeliveriesRouteImport.update({
+  id: '/deliveries',
+  path: '/deliveries',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedHolidaysRoute = AuthenticatedHolidaysRouteImport.update({
@@ -99,6 +105,7 @@ export interface FileRoutesByFullPath {
   '/$': typeof SplatRoute
   '/login': typeof LoginRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
   '/leaves': typeof AuthenticatedLeavesRoute
   '/reminders': typeof AuthenticatedRemindersRoute
@@ -114,6 +121,7 @@ export interface FileRoutesByTo {
   '/$': typeof SplatRoute
   '/login': typeof LoginRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
   '/leaves': typeof AuthenticatedLeavesRoute
   '/reminders': typeof AuthenticatedRemindersRoute
@@ -131,6 +139,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/login': typeof LoginRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
+  '/_authenticated/deliveries': typeof AuthenticatedDeliveriesRoute
   '/_authenticated/holidays': typeof AuthenticatedHolidaysRoute
   '/_authenticated/leaves': typeof AuthenticatedLeavesRoute
   '/_authenticated/reminders': typeof AuthenticatedRemindersRoute
@@ -148,6 +157,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/login'
     | '/audit'
+    | '/deliveries'
     | '/holidays'
     | '/leaves'
     | '/reminders'
@@ -163,6 +173,7 @@ export interface FileRouteTypes {
     | '/$'
     | '/login'
     | '/audit'
+    | '/deliveries'
     | '/holidays'
     | '/leaves'
     | '/reminders'
@@ -179,6 +190,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/login'
     | '/_authenticated/audit'
+    | '/_authenticated/deliveries'
     | '/_authenticated/holidays'
     | '/_authenticated/leaves'
     | '/_authenticated/reminders'
@@ -232,6 +244,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/audit'
       preLoaderRoute: typeof AuthenticatedAuditRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/deliveries': {
+      id: '/_authenticated/deliveries'
+      path: '/deliveries'
+      fullPath: '/deliveries'
+      preLoaderRoute: typeof AuthenticatedDeliveriesRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/holidays': {
@@ -302,6 +321,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteChildren {
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
+  AuthenticatedDeliveriesRoute: typeof AuthenticatedDeliveriesRoute
   AuthenticatedHolidaysRoute: typeof AuthenticatedHolidaysRoute
   AuthenticatedLeavesRoute: typeof AuthenticatedLeavesRoute
   AuthenticatedRemindersRoute: typeof AuthenticatedRemindersRoute
@@ -315,6 +335,7 @@ interface AuthenticatedRouteChildren {
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
+  AuthenticatedDeliveriesRoute: AuthenticatedDeliveriesRoute,
   AuthenticatedHolidaysRoute: AuthenticatedHolidaysRoute,
   AuthenticatedLeavesRoute: AuthenticatedLeavesRoute,
   AuthenticatedRemindersRoute: AuthenticatedRemindersRoute,

@@ -58,7 +58,6 @@ import {
   useLogin,
   useLogout,
   useMe,
-  useReminders,
   useWhatsAppStatus,
 } from './queries'
 
@@ -98,16 +97,11 @@ class ErrorBoundary extends Component<
   }
 }
 
-const DeliveriesPage = lazy(() =>
-  import('./pages/Deliveries').then((m) => ({ default: m.DeliveriesPage })),
-)
 const OverviewPage = lazy(() =>
   import('./pages/Overview').then((m) => ({ default: m.OverviewPage })),
 )
 
-type Route =
-  | { view: 'overview' }
-  | { view: 'deliveries'; status?: string }
+type Route = { view: 'overview' }
 
 const ROUTER_OWNED_PATHS = new Set<string>([
   '/schedule',
@@ -120,6 +114,7 @@ const ROUTER_OWNED_PATHS = new Set<string>([
   '/reminder',
   '/teams',
   '/team',
+  '/deliveries',
 ])
 
 type NavItem = {
@@ -132,7 +127,6 @@ type WhatsAppStatus =
   'connected' | 'disconnected' | 'unreachable' | 'unknown' | null
 const PAGE_LABELS: Record<string, string> = {
   overview: 'Ringkasan',
-  deliveries: 'Riwayat Pengiriman',
 }
 
 function formatStatusTime(value: Date | null) {
@@ -204,18 +198,6 @@ function getWhatsAppStatusMeta(status: WhatsAppStatus) {
 }
 
 function parseRoute(): Route {
-  const raw = window.location.pathname.replace(/^\/+/, '') || 'overview'
-  const [pathPart, queryPart = ''] = (
-    raw + (window.location.search || '')
-  ).split('?')
-  const parts = pathPart.split('/').filter(Boolean)
-  const params = new URLSearchParams(queryPart || window.location.search)
-  const v = parts[0] ?? 'overview'
-  if (v === 'overview') return { view: 'overview' }
-  if (v === 'deliveries') {
-    const status = params.get('status')?.trim() || undefined
-    return status ? { view: 'deliveries', status } : { view: 'deliveries' }
-  }
   return { view: 'overview' }
 }
 
@@ -230,8 +212,6 @@ export function DashboardApp() {
   const meQuery = useMe()
   const me = meQuery.data ?? null
   const authChecked = !meQuery.isPending
-  const remindersQuery = useReminders(Boolean(me))
-  const reminderIds = (remindersQuery.data ?? []).map((reminder) => reminder.id)
   const statusQuery = useWhatsAppStatus(Boolean(me))
   const loginMutation = useLogin()
   const logoutMutation = useLogout()
@@ -592,21 +572,12 @@ export function DashboardApp() {
               </div>
             }
           >
-            {route.view === 'overview' ? (
-              <OverviewPage
-                onOpenReminder={(id) =>
-                  navigateTo(`/reminder/${encodeURIComponent(id)}`)
-                }
-                onOpenDeliveries={() => navigateTo('/deliveries?status=SKIPPED')}
-              />
-            ) : null}
-            {route.view === 'deliveries' ? (
-              <DeliveriesPage
-                key={route.status ?? 'all'}
-                reminderIds={reminderIds}
-                initialStatus={route.status ?? ''}
-              />
-            ) : null}
+            <OverviewPage
+              onOpenReminder={(id) =>
+                navigateTo(`/reminder/${encodeURIComponent(id)}`)
+              }
+              onOpenDeliveries={() => navigateTo('/deliveries?status=SKIPPED')}
+            />
           </Suspense>
         </ErrorBoundary>
       </div>
