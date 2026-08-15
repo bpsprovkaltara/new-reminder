@@ -1,3 +1,4 @@
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -26,17 +27,23 @@ import {
   useUsers,
 } from '../queries'
 
+export const Route = createFileRoute('/_authenticated/team/$id')({
+  staticData: {
+    label: 'Detail Tim',
+    parentTo: '/teams',
+    parentLabel: 'Tim Kerja',
+  },
+  component: TeamDetailPage,
+})
+
 type TeamInfo = { id: string; name: string; member_count?: number }
 type MemberRow = { phone: string; name: string }
 type UserRow = Pick<User, 'phone' | 'name' | 'isActive'>
 
-export function TeamDetailPage({
-  id,
-  goList,
-}: {
-  id: string
-  goList: () => void
-}) {
+export function TeamDetailPage() {
+  const { id } = Route.useParams()
+  const navigate = useNavigate()
+  const goList = () => void navigate({ to: '/teams' })
   const [search, setSearch] = useState('')
   const [name, setName] = useState('')
   const [selected, setSelected] = useState<Set<string>>(new Set())

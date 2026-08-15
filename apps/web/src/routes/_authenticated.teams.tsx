@@ -1,3 +1,4 @@
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -27,13 +28,17 @@ import { useCreateTeam, useDeleteTeam, useTeams } from '../queries'
 
 const PAGE_SIZE = 10
 
+export const Route = createFileRoute('/_authenticated/teams')({
+  staticData: { label: 'Tim Kerja' },
+  component: TeamsPage,
+})
+
 export type TeamRow = SharedTeam
 
-export function TeamsPage({
-  onOpenTeam,
-}: {
-  onOpenTeam: (id: string) => void
-}) {
+export function TeamsPage() {
+  const navigate = useNavigate()
+  const openTeam = (id: string) =>
+    void navigate({ to: '/team/$id', params: { id } })
   const [error, setError] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [newId, setNewId] = useState('')
@@ -68,7 +73,7 @@ export function TeamsPage({
             type="button"
             variant="link"
             className="h-auto p-0"
-            onClick={() => onOpenTeam(t.id)}
+            onClick={() => openTeam(t.id)}
           >
             {t.id}
           </Button>
@@ -83,7 +88,7 @@ export function TeamsPage({
         align: 'right',
       },
     ],
-    [onOpenTeam],
+    [navigate],
   )
 
   function slugify(input: string): string {
@@ -120,7 +125,7 @@ export function TeamsPage({
       setIdTouched(false)
       setSheetOpen(false)
       toast({ title: 'Tim dibuat.' })
-      onOpenTeam(id)
+      openTeam(id)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -222,7 +227,7 @@ export function TeamsPage({
               getRowKey={(t) => t.id}
               rowActions={(t) => (
                 <>
-                  <RowActionDetail onClick={() => onOpenTeam(t.id)} />
+                  <RowActionDetail onClick={() => openTeam(t.id)} />
                   <RowActionDelete
                     onClick={() => setDeleteTarget(t)}
                     disabled={busy}

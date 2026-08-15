@@ -16,10 +16,8 @@ import {
   AppShell,
   Breadcrumb,
   BreadcrumbItem,
-  BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbPage,
-  BreadcrumbSeparator,
   Button,
   Card,
   CardContent,
@@ -106,17 +104,9 @@ const DeliveriesPage = lazy(() =>
 const OverviewPage = lazy(() =>
   import('./pages/Overview').then((m) => ({ default: m.OverviewPage })),
 )
-const TeamsPage = lazy(() =>
-  import('./pages/Teams').then((m) => ({ default: m.TeamsPage })),
-)
-const TeamDetailPage = lazy(() =>
-  import('./pages/TeamDetail').then((m) => ({ default: m.TeamDetailPage })),
-)
 
 type Route =
   | { view: 'overview' }
-  | { view: 'teams' }
-  | { view: 'team'; id: string }
   | { view: 'deliveries'; status?: string }
 
 const ROUTER_OWNED_PATHS = new Set<string>([
@@ -128,6 +118,8 @@ const ROUTER_OWNED_PATHS = new Set<string>([
   '/users',
   '/reminders',
   '/reminder',
+  '/teams',
+  '/team',
 ])
 
 type NavItem = {
@@ -140,8 +132,6 @@ type WhatsAppStatus =
   'connected' | 'disconnected' | 'unreachable' | 'unknown' | null
 const PAGE_LABELS: Record<string, string> = {
   overview: 'Ringkasan',
-  teams: 'Tim Kerja',
-  team: 'Detail Tim',
   deliveries: 'Riwayat Pengiriman',
 }
 
@@ -220,15 +210,12 @@ function parseRoute(): Route {
   ).split('?')
   const parts = pathPart.split('/').filter(Boolean)
   const params = new URLSearchParams(queryPart || window.location.search)
-  if (parts[0] === 'team' && parts[1])
-    return { view: 'team', id: decodeURIComponent(parts[1]) }
   const v = parts[0] ?? 'overview'
   if (v === 'overview') return { view: 'overview' }
   if (v === 'deliveries') {
     const status = params.get('status')?.trim() || undefined
     return status ? { view: 'deliveries', status } : { view: 'deliveries' }
   }
-  if (v === 'teams') return { view: v }
   return { view: 'overview' }
 }
 
@@ -534,33 +521,11 @@ export function DashboardApp() {
       topbarStart={
         <Breadcrumb>
           <BreadcrumbList>
-            {route.view === 'team' ? (
-              <>
-                <BreadcrumbItem>
-                  <BreadcrumbLink
-                    href="/teams"
-                    onClick={(event) => {
-                      event.preventDefault()
-                      navigateTo('/teams')
-                    }}
-                  >
-                    Tim Kerja
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-                <BreadcrumbItem>
-                  <BreadcrumbPage className="font-mono text-sm font-medium">
-                    {route.id}
-                  </BreadcrumbPage>
-                </BreadcrumbItem>
-              </>
-            ) : (
-              <BreadcrumbItem>
-                <BreadcrumbPage className="font-medium">
-                  {PAGE_LABELS[route.view] ?? route.view}
-                </BreadcrumbPage>
-              </BreadcrumbItem>
-            )}
+            <BreadcrumbItem>
+              <BreadcrumbPage className="font-medium">
+                {PAGE_LABELS[route.view] ?? route.view}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
           </BreadcrumbList>
         </Breadcrumb>
       }
@@ -633,19 +598,6 @@ export function DashboardApp() {
                   navigateTo(`/reminder/${encodeURIComponent(id)}`)
                 }
                 onOpenDeliveries={() => navigateTo('/deliveries?status=SKIPPED')}
-              />
-            ) : null}
-            {route.view === 'teams' ? (
-              <TeamsPage
-                onOpenTeam={(id) =>
-                  navigateTo(`/team/${encodeURIComponent(id)}`)
-                }
-              />
-            ) : null}
-            {route.view === 'team' ? (
-              <TeamDetailPage
-                id={route.id}
-                goList={() => navigateTo('/teams')}
               />
             ) : null}
             {route.view === 'deliveries' ? (
