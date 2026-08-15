@@ -73,6 +73,29 @@ describe('auth guard', () => {
     expect(await findByText('Hari ini')).toBeTruthy()
   })
 
+  it('redirects an authenticated non-admin api key away from admin-only pages', async () => {
+    stubRoutes({
+      '/api/v1/auth/me': { body: { kind: 'apiKey', keyId: 'k1' } },
+    })
+    const { router } = renderWithRouter({ initialEntries: ['/audit'] })
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+  })
+
+  it('lets an authenticated admin reach an admin-only page', async () => {
+    stubRoutes({
+      '/api/v1/auth/me': { body: ADMIN_ME },
+      '/api/v1/status': { body: STATUS },
+      '/api/v1/audit-logs': { body: { logs: [] } },
+    })
+    const { findByRole, findByText } = renderWithRouter({
+      initialEntries: ['/audit'],
+    })
+
+    expect(await findByRole('heading', { name: 'Audit Log' })).toBeTruthy()
+    expect(await findByText('Log perubahan sistem')).toBeTruthy()
+  })
+
   it('returns to the redirect target after a successful login', async () => {
     stubRoutes({
       '/api/v1/auth/login': { body: { ok: true } },

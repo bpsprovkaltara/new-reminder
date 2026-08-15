@@ -1,3 +1,4 @@
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import {
   DataStatePanel,
@@ -20,6 +21,14 @@ type LogRow = {
   metadata: unknown
   createdAt: string
 }
+
+export const Route = createFileRoute('/_authenticated/audit')({
+  staticData: { label: 'Audit Log' },
+  beforeLoad: ({ context }) => {
+    if (context.me.kind !== 'admin') throw redirect({ to: '/' })
+  },
+  component: AuditPage,
+})
 
 export function AuditPage() {
   const logsQuery = useAuditLogs<LogRow>()

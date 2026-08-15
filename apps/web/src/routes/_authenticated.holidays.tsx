@@ -1,3 +1,4 @@
+import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -29,6 +30,11 @@ import {
 } from '../queries'
 
 type HolidayRow = { date: string; name: string; is_national: boolean }
+
+export const Route = createFileRoute('/_authenticated/holidays')({
+  staticData: { label: 'Hari Libur' },
+  component: HolidaysPage,
+})
 
 export function HolidaysPage() {
   const [error, setError] = useState<string | null>(null)

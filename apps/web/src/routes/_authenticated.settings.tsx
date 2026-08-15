@@ -1,3 +1,4 @@
+import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -37,6 +38,14 @@ type KeyRow = {
   scopes: unknown
   createdAt: string
 }
+
+export const Route = createFileRoute('/_authenticated/settings')({
+  staticData: { label: 'API Keys' },
+  beforeLoad: ({ context }) => {
+    if (context.me.kind !== 'admin') throw redirect({ to: '/' })
+  },
+  component: SettingsPage,
+})
 
 export function SettingsPage() {
   const [error, setError] = useState<string | null>(null)

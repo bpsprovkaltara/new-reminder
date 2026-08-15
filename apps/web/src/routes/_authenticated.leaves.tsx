@@ -1,3 +1,4 @@
+import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -32,6 +33,11 @@ function leaveTone(status: string) {
   if (status === 'cancelled') return 'destructive' as const
   return 'pending' as const
 }
+
+export const Route = createFileRoute('/_authenticated/leaves')({
+  staticData: { label: 'Cuti' },
+  component: LeavesPage,
+})
 
 export function LeavesPage() {
   const [sheetOpen, setSheetOpen] = useState(false)

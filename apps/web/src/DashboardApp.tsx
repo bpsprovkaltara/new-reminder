@@ -100,17 +100,8 @@ class ErrorBoundary extends Component<
   }
 }
 
-const AuditPage = lazy(() =>
-  import('./pages/Audit').then((m) => ({ default: m.AuditPage })),
-)
 const DeliveriesPage = lazy(() =>
   import('./pages/Deliveries').then((m) => ({ default: m.DeliveriesPage })),
-)
-const HolidaysPage = lazy(() =>
-  import('./pages/Holidays').then((m) => ({ default: m.HolidaysPage })),
-)
-const LeavesPage = lazy(() =>
-  import('./pages/Leaves').then((m) => ({ default: m.LeavesPage })),
 )
 const OverviewPage = lazy(() =>
   import('./pages/Overview').then((m) => ({ default: m.OverviewPage })),
@@ -123,12 +114,6 @@ const ReminderDetailPage = lazy(() =>
 const RemindersPage = lazy(() =>
   import('./pages/Reminders').then((m) => ({ default: m.RemindersPage })),
 )
-const SettingsPage = lazy(() =>
-  import('./pages/Settings').then((m) => ({ default: m.SettingsPage })),
-)
-const UsersPage = lazy(() =>
-  import('./pages/Users').then((m) => ({ default: m.UsersPage })),
-)
 const TeamsPage = lazy(() =>
   import('./pages/Teams').then((m) => ({ default: m.TeamsPage })),
 )
@@ -140,16 +125,18 @@ type Route =
   | { view: 'overview' }
   | { view: 'reminders' }
   | { view: 'reminder'; id: string }
-  | { view: 'users' }
   | { view: 'teams' }
   | { view: 'team'; id: string }
   | { view: 'deliveries'; status?: string }
-  | { view: 'holidays' }
-  | { view: 'leaves' }
-  | { view: 'audit' }
-  | { view: 'settings' }
 
-const ROUTER_OWNED_PATHS = new Set<string>(['/schedule'])
+const ROUTER_OWNED_PATHS = new Set<string>([
+  '/schedule',
+  '/holidays',
+  '/leaves',
+  '/audit',
+  '/settings',
+  '/users',
+])
 
 type NavItem = {
   key: string
@@ -163,14 +150,9 @@ const PAGE_LABELS: Record<string, string> = {
   overview: 'Ringkasan',
   reminders: 'Reminder',
   reminder: 'Detail Reminder',
-  users: 'Pengguna',
   teams: 'Tim Kerja',
   team: 'Detail Tim',
   deliveries: 'Riwayat Pengiriman',
-  holidays: 'Hari Libur',
-  leaves: 'Cuti',
-  audit: 'Audit Log',
-  settings: 'API Keys',
 }
 
 function formatStatusTime(value: Date | null) {
@@ -260,12 +242,7 @@ function parseRoute(): Route {
   }
   if (
     v === 'reminders' ||
-    v === 'users' ||
-    v === 'teams' ||
-    v === 'holidays' ||
-    v === 'leaves' ||
-    v === 'audit' ||
-    v === 'settings'
+    v === 'teams'
   )
     return { view: v }
   return { view: 'overview' }
@@ -679,7 +656,6 @@ export function DashboardApp() {
                 goList={() => navigateHash('/reminders')}
               />
             ) : null}
-            {route.view === 'users' ? <UsersPage /> : null}
             {route.view === 'teams' ? (
               <TeamsPage
                 onOpenTeam={(id) =>
@@ -699,16 +675,6 @@ export function DashboardApp() {
                 reminderIds={reminderIds}
                 initialStatus={route.status ?? ''}
               />
-            ) : null}
-            {route.view === 'holidays' ? <HolidaysPage /> : null}
-            {route.view === 'leaves' ? <LeavesPage /> : null}
-            {route.view === 'audit' && isAdmin ? <AuditPage /> : null}
-            {route.view === 'settings' && isAdmin ? <SettingsPage /> : null}
-            {(route.view === 'audit' || route.view === 'settings') &&
-            !isAdmin ? (
-              <p className="text-sm text-destructive">
-                Hanya sesi admin (bukan API key).
-              </p>
             ) : null}
           </Suspense>
         </ErrorBoundary>

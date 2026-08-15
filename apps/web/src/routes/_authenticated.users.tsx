@@ -1,3 +1,4 @@
+import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import {
@@ -44,6 +45,11 @@ import {
   useUpdateUser,
   useUsers,
 } from '../queries'
+
+export const Route = createFileRoute('/_authenticated/users')({
+  staticData: { label: 'Pengguna' },
+  component: UsersPage,
+})
 
 export type UserRow = SharedUser
 
