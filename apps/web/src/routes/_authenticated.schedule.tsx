@@ -1,3 +1,4 @@
+import { createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import {
   DataStatePanel,
@@ -13,6 +14,11 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { useSchedule } from '../queries'
+
+export const Route = createFileRoute('/_authenticated/schedule')({
+  staticData: { label: 'Jadwal' },
+  component: SchedulePage,
+})
 
 type RemRow = {
   id: string
@@ -38,7 +44,7 @@ const SCHEDULE_COLUMNS: DataTableColumn<RemRow>[] = [
   { key: 'title', header: 'Judul', cell: (r) => r.title },
 ]
 
-export function SchedulePage() {
+function SchedulePage() {
   const scheduleQuery = useSchedule<{ date?: string; reminders?: RemRow[] }>()
   const serverDate = scheduleQuery.data?.date ?? ''
   const reminders = scheduleQuery.data?.reminders ?? []

@@ -55,6 +55,7 @@ import {
 import { waStatusDotClass, waStatusTone } from './lib/status-tone'
 import { activeNavigationId, toNavigationGroups } from './lib/app-adapters'
 import { renderDashboardLink } from './lib/dashboard-link'
+import { useNavigate } from '@tanstack/react-router'
 import {
   useLogin,
   useLogout,
@@ -122,9 +123,6 @@ const ReminderDetailPage = lazy(() =>
 const RemindersPage = lazy(() =>
   import('./pages/Reminders').then((m) => ({ default: m.RemindersPage })),
 )
-const SchedulePage = lazy(() =>
-  import('./pages/Schedule').then((m) => ({ default: m.SchedulePage })),
-)
 const SettingsPage = lazy(() =>
   import('./pages/Settings').then((m) => ({ default: m.SettingsPage })),
 )
@@ -146,16 +144,15 @@ type Route =
   | { view: 'teams' }
   | { view: 'team'; id: string }
   | { view: 'deliveries'; status?: string }
-  | { view: 'schedule' }
   | { view: 'holidays' }
   | { view: 'leaves' }
   | { view: 'audit' }
   | { view: 'settings' }
 
-type NavView = Exclude<Route['view'], 'reminder' | 'team'>
+const ROUTER_OWNED_PATHS = new Set<string>(['/schedule'])
 
 type NavItem = {
-  key: NavView
+  key: string
   href: `/${string}`
   label: string
   icon: React.ReactNode
@@ -170,7 +167,6 @@ const PAGE_LABELS: Record<string, string> = {
   teams: 'Tim Kerja',
   team: 'Detail Tim',
   deliveries: 'Riwayat Pengiriman',
-  schedule: 'Jadwal',
   holidays: 'Hari Libur',
   leaves: 'Cuti',
   audit: 'Audit Log',
@@ -266,7 +262,6 @@ function parseRoute(): Route {
     v === 'reminders' ||
     v === 'users' ||
     v === 'teams' ||
-    v === 'schedule' ||
     v === 'holidays' ||
     v === 'leaves' ||
     v === 'audit' ||
@@ -277,6 +272,7 @@ function parseRoute(): Route {
 }
 
 export function DashboardApp() {
+  const navigate = useNavigate()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -541,7 +537,12 @@ export function DashboardApp() {
       collapsed={sidebarCollapsed}
       onCollapsedChange={setSidebarCollapsed}
       onNavigate={(item) => {
-        if (item.href) navigateHash(item.href)
+        if (!item.href) return
+        if (ROUTER_OWNED_PATHS.has(item.href)) {
+          void navigate({ href: item.href })
+          return
+        }
+        navigateHash(item.href)
       }}
       renderLink={renderDashboardLink}
       desktopBreakpoint="md"
@@ -699,7 +700,6 @@ export function DashboardApp() {
                 initialStatus={route.status ?? ''}
               />
             ) : null}
-            {route.view === 'schedule' ? <SchedulePage /> : null}
             {route.view === 'holidays' ? <HolidaysPage /> : null}
             {route.view === 'leaves' ? <LeavesPage /> : null}
             {route.view === 'audit' && isAdmin ? <AuditPage /> : null}

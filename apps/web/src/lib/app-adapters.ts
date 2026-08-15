@@ -11,6 +11,13 @@ export function activeNavigationId(view: string): string {
   return view
 }
 
+export function activeNavigationIdFromPath(pathname: string): string {
+  const seg = pathname.replace(/^\/+/, '').split('/')[0] || 'overview'
+  if (seg === 'reminder') return 'reminders'
+  if (seg === 'team') return 'teams'
+  return seg
+}
+
 export function toNavigationGroups(
   monitoring: NavigationSource[],
   operational: NavigationSource[],
