@@ -1,0 +1,105 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+// Audit C2: integration coverage for the notification worker — SLA expiry,
+// 463 suppression skip, SENT transition, and the one-shot msgid→notification
+// mapping consumed by the ack-463 reconciler.
+process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+process.env.THROTTLE_MIN_MS = '0';
+process.env.THROTTLE_JITTER_MS = '0';
+process.env.OUTBOUND_MIN_DELAY_MS = '0';
+
+import type { Job } from 'bullmq';
+import { getPrisma } from '../../src/infra/prisma';
+import { closeRedis } from '../../src/infra/redis';
+import { closeNotificationQueue, _test as queueTest, type NotificationJobPayload } from '../../src/queues/notification-queue';
+import { _test as waTest } from '../../src/modules/whatsapp';
+import { blockReachOut, clearReachOut } from '../../src/infra/reachout-suppression';
+import { takeNotificationMsgId } from '../../src/infra/notification-msgid-map';
+
+const PHONE = '628120000002';
+
+function fakeJob(data: Partial<NotificationJobPayload>): Job<NotificationJobPayload> {
+  return {
+    id: 'notif-job-1',
+    data: {
+      notificationId: 'notif-1',
+      phone: PHONE,
+      message: 'tes',
+      expiresAtMs: Date.now() + 10 * 60_000,
+      ...data,
+    },
+  } as unknown as Job<NotificationJobPayload>;
+}
+
+let statusUpdates: Array<Record<string, unknown>> = [];
+
+before(() => {
+  waTest.setIsReady(true);
+  const prisma = getPrisma() as unknown as Record<string, any>;
+  prisma.notification = {
+    ...prisma.notification,
+    update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+      statusUpdates.push({ id: where.id, ...data });
+      return {};
+    },
+    updateMany: async () => ({ count: 1 }),
+    findUnique: async () => null,
+  };
+});
+
+after(async () => {
+  waTest.setSendMessageOverride(null);
+  await clearReachOut(PHONE);
+  await closeNotificationQueue();
+  await closeRedis();
+});
+
+test('job melewati SLA → EXPIRED tanpa dikirim', async () => {
+  statusUpdates = [];
+  let sendCalls = 0;
+  waTest.setSendMessageOverride(async () => {
+    sendCalls += 1;
+    return { key: { id: 'x' } };
+  });
+
+  await queueTest.processNotificationJob(fakeJob({ expiresAtMs: Date.now() - 60_000 }));
+
+  assert.equal(sendCalls, 0);
+  const last = statusUpdates.at(-1)!;
+  assert.equal(last.status, 'EXPIRED');
+  assert.equal(last.lastError, 'sla_expired');
+});
+
+test('phone terblokir ack 463 → FAILED reachout_restricted tanpa dikirim', async () => {
+  statusUpdates = [];
+  await blockReachOut(PHONE, 60_000);
+
+  await queueTest.processNotificationJob(fakeJob({}));
+
+  const last = statusUpdates.at(-1)!;
+  assert.equal(last.status, 'FAILED');
+  assert.equal(last.lastError, 'reachout_restricted');
+  await clearReachOut(PHONE);
+});
+
+test('kirim sukses → SENT dan mapping msgId tersimpan serta terkonsumsi sekali', async () => {
+  statusUpdates = [];
+  waTest.setSendMessageOverride(async () => ({ key: { id: `wa-${PHONE}-probe` } }));
+
+  await queueTest.processNotificationJob(fakeJob({}));
+
+  assert.equal(statusUpdates.at(-1)!.status, 'SENT');
+
+  // The set is fire-and-forget inside the worker; poll briefly for it.
+  let first: string | null = null;
+  for (let i = 0; i < 50 && first === null; i += 1) {
+    await new Promise((r) => setTimeout(r, 100));
+    first = await takeNotificationMsgId(`wa-${PHONE}-probe`);
+  }
+  assert.equal(first, 'notif-1', 'mapping harus mengembalikan notification id');
+  const second = await takeNotificationMsgId(`wa-${PHONE}-probe`);
+  assert.equal(second, null, 'mapping harus dikonsumsi sekali pakai');
+});
