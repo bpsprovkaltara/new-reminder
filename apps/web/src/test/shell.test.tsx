@@ -103,4 +103,20 @@ describe('authenticated shell', () => {
       expect(router.state.location.pathname).toBe('/login'),
     )
   })
+
+  it('tolerates a status response without pairing', async () => {
+    stubRoutes({
+      ...SHELL_ROUTES,
+      '/api/v1/status': {
+        whatsapp: 'connected',
+        reconnectAttempts: 0,
+        adminPhone: null,
+      },
+    })
+    const { findByRole } = renderWithRouter({ initialEntries: ['/'] })
+
+    expect(
+      await findByRole('button', { name: 'Status WhatsApp: Tersambung' }),
+    ).toBeTruthy()
+  })
 })

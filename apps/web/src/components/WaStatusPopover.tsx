@@ -108,7 +108,7 @@ export function WaStatusPopover() {
     ? new Date(statusQuery.dataUpdatedAt)
     : null
   const waRefreshing = statusQuery.isFetching
-  const pairingCode = waDetail.pairing.code
+  const pairingCode = waDetail.pairing?.code ?? null
   const waMeta = getWhatsAppStatusMeta(waStatus)
 
   const copyPairingCode = useCallback(async () => {

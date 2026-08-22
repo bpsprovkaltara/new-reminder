@@ -7,7 +7,7 @@ export type WhatsAppStatusDetail = {
   whatsapp: string
   reconnectAttempts: number
   adminPhone: string | null
-  pairing: {
+  pairing?: {
     enabled: boolean
     phone: string | null
     code: string | null
