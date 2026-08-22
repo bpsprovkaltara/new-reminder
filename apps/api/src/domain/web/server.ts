@@ -83,10 +83,29 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     if (req.body === undefined) req.body = {};
   });
 
-  app.addHook('onSend', async (_req, reply) => {
+  app.addHook('onSend', async (req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+    // API/health responses are pure JSON — deny-all CSP. The static SPA needs
+    // its own audited policy (script/style/font allowlist); until then it gets
+    // only the framing protection that is safe for any document.
+    const url = req.url.split('?')[0] ?? '';
+    const isApiOrHealth =
+      url.startsWith('/api/') ||
+      url === '/metrics' ||
+      url === '/livez' ||
+      url === '/readyz' ||
+      url === '/health';
+    reply.header(
+      'Content-Security-Policy',
+      isApiOrHealth
+        ? "default-src 'none'; frame-ancestors 'none'"
+        : "frame-ancestors 'none'",
+    );
+    if (env.WEB_COOKIE_SECURE) {
+      reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
   });
 
   app.addHook('onResponse', async (req, reply) => {
