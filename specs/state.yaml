@@ -1,0 +1,12 @@
+# bigpowers session state — managed by orchestrate-project / session-state skills.
+# Do not hand-edit during an active flow; use session-state or orchestrate-project.
+project: new-reminder
+phase: discover
+active_epic: null
+active_flow: null
+initialized: 2026-08-07T18:14:55Z
+git:
+  branch: feat/ds-45-adoption
+  hash: e8df1ca
+handoff: "bigpowers engine enabled. Run survey-context to orient, orchestrate-project to start a lifecycle."
+open_decisions: []

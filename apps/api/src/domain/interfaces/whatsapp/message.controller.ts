@@ -16,6 +16,7 @@ import {
 } from '../../infra/reachout-suppression';
 import { enqueueBroadcast } from '../../queues/notification-queue';
 import { env } from '../../config/env';
+import { redactInboundMessageLog } from '../../services/log-redaction.service';
 import type { IncomingMessage } from './incoming-message';
 
 export type { IncomingMessage } from './incoming-message';
@@ -1257,7 +1258,7 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   }
 
   logger.info(
-    { correlationId, from: msg.from, resolvedPhone, phone, body, interactive },
+    redactInboundMessageLog(correlationId, msg.from, resolvedPhone, phone, body, interactive !== null),
     '[Handler] Message received',
   );
 
