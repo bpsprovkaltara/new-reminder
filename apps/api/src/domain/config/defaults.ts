@@ -79,6 +79,8 @@ export const defaults = {
       '🏖 Sedang cuti: {on_leave}',
       '',
       '📈 {completion_summary}',
+      '',
+      '📬 Pengiriman: sent {sent} · gagal {failed} · kedaluwarsa {expired} · skip {skipped}',
     ].join('\n'),
   },
 } as const;

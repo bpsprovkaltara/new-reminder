@@ -292,7 +292,12 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
   const healthMinute = `${String(env.HEALTH_REPORT_HOUR).padStart(2, '0')}:${String(env.HEALTH_REPORT_MINUTE).padStart(2, '0')}`;
   if (currentMinute === healthMinute && lastHealthReportDate !== currentDate) {
     lastHealthReportDate = currentDate;
-    const stats = await db.getUserStatsForDate(currentDate);
+    const [stats, deliveryCounts] = await Promise.all([
+      db.getUserStatsForDate(currentDate),
+      db.countDeliveriesByDateStatus(currentDate),
+    ]);
+    const countFor = (status: string): number =>
+      deliveryCounts.find((c) => c.status === status)?.count ?? 0;
     const report = defaults.MESSAGES.DAILY_HEALTH_REPORT
       .replace('{date}', currentDate)
       .replace('{time}', getCurrentTime())
@@ -309,7 +314,11 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
         stats.completionSummary.length > 0
           ? stats.completionSummary.map((item) => `${item.title}: ${item.count}`).join(', ')
           : '-',
-      );
+      )
+      .replace('{sent}', String(countFor('SENT')))
+      .replace('{failed}', String(countFor('FAILED')))
+      .replace('{expired}', String(countFor('EXPIRED')))
+      .replace('{skipped}', String(countFor('SKIPPED')));
     if (env.REMINDER_ROLE === 'scheduler') {
       logger.info({ report }, '[Scheduler] Daily health report (scheduler role; not sent via WhatsApp)');
     } else {
