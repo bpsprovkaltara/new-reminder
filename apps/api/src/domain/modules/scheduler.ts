@@ -205,6 +205,12 @@ async function processDueAutoResends(): Promise<void> {
       continue;
     }
 
+    const onLeave = await db.getActiveLeaves(row.phone, row.date);
+    if (onLeave.length > 0) {
+      await db.removeAutoResendState(row.phone, row.date, reminderId);
+      continue;
+    }
+
     if (row.followupCount >= row.maxFollowups) {
       await db.removeAutoResendState(row.phone, row.date, reminderId);
       continue;

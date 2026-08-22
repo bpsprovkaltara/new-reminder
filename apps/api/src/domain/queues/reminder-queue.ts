@@ -161,6 +161,22 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   }
 
   // Followup path.
+  const followupOnLeave = await db.getActiveLeaves(payload.phone, payload.date);
+  if (followupOnLeave.length > 0) {
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'on_leave' }),
+    );
+    return;
+  }
+
+  const followupCompletion = await db.getReminderCompletion(payload.phone, payload.reminderId, payload.date);
+  if (followupCompletion) {
+    await touchDelivery(payload.deliveryId, (id) =>
+      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'already_completed' }),
+    );
+    return;
+  }
+
   if (await isReachOutBlocked(payload.phone)) {
     logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, '[Queue] Skipping followup reminder: phone is reachout-blocked (ack 463)');
     await touchDelivery(payload.deliveryId, (id) =>
