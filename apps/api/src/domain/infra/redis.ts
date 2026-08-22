@@ -2,6 +2,7 @@ import Redis from 'ioredis';
 import { env } from '../config/env';
 
 let shared: Redis | null = null;
+const duplicates = new Set<Redis>();
 
 export function getRedisConnection(): Redis {
   if (!shared) {
@@ -14,10 +15,26 @@ export function getRedisConnection(): Redis {
 }
 
 export function duplicateRedis(): Redis {
-  return getRedisConnection().duplicate();
+  const conn = getRedisConnection().duplicate();
+  duplicates.add(conn);
+  conn.once('close', () => {
+    duplicates.delete(conn);
+  });
+  return conn;
 }
 
 export async function closeRedis(): Promise<void> {
+  // Duplicated connections (BullMQ queues/workers, throttle, etc.) are owned by
+  // us even though BullMQ received them as pre-built instances — quit each one
+  // so shutdown and test runners do not hang on open sockets.
+  for (const conn of [...duplicates]) {
+    try {
+      await conn.quit();
+    } catch {
+      conn.disconnect();
+    }
+  }
+  duplicates.clear();
   if (shared) {
     await shared.quit();
     shared = null;

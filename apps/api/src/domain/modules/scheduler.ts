@@ -64,6 +64,14 @@ async function sendReminder(
 ): Promise<boolean> {
   const date = ctx?.date ?? getCurrentDate();
   const slotTime = ctx?.slotTime ?? getCurrentTime();
+  // Audit B1: dispatch-log dedup keyed identically to the BullMQ jobId
+  // (see reminder-queue.ts enqueueInitialReminder). Survives scheduler restarts
+  // where lastCheckedMinute resets and BullMQ may have already completed and
+  // removed the original job.
+  const safePhone = phone.replace(/:/g, '_');
+  const dispatchKey = `initial|${safePhone}|${reminder.id}|${date}`;
+  const isFirstDispatch = await db.markMessageDispatched(dispatchKey);
+  if (!isFirstDispatch) return false;
   let deliveryId: string | undefined;
   try {
     const row = await db.createReminderDeliveryQueued({
@@ -85,6 +93,10 @@ async function sendReminder(
     });
     return true;
   } catch (error) {
+    // Roll back the claim so the next tick can retry this delivery.
+    await db.releaseMessageDispatched(dispatchKey).catch((releaseErr) => {
+      logger.warn({ releaseErr, dispatchKey }, '[Scheduler] Failed to release dispatch claim');
+    });
     if (deliveryId) {
       try {
         await db.markReminderDeliveryFailedEnqueue(

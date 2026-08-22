@@ -24,6 +24,10 @@ export async function markMessageDispatched(idempotencyKey: string): Promise<boo
   return sentRepo.markDispatchedOnce(p(), idempotencyKey);
 }
 
+export async function releaseMessageDispatched(idempotencyKey: string): Promise<void> {
+  await sentRepo.releaseDispatched(p(), idempotencyKey);
+}
+
 export async function removeAutoResendState(phone: string, date: string, reminderId: string): Promise<void> {
   await autoResendRepo.removeAutoResend(p(), phone, date, reminderId);
 }
