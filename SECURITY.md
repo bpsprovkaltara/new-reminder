@@ -69,6 +69,15 @@ The Baileys auth directory (`BAILEYS_AUTH_DIR`, default `.baileys_auth`) contain
 
 **Web login** is rate-limited to `WEB_LOGIN_RATE_MAX` (default 20) requests per `WEB_LOGIN_RATE_TIME_WINDOW_MS` (default 60 000 ms) per IP, enforced by `@fastify/rate-limit`. In production, lower `WEB_LOGIN_RATE_MAX` to reduce brute-force risk (suggested: 5–10).
 
+### Known accepted risks (audit 2026-08-22)
+
+- **DNS rebinding pada webhook callback (residual)**: `assertPublicHttpUrl()` me-resolve dan memvalidasi DNS terpisah dari `fetch()` worker, sehingga ada jendela TOCTOU: host yang dikendalikan penyerang bisa mengembalikan IP publik saat validasi lalu IP privat saat koneksi. Mitigasi penuh butuh pinning IP tervalidasi ke socket (undici custom dispatcher) — diundur sebagai pengembangan terpisah. Operator dengan kebutuhan ketat sebaiknya mengunci egress worker.
+- **PII CSV incident**: dua file `database_pegawai*.csv` (nama + nomor HP pegawai) pernah ter-commit. Mereka telah di-untrack; jalankan `git filter-repo --invert-paths --path database_pegawai.csv --path database_pegawai_nomor_nama.csv --path graphify-out --path scratch --force` lalu force-push untuk membersihkan riwayat (lihat runbook), karena clone lama masih memuat datanya.
+
+### Security headers
+
+Respons API/health membawa CSP deny-all (`default-src 'none'; frame-ancestors 'none'`); seluruh respons (termasuk SPA) membawa `frame-ancestors 'none'`; HSTS dikirim saat mode secure (`NODE_ENV=production` atau `WEB_COOKIE_SECURE=true`). CSP penuh untuk aset SPA (script/style/font allowlist) masih berupa tindak lanjut terpisah — jangan memasang CSP ketat global tanpa audit aset dashboard.
+
 **Outbound throttle** enforces a per-phone delay (`THROTTLE_MIN_MS` + random jitter) stored in Redis. This prevents the bot from sending messages too rapidly to a single number and triggering WhatsApp anti-spam measures.
 
 ### Logging redaction

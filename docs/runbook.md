@@ -227,6 +227,34 @@ Contact: **[izzudin609@gmail.com](mailto:izzudin609@gmail.com)**
 
 ---
 
+## Purge PII dari git history (CSV pegawai)
+
+File `database_pegawai*.csv` (nama + nomor HP) pernah ter-commit dan kini di-untrack. Karena clone lama tetap memuat datanya, riwayat harus ditulis ulang. **Destruktif**: membatalkan semua clone existing; koordinasikan dengan seluruh kolaborator dan jalankan saat window tenang.
+
+1. Backup: `git clone --mirror . ../new-reminder-backup.git`
+2. Pastikan working tree bersih; jalankan:
+   ```bash
+   pip install git-filter-repo
+   git filter-repo --invert-paths \
+     --path database_pegawai.csv \
+     --path database_pegawai_nomor_nama.csv \
+     --path graphify-out \
+     --path scratch --force
+   ```
+3. `git push --force --all && git push --force --tags`
+4. Umumkan ke kolaborator: re-clone, atau `git fetch && git reset --hard origin/main`.
+5. Import data pegawai berikutnya tetap bisa dari file lokal: `pnpm users:import -- /path/lokal/database_pegawai.csv` (path tidak boleh di-commit lagi; sudah ter-ignore).
+
+## Scheduler leader lock
+
+Sejak remediasi audit 2026-08-22, setiap tick scheduler mengambil/me-renew lock Redis `reminder:scheduler:leader:*` (TTL 90s, direnew tiap tick, dirilis saat shutdown). Replika kedua role `scheduler` akan idle (hanya memajukan bookkeeping menit) alih-alih double-dispatch reminder/health report. Jika scheduler terlihat "tidak jalan" padahal proses hidup:
+
+1. Cek pemegang lock: `redis-cli GET reminder:scheduler:leader:default` (nilai = owner id proses), `PTTL` untuk sisa TTL.
+2. Lock basi dari proses mati otomatis kedaluwarsa dalam ≤90 detik — tunggu sebelum restart manual.
+3. Jangan hapus lock secara manual kecuali yakin tidak ada scheduler lain yang hidup.
+
+---
+
 ## Scheduled maintenance checklist
 
 Perform monthly, or before any major deployment or schema change.

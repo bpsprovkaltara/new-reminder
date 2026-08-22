@@ -8,6 +8,30 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Security
+
+- **Audit remediation 2026-08-22** (lihat `docs/2026-08-22-audit-remediation.md`):
+  - `/metrics` kini fail-closed: tanpa `HEALTH_TOKEN`, endpoint mengembalikan 401 (sebelumnya terbuka). `/livez` dan `/readyz` tetap terbuka untuk probe orchestrator.
+  - Guard SSRF callback URL dijalankan penuh juga saat request diterima (bukan hanya di worker): loopback/IP privat/link-local/metadata/DNS gagal ditolak `400 unsafe_callback_url`.
+  - Body pesan masuk WhatsApp tidak lagi dicatat di log handler; hanya metadata ber-redaksi (`phoneMasked`, `bodyLength`).
+  - Header keamanan baseline: CSP `default-src 'none'` untuk respons API/health, `frame-ancestors 'none'` global, HSTS saat mode secure.
+  - CSV data pegawai (PII) di-untrack dari git; import tetap bisa via `pnpm users:import -- <path-lokal>`.
+
+### Changed
+
+- **Breaking config**: `WEB_JWT_REFRESH_SECRET` dihapus — refresh token memang opaque random bytes ber-hash SHA-256 (bukan JWT), jadi secret ini tidak pernah dipakai. Hapus variabel dari `.env`; yang wajib hanya `WEB_JWT_ACCESS_SECRET`.
+- `WEB_TRUST_PROXY` default kini `true` (rate limit menekan IP klien asli di balik reverse proxy). Set `false` eksplisit hanya bila aplikasi diekspos langsung tanpa proxy.
+- `.env.example`: `WEB_COOKIE_SECURE=false` diganti kosong agar ikut default aman kode (secure otomatis saat `NODE_ENV=production`).
+- Scheduler kini memakai leader lock Redis (`reminder:scheduler:leader:*`): replika kedua role `scheduler` idle alih-alih double-dispatch. Lock TTL 90s, direnew per tick; release saat shutdown.
+- Dedup initial reminder kini berlapis: dispatch log `SentMessageLog` (kunci identik jobId BullMQ) + partial unique index DB `(phone, date, reminder_id) WHERE kind='INITIAL' AND slot_time<>'test'` (migrasi `20260822120000`). Test-send ad-hoc (`slot_time='test'`) tetap bebas dikirim berulang.
+- Job antrean yang habis retry di luar jendela SLA kini berstatus `EXPIRED` (`skipReason=sla_expired`), bukan `FAILED` — konsisten dengan kontrak "tidak ada kirim telat".
+- Alert kegagalan ke admin WhatsApp kini melewati throttle per-nomor yang sama seperti traffic outbound biasa.
+
+### Added
+
+- Test integrasi worker `reminder-outbound` dan `notification-outbound`: SLA EXPIRED, skip suppression/cuti/completion, transisi SENT, penjadwalan follow-up Fibonacci, konsumsi sekali mapping msgId 463.
+- Seam test: override transport WhatsApp (`wa._test.setSendMessageOverride`) dan akses langsung prosesor antrean via `_test`.
+
 ### Changed
 
 - **Dashboard routing diganti ke TanStack Router file-based**: hand-rolled `window.location` router di `DashboardApp.tsx` dihapus; tiap view jadi satu file route di `apps/web/src/routes` (contoh `_authenticated.deliveries.tsx`). Layout `_authenticated` (pathless) menjalankan guard auth via `beforeLoad` (`/api/v1/auth/me`, redirect ke `/login`) + guard admin untuk `/audit` dan `/settings`; `AuthenticatedShell` jadi komponen layout. URL tetap kompatibel (`/reminder/$id`, `/team/$id`, filter deliveries kini query param URL via zod `validateSearch`). Path tak dikenal memunculkan 404 terstyled dari splat `_authenticated/$`. `pnpm --filter web exec tsr generate` meregenerasi `routeTree.gen.ts`.
