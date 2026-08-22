@@ -3,6 +3,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { duplicateRedis } from '../infra/redis';
 import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
 import { isReachOutBlocked } from '../infra/reachout-suppression';
+import { tryAcquireFailureAlertCooldown } from '../infra/failure-alert-cooldown';
 import { env } from '../config/env';
 import { defaults } from '../config/defaults';
 import {
@@ -240,6 +241,33 @@ export function getReminderQueue(): Queue<ReminderJobPayload> {
   return queueInstance;
 }
 
+async function notifyAdminDeliveryFailure(
+  job: Job<ReminderJobPayload> | undefined,
+  err: unknown,
+): Promise<void> {
+  if (!wa.getIsReady()) return;
+  const acquired = await tryAcquireFailureAlertCooldown(env.FAILURE_ALERT_COOLDOWN_MS);
+  if (!acquired) return;
+
+  const admins = await db.getAllAdmins();
+  const targets = new Set<string>();
+  if (defaults.PRIMARY_ADMIN) targets.add(defaults.PRIMARY_ADMIN);
+  for (const admin of admins) {
+    if (admin.phone) targets.add(admin.phone);
+  }
+  if (targets.size === 0) return;
+
+  const message = err instanceof Error ? err.message : String(err);
+  const text = [
+    '⚠️ *Pengiriman reminder gagal*',
+    `Job: ${job?.id ?? '-'}`,
+    `Error: ${message}`,
+  ].join('\n');
+  for (const to of targets) {
+    await wa.sendMessage(to, text);
+  }
+}
+
 export function startReminderWorker(): Worker<ReminderJobPayload> {
   if (workerInstance) return workerInstance;
   workerInstance = new Worker<ReminderJobPayload>(
@@ -261,6 +289,9 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
         logger.warn({ e, deliveryId }, '[Queue] markReminderDeliveryFailedIfStillQueued failed');
       });
     }
+    void notifyAdminDeliveryFailure(job, err).catch((e: unknown) => {
+      logger.warn({ e, jobId: job?.id }, '[Queue] notifyAdminDeliveryFailure failed');
+    });
   });
   return workerInstance;
 }

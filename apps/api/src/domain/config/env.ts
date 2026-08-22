@@ -82,6 +82,11 @@ export const env = {
     process.env.REACHOUT_BLOCK_TTL_MS,
     24 * 60 * 60 * 1000,
   ),
+  /** Cooldown (ms) between WhatsApp alerts to admins for delivery failures. Default 10 min. */
+  FAILURE_ALERT_COOLDOWN_MS: toInt(
+    process.env.FAILURE_ALERT_COOLDOWN_MS,
+    600_000,
+  ),
   /** --- Blast / broadcast anti-ban settings --- */
   /** Hard cap on the number of recipients per #broadcast invocation. */
   BLAST_MAX_RECIPIENTS: toInt(process.env.BLAST_MAX_RECIPIENTS, 100),
