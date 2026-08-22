@@ -458,3 +458,8 @@ export async function enqueueBroadcast(params: {
   }
   return { enqueued: notificationIds.length, notificationIds };
 }
+
+/** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */
+export const _test = {
+  processNotificationJob,
+};

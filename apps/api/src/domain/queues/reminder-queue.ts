@@ -424,3 +424,8 @@ export async function enqueueFollowupReminder(params: {
   const jobId = params.idempotencyKey.replace(/:/g, '_');
   await getReminderQueue().add('send', payload, { jobId });
 }
+
+/** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */
+export const _test = {
+  processReminderJob,
+};
