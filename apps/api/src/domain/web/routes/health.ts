@@ -21,9 +21,11 @@ async function requireHealthToken(
   req: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply | undefined> {
-  // ponytail: open when HEALTH_TOKEN is unset, so dev/compose without the var keeps working.
-  if (!env.HEALTH_TOKEN) return;
-  if (!hasValidHealthToken(req)) {
+  // Fail-closed: without a configured HEALTH_TOKEN, /metrics must not leak
+  // operational metadata — it returns 401 instead of staying open. The empty
+  // env check also blocks the degenerate `Authorization: Bearer ` match where
+  // both sides are zero-length.
+  if (!env.HEALTH_TOKEN || !hasValidHealthToken(req)) {
     reply.code(401).send({ error: 'unauthorized' });
     // Async hooks must return the reply to short-circuit; otherwise the route
     // handler still runs and overwrites this 401 with the metrics payload.
