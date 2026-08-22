@@ -93,6 +93,17 @@ async function sendReminder(
     });
     return true;
   } catch (error) {
+    // Partial unique index backstop (migration 20260822120000): a duplicate
+    // scheduled initial already exists — treat as already dispatched, not failed.
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: string }).code === 'P2002'
+    ) {
+      logger.warn({ phone, reminderId: reminder.id, date }, '[Scheduler] Duplicate scheduled initial blocked by unique index');
+      return false;
+    }
     // Roll back the claim so the next tick can retry this delivery.
     await db.releaseMessageDispatched(dispatchKey).catch((releaseErr) => {
       logger.warn({ releaseErr, dispatchKey }, '[Scheduler] Failed to release dispatch claim');

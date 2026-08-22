@@ -50,6 +50,11 @@ model User {
 }
 
 model ReminderDelivery {
+  // NOTE: a partial unique index not expressible in Prisma is applied via
+  // migration 20260822120000_reminder_delivery_unique_scheduled:
+  //   UNIQUE (phone, date, reminder_id) WHERE kind = 'INITIAL' AND slot_time <> 'test'
+  // It backstops the SentMessageLog dispatch dedup for scheduler-driven rows;
+  // ad-hoc test sends (slot_time = 'test') remain exempt.
   id          String                 @id @default(cuid())
   phone       String                 @map("phone")
   date        String                 @map("date")
