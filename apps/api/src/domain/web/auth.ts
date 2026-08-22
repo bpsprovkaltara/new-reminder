@@ -20,13 +20,10 @@ export function hashToken(raw: string): string {
 }
 
 export function assertWebSecrets(): void {
-  if (
-    env.WEB_JWT_ACCESS_SECRET.trim().length < 32 ||
-    env.WEB_JWT_REFRESH_SECRET.trim().length < 32
-  ) {
-    throw new Error(
-      'WEB_JWT_ACCESS_SECRET and WEB_JWT_REFRESH_SECRET must each be at least 32 characters',
-    );
+  // Refresh tokens are opaque random bytes stored as SHA-256 hashes (not JWTs),
+  // so only the access-token signing secret is required here.
+  if (env.WEB_JWT_ACCESS_SECRET.trim().length < 32) {
+    throw new Error('WEB_JWT_ACCESS_SECRET must be at least 32 characters');
   }
 }
 

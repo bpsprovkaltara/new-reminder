@@ -100,7 +100,6 @@ export const env = {
   })(),
   /** JWT + dashboard (required when REMINDER_ROLE=web) */
   WEB_JWT_ACCESS_SECRET: process.env.WEB_JWT_ACCESS_SECRET ?? '',
-  WEB_JWT_REFRESH_SECRET: process.env.WEB_JWT_REFRESH_SECRET ?? '',
   WEB_ACCESS_TOKEN_TTL_SECONDS: toInt(
     process.env.WEB_ACCESS_TOKEN_TTL_SECONDS,
     900,
@@ -114,7 +113,8 @@ export const env = {
     process.env.WEB_COOKIE_SECURE,
     process.env.NODE_ENV === 'production',
   ),
-  WEB_TRUST_PROXY: toBool(process.env.WEB_TRUST_PROXY, false),
+  /** Trust X-Forwarded-* from the reverse proxy so rate limiting keys on the real client IP. Set false only when exposing the app directly. */
+  WEB_TRUST_PROXY: toBool(process.env.WEB_TRUST_PROXY, true),
   WEB_LOGIN_RATE_MAX: toInt(process.env.WEB_LOGIN_RATE_MAX, 20),
   WEB_LOGIN_RATE_TIME_WINDOW_MS: toInt(
     process.env.WEB_LOGIN_RATE_TIME_WINDOW_MS,

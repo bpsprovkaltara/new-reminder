@@ -45,7 +45,7 @@ Edit `.env` dan isi minimal:
 | `HEALTH_TOKEN` | Token untuk mengamankan endpoint health di produksi |
 | `DATABASE_URL` | `postgresql://new_reminder:reminder@postgres:5432/new_reminder` (host `postgres` = shared di Docker) |
 | `REDIS_URL` | `redis://:<password>@redis:6379/2` — password sama dengan `storage/redis/.env`; DB index `2` khusus app ini |
-| `WEB_JWT_ACCESS_SECRET` / `WEB_JWT_REFRESH_SECRET` | **Wajib** jika menjalankan `reminder-web` — masing-masing ≥32 karakter |
+| `WEB_JWT_ACCESS_SECRET` | **Wajib** jika menjalankan `reminder-web` — ≥32 karakter |
 | `WEB_TRUST_PROXY` | `true` di compose untuk web (reverse proxy) |
 
 Variabel `REMINDER_ROLE` sudah diset per service di compose (`scheduler` / `worker` / `web`); tidak perlu di `.env`.

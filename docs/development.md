@@ -59,7 +59,7 @@ pnpm start:worker
 pnpm start:web
 ```
 
-The web role requires `WEB_JWT_ACCESS_SECRET` and `WEB_JWT_REFRESH_SECRET` to be set. Create the first admin before starting:
+The web role requires `WEB_JWT_ACCESS_SECRET` to be set. Create the first admin before starting:
 
 ```bash
 pnpm web:bootstrap-admin -- admin@example.com 'Password123!'

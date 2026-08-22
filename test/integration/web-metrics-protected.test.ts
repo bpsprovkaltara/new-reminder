@@ -21,7 +21,6 @@ before(async () => {
   process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
   process.env.REDIS_URL ??= 'redis://localhost:6379';
   process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
-  process.env.WEB_JWT_REFRESH_SECRET ??= 'y'.repeat(32);
   process.env.HEALTH_TOKEN = HEALTH_TOKEN;
 
   const [{ buildWebApp }, redis] = await Promise.all([

@@ -233,7 +233,7 @@ Perform monthly, or before any major deployment or schema change.
 
 - Review `reminder_deliveries` table size — archive rows older than 90 days if the table is large
 - Review `admin_audit_logs` for unexpected admin or API key actions
-- Rotate `WEB_JWT_ACCESS_SECRET` and `WEB_JWT_REFRESH_SECRET` — update `.env`, restart web role (all active sessions are invalidated)
+- Rotate `WEB_JWT_ACCESS_SECRET` — update `.env`, restart web role (all active sessions are invalidated)
 - Rotate `HEALTH_TOKEN` — update `.env` and any monitoring scrape configuration
 - Revoke unused API keys via `POST /api/v1/api-keys/:id/revoke`
 - Verify holiday data is current:

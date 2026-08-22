@@ -40,7 +40,6 @@ DATABASE_URL=postgresql://reminder:strongpassword@postgres:5432/reminder
 REDIS_URL=redis://redis:6379
 PRIMARY_ADMIN=62812xxxxxxxx
 WEB_JWT_ACCESS_SECRET=<output of: openssl rand -base64 48>
-WEB_JWT_REFRESH_SECRET=<output of: openssl rand -base64 48>
 WEB_COOKIE_SECURE=true
 WEB_TRUST_PROXY=true
 HEALTH_TOKEN=<output of: openssl rand -hex 32>
@@ -99,7 +98,6 @@ docker compose exec reminder-web \
 
 - `REMINDER_ROLE=web`
 - `WEB_JWT_ACCESS_SECRET` (≥32 chars)
-- `WEB_JWT_REFRESH_SECRET` (≥32 chars, different from access secret)
 - `WEB_COOKIE_SECURE=true`
 - `WEB_TRUST_PROXY=true` (when behind nginx/Caddy)
 - `WEB_LOGIN_RATE_MAX` (suggest 5–10 in production)

@@ -140,7 +140,6 @@ openssl rand -base64 48
 
 ```env
 WEB_JWT_ACCESS_SECRET=<secret-1>
-WEB_JWT_REFRESH_SECRET=<secret-2>
 ```
 
 ```bash
@@ -160,7 +159,7 @@ npm run dev:stack
 ```bash
 cp .env.example .env
 # Isi DATABASE_URL, REDIS_URL, PRIMARY_ADMIN,
-# WEB_JWT_ACCESS_SECRET, WEB_JWT_REFRESH_SECRET
+# WEB_JWT_ACCESS_SECRET
 docker compose up -d --build
 ```
 
@@ -339,12 +338,11 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | Variabel | Wajib | Default | Keterangan |
 |---|---|---|---|
 | `WEB_JWT_ACCESS_SECRET` | **ya** (peran web) | — | Secret JWT access; ≥32 karakter di produksi |
-| `WEB_JWT_REFRESH_SECRET` | **ya** (peran web) | — | Secret JWT refresh; ≥32 karakter dan **berbeda** dari access |
 | `WEB_ACCESS_TOKEN_TTL_SECONDS` | | `900` | TTL access token (15 menit) |
 | `WEB_REFRESH_TOKEN_TTL_SECONDS` | | `604800` | TTL refresh token (7 hari) |
 | `WEB_DASHBOARD_STATIC_DIR` | | `apps/web/.output/public` | Path absolut SPA hasil build |
-| `WEB_COOKIE_SECURE` | | `false` | Setel `true` di produksi (HTTPS) |
-| `WEB_TRUST_PROXY` | | `false` | Setel `true` bila di belakang reverse proxy |
+| `WEB_COOKIE_SECURE` | | ikut `NODE_ENV` | Otomatis `true` saat NODE_ENV=production (HTTPS) |
+| `WEB_TRUST_PROXY` | | `true` | Hormati X-Forwarded-* dari reverse proxy agar rate limit menekan IP klien asli; set `false` bila diekspos langsung |
 | `WEB_LOGIN_RATE_MAX` | | `20` | Maksimum percobaan login per IP per jendela |
 | `WEB_LOGIN_RATE_TIME_WINDOW_MS` | | `60000` | Jendela rate limit login (ms) |
 | `SENTRY_DSN_WEB` | | — | DSN Sentry untuk proses peran web |

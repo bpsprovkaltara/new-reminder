@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
 process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
 process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
-process.env.WEB_JWT_REFRESH_SECRET = process.env.WEB_JWT_REFRESH_SECRET ?? 'y'.repeat(32);
 
 import { getPrisma } from '../../src/infra/prisma';
 import { _test as scheduler } from '../../src/modules/scheduler';
