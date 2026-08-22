@@ -27,3 +27,7 @@ export async function markMessageDispatched(idempotencyKey: string): Promise<boo
 export async function removeAutoResendState(phone: string, date: string, reminderId: string): Promise<void> {
   await autoResendRepo.removeAutoResend(p(), phone, date, reminderId);
 }
+
+export async function clearAutoResendForPeriod(phone: string, startDate: string, endDate: string): Promise<void> {
+  await autoResendRepo.clearForPeriod(p(), phone, startDate, endDate);
+}

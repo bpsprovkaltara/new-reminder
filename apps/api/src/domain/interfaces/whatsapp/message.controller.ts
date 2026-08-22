@@ -4,7 +4,11 @@ import { getCurrentDate, getCurrentTime } from '../../config/time';
 import { logHandler as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import { extractBody, getInteractivePayload } from '../../utils/messageBody';
-import { sendReminder, stopAutoResend } from '../../modules/scheduler';
+import {
+  clearAutoResendForPeriod,
+  sendReminder,
+  stopAutoResend,
+} from '../../modules/scheduler';
 import { baileysMessaging } from '../../adapters/messaging/baileys.adapter';
 import {
   clearReachOut,
@@ -456,7 +460,7 @@ async function handleLeaveApproval(
     return;
   }
   if (action === 'leave_no') {
-    await db.setLeaveStatus(leaveId, 'cancelled');
+    await db.setLeaveStatus(leaveId, 'rejected');
     await baileysMessaging.sendText(
       row.phone,
       `❌ *Izin ditolak* oleh admin.\n📆 Periode: ${row.startDate} s/d ${row.endDate}`,
@@ -465,8 +469,7 @@ async function handleLeaveApproval(
     return;
   }
   await db.setLeaveStatus(leaveId, 'approved');
-  await stopAutoResend(row.phone, 'absen_pagi', row.startDate);
-  await stopAutoResend(row.phone, 'absen_sore', row.startDate);
+  await clearAutoResendForPeriod(row.phone, row.startDate, row.endDate);
   await baileysMessaging.sendText(
     row.phone,
     `✅ *Izin disetujui* oleh admin.\n📆 Periode: *${row.startDate}* s/d *${row.endDate}*\n_Reminder dinonaktifkan selama periode izin._`,
@@ -492,6 +495,7 @@ async function cmdIzin(
       approved: '✅',
       pending: '⏳',
       cancelled: '❌',
+      rejected: '❌',
     };
     const lines = ['📝 *Riwayat Izin*', '─────────────────────'];
     leaves.slice(0, 10).forEach((leave, idx) => {
@@ -1300,14 +1304,14 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   }
 
   const user = await db.getUser(phone);
-  if (interactive && /^(leave_ok|leave_no)_\d+$/.test(interactive)) {
-    const match = /^(leave_ok|leave_no)_(\d+)$/.exec(interactive);
-    if (match) {
-      const action = match[1] as 'leave_ok' | 'leave_no';
-      const leaveId = Number.parseInt(match[2], 10);
-      await handleLeaveApproval(msg, phone, action, leaveId);
-      return;
-    }
+  const leaveActionMatch = /^(leave_ok|leave_no)_(\d+)$/.exec(
+    interactive ?? body,
+  );
+  if (leaveActionMatch) {
+    const action = leaveActionMatch[1] as 'leave_ok' | 'leave_no';
+    const leaveId = Number.parseInt(leaveActionMatch[2], 10);
+    await handleLeaveApproval(msg, phone, action, leaveId);
+    return;
   }
 
   if (!user) {

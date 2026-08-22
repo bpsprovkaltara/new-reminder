@@ -388,6 +388,10 @@ export async function stopAutoResend(phone: string, reminderId: string, date: st
   await db.removeAutoResendState(phone, date, reminderId);
 }
 
+export async function clearAutoResendForPeriod(phone: string, startDate: string, endDate: string): Promise<void> {
+  await db.clearAutoResendForPeriod(phone, startDate, endDate);
+}
+
 export { sendReminder };
 
 export const _test = {
