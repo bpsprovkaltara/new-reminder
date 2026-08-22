@@ -16,6 +16,7 @@ import { wa } from './whatsapp';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
 import { buildFollowupMessage } from '../services/followup-message.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
+import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
 
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
@@ -365,6 +366,12 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
 }
 
 async function tickScheduler(): Promise<void> {
+  // Audit B2: follower replicas stay idle (only advancing minute bookkeeping)
+  // so a second scheduler cannot double-dispatch deliveries or reports.
+  if (!(await acquireOrRenewSchedulerLock())) {
+    lastCheckedMinute = getCurrentTime();
+    return;
+  }
   const tickTimer = metrics.schedulerTickDuration.startTimer();
   const startedAt = Date.now();
   const currentMinute = getCurrentTime();
@@ -403,6 +410,9 @@ export function stopScheduler(): void {
   schedulerRunning = false;
   if (timer) clearInterval(timer);
   timer = null;
+  void releaseSchedulerLock().catch((error: unknown) => {
+    logger.warn({ error }, '[Scheduler] Failed to release leader lock');
+  });
   logger.info({ date: getCurrentDate() }, '[Scheduler] Stopped');
 }
 
