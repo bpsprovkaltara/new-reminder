@@ -5,7 +5,7 @@ import type { NotificationStatus } from '@prisma/client';
 import { env } from '../../config/env';
 import * as db from '../../db/database';
 import { enqueueNotification } from '../../queues/notification-queue';
-import { isValidCallbackUrl } from '../../services/notification-webhook.service';
+import { assertPublicHttpUrl, isValidCallbackUrl } from '../../services/notification-webhook.service';
 import { normalizePhone } from '../../services/user-import.service';
 import { mapNotificationOut } from '../mappers';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
@@ -94,6 +94,17 @@ export async function registerNotificationsRoutes(
           if (callbackUrlRaw && !isValidCallbackUrl(callbackUrlRaw)) {
             reply.code(400).send({ error: 'invalid_callback_url' });
             return;
+          }
+          if (callbackUrlRaw) {
+            // Audit A3: full SSRF guard at request time (loopback/private/
+            // metadata/DNS), not only inside the webhook worker. The worker
+            // re-checks because DNS can change between accept and send.
+            try {
+              await assertPublicHttpUrl(callbackUrlRaw, env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS);
+            } catch {
+              reply.code(400).send({ error: 'unsafe_callback_url' });
+              return;
+            }
           }
           const row = await db.createNotificationQueued({
             phone,

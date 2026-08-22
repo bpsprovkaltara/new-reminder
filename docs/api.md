@@ -945,7 +945,9 @@ Enqueue a notification.
 }
 ```
 
-**Errors:** `400 phone_message_required`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`; `503 enqueue_failed`
+**Errors:** `400 phone_message_required`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`
+
+`unsafe_callback_url`: callbackUrl menunjuk loopback/IP privat/link-local/metadata, gagal resolve DNS, atau memakai kredensial embedded — ditolak saat request (guard SSRF dijalankan ulang di worker sebelum pengiriman).
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/notifications \
