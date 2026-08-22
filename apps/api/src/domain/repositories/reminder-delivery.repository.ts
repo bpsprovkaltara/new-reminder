@@ -82,6 +82,17 @@ export async function markFailedIfStillQueued(
   });
 }
 
+/** Audit B5: jobs that exhausted retries past their SLA window end EXPIRED, not FAILED. */
+export async function markExpiredIfStillQueued(
+  prisma: PrismaClient,
+  id: string,
+): Promise<void> {
+  await prisma.reminderDelivery.updateMany({
+    where: { id, status: 'QUEUED' },
+    data: { status: 'EXPIRED', skipReason: 'sla_expired' },
+  });
+}
+
 export type ListDeliveriesFilter = {
   date?: string;
   dateFrom?: string;

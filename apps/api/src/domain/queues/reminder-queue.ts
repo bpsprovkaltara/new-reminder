@@ -224,9 +224,8 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
 }
 
 function addMinutesIso(iso: string, minutes: number): string {
-  const d = new Date(iso);
-  d.setMinutes(d.getMinutes() + minutes);
-  return d.toISOString();
+  // Immutable update (audit C3): never mutate the parsed input date.
+  return new Date(new Date(iso).getTime() + minutes * 60_000).toISOString();
 }
 
 let workerInstance: Worker<ReminderJobPayload> | null = null;
@@ -263,9 +262,28 @@ async function notifyAdminDeliveryFailure(
     `Job: ${job?.id ?? '-'}`,
     `Error: ${message}`,
   ].join('\n');
+  // Audit C4: admin alerts go through the same per-number throttle as normal
+  // outbound traffic so an alert burst cannot look like blasting to WhatsApp.
   for (const to of targets) {
+    await throttleSend(to);
     await wa.sendMessage(to, text);
   }
+}
+
+/**
+ * Audit B5: when BullMQ exhausts retries, jobs already past their SLA window
+ * end EXPIRED (never sent late) instead of FAILED.
+ */
+export async function markDeliveryTerminalOnRetryExhaustion(
+  deliveryId: string,
+  expiresAtMs: number | undefined,
+  message: string,
+): Promise<void> {
+  if (expiresAtMs !== undefined && Date.now() > expiresAtMs) {
+    await db.markReminderDeliveryExpiredIfStillQueued(deliveryId);
+    return;
+  }
+  await db.markReminderDeliveryFailedIfStillQueued(deliveryId, message);
 }
 
 export function startReminderWorker(): Worker<ReminderJobPayload> {
@@ -285,8 +303,8 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
     const deliveryId = job?.data?.deliveryId;
     if (deliveryId) {
       const msg = err instanceof Error ? err.message : String(err);
-      void db.markReminderDeliveryFailedIfStillQueued(deliveryId, msg).catch((e: unknown) => {
-        logger.warn({ e, deliveryId }, '[Queue] markReminderDeliveryFailedIfStillQueued failed');
+      void markDeliveryTerminalOnRetryExhaustion(deliveryId, job?.data?.expiresAtMs, msg).catch((e: unknown) => {
+        logger.warn({ e, deliveryId }, '[Queue] terminal status update failed');
       });
     }
     void notifyAdminDeliveryFailure(job, err).catch((e: unknown) => {

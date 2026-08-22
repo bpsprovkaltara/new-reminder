@@ -21,6 +21,10 @@ export async function markReminderDeliveryFailedIfStillQueued(id: string, messag
   await reminderDeliveryRepo.markFailedIfStillQueued(p(), id, message);
 }
 
+export async function markReminderDeliveryExpiredIfStillQueued(id: string) {
+  await reminderDeliveryRepo.markExpiredIfStillQueued(p(), id);
+}
+
 export async function listDeliveriesPaged(
   filter: reminderDeliveryRepo.ListDeliveriesFilter,
   take: number,
