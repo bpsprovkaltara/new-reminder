@@ -136,15 +136,39 @@ Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `pnpm test
 
 ## Workflow lintas-agent
 
-- Baca `../WORKFLOW.md` sebelum memulai perubahan.
-- Untuk detail mode/scope dan quality gate, buka `../PLAYBOOKS.md` bila relevan.
-- Saat bekerja melalui Pi dengan extension `bigpowers` aktif dan task berskala
-  kompleks/lifecycle-driven, gunakan lifecycle bigpowers yang berlaku untuk
-  proyek ini.
-- Saat bekerja melalui Claude Code, atau bila `bigpowers` tidak tersedia pada
-  runtime Pi, ikuti workflow generic workspace. Jangan menganggap capability
-  extension tersedia tanpa memeriksa runtime aktif.
+- Baca `../../WORKFLOW.md` sebelum memulai perubahan.
+- Untuk detail mode/scope dan quality gate, buka `../../PLAYBOOKS.md` bila relevan.
+- Berlaku sama di Claude Code dan OpenCode — keduanya membaca file ini dan
+  skill di `.claude/skills/`. Jangan menganggap capability tool tersedia tanpa
+  memeriksa runtime aktif.
+- OpenCode tidak memuat `../../WORKFLOW.md` otomatis; baca sendiri saat memulai.
 
 ## Rujukan
 
 `docs/architecture.md`, `docs/technical-architecture.md`, `docs/api.md`, `docs/database.md`, `docs/runbook.md`, `docs/deployment.md`, `docs/docker-deployment.md`, `docs/notification-integration-guide.md`, `docs/data-migration.md`, `docs/decisions/`.
+
+<!-- SKILL-ROUTING:START -->
+## Skills
+
+Skill khusus repo ini ada di `.claude/skills/` dan otomatis terbaca Claude Code
+maupun OpenCode saat sesi dibuka dari root repo ini. Skill metodologi (Superpowers,
+`documentation-lookup`, dll.) global — tidak diulang di sini.
+
+| Skill | Kondisi Pemicu (Trigger) |
+|---|---|
+| `api-design` | Buka saat merancang atau memperbarui kontrak REST endpoint `/api/v1/` baru |
+| `backend-patterns` | Buka sebelum merancang queue/worker BullMQ, flow rekonsiliasi, caching Redis, atau arsitektur modular backend |
+| `fastify-best-practices` | Buka saat membuat/mengubah plugin Fastify, hook siklus request, schema validation, atau error handler |
+| `prisma-cli` | Buka sebelum menjalankan command migrasi, seeding, db push, atau generate Prisma |
+| `prisma-client-api` | Buka sebelum menulis query Prisma apa pun yang menyentuh relasi, `$transaction`, atau tipe hasil — jangan menjawab dari ingatan |
+
+### Skill di subfolder
+
+Baru aktif kalau sesi dibuka **dari folder itu**, bukan dari root repo.
+Sesi di subfolder tetap ikut melihat skill root — Claude Code dan OpenCode
+menelusuri ke atas sampai root repo, jadi daftarnya bertambah, bukan berganti:
+
+| Folder | Skill tambahan | Kondisi Pemicu (Trigger) |
+|---|---|---|
+| `apps/web/` | `impeccable`, `tanstack-query`, `vercel-composition-patterns`, `vercel-react-best-practices` | Buka saat menggarap UI SPA Vite/TanStack Start dashboard admin, server state, dan visual |
+<!-- SKILL-ROUTING:END -->

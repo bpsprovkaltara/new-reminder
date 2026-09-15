@@ -222,6 +222,10 @@ erDiagram
 | `admin_refresh_tokens`     | `AdminRefreshToken`      | Refresh token records supporting family-based rotation and replay detection. `token_hash` is SHA-256 of the issued token.                                                                       |
 | `api_keys`                 | `ApiKey`                 | API key records. `key_hash` is SHA-256 of the full `nrk_<base64url>` key. `key_prefix` enables fast pre-filter before hash comparison.                                                          |
 | `admin_audit_logs`         | `AdminAuditLog`          | Immutable audit trail for all admin and API key actions. `metadata` stores action-specific context as JSON.                                                                                     |
+| `teams`                    | `Team`                   | Work teams (migrasi `work_teams`). `reminders` per tim; anggota lewat `team_members`.                                                                                                            |
+| `team_members`             | `TeamMember`             | Anggota tim: composite PK `(team_id, phone)`, cascade ke user ber-PK `phone`.                                                                                                                    |
+| `notifications`            | `Notification`           | Pesan WhatsApp ad-hoc: `status` (`QUEUED/SENT/FAILED`), BullMQ `bull_job_id`, `last_error`, callback URL + status/attempts, idempotency per-principal `uq_notifications_actor_idem`.             |
+| `whatsapp_auth_state`      | `WhatsappAuthState`      | Sesi Baileys disimpan di Postgres (migrasi `whatsapp_auth_state`) — composite PK `(session_id, key)`, `data` TEXT. Menggantikan auth-dir berbasis file; sesi selamat antar deploy.                |
 
 
 ## Indexing strategy
@@ -294,4 +298,4 @@ Run after pulling changes that include schema modifications, and after every `mi
 
 ### Migration notes
 
-See `[docs/data-migration.md](data-migration.md)` for notes on specific migration steps, data backfills, and breaking schema changes.
+See [migrations.md](migrations.md) for notes on specific migration steps, data backfills, and breaking schema changes.

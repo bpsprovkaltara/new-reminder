@@ -44,7 +44,7 @@ layanan multi-peran yang dapat diskalakan horizontal.
 | `@sentry/node` ^10.50.0 | Pelacakan error (opsional) |
 | `typescript` ^5.8.3 | Kompilasi |
 
-**Runtime:** Node.js 22 · monorepo npm workspaces.
+**Runtime:** Node.js 22 · monorepo pnpm workspaces (`pnpm-workspace.yaml`).
 
 ### Struktur workspace
 
@@ -106,7 +106,7 @@ Job yang melewati `REMINDER_SLA_MINUTES` atau `NOTIFY_SLA_MINUTES` berakhir
 
 ```bash
 # 1. Pasang dependency
-npm install
+pnpm install
 
 # 2. Siapkan environment
 cp .env.example .env
@@ -125,7 +125,7 @@ PRIMARY_ADMIN=62812xxxxxxxx
 npx prisma migrate deploy
 
 # 4. Jalankan mode monolit
-npm run dev
+pnpm run dev
 ```
 
 Pindai kode QR yang tercetak di terminal dengan WhatsApp untuk memulai sesi. Bot
@@ -144,13 +144,13 @@ WEB_JWT_ACCESS_SECRET=<secret-1>
 
 ```bash
 # Buat akun admin pertama
-npm run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
+pnpm run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 
 # Build API + dashboard
-npm run build
+pnpm run build
 
 # Dev: API Fastify (port 3000) + UI TanStack Start (port 5173, mem-proxy /api)
-npm run dev:stack
+pnpm run dev:stack
 # Buka http://localhost:5173
 ```
 
@@ -171,15 +171,11 @@ docker compose up -d --build
 | `reminder-worker` | 3001 | Baileys + konsumen antrean |
 | `reminder-web` | 3002 | REST Fastify + SPA |
 
-Panduan lengkap termasuk prosedur pindai QR, penyimpanan sesi WhatsApp
-persisten, dan rolling update ada di [`docs/deployment.md`](docs/deployment.md).
+Panduan lengkap — prosedur pindai QR, penyimpanan sesi WhatsApp di Postgres,
+dan penanganan insiden — ada di [`docs/operations.md`](docs/operations.md).
 
 Untuk **Coolify** atau Postgres/Redis eksternal, pakai
-[`docker-compose.coolify.yml`](docker-compose.coolify.yml) dan
-[`docs/docker-deployment.md`](docs/docker-deployment.md#10-coolify-postgresql--redis-terpisah).
-Pada deployment Coolify produksi, mount direktori host seperti
-`/opt/new-reminder/baileys_auth` ke `/app/.baileys_auth` pada `reminder-worker`
-supaya sesi WhatsApp bertahan melewati rebuild dan recreate stack.
+[`docker-compose.coolify.yml`](docker-compose.coolify.yml).
 
 ## API notifikasi WhatsApp
 
@@ -473,21 +469,19 @@ Jangan menjalankan layanan, migrasi, atau uji integrasi terhadap data produksi.
   code, atau PII yang tidak diperlukan.
 - Jangan hardcode atau commit secret, `.env`, kredensial, maupun sesi.
 
-Pelaporan kerentanan: [SECURITY.md](SECURITY.md).
+Pelaporan kerentanan: email maintainer **izzudin609@gmail.com** — jangan
+dibuka sebagai issue publik.
 
 ## Dokumentasi
 
-- [Arsitektur](docs/architecture.md) · [Arsitektur teknis](docs/technical-architecture.md)
+- [Arsitektur](docs/architecture.md)
 - [Referensi API](docs/api.md)
 - [Pedoman integrasi notifikasi WhatsApp](docs/notification-integration-guide.md)
-- [Skema database](docs/database.md) · [Catatan migrasi data](docs/data-migration.md)
-- [Panduan deployment](docs/deployment.md) · [Deployment Docker](docs/docker-deployment.md)
-- [Panduan pengembangan](docs/development.md) · [Runbook](docs/runbook.md)
+- [Skema database](docs/database.md) · [Catatan migrasi skema](docs/migrations.md)
+- [Operasional & deployment](docs/operations.md)
+- [Panduan pengembangan](docs/development.md)
 - [ADR](docs/decisions/)
 - [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) — invariant, matriks kualitas, Definition of Done
-- [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
-
-Knowledge graph kode ada di `graphify-out/GRAPH_REPORT.md`.
 
 ## Proyek terkait
 
@@ -495,7 +489,7 @@ Knowledge graph kode ada di `graphify-out/GRAPH_REPORT.md`.
 
 ## Kontribusi
 
-Baca [CONTRIBUTING.md](CONTRIBUTING.md). Ringkasnya:
+Ringkasnya (konvensi lengkap dan Definition of Done: `AGENTS.md`):
 
 - Terapkan perubahan sekecil mungkin; jangan melakukan cleanup atau refactor di
   luar permintaan.

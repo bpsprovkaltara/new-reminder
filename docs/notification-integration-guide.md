@@ -392,7 +392,6 @@ curl -sS "$BASE/api/v1/notifications/clxyz123" \
 ## Referensi terkait
 
 - [API reference — Notifications](api.md#notifications) — detail endpoint
-- [Deployment guide](deployment.md) — menjalankan role `web` + `worker`
-- [Runbook](runbook.md) — insiden WhatsApp disconnect
+- [Operations](operations.md) — menjalankan role `web`/`worker`, insiden WhatsApp disconnect
 
 Untuk pertanyaan operasional (menambah user, status WhatsApp), hubungi admin `new-reminder` di organisasi Anda.

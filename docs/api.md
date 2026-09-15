@@ -892,6 +892,32 @@ Light completion analytics for the current operations date.
 
 ---
 
+### GET /api/v1/wa/qr
+
+QR / pairing status sesi WhatsApp, untuk dashboard admin.
+
+**Auth:** cookie session **admin** — read-scoped API key sengaja **tidak**
+boleh mengambil endpoint ini (vektor account-takeover: memindai QR =
+menautkan perangkat ke akun WhatsApp).
+
+**Response** — status koneksi worker; saat worker tidak terjangkau semua
+field berisi null/false:
+
+```json
+{
+  "connected": false,
+  "qr": "2@AbCd...",
+  "dataUrl": "data:image/png;base64,...",
+  "generatedAt": "2026-09-15T06:00:00.000Z",
+  "pairing": {
+    "enabled": true,
+    "phone": "62812xxxx",
+    "code": "ABCD-1234",
+    "generatedAt": "2026-09-15T06:00:00.000Z"
+  }
+}
+```
+
 ## Notifications
 
 Ad-hoc WhatsApp text messages to **registered users** only. Delivery is async via BullMQ; the worker role sends through the connected WhatsApp session.
