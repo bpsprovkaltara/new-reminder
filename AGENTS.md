@@ -29,7 +29,7 @@ Urutan rujukan ketika sumber berbeda:
 1. Perilaku yang sedang berjalan dan kontrak di source serta test.
 2. `package.json`, package workspace, config TypeScript/Vite/Vitest, `prisma/schema.prisma`, dan migrasi.
 3. `.env.example` dicocokkan ke `apps/api/src/domain/config/env.ts` untuk default dan validasi.
-4. `README.md`, `SECURITY.md`, `CHANGELOG.md`, dan `docs/` untuk konteks, runbook, API, dan keputusan.
+4. `README.md` dan `docs/` untuk konteks, arsitektur, API, dan keputusan.
 
 Jangan mengarang script, path, endpoint, model, atau fungsi.
 
@@ -145,7 +145,7 @@ Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `pnpm test
 
 ## Rujukan
 
-`docs/architecture.md`, `docs/technical-architecture.md`, `docs/api.md`, `docs/database.md`, `docs/runbook.md`, `docs/deployment.md`, `docs/docker-deployment.md`, `docs/notification-integration-guide.md`, `docs/data-migration.md`, `docs/decisions/`.
+`docs/architecture.md`, `docs/api.md`, `docs/database.md`, `docs/development.md`, `docs/migrations.md`, `docs/operations.md`, `docs/notification-integration-guide.md`, `docs/decisions/`.
 
 <!-- SKILL-ROUTING:START -->
 ## Skills
