@@ -20,7 +20,7 @@ Dokumen ini mencakup cara mengelola migrasi skema database dengan Prisma di proy
 | `20260822120000_reminder_delivery_unique_scheduled` | Unique constraint pengiriman `scheduled` (remediasi audit 2026-08-22)                                                                 |
 
 
-`reminder_deliveries` adalah tabel **baru** — tidak ada data historis yang perlu di-backfill. Baris baru muncul sejak fitur ini aktif.
+Secara historis reminder_deliveries diperkenalkan sebagai tabel baru; data delivery lama tidak di-backfill oleh baseline. Pada instalasi existing, pertahankan riwayat yang sudah tersimpan.
 
 ---
 
@@ -29,7 +29,7 @@ Dokumen ini mencakup cara mengelola migrasi skema database dengan Prisma di proy
 Pastikan `DATABASE_URL` menunjuk ke database target, lalu:
 
 ```bash
-npx prisma migrate deploy
+pnpm exec prisma migrate deploy
 ```
 
 Perintah ini menerapkan semua migrasi yang belum diterapkan secara berurutan. Aman dijalankan ulang — Prisma melacak migrasi yang sudah diterapkan di tabel `_prisma_migrations`.
@@ -37,7 +37,7 @@ Perintah ini menerapkan semua migrasi yang belum diterapkan secara berurutan. Am
 Di Docker, jalankan dari dalam container scheduler:
 
 ```bash
-docker compose exec reminder-scheduler npx prisma migrate deploy
+docker compose exec reminder-scheduler pnpm exec prisma migrate deploy
 ```
 
 ---
@@ -48,24 +48,24 @@ Setelah mengubah `prisma/schema.prisma`:
 
 ```bash
 # Buat file migrasi baru (development)
-npx prisma migrate dev --name <nama_deskriptif>
+pnpm exec prisma migrate dev --name <nama_deskriptif>
 
 # Contoh:
-npx prisma migrate dev --name add_user_timezone
+pnpm exec prisma migrate dev --name add_user_timezone
 ```
 
-Perintah `migrate dev` juga menjalankan `prisma generate` secara otomatis untuk memperbarui Prisma Client.
+Setelah membuat migrasi, jalankan pnpm prisma:generate agar client yang dipakai aplikasi sesuai schema.
 
 Untuk menerapkan ke staging/produksi, gunakan `migrate deploy` (bukan `migrate dev`).
 
 ---
 
-## Regenerate Prisma Client
+## Regenerasi Prisma Client
 
 Diperlukan setelah mengubah `prisma/schema.prisma` tanpa menjalankan `migrate dev`:
 
 ```bash
-npx prisma generate
+pnpm exec prisma generate
 ```
 
 ---
@@ -77,10 +77,10 @@ npx prisma generate
 
 ---
 
-## Reset database (development only)
+## Reset database lokal
 
 ```bash
-npx prisma migrate reset
+pnpm exec prisma migrate reset
 ```
 
 Perintah ini **menghapus seluruh data** dan menerapkan ulang semua migrasi dari awal. **Jangan jalankan di produksi.**
@@ -89,7 +89,6 @@ Perintah ini **menghapus seluruh data** dan menerapkan ulang semua migrasi dari 
 
 ## Referensi
 
-- Skema Prisma: `prisma/schema.prisma`
-- File migrasi: `prisma/migrations/`
+- Skema Prisma: [schema.prisma](../prisma/schema.prisma)
+- File migrasi: [migrations](../prisma/migrations/)
 - Dokumentasi Prisma Migrate: [https://www.prisma.io/docs/orm/prisma-migrate](https://www.prisma.io/docs/orm/prisma-migrate)
-

@@ -1,37 +1,17 @@
 # Panduan Agent — new-reminder
 
+## Identitas proyek
+
 Panduan ini berlaku untuk semua agent yang bekerja di repositori ini. Kerjakan perubahan sekecil mungkin, jaga perilaku yang tidak diminta, dan buktikan hasil dengan pemeriksaan yang relevan.
 
-## Arsitektur
+## Stack
 
-`new-reminder` adalah bot reminder absensi WhatsApp dan dashboard operasi. Repositori memakai **pnpm workspaces**, versi pnpm di-pin lewat field `packageManager` di `package.json`.
-
-| Lokasi | Paket | Tanggung jawab |
-| --- | --- | --- |
-| `apps/api` | `api` | Fastify, Prisma, BullMQ, Baileys |
-| `apps/web` | `web` | TanStack Start + React + Vite, dibangun sebagai SPA statis |
-| `packages/shared` | `@new-reminder/shared` | Konstanta bersama |
-
-PostgreSQL menyimpan state bisnis persisten melalui Prisma. Redis menopang antrean BullMQ, throttle, dan koordinasi sementara. Dashboard memakai `spa: { enabled: true }`; build statis di `apps/web/.output/public` dilayani Fastify kecuali `WEB_DASHBOARD_STATIC_DIR` menunjuk lokasi lain. **`src` di root adalah symlink ke `apps/api/src/domain`** — jangan bikin pohon implementasi kedua di root `src`, jangan ganti symlink jadi direktori. Path kanonik untuk file baru: `apps/api/src/domain/...`. Entry point proses: `apps/api/src/main.ts`.
-
-| Role | Komponen |
-| --- | --- |
-| `all` | Fastify/dashboard + scheduler + Baileys dan seluruh worker |
-| `scheduler` | Scheduler dan health HTTP; tidak memiliki koneksi Baileys |
-| `worker` | Baileys, worker reminder, worker notifikasi, dan worker webhook |
-| `web` | Fastify REST/dashboard statis; tidak menjalankan scheduler atau Baileys |
-
-`REMINDER_ROLE` (`apps/api/src/domain/config/env.ts:91-92`) default `all`. Satu akun WhatsApp jangan dimiliki beberapa worker sekaligus. State auth Baileys disimpan via Prisma dan dibedakan `BAILEYS_SESSION_ID`; `BAILEYS_AUTH_DIR` (default `.baileys_auth`) tersisa sebagai kompatibilitas lama, bukan sumber state utama.
-
-## Sumber kebenaran
-
-Urutan rujukan ketika sumber berbeda:
-1. Perilaku yang sedang berjalan dan kontrak di source serta test.
-2. `package.json`, package workspace, config TypeScript/Vite/Vitest, `prisma/schema.prisma`, dan migrasi.
-3. `.env.example` dicocokkan ke `apps/api/src/domain/config/env.ts` untuk default dan validasi.
-4. `README.md` dan `docs/` untuk konteks, arsitektur, API, dan keputusan.
-
-Jangan mengarang script, path, endpoint, model, atau fungsi.
+| Teknologi | Sumber versi |
+|---|---|
+| pnpm 12.6.0 | `packageManager` dan dokumen pertama `pnpm-lock.yaml` |
+| Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | Dokumen runtime kedua `pnpm-lock.yaml` |
+| React 19.2.8, Vite 8.2.0 | Dokumen runtime kedua `pnpm-lock.yaml` |
+| PostgreSQL dan Redis | Layanan eksternal; konfigurasi Docker/operasional |
 
 ## Perintah
 
@@ -58,6 +38,37 @@ pnpm web:bootstrap-admin -- <email> '<password>'
 ```
 
 `pnpm dev`/`start` memakai role `all`; `dev:api` memakai role `web`. `dev:web` menjalankan Vite di port 5173 dan mem-proxy `/api` serta endpoint health ke API lokal.
+
+## Sumber kebenaran
+
+Urutan rujukan ketika sumber berbeda:
+1. Perilaku yang sedang berjalan dan kontrak di source serta test.
+2. `package.json`, package workspace, config TypeScript/Vite/Vitest, `prisma/schema.prisma`, dan migrasi.
+3. `.env.example` dicocokkan ke `apps/api/src/domain/config/env.ts` untuk default dan validasi.
+4. `README.md` dan `docs/` untuk konteks, arsitektur, API, dan keputusan.
+
+Jangan mengarang script, path, endpoint, model, atau fungsi.
+
+## Struktur / Lapisan
+
+`new-reminder` adalah bot reminder absensi WhatsApp dan dashboard operasi. Repositori memakai **pnpm workspaces**, versi pnpm di-pin lewat field `packageManager` di `package.json`.
+
+| Lokasi | Paket | Tanggung jawab |
+| --- | --- | --- |
+| `apps/api` | `api` | Fastify, Prisma, BullMQ, Baileys |
+| `apps/web` | `web` | TanStack Start + React + Vite, dibangun sebagai SPA statis |
+| `packages/shared` | `@new-reminder/shared` | Konstanta bersama |
+
+PostgreSQL menyimpan state bisnis persisten melalui Prisma. Redis menopang antrean BullMQ, throttle, dan koordinasi sementara. Dashboard memakai `spa: { enabled: true }`; build statis di `apps/web/.output/public` dilayani Fastify kecuali `WEB_DASHBOARD_STATIC_DIR` menunjuk lokasi lain. **`src` di root adalah symlink ke `apps/api/src/domain`** — jangan bikin pohon implementasi kedua di root `src`, jangan ganti symlink jadi direktori. Path kanonik untuk file baru: `apps/api/src/domain/...`. Entry point proses: `apps/api/src/main.ts`.
+
+| Role | Komponen |
+| --- | --- |
+| `all` | Fastify/dashboard + scheduler + Baileys dan seluruh worker |
+| `scheduler` | Scheduler dan health HTTP; tidak memiliki koneksi Baileys |
+| `worker` | Baileys, worker reminder, worker notifikasi, dan worker webhook |
+| `web` | Fastify REST/dashboard statis; tidak menjalankan scheduler atau Baileys |
+
+`REMINDER_ROLE` (`apps/api/src/domain/config/env.ts`) default `all`. Satu akun WhatsApp jangan dimiliki beberapa worker sekaligus. State auth Baileys disimpan via Prisma dan dibedakan `BAILEYS_SESSION_ID`; `BAILEYS_AUTH_DIR` (default `.baileys_auth`) tersisa sebagai kompatibilitas lama, bukan sumber state utama.
 
 ## Invariant dan alur
 
@@ -87,7 +98,7 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 - Route baru mengikuti prefix `/api/v1`, auth hook, schema validation, rate limit, dan audit untuk mutasi administratif.
 - Route UI file-based di `apps/web/src/routes`; `routeTree.gen.ts` adalah hasil generator, bukan tempat edit manual.
 
-## Keamanan dan kontrak
+## Keamanan
 
 - REST aplikasi di bawah `/api/v1`; health/observability di `/livez`, `/readyz`, `/health`, `/metrics`.
 - Dashboard admin memakai cookie JWT access/refresh; mutasi wajib CSRF double-submit; refresh token berotasi disimpan sebagai hash.
@@ -97,7 +108,7 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 - Rate limit dan throttle di Redis, bukan state proses lokal.
 - Validasi semua input di trust boundary; query Prisma, jangan rangkai SQL dari input.
 - Jangan log body WhatsApp, token, password, cookie, API key, pairing code, atau PII yang tidak perlu.
-- Jangan hardcode atau commit secret/`.env`/credential/session; secret JWT produksi masing-masing >=32 karakter dan berbeda.
+- Jangan hardcode atau commit secret/`.env`/credential/session; secret JWT access >=32 karakter. Refresh memakai token acak berotasi yang disimpan sebagai hash, bukan JWT secret kedua.
 
 ## Cara kerja
 
@@ -108,6 +119,15 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 - Dokumentasi repo menjelaskan intent, tetapi source dan test yang membuktikan implementasi; kutip path/fungsi nyata dan tandai inferensi.
 - Jangan menjalankan layanan, migrasi, atau test integrasi terhadap data produksi.
 - Tinjau diff file yang disentuh sebelum selesai.
+
+### Workflow lintas-agent
+
+- Baca `../../WORKFLOW.md` sebelum memulai perubahan.
+- Untuk detail mode/scope dan quality gate, buka `../../PLAYBOOKS.md` bila relevan.
+- Berlaku sama di Claude Code dan OpenCode — keduanya membaca file ini dan
+  skill di `.claude/skills/`. Jangan menganggap capability tool tersedia tanpa
+  memeriksa runtime aktif.
+- OpenCode tidak memuat `../../WORKFLOW.md` otomatis; baca sendiri saat memulai.
 
 ## Verifikasi
 
@@ -134,15 +154,6 @@ Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `pnpm test
 5. Kode baru/berubah menargetkan coverage >=80% tanpa mengklaim gate yang tidak ada.
 6. Diff sudah ditinjau, `git diff --check` bersih, tidak ada secret atau artefak tak sengaja, dan dokumentasi/perintah tetap akurat.
 
-## Workflow lintas-agent
-
-- Baca `../../WORKFLOW.md` sebelum memulai perubahan.
-- Untuk detail mode/scope dan quality gate, buka `../../PLAYBOOKS.md` bila relevan.
-- Berlaku sama di Claude Code dan OpenCode — keduanya membaca file ini dan
-  skill di `.claude/skills/`. Jangan menganggap capability tool tersedia tanpa
-  memeriksa runtime aktif.
-- OpenCode tidak memuat `../../WORKFLOW.md` otomatis; baca sendiri saat memulai.
-
 ## Rujukan
 
 `docs/architecture.md`, `docs/api.md`, `docs/database.md`, `docs/development.md`, `docs/migrations.md`, `docs/operations.md`, `docs/notification-integration-guide.md`, `docs/decisions/`.
@@ -156,6 +167,7 @@ maupun OpenCode saat sesi dibuka dari root repo ini. Skill metodologi (Superpowe
 
 | Skill | Kondisi Pemicu (Trigger) |
 |---|---|
+| `tanstack-query` | Buka saat memakai server state TanStack Query; skill root juga tersedia |
 | `api-design` | Buka saat merancang atau memperbarui kontrak REST endpoint `/api/v1/` baru |
 | `backend-patterns` | Buka sebelum merancang queue/worker BullMQ, flow rekonsiliasi, caching Redis, atau arsitektur modular backend |
 | `fastify-best-practices` | Buka saat membuat/mengubah plugin Fastify, hook siklus request, schema validation, atau error handler |
@@ -170,5 +182,8 @@ menelusuri ke atas sampai root repo, jadi daftarnya bertambah, bukan berganti:
 
 | Folder | Skill tambahan | Kondisi Pemicu (Trigger) |
 |---|---|---|
-| `apps/web/` | `impeccable`, `tanstack-query`, `vercel-composition-patterns`, `vercel-react-best-practices` | Buka saat menggarap UI SPA Vite/TanStack Start dashboard admin, server state, dan visual |
+| `apps/web/` | `tanstack-query`, `vercel-composition-patterns`, `vercel-react-best-practices` | Buka saat menggarap UI SPA Vite/TanStack Start dashboard admin, server state, dan visual |
+
+
+Impeccable `init`/`document` tersedia sebagai skill global untuk PRODUCT/DESIGN; tidak dipasang sebagai skill lokal repo.
 <!-- SKILL-ROUTING:END -->

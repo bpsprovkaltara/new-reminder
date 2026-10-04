@@ -1,6 +1,8 @@
-# Database
+# Database new-reminder
 
-new-reminder uses PostgreSQL 16 with Prisma as the ORM. All schema changes are managed through Prisma migrations in `prisma/migrations/`.
+## Overview
+
+PostgreSQL melalui Prisma; schema authoritative di prisma/schema.prisma dan SQL prisma/migrations. Infrastruktur mengikuti environment operator (panduan menargetkan PostgreSQL 16). Redis digunakan antrean/throttle/koordinasi, bukan pengganti state persisten.
 
 ## Entity relationship diagram
 
@@ -197,105 +199,81 @@ erDiagram
     ApiKey ||--o{ AdminAuditLog : "actor_api_key_id"
 ```
 
+## Tables
 
-
-## Table descriptions
-
-
-| Table                      | Model                    | Description                                                                                                                                                                                     |
+| Tabel                      | Model                    | Keterangan                                                                                                                                                                                     |
 | -------------------------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `users`                    | `User`                   | Registered employees. Stores per-user reminder times, work days (JSON array of ISO weekday numbers 1–7), and max follow-up count. Default reminder times are `07:25` (pagi) and `16:05` (sore). |
-| `reminder_definitions`     | `ReminderDefinition`     | Configured reminder schedules. `target` is `all_active` (send to all active users) or `custom` (send only to `reminder_participants`). `days` is a JSON array of weekday numbers.               |
-| `reminder_participants`    | `ReminderParticipant`    | Explicit phone enrollments for reminders with `target=custom`. Composite PK `(reminder_id, phone)`.                                                                                             |
-| `reminder_deliveries`      | `ReminderDelivery`       | Per-delivery audit log. One row per job attempt. `kind` is `INITIAL` or `FOLLOWUP`. Status transitions: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`.                                           |
-| `sent_message_log`         | `SentMessageLog`         | Idempotency store. Prevents duplicate message sends across retries. Keyed by a deterministic idempotency key.                                                                                   |
-| `attendance_log`           | `AttendanceLog`          | Records attendance confirmations. `type` distinguishes morning/afternoon. Composite PK `(phone, date, type)`.                                                                                   |
-| `reminder_completion`      | `ReminderCompletion`     | Tracks that a user completed a specific reminder on a specific date, used to halt follow-ups. Composite PK `(phone, date, reminder_id)`.                                                        |
-| `flow_state`               | `FlowState`              | Stores mid-command conversational flow state per phone (e.g., multi-step wizard). `data` is a JSON object specific to `kind`.                                                                   |
-| `pending_reminder_context` | `PendingReminderContext` | Records which reminder is currently pending for a phone, enabling quick-reply `1`/`2` to be routed to the right reminder.                                                                       |
-| `auto_resend_state`        | `AutoResendState`        | Tracks follow-up sequence state: count sent, max allowed, and when the next follow-up should run. Composite PK `(phone, date, reminder_id)`.                                                    |
-| `leave_requests`           | `LeaveRequest`           | Employee leave records. `status` values: `approved`, `pending`, `rejected`. Used in eligibility checks to skip users on approved leave.                                                         |
-| `holidays`                 | `Holiday`                | National and local holiday dates synced from `https://libur.deno.dev/api`. Used to skip reminders on holidays.                                                                                  |
-| `rate_limit`               | `RateLimit`              | Inbound WhatsApp message rate limiting. Records timestamps per phone for 10-messages-per-60-seconds sliding window.                                                                             |
-| `settings`                 | `Setting`                | Key-value store for runtime configuration (e.g., default reminder time overrides).                                                                                                              |
-| `admin_users`              | `AdminUser`              | Web dashboard admin accounts. Passwords stored as argon2id hashes. Email is unique.                                                                                                             |
-| `admin_refresh_tokens`     | `AdminRefreshToken`      | Refresh token records supporting family-based rotation and replay detection. `token_hash` is SHA-256 of the issued token.                                                                       |
-| `api_keys`                 | `ApiKey`                 | API key records. `key_hash` is SHA-256 of the full `nrk_<base64url>` key. `key_prefix` enables fast pre-filter before hash comparison.                                                          |
-| `admin_audit_logs`         | `AdminAuditLog`          | Immutable audit trail for all admin and API key actions. `metadata` stores action-specific context as JSON.                                                                                     |
-| `teams`                    | `Team`                   | Work teams (migrasi `work_teams`). `reminders` per tim; anggota lewat `team_members`.                                                                                                            |
-| `team_members`             | `TeamMember`             | Anggota tim: composite PK `(team_id, phone)`, cascade ke user ber-PK `phone`.                                                                                                                    |
-| `notifications`            | `Notification`           | Pesan WhatsApp ad-hoc: `status` (`QUEUED/SENT/FAILED`), BullMQ `bull_job_id`, `last_error`, callback URL + status/attempts, idempotency per-principal `uq_notifications_actor_idem`.             |
-| `whatsapp_auth_state`      | `WhatsappAuthState`      | Sesi Baileys disimpan di Postgres (migrasi `whatsapp_auth_state`) — composite PK `(session_id, key)`, `data` TEXT. Menggantikan auth-dir berbasis file; sesi selamat antar deploy.                |
+| `users`                    | `User`                   | Pegawai terdaftar: nomor PK, reminder per user, hariKerja array 0–6 (Minggu–Sabtu), maxFollowups; default 07:25/16:05. |
+| `reminder_definitions`     | `ReminderDefinition`     | Definisi jadwal, hari dan target all_active/custom/team; teamId menautkan tim. |
+| `reminder_participants`    | `ReminderParticipant`    | Peserta custom; PK reminder_id/phone. |
+| `reminder_deliveries`      | `ReminderDelivery`       | Audit percobaan delivery INITIAL/FOLLOWUP dan status QUEUED/SENT/FAILED/SKIPPED/EXPIRED. |
+| `sent_message_log`         | `SentMessageLog`         | Dedup kirim dengan idempotency key deterministik. |
+| `attendance_log`           | `AttendanceLog`          | Konfirmasi pagi/sore; PK phone/date/type. |
+| `reminder_completion`      | `ReminderCompletion`     | Completion per reminder/tanggal/nomor untuk menghentikan follow-up. |
+| `flow_state`               | `FlowState`              | State percakapan per nomor; JSON data mengikuti kind. |
+| `pending_reminder_context` | `PendingReminderContext` | Pending context multi-baris; PK phone/date/reminder_id untuk routing quick reply. |
+| `auto_resend_state`        | `AutoResendState`        | State follow-up dan next slot; PK phone/date/reminder_id. |
+| `leave_requests`           | `LeaveRequest`           | Cuti pegawai dan status yang menentukan eligibility. |
+| `holidays`                 | `Holiday`                | Tanggal libur nasional/manual; sumber sinkronisasi libur.deno.dev. |
+| `rate_limit`               | `RateLimit`              | Catatan rate-limit pesan masuk; runtime limiter juga memakai Redis sesuai implementasi. |
+| `settings`                 | `Setting`                | Konfigurasi runtime key/value. |
+| `admin_users`              | `AdminUser`              | Akun admin email unik dengan hash Argon2. |
+| `admin_refresh_tokens`     | `AdminRefreshToken`      | Refresh token hash, family/rotation/replay detection. |
+| `api_keys`                 | `ApiKey`                 | API key hash/prefix/scopes/revocation. |
+| `admin_audit_logs`         | `AdminAuditLog`          | Jejak audit actor/action/target/metadata. |
+| `teams`                    | `Team`                   | Tim kerja; id PK dan nama. |
+| `team_members`             | `TeamMember`             | Anggota tim; PK team_id/phone, indeks phone. |
+| `notifications`            | `Notification`           | Notifikasi ad-hoc, status, queue id, callback attempts/error dan actor-scoped idempotency. |
+| `whatsapp_auth_state`      | `WhatsappAuthState`      | Sesi Baileys; PK session_id/key dan data TEXT sensitif. |
 
+PK, unique dan indeks lengkap mengikuti schema/migrations; jangan mengandalkan diagram untuk constraint SQL yang tidak dapat diekspresikan Prisma.
+
+## Enums
+
+ReminderDeliveryKind: INITIAL/FOLLOWUP. ReminderDeliveryStatus: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. NotificationStatus: QUEUED/SENT/FAILED/EXPIRED. Status callback dan nilai target mengikuti source domain.
 
 ## Indexing strategy
 
-
-| Table                   | Indexed fields                          | Purpose                                                            |
+| Tabel                   | Field indeks                          | Tujuan                                                            |
 | ----------------------- | --------------------------------------- | ------------------------------------------------------------------ |
-| `reminder_deliveries`   | `(phone, date, reminder_id)`            | Efficiently query deliveries for a user on a given day             |
-| `reminder_deliveries`   | `(status, created_at)`                  | Dashboard filtering by status with time ordering                   |
-| `reminder_participants` | `phone`                                 | Reverse lookup: find all reminders a phone is enrolled in          |
-| `leave_requests`        | `(phone, status, start_date, end_date)` | Eligibility check: active leaves for a phone in a date range       |
-| `admin_refresh_tokens`  | `admin_user_id`                         | List all tokens for an admin (e.g., revoke all on password change) |
-| `admin_refresh_tokens`  | `token_hash`                            | Token lookup on refresh — exact match by hash                      |
-| `api_keys`              | `key_prefix`                            | Fast prefix-based key lookup before full hash comparison           |
-| `admin_audit_logs`      | `created_at`                            | Time-ordered audit log pagination                                  |
-| `rate_limit`            | `(phone, timestamp)`                    | Sliding-window rate limit queries                                  |
+| `reminder_deliveries`   | `(phone, date, reminder_id)`            | Query operasional/filter sesuai schema |
+| `reminder_deliveries`   | `(status, created_at)`                  | Query operasional/filter sesuai schema |
+| `reminder_participants` | `phone`                                 | Query operasional/filter sesuai schema |
+| `leave_requests`        | `(phone, status, start_date, end_date)` | Query operasional/filter sesuai schema |
+| `admin_refresh_tokens`  | `admin_user_id`                         | Query operasional/filter sesuai schema |
+| `admin_refresh_tokens`  | `token_hash`                            | Query operasional/filter sesuai schema |
+| `api_keys`              | `key_prefix`                            | Query operasional/filter sesuai schema |
+| `admin_audit_logs`      | `created_at`                            | Query operasional/filter sesuai schema |
+| `rate_limit`            | `(phone, timestamp)`                    | Query operasional/filter sesuai schema |
 
+Unique partial scheduled delivery: phone/date/reminder_id saat kind=INITIAL dan slot_time bukan test. Idempotency notifikasi memakai created_by_api_key_id/idempotency_key; SQL migrasi juga menjaga scope null. PK pending context dan auth session bersifat gabungan.
 
-## Prisma singleton connection
+## Migrations
 
-All database access goes through a single Prisma client instance defined in `src/infra/prisma.ts`. This prevents connection pool exhaustion from multiple client instances across modules.
+| Migrasi | Tujuan |
+|---|---|
+| `20250430100000_baseline`                      | Baseline — memetakan seluruh tabel operasional yang sudah ada (`users`, `reminder_definitions`, `reminder_completion`, `flow_state`, dll.) |
+| `20250430110000_reminder_deliveries`           | Tabel baru `reminder_deliveries` untuk audit status pengiriman outbound                                                                    |
+| `20260502120000_reminder_operations_dashboard` | Admin users, refresh tokens, API keys, audit log, `reminder_participants` (target `custom`)                                                |
+| `20260515120000_work_teams`                    | Tabel `teams` + `team_members` — tim kerja dengan anggota per phone                                                                        |
+| `20260515130000_pending_multi_row`             | `pending_reminder_context` multi-baris per telepon                                                                                         |
+| `20260620120000_notifications`                 | Tabel `notifications` untuk layanan notifikasi WhatsApp ad-hoc (status, idempotency, webhook callback)                                     |
+| `20260623100000_notif_idem_actor_scope`        | Idempotency per-principal: ganti unique global `idempotency_key` → composite unique `(created_by_api_key_id, idempotency_key)` (hardening IDOR) |
+| `20260623110000_whatsapp_auth_state`           | Tabel `whatsapp_auth_state` — sesi Baileys dipindah dari auth-dir file ke Postgres                                                         |
+| `20260822120000_reminder_delivery_unique_scheduled` | Unique constraint pengiriman `scheduled` (remediasi audit 2026-08-22)                                                                 |
 
-```typescript
-// src/infra/prisma.ts (simplified)
-import { PrismaClient } from '@prisma/client';
-export const prisma = new PrismaClient();
-```
+Dari root: `pnpm prisma:migrate` menerapkan migrasi existing; `pnpm exec prisma migrate dev --name nama_perubahan` membuat migrasi lokal; `pnpm prisma:generate` meregenerasi client. Panduan rinci termasuk reset development dan backfill di [migrations.md](migrations.md).
 
-Import `prisma` from `src/infra/prisma.ts` in repositories. Never instantiate `PrismaClient` directly in other files.
+## Seeding
 
-## Migration workflow
+Buat admin awal dengan `pnpm web:bootstrap-admin -- <email> '<password>'`; impor pengguna dengan `pnpm users:import -- <csv-lokal>`. CSV pegawai tidak masuk git. Tidak ada ETL wajib untuk memulai schema kosong.
 
-### Apply pending migrations (production / staging)
+## Aturan akses data
 
-```bash
-npx prisma migrate deploy
-```
+Gunakan singleton Prisma di apps/api/src/domain/infra/prisma.ts dan repository/facade domain, bukan PrismaClient baru di setiap modul. Respons API memakai camelCase melalui mapper; nama database snake_case bukan kontrak publik.
 
-Applies all unapplied migrations from `prisma/migrations/` in order. Does not create new migrations. Use this in the Docker `CMD` and CI/CD pipelines.
+Pastikan completion/delivery/idempotency/pending context dan auth state ditulis sesuai transaksi/alur domain. Jangan mereset schema atau menghapus sesi pada rebuild biasa. Filter/pagination server diperlukan untuk tabel operasional yang tumbuh.
 
-### Create a new migration (development)
+## Migration notes
 
-```bash
-# 1. Edit prisma/schema.prisma
-
-# 2. Generate and apply the migration locally
-npx prisma migrate dev --name describe_your_change
-
-# 3. Regenerate the Prisma client
-npx prisma generate
-```
-
-The migration SQL file is written to `prisma/migrations/<timestamp>_describe_your_change/migration.sql`. Commit both `schema.prisma` and the new migration directory.
-
-### Reset the database (local development only)
-
-```bash
-npx prisma migrate reset
-```
-
-Drops all tables, re-applies all migrations, and runs seed scripts if configured. Never run against staging or production.
-
-### Regenerate the client after a schema change
-
-```bash
-npx prisma generate
-```
-
-Run after pulling changes that include schema modifications, and after every `migrate dev`. The generated client lives in `node_modules/@prisma/client`.
-
-### Migration notes
-
-See [migrations.md](migrations.md) for notes on specific migration steps, data backfills, and breaking schema changes.
+Sesi WhatsApp telah berpindah dari auth-dir ke whatsapp_auth_state. BAILEYS_AUTH_DIR tetap legacy; backup database menjaga sesi. Pemisahan scope idempotency dan unique scheduled delivery adalah perubahan nyata pada SQL migrations; deploy client/schema yang cocok bersama.

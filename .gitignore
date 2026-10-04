@@ -44,3 +44,9 @@ skills/
 # PII: data pegawai hanya boleh di lokal (dipakai via `pnpm users:import -- <path>`)
 /database_pegawai*.csv
 /scratch/
+
+# Artefak sesi dan sidecar lokal; dokumen durabel ada di root/docs
+.impeccable/
+docs/superpowers/
+plans/
+docs/audits/

@@ -1,119 +1,80 @@
-# Architecture
+# Arsitektur new-reminder
 
-new-reminder is a WhatsApp attendance reminder bot that sends scheduled check-in messages to BPS employees, tracks confirmations, and exposes an operations dashboard. The system is split into four independently deployable roles — scheduler, worker, web, and monolith (all) — all sharing a PostgreSQL database and a Redis instance.
+## Prinsip
 
-## C4 context diagram
+State bisnis dan sesi WhatsApp persisten di PostgreSQL; antrean/throttle/koordinasi di Redis. Role web tidak memiliki koneksi Baileys; scheduler mengantrekan dan worker mengirim. Domain dan integrasi dibatasi interface/adapters/repositories; root src adalah symlink, bukan implementasi kedua.
 
-```mermaid
-C4Context
-    title System context — new-reminder
+## Tech stack
 
-    Person(employee, "Employee", "Receives reminders and confirms attendance via WhatsApp")
-    Person(admin, "Admin", "Manages users, reminders, and views dashboard")
+| Lapisan | Teknologi ter-resolve | Sumber |
+|---|---|---|
+| Package manager | pnpm 12.6.0 | packageManager + dokumen pertama lock |
+| Backend | Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | Dokumen runtime kedua pnpm-lock.yaml |
+| Dashboard | React 19.2.8, Vite 8.2.0, TanStack Start | Lock runtime dan apps/web/package.json |
+| Infrastruktur | PostgreSQL/Redis eksternal | DATABASE_URL/REDIS_URL dan compose |
 
-    System(bot, "new-reminder", "WhatsApp attendance reminder bot with REST dashboard")
-
-    System_Ext(whatsapp, "WhatsApp", "Messaging platform (Baileys / WhatsApp Web)")
-    System_Ext(holidays, "libur.deno.dev", "Public Indonesian holiday API")
-    System_Ext(sentry, "Sentry", "Error tracking (optional)")
-
-    Rel(bot, whatsapp, "Sends/receives messages", "Baileys WebSocket")
-    Rel(employee, whatsapp, "Reads reminders, sends quick reply")
-    Rel(admin, bot, "Manages via WhatsApp commands or web dashboard")
-    Rel(bot, holidays, "Syncs holiday data", "HTTPS")
-    Rel(bot, sentry, "Reports errors", "HTTPS")
-```
-
-
-
-## Component diagram
+## System context
 
 ```mermaid
-graph TD
-    subgraph Scheduler role
-        CRON[Cron tick every 60s]
-        ENQUEUE[enqueueInitialReminder]
-        CRON --> ENQUEUE
-    end
-
-    subgraph Queue
-        BULLMQ[(BullMQ\nreminder-outbound\nRedis)]
-        ENQUEUE -->|job: initial/followup| BULLMQ
-    end
-
-    subgraph Worker role
-        WORKER[BullMQ Worker\nconcurrency=1]
-        BAILEYS[Baileys adapter\nWhatsApp WebSocket]
-        THROTTLE[Outbound throttle\nRedis-backed]
-        BULLMQ -->|consume job| WORKER
-        WORKER --> THROTTLE
-        THROTTLE --> BAILEYS
-    end
-
-    subgraph WhatsApp
-        WA[WhatsApp\nemployee phone]
-        BAILEYS -->|send reminder| WA
-        WA -->|quick reply 1/2/3/4| BAILEYS
-        BAILEYS -->|incoming message| HANDLER[message.controller]
-        HANDLER -->|write confirmation| DB
-    end
-
-    subgraph Web role
-        FASTIFY[Fastify\n/api/v1/*]
-        SPA[React/Vite SPA\ndashboard/dist]
-        FASTIFY --> SPA
-        FASTIFY -->|read/write| DB
-        FASTIFY -->|enqueue ad-hoc| BULLMQ
-    end
-
-    subgraph Storage
-        DB[(PostgreSQL\nPrisma)]
-        REDIS[(Redis\nBullMQ + throttle)]
-    end
-
-    WORKER -->|update delivery status| DB
-    ENQUEUE -->|write QUEUED row| DB
-    WORKER --> REDIS
-    ENQUEUE --> REDIS
-    FASTIFY --> REDIS
+flowchart LR
+  Pegawai --> WhatsApp
+  Admin --> Web[Dashboard SPA]
+  Web --> API[Fastify role web]
+  Scheduler[Scheduler leader] --> Redis[Redis BullMQ/throttle]
+  Redis --> Worker[Worker Baileys]
+  Worker --> WhatsApp
+  WhatsApp --> Worker
+  API --> PostgreSQL
+  Scheduler --> PostgreSQL
+  Worker --> PostgreSQL
+  Worker --> Callback[Callback HTTP tervalidasi]
 ```
 
+Pegawai menerima reminder dan menjawab konfirmasi WhatsApp. Admin memakai dashboard/commands. Integrasi eksternal dapat mengirim notifikasi untuk pengguna terdaftar dan menerima callback bertanda HMAC.
 
+## Struktur dan lapisan
 
-## Data flow — reminder lifecycle
+| Lokasi | Tanggung jawab |
+|---|---|
+| apps/api/src/main.ts | Wiring proses berdasarkan REMINDER_ROLE |
+| apps/api/src/domain | Config, interfaces, services, repositories, modules, queues/workers dan adapters |
+| apps/web/src/routes | Routes file-based SPA |
+| apps/web/src/queries | Server state TanStack Query |
+| packages/shared | Konstanta bersama |
+| prisma/schema.prisma + migrations | Kontrak database dan perubahan schema |
+| test dan apps/web/src | Test Node domain/integrasi dan test Vitest frontend |
 
-1. **Cron tick**: `setInterval` fires every 60 000 ms in the scheduler role. `getMinutesSinceLastCheck` detects up to 5 missed minutes to handle restarts gracefully.
-2. **Eligibility check**: for each active `ReminderDefinition`, `ReminderEligibilityService` filters users by work day, active status, holiday, and leave request.
-3. **Enqueue**: for each eligible user, a `QUEUED` row is written to `reminder_deliveries` and a BullMQ job (`initial`) is pushed to the `reminder-outbound` queue. Job ID is `initial|{phone}|{reminderId}|{date}` — BullMQ deduplicates if the job already exists for that day.
-4. **Consume**: the worker role picks up jobs from the queue. Before sending, the outbound throttle enforces a per-phone delay (Redis key, `THROTTLE_MIN_MS` + jitter).
-5. **Send**: the Baileys adapter calls `sendMessage`. On success, the `reminder_deliveries` row is updated to `SENT` and a `SentMessageLog` idempotency record is written.
-6. **SLA expiry**: if the job is not processed within `REMINDER_SLA_MINUTES` (default 15), BullMQ marks it as failed with reason `expired`. The worker's `failed` handler marks the delivery row `EXPIRED`.
-7. **Follow-up**: if the user does not respond, the worker enqueues a `followup` job after a Fibonacci interval. Intervals in minutes: 5, 8, 13, 21, 34, 55, 89, 144, 233, 377. The sequence stops when `followup_seq` reaches the user's `max_followups`.
-8. **Quick reply**: the employee replies `1` (morning) or `2` (afternoon). The Baileys adapter emits the message to `message.controller`, which calls `QuickReplyService`. On confirmation, an `AttendanceLog` row is written, the pending reminder context is cleared, and further follow-ups are cancelled.
-9. **Dashboard**: the web role reads all state from PostgreSQL via Fastify REST endpoints. Admins can view delivery counts, recent failures, and enqueue ad-hoc test reminders.
+Build statis dashboard di apps/web/.output/public dilayani Fastify, atau WEB_DASHBOARD_STATIC_DIR. Jangan edit routeTree.gen.ts manual atau mengubah symlink src.
+
+## Aliran request
+
+1. Tick scheduler mengambil menit yang perlu diproses dan memeriksa eligibility reminder/user, hari kerja/libur/cuti.
+2. Buat delivery QUEUED dan enqueue job idempotent di reminder-outbound. Unique partial database menjadi pagar pengiriman scheduled; test ad-hoc dikecualikan.
+3. Worker memeriksa SLA, suppression, idempotensi dan throttle Redis sebelum Baileys send.
+4. Update SENT/FAILED/SKIPPED/EXPIRED secara terlihat; follow-up memakai interval Fibonacci dan batas user/reminder.
+5. Quick reply dipetakan melalui pending reminder context ke completion/attendance; konfirmasi menghentikan follow-up.
+6. Notifikasi ad-hoc memakai notification-outbound, status persisten dan mapping messageId sementara di Redis.
+7. Ack 463 mengonsumsi mapping sekali, memblokir outreach, merekonsiliasi SENT ke FAILED dan menjadwalkan callback. Pesan masuk membuka blokir.
+8. Web membaca state dan memicu mutasi melalui REST. Cookie/CSRF atau API-key scope diterapkan sesuai route.
+
+## Model keamanan
+
+JWT access cookie, opaque refresh berotasi/hash, CSRF double-submit dan API key berscope. Callback URL menjalani SSRF guard saat diterima dan sebelum dikirim worker; callback ditandatangani raw-body HMAC. Sesi Baileys di PostgreSQL tetap kredensial sensitif. Jangan log PII/isi WhatsApp/token/pairing.
+
+## Integrasi eksternal
+
+WhatsApp/Baileys dapat putus atau menolak outreach; readiness dan rekonsiliasi bukan jaminan delivery. Kalender libur disinkronkan melalui API eksternal; Sentry opsional. PostgreSQL dan Redis harus tersedia terpisah dari compose aplikasi. Callback gagal dicatat dan diretry sesuai konfigurasi.
 
 ## Design decisions
 
-### Why BullMQ
+- BullMQ mempertahankan antrean lintas restart dan menyediakan retry/penundaan; state proses/timer bukan sumber state bisnis.
+- Pemisahan scheduler/worker/web membatasi ownership; hanya satu worker memiliki satu akun/session WhatsApp.
+- Prisma memusatkan schema/query bertipe dan migrasi yang dapat ditinjau.
+- Follow-up Fibonacci menambah jeda sambil tetap dibatasi aturan eligibility/SLA/maxFollowups.
+- State auth PostgreSQL menghindari ketergantungan folder auth legacy.
 
-BullMQ stores jobs in Redis, giving durable, at-least-once delivery semantics. Jobs survive process restarts. Built-in retry with backoff, per-job TTL (SLA), and named queues allow fine-grained control. The alternative — in-process `setTimeout` chains — would lose all pending sends on restart and could not scale across multiple worker instances.
+Keputusan formal existing tetap [ADR 0001](decisions/0001-record-architecture-decisions.md), tanpa mengubah isinya.
 
-### Why role separation
+## Pengecualian
 
-Splitting scheduler, worker, and web into independent processes allows each to scale horizontally on its own axis:
-
-- The scheduler is a single-leader process (only one instance should enqueue per minute to avoid duplicate jobs; BullMQ job ID deduplication provides a safety net).
-- Queue processing is designed for multiple worker instances, and the Redis-backed throttle preserves per-phone ordering across processes. In production with a single WhatsApp bot account, run only one Baileys-owning `reminder-worker` unless each worker has a separate auth directory and WhatsApp account.
-- The web role is stateless and can be scaled or deployed independently of the WhatsApp connection.
-
-The WhatsApp Baileys session is the exception to stateless worker design. Only one process should own the mounted auth directory at `/app/.baileys_auth`, and that directory must be backed by persistent storage so redeploys do not force QR/pairing login again.
-
-### Why Prisma
-
-Prisma provides compile-time type safety for all DB queries, a declarative migration system (`prisma migrate`), and a generated client that tracks schema changes. This reduces the risk of silent runtime query errors and makes schema evolution reviewable through version-controlled migration files.
-
-### Fibonacci follow-up rationale
-
-A linear or constant follow-up interval would either flood the employee early (short interval) or be unresponsive late in the day (long interval). The Fibonacci sequence (5, 8, 13, 21 … minutes) provides aggressive early follow-up while backing off gracefully, mimicking an exponential backoff without growing too fast. The capped maximum (377 minutes ≈ 6 hours) ensures that even with many follow-up slots configured, the bot does not send messages outside working hours.
-
-**Code path:** intervals live in `defaults.FIBONACCI_INTERVALS` (`src/config/defaults.ts`); after each successful send the worker schedules the next slot and the scheduler later calls `enqueueFollowupReminder()` in `src/queues/reminder-queue.ts` to place a delayed BullMQ job.
+Discovery/status worker dapat mengembalikan pairing sensitif; hak route aktual harus diperiksa sebelum membuat integrasi. Dashboard merupakan SPA, bukan implementasi server functions/API routes TanStack generik.

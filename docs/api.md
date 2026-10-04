@@ -1,63 +1,63 @@
-# API reference
+# API new-reminder
 
-Base URL for all `/api/v1/*` endpoints: `http://localhost:3000` (web role, `REMINDER_ROLE=web`).
+## Ringkasan
 
-Health endpoints are available on all roles at the same port.
+Base URL endpoint `/api/v1/*`: `http://localhost:3000` pada role web atau all. Port mengikuti konfigurasi PORT.
 
-## Contract conventions
+Endpoint health tersedia pada semua role di port masing-masing.
 
-All API request and response fields use `camelCase`. In particular, reminder
-payloads use `messageTemplate`, `teamId`, `maxFollowups`, and `isActive`, while
-user payloads use `reminderPagi`, `reminderSore`, `hariKerja`, `maxFollowups`,
-and `isActive`. `hariKerja` is a numeric weekday array (`0` Sunday through `6`
-Saturday). Database column names may remain snake_case internally; they are not
-part of the API contract.
+Field permintaan dan respons API memakai `camelCase`. Payload reminder
+memakai `messageTemplate`, `teamId`, `maxFollowups` dan `isActive`; payload
+pengguna memakai `reminderPagi`, `reminderSore`, `hariKerja`, `maxFollowups`,
+dan `isActive`. `hariKerja` adalah array angka hari (`0` Minggu sampai `6`
+Sabtu). Nama kolom database boleh snake_case di internal; nama itu bukan
+bagian kontrak API.
 
-## Authentication
+## Autentikasi
 
-Two authentication methods are accepted for API endpoints:
+Endpoint API menerima dua mekanisme autentikasi:
 
 ### Cookie session (admin dashboard)
 
-Login via `POST /api/v1/auth/login`. The server sets three cookies:
+Login melalui `POST /api/v1/auth/login`; server menetapkan tiga cookie:
 
-- `web_access` — HttpOnly JWT access token (15 min TTL)
-- `web_refresh` — HttpOnly refresh token (7 day TTL)
-- `web_csrf` — readable by JavaScript, value must be sent as `X-CSRF-Token` header on all mutating requests
+- `web_access` — JWT access HttpOnly; TTL default 15 menit.
+- `web_refresh` — token acak HttpOnly berotasi, disimpan sebagai hash; TTL default 7 hari.
+- `web_csrf` — terbaca JavaScript; nilainya dikirim pada header `X-CSRF-Token` untuk mutasi.
 
-**CSRF requirement**: all `POST`, `PATCH`, `DELETE` requests authenticated by cookie session must include:
+**CSRF**: permintaan `POST`, `PUT`, `PATCH`, `DELETE` yang memakai sesi cookie harus menyertakan:
 
 ```
 X-CSRF-Token: <value of web_csrf cookie>
 ```
 
-Requests missing this header will be rejected with `403 Forbidden`.
+Header yang hilang/tidak cocok ditolak dengan 403.
 
 ### API key
 
-Include in every request as either:
+Kirim API key pada setiap request sebagai:
 
 ```
 Authorization: Bearer nrk_<base64url>
 ```
 
-or:
+atau:
 
 ```
 X-Api-Key: nrk_<base64url>
 ```
 
-API keys have scopes: `read` (GET endpoints) and `write` (all methods). API key auth does not require a CSRF token.
+API key berscope `read` untuk GET dan `write` untuk mutasi. Autentikasi API key tidak membutuhkan CSRF.
 
 ---
 
-## Health
+## Health dan observability
 
 ### GET /livez
 
-Liveness probe. No auth required.
+Probe liveness tanpa autentikasi.
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "status": "live", "role": "all" }
@@ -71,9 +71,9 @@ curl http://localhost:3000/livez
 
 ### GET /readyz
 
-Readiness probe. Checks DB and Redis connectivity. On `worker` and `all` roles, also checks WhatsApp connection. No auth required.
+Probe readiness memeriksa koneksi DB/Redis; role worker/all juga memeriksa koneksi WhatsApp. Tanpa autentikasi.
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -87,7 +87,7 @@ Readiness probe. Checks DB and Redis connectivity. On `worker` and `all` roles, 
 }
 ```
 
-**Response 503** (any check failed):
+**Respons 503** bila salah satu pemeriksaan gagal:
 
 ```json
 {
@@ -109,11 +109,11 @@ curl http://localhost:3000/readyz
 
 ### GET /health
 
-Full health detail including scheduler state. Optionally protected by `HEALTH_TOKEN`.
+Detail health termasuk state scheduler; dapat dilindungi HEALTH_TOKEN.
 
-**Auth:** `Authorization: Bearer <HEALTH_TOKEN>` (required only if `HEALTH_TOKEN` is set)
+**Autentikasi:** `Authorization: Bearer <HEALTH_TOKEN>` bila HEALTH_TOKEN dikonfigurasi.
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -133,7 +133,7 @@ curl -H "Authorization: Bearer <HEALTH_TOKEN>" http://localhost:3000/health
 
 ### GET /metrics
 
-Prometheus text format. No auth required.
+Format teks Prometheus tanpa autentikasi.
 
 ```bash
 curl http://localhost:3000/metrics
@@ -141,25 +141,25 @@ curl http://localhost:3000/metrics
 
 ---
 
-## Auth
+## Sesi admin
 
 ### POST /api/v1/auth/login
 
-Rate-limited (default: 20 requests per 60 s per IP). Sets `web_access`, `web_refresh`, and `web_csrf` cookies.
+Rate limit default 20 request/60 detik per IP. Menetapkan cookie web_access, web_refresh dan web_csrf.
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 { "email": "admin@example.com", "password": "StrongPassword123!" }
 ```
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "ok": true }
 ```
 
-**Response 401:** invalid credentials.
+**Respons 401:** kredensial tidak valid.
 
 ```bash
 curl -c cookies.txt -X POST http://localhost:3000/api/v1/auth/login \
@@ -171,17 +171,17 @@ curl -c cookies.txt -X POST http://localhost:3000/api/v1/auth/login \
 
 ### POST /api/v1/auth/refresh
 
-Rotates the refresh token using the `web_refresh` cookie. Issues new `web_access`, `web_refresh`, and `web_csrf` cookies.
+Merotasi token refresh dari cookie web_refresh dan menerbitkan ketiga cookie baru.
 
-**Auth:** `web_refresh` cookie (HttpOnly, set by login)
+**Autentikasi:** cookie web_refresh HttpOnly yang ditetapkan saat login.
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "ok": true }
 ```
 
-**Response 401:** token invalid, expired, or family revoked.
+**Respons 401:** token tidak valid/kedaluwarsa atau family dicabut.
 
 ```bash
 curl -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/refresh
@@ -191,12 +191,12 @@ curl -b cookies.txt -c cookies.txt -X POST http://localhost:3000/api/v1/auth/ref
 
 ### POST /api/v1/auth/logout
 
-Revokes the current refresh token and clears all auth cookies.
+Mencabut refresh token aktif dan menghapus cookie auth.
 
-**Auth:** cookie session
-**CSRF:** `X-CSRF-Token` header required
+**Autentikasi:** sesi cookie
+**CSRF:** `X-CSRF-Token` header wajib
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "ok": true }
@@ -211,11 +211,11 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/auth/logout \
 
 ### GET /api/v1/auth/me
 
-Returns the identity of the currently authenticated admin.
+Mengembalikan identitas admin yang terautentikasi.
 
-**Auth:** cookie session or API key
+**Autentikasi:** sesi cookie atau API key
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -230,15 +230,15 @@ curl -b cookies.txt http://localhost:3000/api/v1/auth/me
 
 ---
 
-## Reminders
+## Reminder
 
 ### GET /api/v1/reminders
 
-List all reminder definitions.
+Daftar definisi reminder.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 [
@@ -264,11 +264,11 @@ curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders
 
 ### GET /api/v1/reminders/:id
 
-Single reminder definition including participants list.
+Satu definisi reminder beserta peserta.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -284,7 +284,7 @@ Single reminder definition including participants list.
 }
 ```
 
-**Response 404:** reminder not found.
+**Respons 404:** reminder tidak ditemukan.
 
 ```bash
 curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders/pagi
@@ -294,11 +294,11 @@ curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders
 
 ### POST /api/v1/reminders
 
-Create or upsert a reminder definition.
+Membuat atau upsert definisi reminder.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 {
@@ -313,9 +313,9 @@ Create or upsert a reminder definition.
 }
 ```
 
-Fields `target`, `maxFollowups`, and `isActive` are optional (defaults: `all_active`, `1`, `true`).
+Field target, maxFollowups dan isActive opsional; default all_active, 1 dan true.
 
-**Response 200:** the created/updated definition (same shape as GET).
+**Respons 200:** definisi hasil create/update dengan bentuk sama seperti GET.
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders \
@@ -328,17 +328,17 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders \
 
 ### PATCH /api/v1/reminders/:id
 
-Partial update of a reminder definition.
+Memperbarui sebagian field definisi reminder.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Request body** (any subset):
+**Body permintaan:** subset field berikut:
 
 ```json
 { "isActive": false, "maxFollowups": 3 }
 ```
 
-**Response 200:** updated definition.
+**Respons 200:** definisi yang diperbarui.
 
 ```bash
 curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore \
@@ -351,17 +351,17 @@ curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore \
 
 ### PATCH /api/v1/reminders/:id/active
 
-Toggle a reminder's active state.
+Mengubah status aktif reminder.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 { "isActive": true }
 ```
 
-**Response 200:** updated definition.
+**Respons 200:** definisi yang diperbarui.
 
 ```bash
 curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore/active \
@@ -374,11 +374,11 @@ curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore/active 
 
 ### GET /api/v1/reminders/:id/participants
 
-List phone numbers enrolled as custom participants for a reminder.
+Daftar nomor peserta custom suatu reminder.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "phones": ["628120000001", "628120000002"] }
@@ -392,17 +392,17 @@ curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders
 
 ### POST /api/v1/reminders/:id/participants
 
-Add phone numbers as custom participants.
+Menambahkan nomor peserta custom.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 { "phones": ["628120000001", "628120000002"] }
 ```
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "added": 2 }
@@ -419,11 +419,11 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders/sore/particip
 
 ### DELETE /api/v1/reminders/:id/participants/:phone
 
-Remove a single phone from a reminder's participant list.
+Menghapus satu nomor dari peserta reminder.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "ok": true }
@@ -439,17 +439,17 @@ curl -b cookies.txt -X DELETE \
 
 ### POST /api/v1/reminders/:id/test
 
-Enqueue an ad-hoc test reminder job for a specific phone number.
+Mengantrekan job test reminder ad-hoc untuk nomor tertentu.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 { "phone": "628120000001" }
 ```
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "jobId": "initial|628120000001|sore|2026-05-02" }
@@ -464,25 +464,25 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders/pagi/test \
 
 ---
 
-## Users
+## Pengguna
 
 ### GET /api/v1/users
 
-List users with optional search and pagination.
+Daftar pengguna dengan pencarian/pagination opsional.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Query params:**
+**Parameter query:**
 
 
-| Param  | Type    | Description                        |
+| Parameter  | Tipe    | Keterangan                        |
 | ------ | ------- | ---------------------------------- |
-| `q`    | string  | Search by name or phone (optional) |
-| `take` | integer | Page size, max 200 (default 50)    |
-| `skip` | integer | Offset for pagination (default 0)  |
+| `q`    | string  | Cari nama atau nomor (opsional) |
+| `take` | integer | Ukuran halaman, maksimum 200 (default 50)    |
+| `skip` | integer | Offset pagination (default 0)  |
 
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 [
@@ -508,11 +508,11 @@ curl -H "Authorization: Bearer nrk_<key>" \
 
 ### POST /api/v1/users
 
-Create a new user.
+Membuat pengguna.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 {
@@ -522,9 +522,9 @@ Create a new user.
 }
 ```
 
-Field `role` is optional (default: `user`).
+Field role opsional; default user.
 
-**Response 201:** created user object.
+**Respons 201:** objek pengguna baru.
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/users \
@@ -537,11 +537,11 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/users \
 
 ### PATCH /api/v1/users/:phone
 
-Partially update a user.
+Memperbarui sebagian field pengguna.
 
-**Auth:** cookie session (`X-CSRF-Token` required) or API key (`write`)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
-**Request body** (any subset):
+**Body permintaan:** subset field berikut:
 
 ```json
 {
@@ -555,7 +555,7 @@ Partially update a user.
 }
 ```
 
-**Response 200:** updated user object.
+**Respons 200:** objek pengguna yang diperbarui.
 
 ```bash
 curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/users/628120000001 \
@@ -566,30 +566,30 @@ curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/users/628120000001 \
 
 ---
 
-## Deliveries
+## Pengiriman
 
 ### GET /api/v1/deliveries
 
-List delivery records with filters and cursor-based pagination.
+Daftar delivery dengan filter dan pagination cursor.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Query params:**
+**Parameter query:**
 
 
-| Param        | Type                | Description                                         |
+| Parameter        | Tipe                | Keterangan                                         |
 | ------------ | ------------------- | --------------------------------------------------- |
-| `date`       | string (YYYY-MM-DD) | Filter by exact date                                |
-| `dateFrom`   | string (YYYY-MM-DD) | Start of date range                                 |
-| `dateTo`     | string (YYYY-MM-DD) | End of date range                                   |
-| `reminderId` | string              | Filter by reminder definition ID                    |
-| `phone`      | string              | Filter by phone number                              |
-| `status`     | string              | `QUEUED`, `SENT`, `FAILED`, `SKIPPED`, or `EXPIRED` |
-| `take`       | integer             | Page size (default 50)                              |
-| `cursor`     | string              | Cursor from previous response for next page         |
+| `date`       | string (YYYY-MM-DD) | Filter tanggal tepat                                |
+| `dateFrom`   | string (YYYY-MM-DD) | Awal rentang tanggal                                 |
+| `dateTo`     | string (YYYY-MM-DD) | Akhir rentang tanggal                                   |
+| `reminderId` | string              | Filter ID reminder                    |
+| `phone`      | string              | Filter nomor                              |
+| `status`     | string              | `QUEUED`, `SENT`, `FAILED`, `SKIPPED`, atau `EXPIRED` |
+| `take`       | integer             | Ukuran halaman (default 50)                              |
+| `cursor`     | string              | Cursor respons sebelumnya untuk halaman lanjut         |
 
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -618,15 +618,15 @@ curl -H "Authorization: Bearer nrk_<key>" \
 
 ---
 
-## Schedule
+## Jadwal
 
 ### GET /api/v1/schedule/today
 
-Returns today's active reminder definitions.
+Definisi reminder aktif untuk hari operasi ini.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -649,17 +649,17 @@ curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/schedule/
 
 ---
 
-## Admin
+## Administrasi
 
-The following endpoints require a **cookie session** (admin login). API key authentication is not accepted.
+Endpoint pengelolaan admin berikut memerlukan sesi cookie admin; API key tidak diterima. Endpoint operasional yang menerima API key diberi keterangan terpisah.
 
 ### GET /api/v1/audit-logs
 
-Returns the last 100 audit log entries.
+Seratus entri audit terakhir.
 
-**Auth:** cookie session only
+**Autentikasi:** hanya sesi cookie
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -686,11 +686,11 @@ curl -b cookies.txt http://localhost:3000/api/v1/audit-logs
 
 ### GET /api/v1/api-keys
 
-List active (non-revoked) API keys.
+Daftar API key aktif yang belum dicabut.
 
-**Auth:** cookie session only
+**Autentikasi:** hanya sesi cookie
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -714,19 +714,19 @@ curl -b cookies.txt http://localhost:3000/api/v1/api-keys
 
 ### POST /api/v1/api-keys
 
-Create a new API key. The full key is returned only once — store it immediately.
+Membuat API key; nilai lengkap hanya ditampilkan sekali dan harus disimpan secara aman.
 
-**Auth:** cookie session (`X-CSRF-Token` required)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib)
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 { "name": "CI integration", "scopes": ["read"] }
 ```
 
-Field `scopes` is optional (default: `["read"]`). Valid values: `"read"`, `"write"`.
+Field scopes opsional; default [read], nilai yang diterima read/write.
 
-**Response 201:**
+**Respons 201:**
 
 ```json
 {
@@ -749,11 +749,11 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/api-keys \
 
 ### POST /api/v1/api-keys/:id/revoke
 
-Revoke an API key immediately.
+Mencabut API key segera.
 
-**Auth:** cookie session (`X-CSRF-Token` required)
+**Autentikasi:** sesi cookie (`X-CSRF-Token` wajib)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 { "ok": true }
@@ -768,11 +768,11 @@ curl -b cookies.txt -X POST http://localhost:3000/api/v1/api-keys/clbbb/revoke \
 
 ### GET /api/v1/overview
 
-Dashboard summary: date, statistics, active reminders, delivery counts by status, recent failures, and ops signals (reach-out blocks + outbound queue depth).
+Ringkasan dashboard: tanggal, statistik, reminder aktif, delivery per status, kegagalan terbaru dan sinyal operasi berupa outreach block/depth antrean.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -824,11 +824,11 @@ curl -b cookies.txt http://localhost:3000/api/v1/overview
 
 ### GET /api/v1/ops/reachout-blocks
 
-List phones currently blocked after WhatsApp Ack 463 (reach-out restriction), with remaining TTL.
+Daftar nomor yang diblokir setelah ack 463 WhatsApp beserta TTL tersisa.
 
-**Auth:** cookie session (admin only)
+**Autentikasi:** sesi cookie (hanya admin)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -846,9 +846,9 @@ List phones currently blocked after WhatsApp Ack 463 (reach-out restriction), wi
 
 ### DELETE /api/v1/ops/reachout-blocks/:phone
 
-Manually clear a reach-out block so outreach can resume. Writes admin audit `reachout_block_clear`.
+Menghapus reach-out block secara manual agar outreach dilanjutkan; menulis audit reachout_block_clear.
 
-**Auth:** cookie session (admin) + CSRF
+**Autentikasi:** sesi cookie (admin) + CSRF
 
 ```bash
 curl -X DELETE -b cookies.txt -H "X-CSRF-Token: $CSRF" \
@@ -859,11 +859,11 @@ curl -X DELETE -b cookies.txt -H "X-CSRF-Token: $CSRF" \
 
 ### GET /api/v1/analytics/completions
 
-Light completion analytics for the current operations date.
+Analitik konfirmasi ringan untuk tanggal operasi.
 
-**Auth:** cookie session or API key (`read`)
+**Autentikasi:** sesi cookie atau API key (`read`)
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -877,18 +877,18 @@ Light completion analytics for the current operations date.
 
 ---
 
-### Holidays & leaves
+### Hari libur dan cuti
 
-| Method | Path | Auth | Notes |
+| Metode | Path | Autentikasi | Catatan |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/holidays?limit=30` | read | Upcoming holidays + national/manual counts |
+| `GET` | `/api/v1/holidays?limit=30` | read | Libur mendatang dan jumlah nasional/manual |
 | `POST` | `/api/v1/holidays` | admin + CSRF | Body: `{ date, name, isNational? }` |
-| `DELETE` | `/api/v1/holidays/:date` | admin + CSRF | Soft operational delete from DB |
-| `GET` | `/api/v1/leaves?take=50` | read | Recent leaves; or `?phone=` for one user |
+| `DELETE` | `/api/v1/holidays/:date` | admin + CSRF | Hapus data operasional dari DB |
+| `GET` | `/api/v1/leaves?take=50` | read | Cuti terbaru; ?phone= untuk satu pengguna |
 | `POST` | `/api/v1/leaves` | admin + CSRF | Body: `{ phone, startDate, endDate, reason? }` |
-| `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Sets leave status to `cancelled` |
+| `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Mengubah status cuti menjadi cancelled |
 
-`DELETE /api/v1/reminders/:id` soft-deactivates the reminder (sets `isActive=false`, response `{ softDeleted: true }`) when delivery history exists; otherwise hard-deletes (`softDeleted: false`).
+DELETE reminder menonaktifkan isActive dan memberi softDeleted=true bila riwayat delivery ada; tanpa riwayat, menghapus dan memberi softDeleted=false.
 
 ---
 
@@ -896,11 +896,11 @@ Light completion analytics for the current operations date.
 
 QR / pairing status sesi WhatsApp, untuk dashboard admin.
 
-**Auth:** cookie session **admin** — read-scoped API key sengaja **tidak**
+**Autentikasi:** sesi cookie **admin** — read-scoped API key sengaja **tidak**
 boleh mengambil endpoint ini (vektor account-takeover: memindai QR =
 menautkan perangkat ke akun WhatsApp).
 
-**Response** — status koneksi worker; saat worker tidak terjangkau semua
+**Respons** — status koneksi worker; saat worker tidak terjangkau semua
 field berisi null/false:
 
 ```json
@@ -918,19 +918,19 @@ field berisi null/false:
 }
 ```
 
-## Notifications
+## Notifikasi
 
-Ad-hoc WhatsApp text messages to **registered users** only. Delivery is async via BullMQ; the worker role sends through the connected WhatsApp session.
+Pesan teks WhatsApp ad-hoc hanya untuk pengguna terdaftar. Delivery asinkron melalui BullMQ; worker memakai sesi WhatsApp terhubung.
 
-**Integration guide (recommended for external apps):** [notification-integration-guide.md](notification-integration-guide.md)
+**Panduan integrasi eksternal:** [notification-integration-guide.md](notification-integration-guide.md)
 
 ### POST /api/v1/notifications
 
-Enqueue a notification.
+Mengantrekan notifikasi.
 
-**Auth:** API key (`write`) or cookie session + CSRF
+**Autentikasi:** API key (`write`) atau sesi cookie + CSRF
 
-**Request body:**
+**Body permintaan:**
 
 ```json
 {
@@ -941,14 +941,14 @@ Enqueue a notification.
 }
 ```
 
-| Field | Required | Description |
+| Field | Wajib | Keterangan |
 | --- | --- | --- |
-| `phone` | yes | Recipient phone (`08…`, `62…`, or `+62…`) |
-| `message` | yes | Plain text (max `NOTIFY_MESSAGE_MAX_LENGTH`, default 4096) |
-| `idempotencyKey` | no | Global unique key; duplicate returns existing notification |
-| `callbackUrl` | no | HTTPS webhook; falls back to server `NOTIFY_DEFAULT_CALLBACK_URL` if set |
+| `phone` | ya | Nomor penerima (08…, 62…, atau +62…) |
+| `message` | ya | Teks polos; maksimum NOTIFY_MESSAGE_MAX_LENGTH (default 4096) |
+| `idempotencyKey` | tidak | Kunci dedup dalam scope API key; duplikat mengembalikan notifikasi existing. Sesi admin memakai scope null |
+| `callbackUrl` | tidak | Callback HTTP(S) tervalidasi; fallback NOTIFY_DEFAULT_CALLBACK_URL jika dikonfigurasi |
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -971,7 +971,7 @@ Enqueue a notification.
 }
 ```
 
-**Errors:** `400 phone_message_required`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`
+**Error:** `400 phone_message_wajib`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`
 
 `unsafe_callback_url`: callbackUrl menunjuk loopback/IP privat/link-local/metadata, gagal resolve DNS, atau memakai kredensial embedded — ditolak saat request (guard SSRF dijalankan ulang di worker sebelum pengiriman).
 
@@ -986,11 +986,11 @@ curl -X POST http://localhost:3000/api/v1/notifications \
 
 ### GET /api/v1/notifications/:id
 
-Get notification status by ID.
+Membaca status notifikasi berdasarkan ID.
 
-**Auth:** API key (`read`) or cookie session
+**Autentikasi:** API key (`read`) atau sesi cookie
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -1003,7 +1003,7 @@ Get notification status by ID.
 }
 ```
 
-**Response 404:** `not_found`
+**Respons 404:** `not_found`
 
 ```bash
 curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/notifications/clxxx
@@ -1013,20 +1013,20 @@ curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/notificat
 
 ### GET /api/v1/notifications
 
-List notifications with optional filters and cursor pagination.
+Daftar notifikasi dengan filter/pagination cursor.
 
-**Auth:** API key (`read`) or cookie session
+**Autentikasi:** API key (`read`) atau sesi cookie
 
-**Query params:**
+**Parameter query:**
 
-| Param | Type | Description |
+| Parameter | Tipe | Keterangan |
 | --- | --- | --- |
-| `phone` | string | Filter by phone |
+| `phone` | string | Filter nomor |
 | `status` | string | `QUEUED`, `SENT`, `FAILED`, `EXPIRED` |
-| `take` | integer | Page size, max 200 (default 50) |
-| `cursor` | string | Cursor from previous `nextCursor` |
+| `take` | integer | Ukuran halaman, maksimum 200 (default 50) |
+| `cursor` | string | Cursor dari nextCursor sebelumnya |
 
-**Response 200:**
+**Respons 200:**
 
 ```json
 {
@@ -1042,11 +1042,35 @@ curl -H "Authorization: Bearer nrk_<key>" \
 
 ---
 
-### Webhook callback
+## Tim
 
-When delivery reaches a terminal state (`SENT`, `FAILED`, `EXPIRED`), the worker POSTs to `callbackUrl`:
+Semua route berada di /api/v1. GET menerima read-scoped API key atau sesi cookie; mutasi menerima write-scoped API key atau sesi + CSRF.
 
-**Headers:**
+| Metode | Path | Body / respons utama |
+|---|---|---|
+| GET | `/api/v1/teams` | `{teams:[...]}` |
+| GET | `/api/v1/teams/:id` | `{team,members}`; 404 bila tidak ditemukan |
+| GET | `/api/v1/teams/:id/members` | `{members:[...]}` |
+| POST | `/api/v1/teams` | id/name; `{ok:true,team}` |
+| PATCH | `/api/v1/teams/:id` | name; `{ok:true,team}` |
+| DELETE | `/api/v1/teams/:id` | `{ok:true}` |
+| POST | `/api/v1/teams/:id/members` | phones; tambah anggota, `{ok:true,...result}` |
+| PUT | `/api/v1/teams/:id/members` | phones; ganti anggota, `{ok:true,...result}` |
+| DELETE | `/api/v1/teams/:id/members/:phone` | `{ok:true}` |
+
+ID 1–64 karakter harus diawali huruf kecil/angka, sisanya huruf kecil/angka/underscore/hyphen; field wajib yang kosong memberi missing_fields/name_required/phones_required. Nomor dinormalisasi dan hasil bulk mencatat nomor invalid/unknown/duplicate; detail respons mengikuti routes/teams.ts.
+
+## Impor pengguna dan status operasi
+
+`POST /api/v1/users/bulk` menerima `{"csv":"phone,name\\n<nomor>,<nama>"}`. Auth write atau sesi+CSRF; CSV kosong memberi 400 csv_required, >65536 karakter memberi 413 csv_too_large. Nomor dinormalisasi/dedup lalu upsert; respons `{ok:true,summary:{total,unique,inserted,updated,skipped,failed,skippedRows,errors}}`. Audit mencatat user_bulk_upsert. Jangan menyalin CSV pegawai ke contoh/dokumen/log.
+
+`GET /api/v1/status` memakai read auth dan mem-proxy worker health dengan timeout 3 detik. Respons memuat whatsapp, reconnectAttempts, adminPhone, pairing.enabled/phone/code/generatedAt; worker tidak terjangkau memberi whatsapp=unreachable, counts nol dan pairing null/false. Payload bisa sensitif: jangan log/publikasikan pairing. Endpoint WhatsApp QR admin tersendiri mempunyai pembatasan yang berbeda.
+
+## Webhook
+
+Saat delivery mencapai state terminal SENT/FAILED/EXPIRED, worker POST ke callbackUrl:
+
+**Header:**
 
 ```
 Content-Type: application/json
@@ -1054,7 +1078,7 @@ X-Signature: sha256=<hmac_sha256_hex>
 X-Notification-Id: <notification id>
 ```
 
-**Body example:**
+**Contoh body:**
 
 ```json
 {
@@ -1068,4 +1092,8 @@ X-Notification-Id: <notification id>
 }
 ```
 
-Verify `X-Signature` with `NOTIFY_WEBHOOK_SECRET` (HMAC-SHA256 over the raw JSON body). See [notification-integration-guide.md](notification-integration-guide.md) for code examples.
+Verifikasi X-Signature dengan NOTIFY_WEBHOOK_SECRET: HMAC-SHA256 atas raw JSON body. Contoh lengkap ada di [panduan integrasi](notification-integration-guide.md).
+
+## Referensi
+
+[Database](database.md), [arsitektur](architecture.md), [operasional](operations.md), dan [integrasi notifikasi](notification-integration-guide.md). Source routes kanonik ada di `apps/api/src/domain/web/routes/`; auth/schema/mappers serta test menentukan kontrak.
