@@ -173,6 +173,8 @@ Tabel berikut trigger khusus repo.
 | `fastify-best-practices` | Buka saat membuat/mengubah plugin Fastify, hook siklus request, schema validation, atau error handler |
 | `prisma-cli` | Buka sebelum menjalankan command migrasi, seeding, db push, atau generate Prisma |
 | `prisma-client-api` | Buka sebelum menulis query Prisma apa pun yang menyentuh relasi, `$transaction`, atau tipe hasil — jangan menjawab dari ingatan |
+| `vercel-react-best-practices` | Buka saat mengoptimalkan performa komponen React di `apps/web/`: re-render, waterfall data fetching, atau bundle size |
+| `vercel-composition-patterns` | Buka saat merancang API komponen React di `apps/web/` yang mulai penuh prop boolean, atau memecah komponen menjadi compound component |
 
 Skill `apps/web/` UI SPA Vite/TanStack Start: `tanstack-query`,
 `vercel-composition-patterns`, `vercel-react-best-practices`.
