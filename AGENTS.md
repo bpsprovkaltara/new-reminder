@@ -156,7 +156,7 @@ Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `pnpm test
 
 ## Rujukan
 
-`docs/architecture.md`, `docs/api.md`, `docs/database.md`, `docs/development.md`, `docs/migrations.md`, `docs/operations.md`, `docs/notification-integration-guide.md`, `docs/decisions/`.
+`PRODUCT.md`, `DESIGN.md`, `docs/architecture.md`, `docs/api.md`, `docs/database.md`, `docs/development.md`, `docs/migrations.md`, `docs/operations.md`, `docs/notification-integration-guide.md`, `docs/decisions/`.
 
 <!-- SKILL-ROUTING:START -->
 ## Skills
