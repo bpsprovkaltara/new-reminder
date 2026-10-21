@@ -13,9 +13,10 @@ type FakeEntry = { value: string; expiresAt: number };
 function makeFakeRedis(store: Map<string, FakeEntry>) {
   const now = () => Date.now();
   return {
-    async set(key: string, value: string, mode: 'PX', ttlMs: number) {
+    // Mirrors real Redis: without NX, SET overwrites an existing key.
+    async set(key: string, value: string, mode: 'PX', ttlMs: number, nx?: 'NX') {
       const existing = store.get(key);
-      if (existing && existing.expiresAt > now()) return null;
+      if (nx === 'NX' && existing && existing.expiresAt > now()) return null;
       store.set(key, { value, expiresAt: now() + ttlMs });
       return 'OK';
     },

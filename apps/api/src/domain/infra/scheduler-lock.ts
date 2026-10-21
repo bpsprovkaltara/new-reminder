@@ -19,7 +19,7 @@ const defaultOwner = randomUUID();
 
 /** Minimal Redis surface used by this module (for unit tests). */
 export type SchedulerLockRedis = {
-  set(key: string, value: string, mode: 'PX', ttlMs: number): Promise<'OK' | null>;
+  set(key: string, value: string, mode: 'PX', ttlMs: number, nx: 'NX'): Promise<'OK' | null>;
   eval(
     script: string,
     numKeys: number,
@@ -61,7 +61,7 @@ export async function acquireOrRenewSchedulerLock(
   owner: string = defaultOwner,
 ): Promise<boolean> {
   const key = blockKey();
-  const acquired = await redis().set(key, owner, 'PX', LOCK_TTL_MS);
+  const acquired = await redis().set(key, owner, 'PX', LOCK_TTL_MS, 'NX');
   if (acquired === 'OK') return true;
   const renewed = await redis().eval(RENEW_LUA, 1, key, owner, String(LOCK_TTL_MS));
   return renewed === 1;
