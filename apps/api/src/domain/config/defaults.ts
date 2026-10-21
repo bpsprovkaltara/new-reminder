@@ -17,8 +17,8 @@ export const defaults = {
   /**
    * Follow-up delays in minutes (not linear). Rationale:
    * docs/architecture.md § "Fibonacci follow-up rationale".
-   * Consumed by reminder-queue when scheduling the next auto-resend after
-   * initial/followup send; jobs are enqueued via enqueueFollowupReminder.
+   * Consumed only by the ReminderDelivery lifecycle module when it records a
+   * SENT outcome and schedules the next Follow-up.
    */
   FIBONACCI_INTERVALS: [5, 8, 13, 21, 34, 55, 89, 144, 233, 377],
   RATE_LIMIT_MAX_MESSAGES: 10,

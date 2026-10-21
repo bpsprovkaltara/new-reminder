@@ -57,7 +57,12 @@ before(() => {
       statusUpdates.push({ id: where.id, ...data });
       return {};
     },
-    updateMany: async () => ({ count: 1 }),
+    // Final-status guard: the job reads the status first, outcomes are guarded updateMany writes.
+    findUnique: async () => ({ status: 'QUEUED' }),
+    updateMany: async ({ where, data }: { where: { id: string }; data: StatusUpdate }) => {
+      statusUpdates.push({ id: where.id, ...data });
+      return { count: 1 };
+    },
   };
   prisma.reminderDefinition = {
     ...prisma.reminderDefinition,

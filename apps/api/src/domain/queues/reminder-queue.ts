@@ -6,14 +6,12 @@ import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { tryAcquireFailureAlertCooldown } from '../infra/failure-alert-cooldown';
 import { env } from '../config/env';
 import { defaults } from '../config/defaults';
-import {
-  getCurrentDate,
-  getCurrentDateTimeIso,
-} from '../config/time';
+import { getCurrentDate } from '../config/time';
 import * as db from '../db/database';
 import type { ReminderDefinition } from '../db/types';
 import { wa } from '../modules/whatsapp';
 import { emitReminderSent } from '../modules/reminder-events';
+import { isDeliveryFinal, recordDeliveryOutcome } from '../modules/reminder-delivery';
 import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
 
@@ -56,15 +54,6 @@ async function throttleSend(phone: string): Promise<void> {
   await throttleOutboundPerPhone(phone, throttleMs());
 }
 
-async function touchDelivery(deliveryId: string | undefined, fn: (id: string) => Promise<void>): Promise<void> {
-  if (!deliveryId) return;
-  try {
-    await fn(deliveryId);
-  } catch (err) {
-    logger.warn({ err, deliveryId }, '[Queue] Reminder delivery status update failed');
-  }
-}
-
 function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFollowups: number): string {
   return reminder.messageTemplate
     .replace(/\{name\}/g, name || reminder.id)
@@ -74,16 +63,26 @@ function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFoll
 
 async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const payload = job.data;
+  const { deliveryId } = payload;
+  // A retry or re-run that finds a final delivery stops without sending. This is a read, not a
+  // claim: two jobs for one deliveryId running at once could both pass (BullMQ job IDs prevent that).
+  if (await isDeliveryFinal(deliveryId)) {
+    logger.warn({ jobId: job.id, deliveryId }, '[Queue] Delivery already final, skipping send');
+    return;
+  }
+
   const bullJobId = job.id != null ? String(job.id) : undefined;
-  if (payload.deliveryId && bullJobId) {
-    await touchDelivery(payload.deliveryId, (id) => db.setReminderDeliveryBullJobId(id, bullJobId));
+  if (deliveryId && bullJobId) {
+    try {
+      await db.setReminderDeliveryBullJobId(deliveryId, bullJobId);
+    } catch (err) {
+      logger.warn({ err, deliveryId }, '[Queue] Reminder delivery bullJobId update failed');
+    }
   }
 
   if (Date.now() > payload.expiresAtMs) {
     logger.warn({ jobId: job.id, kind: payload.kind }, '[Queue] Job expired (SLA), skipping send');
-    await touchDelivery(payload.deliveryId, (id) =>
-      db.updateReminderDelivery(id, { status: 'EXPIRED', skipReason: 'sla_expired' }),
-    );
+    await recordDeliveryOutcome(deliveryId, { status: 'EXPIRED' });
     return;
   }
 
@@ -91,141 +90,65 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     throw new Error('WhatsApp not ready');
   }
 
+  let message: string;
+  let reminderTitle: string;
+  let sentCount: number;
   if (payload.kind === 'initial') {
     const defs = await db.listReminderDefinitions(false);
     const reminder = defs.find((d) => d.id === payload.reminderId);
     if (!reminder) {
       logger.warn({ reminderId: payload.reminderId }, '[Queue] Reminder definition missing');
-      await touchDelivery(payload.deliveryId, (id) =>
-        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'reminder_missing' }),
-      );
+      await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'reminder_missing' });
       return;
     }
-    const onLeave = await db.getActiveLeaves(payload.phone, payload.date);
-    if (onLeave.length > 0) {
-      await touchDelivery(payload.deliveryId, (id) =>
-        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'on_leave' }),
-      );
-      return;
-    }
-    const existing = await db.getReminderCompletion(payload.phone, payload.reminderId, payload.date);
-    if (existing) {
-      await touchDelivery(payload.deliveryId, (id) =>
-        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'already_completed' }),
-      );
-      return;
-    }
-
-    if (await isReachOutBlocked(payload.phone)) {
-      logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, '[Queue] Skipping initial reminder: phone is reachout-blocked (ack 463)');
-      await touchDelivery(payload.deliveryId, (id) =>
-        db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'reachout_restricted' }),
-      );
-      return;
-    }
-
-    await throttleSend(payload.phone);
-    const message = buildInitialMessage(reminder, payload.name, payload.maxFollowups);
-    try {
-      const sent = await wa.sendMessage(payload.phone, message);
-      if (!sent) throw new Error('WhatsApp send failed');
-    } catch (err) {
-      await touchDelivery(payload.deliveryId, (id) =>
-        db.updateReminderDelivery(id, { status: 'FAILED', lastError: String(err).slice(0, 4000) }),
-      );
-      throw err;
-    }
-
-    await touchDelivery(payload.deliveryId, (id) =>
-      db.updateReminderDelivery(id, { status: 'SENT', sentAt: new Date() }),
-    );
-
-    metrics.remindersSent.inc({ kind: `initial_${payload.reminderId}` });
-    emitReminderSent(payload.phone, payload.reminderId);
-    const nowIso = getCurrentDateTimeIso();
-    if (payload.maxFollowups > 0) {
-      // Next run uses Fibonacci minutes (defaults.FIBONACCI_INTERVALS), not a linear gap.
-      const intervals = [...defaults.FIBONACCI_INTERVALS];
-      const first = intervals[0] ?? 5;
-      await db.upsertAutoResendState({
-        phone: payload.phone,
-        date: payload.date,
-        reminderId: payload.reminderId,
-        followupCount: 0,
-        maxFollowups: payload.maxFollowups,
-        nextRunAt: addMinutesIso(nowIso, first),
-        name: payload.name,
-        reminderTitle: reminder.title,
-      });
-    }
-    return;
+    message = buildInitialMessage(reminder, payload.name, payload.maxFollowups);
+    reminderTitle = reminder.title;
+    sentCount = 0;
+  } else {
+    message = payload.message;
+    reminderTitle = payload.reminderTitle;
+    sentCount = payload.prevFollowupCount + 1;
   }
 
-  // Followup path.
-  const followupOnLeave = await db.getActiveLeaves(payload.phone, payload.date);
-  if (followupOnLeave.length > 0) {
-    await touchDelivery(payload.deliveryId, (id) =>
-      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'on_leave' }),
-    );
+  const onLeave = await db.getActiveLeaves(payload.phone, payload.date);
+  if (onLeave.length > 0) {
+    await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'on_leave' });
     return;
   }
-
-  const followupCompletion = await db.getReminderCompletion(payload.phone, payload.reminderId, payload.date);
-  if (followupCompletion) {
-    await touchDelivery(payload.deliveryId, (id) =>
-      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'already_completed' }),
-    );
+  const completion = await db.getReminderCompletion(payload.phone, payload.reminderId, payload.date);
+  if (completion) {
+    await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'already_completed' });
     return;
   }
-
   if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, '[Queue] Skipping followup reminder: phone is reachout-blocked (ack 463)');
-    await touchDelivery(payload.deliveryId, (id) =>
-      db.updateReminderDelivery(id, { status: 'SKIPPED', skipReason: 'reachout_restricted' }),
-    );
+    logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, `[Queue] Skipping ${payload.kind} reminder: phone is reachout-blocked (ack 463)`);
+    await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'reachout_restricted' });
     return;
   }
 
   await throttleSend(payload.phone);
   try {
-    const sent = await wa.sendMessage(payload.phone, payload.message);
+    const sent = await wa.sendMessage(payload.phone, message);
     if (!sent) throw new Error('WhatsApp send failed');
   } catch (err) {
-    await touchDelivery(payload.deliveryId, (id) =>
-      db.updateReminderDelivery(id, { status: 'FAILED', lastError: String(err).slice(0, 4000) }),
-    );
+    await recordDeliveryOutcome(deliveryId, { status: 'FAILED', error: String(err) });
     throw err;
   }
 
-  await touchDelivery(payload.deliveryId, (id) =>
-    db.updateReminderDelivery(id, { status: 'SENT', sentAt: new Date() }),
-  );
-
-  metrics.remindersSent.inc({ kind: `followup_${payload.reminderId}` });
-  const nextCount = payload.prevFollowupCount + 1;
-  const nowIso = getCurrentDateTimeIso();
-  if (nextCount >= payload.maxFollowups) {
-    await db.removeAutoResendState(payload.phone, payload.date, payload.reminderId);
-    return;
-  }
-  // Backoff for subsequent follow-ups: Fibonacci index by followup_count (see architecture.md).
-  const intervals = [...defaults.FIBONACCI_INTERVALS];
-  const nextInterval = intervals[nextCount] ?? intervals[intervals.length - 1] ?? 377;
-  await db.upsertAutoResendState({
-    phone: payload.phone,
-    date: payload.date,
-    reminderId: payload.reminderId,
-    followupCount: nextCount,
-    maxFollowups: payload.maxFollowups,
-    nextRunAt: addMinutesIso(nowIso, nextInterval),
-    name: payload.name,
-    reminderTitle: payload.reminderTitle,
+  metrics.remindersSent.inc({ kind: `${payload.kind}_${payload.reminderId}` });
+  if (payload.kind === 'initial') emitReminderSent(payload.phone, payload.reminderId);
+  await recordDeliveryOutcome(deliveryId, {
+    status: 'SENT',
+    followup: {
+      phone: payload.phone,
+      date: payload.date,
+      reminderId: payload.reminderId,
+      maxFollowups: payload.maxFollowups,
+      name: payload.name,
+      reminderTitle,
+      sentCount,
+    },
   });
-}
-
-function addMinutesIso(iso: string, minutes: number): string {
-  // Immutable update (audit C3): never mutate the parsed input date.
-  return new Date(new Date(iso).getTime() + minutes * 60_000).toISOString();
 }
 
 let workerInstance: Worker<ReminderJobPayload> | null = null;
@@ -279,11 +202,8 @@ export async function markDeliveryTerminalOnRetryExhaustion(
   expiresAtMs: number | undefined,
   message: string,
 ): Promise<void> {
-  if (expiresAtMs !== undefined && Date.now() > expiresAtMs) {
-    await db.markReminderDeliveryExpiredIfStillQueued(deliveryId);
-    return;
-  }
-  await db.markReminderDeliveryFailedIfStillQueued(deliveryId, message);
+  const expired = expiresAtMs !== undefined && Date.now() > expiresAtMs;
+  await recordDeliveryOutcome(deliveryId, expired ? { status: 'EXPIRED' } : { status: 'FAILED', error: message });
 }
 
 export function startReminderWorker(): Worker<ReminderJobPayload> {
@@ -390,9 +310,8 @@ export async function enqueueInitialReminderAdhoc(params: {
 }
 
 /**
- * Enqueue a follow-up send job. Delay before this runs is planned via
- * `defaults.FIBONACCI_INTERVALS` (see docs/architecture.md § Fibonacci follow-up rationale),
- * not a fixed linear interval — the scheduler claims auto-resend state then calls this.
+ * Enqueue a follow-up send job. The ReminderDelivery lifecycle module plans its due time
+ * (Fibonacci, see docs/architecture.md § Fibonacci follow-up rationale) and calls this.
  */
 export async function enqueueFollowupReminder(params: {
   phone: string;

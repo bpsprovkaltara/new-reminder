@@ -1,7 +1,10 @@
 // ReminderDelivery lifecycle module: owns claim → QUEUED row → BullMQ enqueue
 // (and the rollback when any step fails) so callers never assemble it themselves.
+// It also records worker send outcomes behind the final-status guard and owns the
+// Fibonacci Follow-up schedule.
 import { logScheduler as logger } from '../../logger';
 import { getCurrentDateTimeIso } from '../../config/time';
+import { defaults } from '../../config/defaults';
 import { getPrisma } from '../../infra/prisma';
 import * as db from '../../db/database';
 import * as autoResendRepo from '../../repositories/auto-resend.repository';
@@ -110,4 +113,91 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
 
     await dispatchFollowup(row, reminderId, nowIso);
   }
+}
+
+/** What a sent message means for the Follow-up chain; `sentCount` is 0 for the initial reminder. */
+export type FollowupContext = {
+  phone: string;
+  date: string;
+  reminderId: string;
+  maxFollowups: number;
+  name: string;
+  reminderTitle: string;
+  sentCount: number;
+};
+
+export type SkipReason = 'reminder_missing' | 'on_leave' | 'already_completed' | 'reachout_restricted';
+
+export type DeliveryOutcome =
+  | { status: 'SENT'; followup: FollowupContext }
+  | { status: 'SKIPPED'; reason: SkipReason }
+  | { status: 'FAILED'; error: string }
+  | { status: 'EXPIRED' };
+
+function toUpdate(outcome: DeliveryOutcome): deliveryRepo.UpdateReminderDeliveryInput {
+  switch (outcome.status) {
+    case 'SENT': return { status: 'SENT', sentAt: new Date() };
+    case 'SKIPPED': return { status: 'SKIPPED', skipReason: outcome.reason };
+    case 'FAILED': return { status: 'FAILED', lastError: outcome.error.slice(0, 4000) };
+    case 'EXPIRED': return { status: 'EXPIRED', skipReason: 'sla_expired' };
+  }
+}
+
+/** Fibonacci minutes (defaults.FIBONACCI_INTERVALS) before the next Follow-up, indexed by messages sent so far. */
+function followupDelayMinutes(sentCount: number): number {
+  const intervals = defaults.FIBONACCI_INTERVALS;
+  return intervals[Math.min(sentCount, intervals.length - 1)]!;
+}
+
+async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
+  if (ctx.sentCount >= ctx.maxFollowups) {
+    // An initial send with maxFollowups 0 (e.g. ad-hoc test) must not stop a chain already running.
+    if (ctx.sentCount > 0) await db.removeAutoResendState(ctx.phone, ctx.date, ctx.reminderId);
+    return;
+  }
+  await db.upsertAutoResendState({
+    phone: ctx.phone,
+    date: ctx.date,
+    reminderId: ctx.reminderId,
+    followupCount: ctx.sentCount,
+    maxFollowups: ctx.maxFollowups,
+    nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), followupDelayMinutes(ctx.sentCount)),
+    name: ctx.name,
+    reminderTitle: ctx.reminderTitle,
+  });
+}
+
+/**
+ * Record a worker's send outcome. Only QUEUED → final is allowed: returns false and leaves the
+ * row unchanged when the delivery was already final (or is gone). A SENT outcome always schedules
+ * the next Follow-up, since the message did go out. Without `deliveryId` (legacy payloads) only
+ * the scheduling runs.
+ */
+export async function recordDeliveryOutcome(
+  deliveryId: string | undefined,
+  outcome: DeliveryOutcome,
+): Promise<boolean> {
+  let accepted = true;
+  if (deliveryId) {
+    try {
+      accepted = await deliveryRepo.transitionFromQueued(getPrisma(), deliveryId, toUpdate(outcome));
+      if (!accepted) {
+        // debug: routine when the 'failed' handler follows a send error the job already recorded.
+        logger.debug({ deliveryId, status: outcome.status }, '[ReminderDelivery] Rejected write: delivery final or missing');
+      }
+    } catch (error) {
+      // Only a sent message swallows this, so its Follow-up chain continues; otherwise let the job fail.
+      if (outcome.status !== 'SENT') throw error;
+      logger.warn({ error, deliveryId }, '[ReminderDelivery] Delivery status update failed');
+    }
+  }
+  if (outcome.status === 'SENT') await scheduleNextFollowup(outcome.followup);
+  return accepted;
+}
+
+/** True when the delivery already has a final status: the job must stop without sending. */
+export async function isDeliveryFinal(deliveryId: string | undefined): Promise<boolean> {
+  if (!deliveryId) return false;
+  const status = await deliveryRepo.findStatus(getPrisma(), deliveryId);
+  return status !== null && status !== 'QUEUED';
 }

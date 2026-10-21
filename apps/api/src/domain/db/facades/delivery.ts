@@ -5,10 +5,6 @@ export async function createReminderDeliveryQueued(input: reminderDeliveryRepo.C
   return reminderDeliveryRepo.createQueued(p(), input);
 }
 
-export async function updateReminderDelivery(id: string, data: reminderDeliveryRepo.UpdateReminderDeliveryInput) {
-  await reminderDeliveryRepo.updateById(p(), id, data);
-}
-
 export async function markReminderDeliveryFailedEnqueue(id: string, message: string) {
   await reminderDeliveryRepo.markFailedEnqueue(p(), id, message);
 }
