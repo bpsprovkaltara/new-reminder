@@ -63,6 +63,11 @@ export async function markFailedEnqueue(prisma: PrismaClient, id: string, messag
   });
 }
 
+/** Undo a QUEUED row whose enqueue never happened, so a retry does not leave a phantom delivery. */
+export async function deleteIfStillQueued(prisma: PrismaClient, id: string): Promise<void> {
+  await prisma.reminderDelivery.deleteMany({ where: { id, status: 'QUEUED' } });
+}
+
 export async function setBullJobId(prisma: PrismaClient, id: string, bullJobId: string): Promise<void> {
   await prisma.reminderDelivery.update({
     where: { id },

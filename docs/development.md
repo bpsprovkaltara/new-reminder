@@ -87,6 +87,8 @@ pnpm --filter web run test
 pnpm --filter web run test:coverage
 ```
 
+Test integrasi dengan Postgres dan Redis asli memakai harness `test/integration/support/real-deps.ts` (import paling awal). Suite jalan bila `DATABASE_URL_TEST` di-set (atau `RUN_INTEGRATION_TESTS=1` memakai `DATABASE_URL`) dan di-skip bila tidak. Harness memaksa `DATABASE_URL` ke database test dan memakai Redis `REDIS_URL_TEST` (default `redis://localhost:6379/15`) supaya job test tidak masuk antrean dev. Database test perlu `prisma migrate deploy` lebih dulu.
+
 Vitest/jsdom frontend terpisah dari runner Node. Threshold 80% hanya untuk file yang terdaftar di vitest.config.ts; bukan gate coverage global seluruh repo.
 
 ## Debugging

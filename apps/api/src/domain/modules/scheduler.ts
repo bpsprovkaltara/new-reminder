@@ -3,7 +3,6 @@ import { defaults } from '../config/defaults';
 import { env } from '../config/env';
 import {
   getCurrentDate,
-  getCurrentDateTimeIso,
   getCurrentDay,
   getCurrentTime,
   getSpeedMultiplier,
@@ -11,10 +10,10 @@ import {
 import { metrics } from '../metrics';
 import * as db from '../db/database';
 import { onReminderSent as registerReminderSent } from './reminder-events';
-import { enqueueFollowupReminder, enqueueInitialReminder } from '../queues/reminder-queue';
+import { enqueueInitialReminder } from '../queues/reminder-queue';
+import { dispatchDueFollowups } from './reminder-delivery';
 import { wa } from './whatsapp';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
-import { buildFollowupMessage } from '../services/followup-message.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
 
@@ -124,12 +123,6 @@ async function sendReminder(
   }
 }
 
-function addMinutesToIso(iso: string, minutes: number): string {
-  const date = new Date(iso);
-  date.setMinutes(date.getMinutes() + minutes);
-  return date.toISOString();
-}
-
 async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   const date = getCurrentDate();
   // Hari libur nasional override `user.hariKerja`: tidak ada reminder yang dikirim hari ini.
@@ -218,84 +211,6 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   }
 }
 
-async function processDueAutoResends(): Promise<void> {
-  const nowIso = getCurrentDateTimeIso();
-  const dueRows = await db.getDueAutoResendStates(nowIso);
-  for (const row of dueRows) {
-    const reminderId = row.reminderId ?? 'absen_pagi';
-    const attendance = await db.getReminderCompletion(row.phone, reminderId, row.date);
-    if (attendance) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
-      continue;
-    }
-
-    const onLeave = await db.getActiveLeaves(row.phone, row.date);
-    if (onLeave.length > 0) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
-      continue;
-    }
-
-    if (row.followupCount >= row.maxFollowups) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
-      continue;
-    }
-
-    const claimRunAt = addMinutesToIso(nowIso, 1);
-    const claimed = await db.tryClaimAutoResendState(
-      row.phone,
-      row.date,
-      reminderId,
-      row.followupCount,
-      claimRunAt,
-    );
-    if (!claimed) continue;
-
-    const idempotencyKey = `${row.phone}|${row.date}|${reminderId}|${row.followupCount + 1}`;
-    const isFirstDispatch = await db.markMessageDispatched(idempotencyKey);
-    if (!isFirstDispatch) {
-      logger.warn({ idempotencyKey }, '[Scheduler] Skipping duplicate follow-up dispatch');
-      continue;
-    }
-
-    let deliveryId: string | undefined;
-    try {
-      const d = await db.createReminderDeliveryQueued({
-        phone: row.phone,
-        date: row.date,
-        reminderId,
-        kind: 'FOLLOWUP',
-        followupSeq: row.followupCount + 1,
-        slotTime: 'followup',
-      });
-      deliveryId = d.id;
-      await enqueueFollowupReminder({
-        phone: row.phone,
-        reminderId,
-        date: row.date,
-        idempotencyKey,
-        message: buildFollowupMessage(row),
-        maxFollowups: row.maxFollowups,
-        name: row.name,
-        reminderTitle: row.reminderTitle ?? row.reminderId ?? reminderId,
-        prevFollowupCount: row.followupCount,
-        deliveryId,
-      });
-    } catch (error) {
-      if (deliveryId) {
-        try {
-          await db.markReminderDeliveryFailedEnqueue(
-            deliveryId,
-            error instanceof Error ? error.message : String(error),
-          );
-        } catch (markErr) {
-          logger.warn({ markErr, deliveryId }, '[Scheduler] Failed to mark follow-up delivery FAILED');
-        }
-      }
-      logger.error({ error, phone: row.phone }, '[Scheduler] Failed to enqueue follow-up');
-    }
-  }
-}
-
 async function runHolidaySync(): Promise<void> {
   if (!env.HOLIDAY_SYNC_ENABLED) return;
   try {
@@ -380,7 +295,7 @@ async function tickScheduler(): Promise<void> {
   for (const minuteLabel of minutesToCheck) {
     await dispatchRemindersForMinute(minuteLabel);
   }
-  await processDueAutoResends();
+  await dispatchDueFollowups();
   tickTimer();
   lastTickAt = new Date().toISOString();
   lastTickDurationMs = Date.now() - startedAt;
