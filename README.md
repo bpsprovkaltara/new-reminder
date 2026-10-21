@@ -511,7 +511,7 @@ dibuka sebagai issue publik.
 - [Arsitektur](docs/architecture.md), [API](docs/api.md), [database](docs/database.md).
 - [Operasional](docs/operations.md) dan [pengembangan](docs/development.md).
 - [Migrasi](docs/migrations.md) dan [integrasi notifikasi](docs/notification-integration-guide.md).
-- [Keputusan arsitektur](docs/decisions/0001-record-architecture-decisions.md).
+- [Keputusan arsitektur](docs/adr/0001-record-architecture-decisions.md).
 - Paket: [API](apps/api/README.md), [web](apps/web/README.md), [shared](packages/shared/README.md).
 - [AGENTS.md](AGENTS.md) — aturan agent.
 

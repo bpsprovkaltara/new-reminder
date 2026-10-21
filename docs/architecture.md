@@ -73,7 +73,7 @@ WhatsApp/Baileys dapat putus atau menolak outreach; readiness dan rekonsiliasi b
 - Follow-up Fibonacci menambah jeda sambil tetap dibatasi aturan eligibility/SLA/maxFollowups.
 - State auth PostgreSQL menghindari ketergantungan folder auth legacy.
 
-Keputusan formal existing tetap [ADR 0001](decisions/0001-record-architecture-decisions.md), tanpa mengubah isinya.
+Keputusan formal existing tetap [ADR 0001](adr/0001-record-architecture-decisions.md), tanpa mengubah isinya.
 
 ## Pengecualian
 
