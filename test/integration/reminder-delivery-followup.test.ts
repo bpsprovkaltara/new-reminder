@@ -99,7 +99,7 @@ describeIntegration('ReminderDelivery lifecycle: Follow-up dispatch', () => {
     await client.connect();
 
     const failed = await observe(phone);
-    assert.equal(failed.deliveries.length, 0, 'row QUEUED harus dibatalkan');
+    assert.deepEqual(failed.deliveries.map((d) => d.status), ['FAILED'], 'row QUEUED harus dibatalkan jadi FAILED');
     assert.equal(failed.claim, null, 'klaim dispatch log harus dilepas');
     assert.equal(failed.state?.nextRunAt, '2026-08-24T07:55:00.000Z', 'claim nextRunAt harus dikembalikan');
     assert.equal(failed.job, undefined);
@@ -107,8 +107,9 @@ describeIntegration('ReminderDelivery lifecycle: Follow-up dispatch', () => {
     await dispatchDueFollowups(NOW);
 
     const retried = await observe(phone);
-    assert.equal(retried.deliveries.length, 1);
-    assert.equal(retried.deliveries[0]!.status, 'QUEUED');
+    const queued = retried.deliveries.filter((d) => d.status === 'QUEUED');
+    assert.equal(queued.length, 1);
+    assert.equal(retried.job?.data.deliveryId, queued[0]!.id);
     assert.ok(retried.claim);
     assert.ok(retried.job);
   });

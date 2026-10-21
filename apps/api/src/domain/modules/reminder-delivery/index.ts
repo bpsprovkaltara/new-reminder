@@ -21,7 +21,8 @@ async function rollbackStep(label: string, ctx: Record<string, unknown>, fn: () 
   try {
     await fn();
   } catch (error) {
-    logger.warn({ error, ...ctx }, `[ReminderDelivery] Rollback failed: ${label}`);
+    // error level: an unreleased dispatch claim blocks this Follow-up for the rest of the day.
+    logger.error({ error, ...ctx }, `[ReminderDelivery] Rollback failed: ${label}`);
   }
 }
 
@@ -73,7 +74,9 @@ async function dispatchFollowup(row: AutoResendRecord, reminderId: string, nowIs
     const ctx = { idempotencyKey, deliveryId };
     if (deliveryId) {
       const id = deliveryId;
-      await rollbackStep('delete QUEUED row', ctx, () => deliveryRepo.deleteIfStillQueued(prisma, id));
+      const message = error instanceof Error ? error.message : String(error);
+      // Keep the row as terminal FAILED (audit trail); the retry creates a fresh QUEUED row.
+      await rollbackStep('mark row FAILED', ctx, () => deliveryRepo.markFailedEnqueue(prisma, id, message));
     }
     await rollbackStep('release dispatch claim', ctx, () => sentRepo.releaseDispatched(prisma, idempotencyKey));
     // Restore the original due time so the next tick picks this follow-up up again.
