@@ -6,6 +6,7 @@
 
 - **Guard status final ReminderDelivery.** Hanya transisi `QUEUED` → `SENT` | `FAILED` | `SKIPPED` | `EXPIRED` yang diizinkan. Penulisan ke delivery berstatus final ditolak dan statusnya tidak berubah; sebelumnya update status menulis tanpa syarat sehingga retry/job ganda bisa menimpa `SENT`. Job reminder (termasuk retry BullMQ) yang menemukan delivery berstatus final berhenti tanpa mengirim. Worker kini mencatat hasil pengiriman lewat ReminderDelivery lifecycle module, yang juga satu-satunya tempat menghitung interval Fibonacci Follow-up (#9).
 - **`WEB_TRUST_PROXY` kini jumlah hop proxy, default 1.** Sebelumnya default `true` mempercayai semua hop, sehingga klien bisa memalsukan IP lewat entri kiri `X-Forwarded-For` dan melewati rate limit login. `true` kini berarti 1 hop; angka berarti jumlah hop; `false`/`0` mematikan. Nilai lain menggagalkan start. Bila ada CDN/proxy kedua di depan Coolify, set `WEB_TRUST_PROXY=2`.
+- **`POST /api/v1/notifications`: DNS callback yang gagal sementara → `503 callback_dns_unavailable`** (sebelumnya `400 unsafe_callback_url`). Lookup DNS guard SSRF dibatasi 3 detik. Host yang tidak ada tetap `400 unsafe_callback_url`. Worker webhook kini me-retry kegagalan DNS sementara (`callbackStatus: failed`), bukan mencatatnya `blocked`.
 
 ### Fixed
 

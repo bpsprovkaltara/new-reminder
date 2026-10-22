@@ -971,9 +971,11 @@ Mengantrekan notifikasi.
 }
 ```
 
-**Error:** `400 phone_message_wajib`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`
+**Error:** `400 phone_message_wajib`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`, `callback_dns_unavailable`
 
-`unsafe_callback_url`: callbackUrl menunjuk loopback/IP privat/link-local/metadata, gagal resolve DNS, atau memakai kredensial embedded — ditolak saat request (guard SSRF dijalankan ulang di worker sebelum pengiriman).
+`unsafe_callback_url`: callbackUrl menunjuk loopback/IP privat/link-local/metadata, host-nya tidak ada di DNS, atau memakai kredensial embedded — ditolak saat request (guard SSRF dijalankan ulang di worker sebelum pengiriman).
+
+`callback_dns_unavailable`: DNS host callbackUrl tidak menjawab dalam 3 detik atau gagal sementara. Notifikasi tidak disimpan; ulangi request. Di worker, kegagalan DNS sementara dicatat `callbackStatus: failed` dan job webhook di-retry, bukan `blocked`.
 
 ```bash
 curl -X POST http://localhost:3000/api/v1/notifications \

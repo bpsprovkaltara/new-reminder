@@ -1,5 +1,6 @@
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import dns from 'node:dns';
 
 // Audit C2: integration coverage for the notification worker — SLA expiry,
 // 463 suppression skip, SENT transition, and the one-shot msgid→notification
@@ -14,6 +15,7 @@ process.env.OUTBOUND_MIN_DELAY_MS = '0';
 import type { Job } from 'bullmq';
 import { getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
+import { env } from '../../src/config/env';
 import { closeNotificationQueue, _test as queueTest, type NotificationJobPayload } from '../../src/queues/notification-queue';
 import { _test as waTest } from '../../src/modules/whatsapp';
 import { blockReachOut, clearReachOut } from '../../src/infra/reachout-suppression';
@@ -102,4 +104,28 @@ test('kirim sukses → SENT dan mapping msgId tersimpan serta terkonsumsi sekali
   assert.equal(first, 'notif-1', 'mapping harus mengembalikan notification id');
   const second = await takeNotificationMsgId(`wa-${PHONE}-probe`);
   assert.equal(second, null, 'mapping harus dikonsumsi sekali pakai');
+});
+
+test('webhook: DNS gagal sementara → attempt dicatat failed dan job dilempar untuk retry', async (t) => {
+  statusUpdates = [];
+  t.after(() => mock.restoreAll());
+  // Set on env directly: imports are hoisted, so process.env assignments here run after env.ts loads.
+  const mutableEnv = env as { NOTIFY_WEBHOOK_SECRET: string };
+  const originalSecret = mutableEnv.NOTIFY_WEBHOOK_SECRET;
+  mutableEnv.NOTIFY_WEBHOOK_SECRET = 'webhook-test-secret';
+  t.after(() => { mutableEnv.NOTIFY_WEBHOOK_SECRET = originalSecret; });
+  mock.method(dns.promises, 'lookup', async () => {
+    throw Object.assign(new Error('getaddrinfo EAI_AGAIN hooks.example.com'), { code: 'EAI_AGAIN' });
+  });
+  const job = {
+    id: 'webhook-job-1',
+    attemptsMade: 0,
+    data: { notificationId: 'notif-1', phone: PHONE, status: 'SENT', callbackUrl: 'https://hooks.example.com/cb' },
+  } as unknown as Parameters<typeof queueTest.processNotificationWebhookJob>[0];
+
+  await assert.rejects(queueTest.processNotificationWebhookJob(job), /callback dns unavailable/);
+
+  const recorded = statusUpdates.at(-1)!;
+  assert.equal(recorded.callbackStatus, 'failed', 'bukan blocked: DNS sementara tidak permanen');
+  assert.equal(recorded.callbackAttempts, 1);
 });

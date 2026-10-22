@@ -336,6 +336,7 @@ Server mencoba ulang webhook hingga `NOTIFY_WEBHOOK_MAX_ATTEMPTS` (default 5) de
 | 403 | `forbidden` | Scope API key tidak cukup |
 | 404 | `not_found` | ID notifikasi tidak ada |
 | 503 | `enqueue_failed` | Gagal menulis ke antrian Redis (cek koneksi Redis) |
+| 503 | `callback_dns_unavailable` | DNS host `callbackUrl` timeout (3 detik) atau gagal sementara; notifikasi tidak disimpan, ulangi request |
 
 ---
 

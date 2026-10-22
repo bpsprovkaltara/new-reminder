@@ -1,5 +1,6 @@
-import { after, before, test } from 'node:test';
+import { after, before, mock, test } from 'node:test';
 import assert from 'node:assert/strict';
+import dns from 'node:dns';
 
 // Audit A3: the SSRF guard must run at REQUEST time too, not only inside the
 // webhook worker. A callbackUrl pointing at loopback/private/link-local/
@@ -99,4 +100,14 @@ test('shape-invalid protocol still reports invalid_callback_url', async () => {
   const { statusCode, body } = await postNotification('ftp://example.com/hook');
   assert.equal(statusCode, 400, body);
   assert.equal((JSON.parse(body) as { error: string }).error, 'invalid_callback_url');
+});
+
+test('DNS yang gagal sementara → 503 callback_dns_unavailable, notifikasi tidak disimpan', async (t) => {
+  t.after(() => mock.restoreAll());
+  mock.method(dns.promises, 'lookup', async () => {
+    throw Object.assign(new Error('getaddrinfo EAI_AGAIN hooks.example.com'), { code: 'EAI_AGAIN' });
+  });
+  const { statusCode, body } = await postNotification('https://hooks.example.com/cb');
+  assert.equal(statusCode, 503, body);
+  assert.equal((JSON.parse(body) as { error: string }).error, 'callback_dns_unavailable');
 });
