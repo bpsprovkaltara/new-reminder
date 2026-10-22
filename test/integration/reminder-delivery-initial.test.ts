@@ -5,8 +5,10 @@ import { describeIntegration, uniquePhone } from './support/real-deps';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import * as userRepo from '../../src/repositories/user.repository';
 import { closeRedis } from '../../src/infra/redis';
-import { closeReminderQueue, getReminderQueue } from '../../src/queues/reminder-queue';
-import { dispatchInitial } from '../../src/modules/reminder-delivery';
+import type { Job } from 'bullmq';
+import { closeReminderQueue, getReminderQueue, _test as queueTest, type ReminderJobPayload } from '../../src/queues/reminder-queue';
+import { _test as waTest } from '../../src/modules/whatsapp';
+import { dispatchDueFollowups, dispatchInitial, recordDeliveryOutcome } from '../../src/modules/reminder-delivery';
 
 // Far from other suites' dates: integration files share one test database.
 const DATE = '2026-03-02';
@@ -53,7 +55,13 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     const prisma = getPrisma();
     for (const phone of phones.splice(0)) {
       await getReminderQueue().remove(jobIdFor(phone));
-      await prisma.sentMessageLog.deleteMany({ where: { idempotencyKey: jobIdFor(phone) } });
+      for (const job of await getReminderQueue().getJobs(['waiting', 'delayed', 'prioritized'])) {
+        if (job.data.phone === phone) await job.remove();
+      }
+      await prisma.sentMessageLog.deleteMany({
+        where: { OR: [{ idempotencyKey: jobIdFor(phone) }, { idempotencyKey: { startsWith: `${phone}|` } }] },
+      });
+      await prisma.autoResendState.deleteMany({ where: { phone } });
       await prisma.user.deleteMany({ where: { phone } }); // cascades deliveries
     }
   });
@@ -159,5 +167,31 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     const { deliveries, job } = await observe(phone);
     assert.deepEqual(deliveries.map((d) => d.status), ['QUEUED']);
     assert.equal(job, undefined);
+  });
+
+  test('Follow-up reminder terjadwal tetap jalan setelah test ad-hoc terkirim lebih dulu', async (t) => {
+    const phone = await seedUser();
+    const followup = { phone, date: DATE, reminderId: 'absen_pagi', maxFollowups: 2, name: 'Initial Test', reminderTitle: 'Absen Pagi' };
+    const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
+    const followupRows = async () =>
+      (await getPrisma().reminderDelivery.findMany({ where: { phone, kind: 'FOLLOWUP' } })).length;
+
+    // 06:00 test send, its own Follow-up window passes before the real slot.
+    const testId = await dispatchInitial({ mode: 'adhoc', phone, reminderId: 'absen_pagi', name: 'Initial Test', maxFollowups: 2, date: DATE });
+    const [testJob] = (await getReminderQueue().getJobs(['waiting', 'delayed', 'prioritized'])).filter((j) => j.data.deliveryId === testId);
+    waTest.setIsReady(true);
+    waTest.setSendMessageOverride(async () => ({ key: { id: 'wa-test' } })); // never reach WhatsApp
+    t.after(() => waTest.setSendMessageOverride(null));
+    await queueTest.processReminderJob(testJob as Job<ReminderJobPayload>);
+    assert.equal((await getPrisma().reminderDelivery.findUnique({ where: { id: testId! } }))?.status, 'SENT');
+    await dispatchDueFollowups(later(6));
+    const afterTest = await followupRows();
+
+    // 07:00 real reminder is sent; its first Follow-up is due 5 minutes later.
+    const realId = await dispatchInitial(scheduled(phone));
+    await recordDeliveryOutcome(realId!, { status: 'SENT', followup: { ...followup, sentCount: 0 } });
+    await dispatchDueFollowups(later(6));
+
+    assert.equal(await followupRows(), afterTest + 1, 'Follow-up pertama reminder sungguhan harus di-dispatch');
   });
 });

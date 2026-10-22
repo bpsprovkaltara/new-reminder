@@ -27,6 +27,8 @@ export type ReminderJobPayload =
       date: string;
       expiresAtMs: number;
       deliveryId?: string;
+      /** Test send (dashboard, #remindertest): starts no Follow-up chain. */
+      adhoc?: boolean;
     }
   | {
       kind: 'followup';
@@ -143,7 +145,8 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
       phone: payload.phone,
       date: payload.date,
       reminderId: payload.reminderId,
-      maxFollowups: payload.maxFollowups,
+      // A test send shares the real reminder's Follow-up state and keys; 0 leaves that chain alone.
+      maxFollowups: payload.kind === 'initial' && payload.adhoc ? 0 : payload.maxFollowups,
       name: payload.name,
       reminderTitle,
       sentCount,
@@ -278,6 +281,7 @@ export async function enqueueInitialReminder(params: {
     date,
     expiresAtMs: planned + reminderSlaMs(),
     deliveryId: params.deliveryId,
+    ...(params.adhoc ? { adhoc: true } : {}),
   };
   const safePhone = params.phone.replace(/:/g, '_');
   const jobId = `initial|${safePhone}|${params.reminderId}|${date}`;
