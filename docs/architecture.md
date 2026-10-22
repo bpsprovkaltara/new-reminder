@@ -49,13 +49,27 @@ Build statis dashboard di apps/web/.output/public dilayani Fastify, atau WEB_DAS
 ## Aliran request
 
 1. Tick scheduler mengambil menit yang perlu diproses dan memeriksa eligibility reminder/user, hari kerja/libur/cuti.
-2. Buat delivery QUEUED dan enqueue job idempotent di reminder-outbound. Unique partial database menjadi pagar pengiriman scheduled; test ad-hoc dikecualikan.
-3. Worker memeriksa SLA, suppression, idempotensi dan throttle Redis sebelum Baileys send.
-4. Update SENT/FAILED/SKIPPED/EXPIRED secara terlihat; follow-up memakai interval Fibonacci dan batas user/reminder.
-5. Quick reply dipetakan melalui pending reminder context ke completion/attendance; konfirmasi menghentikan follow-up.
+2. Scheduler memanggil `dispatchInitial` di ReminderDelivery lifecycle module: claim dispatch log, buat delivery QUEUED, enqueue job idempotent di reminder-outbound; bila gagal, row ditandai FAILED dan claim dilepas agar tick berikutnya mencoba lagi. Unique partial index menjadi pagar terakhir pengiriman scheduled; test ad-hoc dan row FAILED dikecualikan.
+3. Worker memeriksa SLA, kesiapan WhatsApp, cuti/absen, suppression 463 dan throttle Redis sebelum Baileys send.
+4. Worker mencatat hasil lewat `recordDeliveryOutcome`: hanya QUEUED → SENT/FAILED/SKIPPED/EXPIRED, status final terkunci. SENT menjadwalkan Follow-up berikutnya (interval Fibonacci, batas maxFollowups); `dispatchDueFollowups` men-dispatch yang jatuh tempo.
+5. Quick reply dipetakan melalui pending reminder context ke completion/attendance; balasan, absensi, cuti, batas, dan pembersihan harian menghentikan Follow-up lewat satu pintu `stopFollowups`.
 6. Notifikasi ad-hoc memakai notification-outbound, status persisten dan mapping messageId sementara di Redis.
 7. Ack 463 mengonsumsi mapping sekali, memblokir outreach, merekonsiliasi SENT ke FAILED dan menjadwalkan callback. Pesan masuk membuka blokir.
 8. Web membaca state dan memicu mutasi melalui REST. Cookie/CSRF atau API-key scope diterapkan sesuai route.
+
+## ReminderDelivery lifecycle module
+
+`apps/api/src/domain/modules/reminder-delivery/` memiliki seluruh siklus hidup pengiriman reminder; scheduler, worker, controller WhatsApp, dan route web hanya memanggil interface-nya:
+
+| Fungsi | Pemanggil | Tanggung jawab |
+|---|---|---|
+| `dispatchInitial({ mode: 'scheduled' })` | scheduler | Reminder awal satu slot; dedup per nomor/reminder/hari (`initialDispatchKey`) |
+| `dispatchInitial({ mode: 'adhoc' })` | `#remindertest`, `POST /reminders/:id/test` | Test kirim; boleh diulang, tidak memblokir reminder terjadwal, tidak memulai Follow-up |
+| `dispatchDueFollowups` | scheduler | Claim dan dispatch Follow-up jatuh tempo, rollback utuh bila enqueue gagal |
+| `recordDeliveryOutcome`, `isDeliveryFinal` | worker | Guard status final dan penjadwalan Follow-up |
+| `stopFollowups(reason, scope)` | controller WhatsApp, scheduler | Satu pintu penghentian Follow-up, log seragam tanpa nomor |
+
+Facade database lama untuk delivery/auto-resend yang dulu dipanggil langsung oleh scheduler dan worker sudah dihapus.
 
 ## Model keamanan
 

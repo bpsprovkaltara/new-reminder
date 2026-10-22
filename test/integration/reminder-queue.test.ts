@@ -2,8 +2,9 @@ import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 
 // Audit C2: integration coverage for the reminder worker — the most critical
-// path in the system (SLA expiry, suppression skips, SENT transitions,
-// Fibonacci follow-up scheduling). The WhatsApp transport is stubbed via the
+// path in the system (SLA expiry, suppression skips, transport failure). Outcome
+// recording and Fibonacci Follow-ups run against a real DB in
+// reminder-delivery-outcome.test.ts. The WhatsApp transport is stubbed via the
 // sendMessage override seam; Redis and Prisma access are mocked at the
 // repository boundary so no database is needed.
 process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
@@ -42,7 +43,6 @@ const initialPayload: ReminderJobPayload = {
 type StatusUpdate = { id: string; status?: string; skipReason?: string | null; sentAt?: unknown };
 
 let statusUpdates: StatusUpdate[] = [];
-const autoResendUpserts: Array<Record<string, unknown>> = [];
 
 before(() => {
   waTest.setIsReady(true);
@@ -83,14 +83,6 @@ before(() => {
   prisma.attendanceLog = {
     ...prisma.attendanceLog,
     findUnique: async () => null,
-  };
-  prisma.autoResendState = {
-    ...prisma.autoResendState,
-    upsert: async ({ create, update }: { create: Record<string, unknown>; update: Record<string, unknown> }) => {
-      autoResendUpserts.push({ ...create, ...update });
-      return {};
-    },
-    deleteMany: async () => ({ count: 1 }),
   };
 });
 
@@ -161,51 +153,6 @@ test('sudah absen → SKIPPED already_completed', async () => {
   assert.equal(last.status, 'SKIPPED');
   assert.equal(last.skipReason, 'already_completed');
   prisma.reminderCompletion.findUnique = async () => null;
-});
-
-test('kirim sukses → SENT dan follow-up pertama dijadwalkan +5 menit (Fibonacci)', async () => {
-  statusUpdates = [];
-  autoResendUpserts.length = 0;
-  const before = Date.now();
-
-  await run(initialPayload);
-
-  assert.equal(statusUpdates.at(-1)!.status, 'SENT');
-  assert.equal(autoResendUpserts.length, 1);
-  const nextRunAt = new Date(autoResendUpserts[0]!.nextRunAt as string).getTime();
-  // getCurrentDateTimeIso() truncates to the minute, so allow ±90s.
-  const drift = Math.abs(nextRunAt - (before + 5 * 60_000));
-  assert.ok(drift < 90_000, `nextRunAt harus ±now+5 menit, drift=${drift}ms`);
-  assert.equal(autoResendUpserts[0]!.followupCount, 0);
-});
-
-test('follow-up sukses pada seq ke-3 → interval Fibonacci berikutnya 21 menit', async () => {
-  statusUpdates = [];
-  autoResendUpserts.length = 0;
-  const before = Date.now();
-
-  await run({
-    kind: 'followup',
-    phone: PHONE,
-    reminderId: 'absen_pagi',
-    date: '2026-08-22',
-    idempotencyKey: `${PHONE}|2026-08-22|absen_pagi|3`,
-    message: 'ingatan ke-3',
-    expiresAtMs: FUTURE,
-    maxFollowups: 8,
-    name: 'Budi',
-    reminderTitle: 'Absen Pagi',
-    prevFollowupCount: 2,
-    deliveryId: 'delivery-1',
-  });
-
-  assert.equal(statusUpdates.at(-1)!.status, 'SENT');
-  assert.equal(autoResendUpserts.length, 1);
-  // FIBONACCI_INTERVALS = [5,8,13,21,...]; nextCount=3 -> intervals[3] = 21.
-  assert.equal(autoResendUpserts[0]!.followupCount, 3);
-  const nextRunAt = new Date(autoResendUpserts[0]!.nextRunAt as string).getTime();
-  const drift = Math.abs(nextRunAt - (before + 21 * 60_000));
-  assert.ok(drift < 90_000, `nextRunAt harus ±now+21 menit, drift=${drift}ms`);
 });
 
 test('kegagalan transport → FAILED dan error dilempar untuk retry BullMQ', async () => {

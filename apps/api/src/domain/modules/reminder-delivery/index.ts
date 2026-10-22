@@ -267,7 +267,7 @@ async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
     }
     return;
   }
-  await db.upsertAutoResendState({
+  await autoResendRepo.upsertAutoResend(getPrisma(), {
     phone: ctx.phone,
     date: ctx.date,
     reminderId: ctx.reminderId,

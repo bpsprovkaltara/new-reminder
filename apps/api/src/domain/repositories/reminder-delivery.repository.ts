@@ -67,29 +67,6 @@ export async function setBullJobId(prisma: PrismaClient, id: string, bullJobId: 
   });
 }
 
-/** When BullMQ exhausts retries (e.g. repeated "WhatsApp not ready"), avoid leaving rows stuck in QUEUED. */
-export async function markFailedIfStillQueued(
-  prisma: PrismaClient,
-  id: string,
-  message: string,
-): Promise<void> {
-  await prisma.reminderDelivery.updateMany({
-    where: { id, status: 'QUEUED' },
-    data: { status: 'FAILED', lastError: message.slice(0, 4000) },
-  });
-}
-
-/** Audit B5: jobs that exhausted retries past their SLA window end EXPIRED, not FAILED. */
-export async function markExpiredIfStillQueued(
-  prisma: PrismaClient,
-  id: string,
-): Promise<void> {
-  await prisma.reminderDelivery.updateMany({
-    where: { id, status: 'QUEUED' },
-    data: { status: 'EXPIRED', skipReason: 'sla_expired' },
-  });
-}
-
 export type ListDeliveriesFilter = {
   date?: string;
   dateFrom?: string;

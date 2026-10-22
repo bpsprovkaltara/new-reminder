@@ -21,7 +21,7 @@ if (run && dbUrl && !process.env.DATABASE_URL?.trim()) {
     await disconnectPrisma();
   });
 
-  test('createQueued and markFailedIfStillQueued', async () => {
+  test('createQueued and transitionFromQueued', async () => {
     const prisma = getPrisma();
     const phone = `62898${Date.now()}`;
     await userRepo.upsertUserRow(prisma, phone, 'Delivery Test', 'user');
@@ -39,7 +39,8 @@ if (run && dbUrl && !process.env.DATABASE_URL?.trim()) {
     assert.ok(row);
     assert.equal(row?.status, 'QUEUED');
 
-    await deliveryRepo.markFailedIfStillQueued(prisma, id, 'test failure');
+    assert.equal(await deliveryRepo.transitionFromQueued(prisma, id, { status: 'FAILED', lastError: 'test failure' }), true);
+    assert.equal(await deliveryRepo.transitionFromQueued(prisma, id, { status: 'SENT' }), false, 'final status is locked');
     const updated = await prisma.reminderDelivery.findUnique({ where: { id } });
     assert.equal(updated?.status, 'FAILED');
     assert.ok(updated?.lastError?.includes('test failure'));
