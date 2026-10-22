@@ -20,6 +20,8 @@ import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/sche
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
 let lastCheckedMinute: string | null = null;
+/** 90s lock TTL + one 60s tick ≈ 3 minutes a dead leader can miss; 4 stays under the 5-minute catch-up cap. */
+const FOLLOWER_LOOKBACK_MINUTES = 4;
 let lastDailyCleanupDate: string | null = null;
 let lastHealthReportDate: string | null = null;
 let lastHolidaySyncDate: string | null = null;
@@ -53,6 +55,15 @@ function getMinutesSinceLastCheck(currentMinute: string): string[] {
   }
   lastCheckedMinute = currentMinute;
   return minutes;
+}
+
+/**
+ * Follower bookkeeping: keep lastCheckedMinute a few minutes behind so a takeover
+ * catches up the minutes a dead leader missed (its lock outlives it by up to LOCK_TTL_MS).
+ * Re-checking minutes the old leader already handled is safe: dispatch is deduped per day.
+ */
+function noteFollowerTick(currentMinute: string): void {
+  lastCheckedMinute = formatMinuteLabel(parseMinuteLabel(currentMinute) - FOLLOWER_LOOKBACK_MINUTES);
 }
 
 async function sendReminder(
@@ -285,7 +296,7 @@ async function tickScheduler(): Promise<void> {
   // Audit B2: follower replicas stay idle (only advancing minute bookkeeping)
   // so a second scheduler cannot double-dispatch deliveries or reports.
   if (!(await acquireOrRenewSchedulerLock())) {
-    lastCheckedMinute = getCurrentTime();
+    noteFollowerTick(getCurrentTime());
     return;
   }
   const tickTimer = metrics.schedulerTickDuration.startTimer();
@@ -310,7 +321,9 @@ export function startScheduler(): void {
   const interval = speed > 1
     ? Math.max(1000, Math.floor(60000 / speed))
     : 60000;
-  void tickScheduler();
+  void tickScheduler().catch((error: unknown) => {
+    logger.error({ error }, '[Scheduler] Tick error');
+  });
   void syncIfStale().catch((error: unknown) => {
     logger.warn({ error }, '[Scheduler] Startup holiday sync failed');
   });
@@ -353,6 +366,7 @@ export { sendReminder };
 export const _test = {
   getMinutesSinceLastCheck,
   formatMinuteLabel,
+  noteFollowerTick,
   resetLastCheckedMinute: () => {
     lastCheckedMinute = null;
   },

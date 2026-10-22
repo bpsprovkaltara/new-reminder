@@ -17,7 +17,8 @@ export function getRedisConnection(): Redis {
 export function duplicateRedis(): Redis {
   const conn = getRedisConnection().duplicate();
   duplicates.add(conn);
-  conn.once('close', () => {
+  // 'end', not 'close': 'close' also fires on a transient drop that ioredis reconnects from.
+  conn.once('end', () => {
     duplicates.delete(conn);
   });
   return conn;

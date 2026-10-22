@@ -42,10 +42,12 @@ async function dispatchFollowup(row: AutoResendRecord, reminderId: string, nowIs
   if (!claimed) return;
 
   const idempotencyKey = `${row.phone}|${row.date}|${reminderId}|${row.followupCount + 1}`;
+  // Log context without the phone (PII): the idempotency key embeds it, so it stays out of logs too.
+  const logCtx = { date: row.date, reminderId, followupSeq: row.followupCount + 1 };
   const isFirstDispatch = await sentRepo.markDispatchedOnce(prisma, idempotencyKey);
   if (!isFirstDispatch) {
     // Another tick owns this dispatch; leave its claim alone.
-    logger.warn({ idempotencyKey }, '[ReminderDelivery] Skipping duplicate follow-up dispatch');
+    logger.warn(logCtx, '[ReminderDelivery] Skipping duplicate follow-up dispatch');
     return;
   }
 
@@ -73,8 +75,8 @@ async function dispatchFollowup(row: AutoResendRecord, reminderId: string, nowIs
       deliveryId,
     });
   } catch (error) {
-    logger.error({ error, phone: row.phone }, '[ReminderDelivery] Failed to enqueue follow-up; rolling back');
-    const ctx = { idempotencyKey, deliveryId };
+    const ctx = { ...logCtx, deliveryId };
+    logger.error({ error, ...ctx }, '[ReminderDelivery] Failed to enqueue follow-up; rolling back');
     if (deliveryId) {
       const id = deliveryId;
       const message = error instanceof Error ? error.message : String(error);

@@ -88,7 +88,7 @@ describeIntegration('ReminderDelivery lifecycle: Follow-up dispatch', () => {
     // Cut the queue's real Redis connection (no Prisma mock): queue.add rejects with
     // "Connection is closed". Queue.close() is not enough, BullMQ keeps passed-in clients.
     const client = await getReminderQueue().client;
-    // disconnect() emits 'close', which drops the client from closeRedis() tracking: quit it here.
+    // disconnect() emits 'end', which drops the client from closeRedis() tracking: quit it here.
     t.after(async () => {
       await getReminderQueue().remove(keyFor(phone));
       await closeReminderQueue();
