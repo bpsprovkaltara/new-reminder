@@ -34,7 +34,7 @@ Semua role (wajib): `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, `LOG_LEV
 | --- | --- |
 | `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED=true`, `REMINDER_SLA_MINUTES` |
 | `worker` | `PRIMARY_ADMIN`, `BAILEYS_SESSION_ID` (multi-instance), `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run), `THROTTLE_PROFILE`/`THROTTLE_MIN_MS`/`THROTTLE_JITTER_MS`, `OUTBOUND_CONCURRENCY`, `ALERT_WEBHOOK_URL` (opsional) |
-| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 karakter), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY=true` (di balik nginx/Caddy), `WEB_LOGIN_RATE_MAX` (sarankan 5–10 di produksi), `SENTRY_DSN_WEB` (opsional) |
+| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 karakter), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY=1` (jumlah hop proxy; default 1), `WEB_LOGIN_RATE_MAX` (sarankan 5–10 di produksi), `SENTRY_DSN_WEB` (opsional) |
 
 `BAILEYS_AUTH_DIR` masih ada sebagai kompatibilitas lama, tetapi **bukan lagi
 sumber state sesi** — lihat bagian berikutnya.
@@ -86,7 +86,7 @@ REDIS_URL=redis://:<password>@<host-redis>:6379
 PRIMARY_ADMIN=62812xxxxxxxx
 WEB_JWT_ACCESS_SECRET=<output of: openssl rand -base64 48>
 WEB_COOKIE_SECURE=true
-WEB_TRUST_PROXY=true
+WEB_TRUST_PROXY=1
 HEALTH_TOKEN=<output of: openssl rand -hex 32>
 ```
 
@@ -212,7 +212,7 @@ ln -s /etc/nginx/sites-available/reminder-web /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
 ```
 
-`.env` role web: `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY=true`.
+`.env` role web: `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY=1` (jumlah hop proxy).
 
 ### Rolling update
 
