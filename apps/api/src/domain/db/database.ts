@@ -38,7 +38,6 @@ export * from './facades/leave';
 export * from './facades/settings';
 export * from './facades/reminder';
 export * from './facades/delivery';
-export * from './facades/auto-resend';
 export * from './facades/admin';
 export * from './facades/team';
 export * from './facades/notification';

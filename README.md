@@ -44,7 +44,7 @@ layanan multi-peran yang dapat diskalakan horizontal.
 | `@sentry/node` ^10.50.0 | Pelacakan error (opsional) |
 | `typescript` ^5.8.3 | Kompilasi |
 
-**Runtime:** Node.js 22 · monorepo npm workspaces.
+**Runtime:** Node.js 22 · monorepo pnpm workspaces (`pnpm-workspace.yaml`).
 
 ### Struktur workspace
 
@@ -94,7 +94,11 @@ tersimpan lewat Prisma dan dibedakan oleh `BAILEYS_SESSION_ID`.
 Job yang melewati `REMINDER_SLA_MINUTES` atau `NOTIFY_SLA_MINUTES` berakhir
 `EXPIRED` — tidak dikirim terlambat.
 
-## Prasyarat
+Sumber versi ter-resolve adalah dokumen runtime kedua di `pnpm-lock.yaml`; dokumen pertama menyimpan dependency package manager. Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14, React 19.2.8 dan Vite 8.2.0. Nilai bertanda `^` pada tabel adalah constraints manifest.
+
+## Mulai cepat
+
+### Prasyarat
 
 - Node.js 22+
 - PostgreSQL 16+
@@ -102,11 +106,9 @@ Job yang melewati `REMINDER_SLA_MINUTES` atau `NOTIFY_SLA_MINUTES` berakhir
 - `GITHUB_TOKEN` dengan akses GitHub Packages — `.npmrc` mengambil paket
   `@bpsprovkaltara` dari sana.
 
-## Mulai cepat (lokal)
-
 ```bash
 # 1. Pasang dependency
-npm install
+pnpm install
 
 # 2. Siapkan environment
 cp .env.example .env
@@ -125,7 +127,7 @@ PRIMARY_ADMIN=62812xxxxxxxx
 npx prisma migrate deploy
 
 # 4. Jalankan mode monolit
-npm run dev
+ppnpm dev
 ```
 
 Pindai kode QR yang tercetak di terminal dengan WhatsApp untuk memulai sesi. Bot
@@ -134,55 +136,50 @@ siap ketika log menampilkan `WhatsApp connection open`.
 ### Dashboard (peran web)
 
 ```bash
-# Buat dua JWT secret — jalankan dua kali, untuk access dan refresh
+# Buat satu secret JWT access; refresh berupa token acak yang di-hash
 openssl rand -base64 48
 ```
 
 ```env
-WEB_JWT_ACCESS_SECRET=<secret-1>
-WEB_JWT_REFRESH_SECRET=<secret-2>
+WEB_JWT_ACCESS_SECRET=<secret-access>
 ```
 
 ```bash
 # Buat akun admin pertama
-npm run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
+ppnpm web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 
 # Build API + dashboard
-npm run build
+ppnpm build
 
 # Dev: API Fastify (port 3000) + UI TanStack Start (port 5173, mem-proxy /api)
-npm run dev:stack
+ppnpm dev:stack
 # Buka http://localhost:5173
 ```
 
 ### Docker Compose
 
+PostgreSQL dan Redis harus sudah tersedia di luar compose. Isi URL layanan tersebut di `.env`; compose repo ini menjalankan tiga role aplikasi.
+
 ```bash
 cp .env.example .env
 # Isi DATABASE_URL, REDIS_URL, PRIMARY_ADMIN,
-# WEB_JWT_ACCESS_SECRET, WEB_JWT_REFRESH_SECRET
+# WEB_JWT_ACCESS_SECRET
 docker compose up -d --build
 ```
 
 | Layanan | Port host | Keterangan |
 |---|---|---|
-| `postgres` | 5432 | PostgreSQL 16 |
-| `redis` | 6379 | Redis 7 (AOF) |
 | `reminder-scheduler` | 3000 | Enqueue job + health |
 | `reminder-worker` | 3001 | Baileys + konsumen antrean |
 | `reminder-web` | 3002 | REST Fastify + SPA |
 
-Panduan lengkap termasuk prosedur pindai QR, penyimpanan sesi WhatsApp
-persisten, dan rolling update ada di [`docs/deployment.md`](docs/deployment.md).
+Panduan lengkap — prosedur pindai QR, penyimpanan sesi WhatsApp di Postgres,
+dan penanganan insiden — ada di [`docs/operations.md`](docs/operations.md).
 
 Untuk **Coolify** atau Postgres/Redis eksternal, pakai
-[`docker-compose.coolify.yml`](docker-compose.coolify.yml) dan
-[`docs/docker-deployment.md`](docs/docker-deployment.md#10-coolify-postgresql--redis-terpisah).
-Pada deployment Coolify produksi, mount direktori host seperti
-`/opt/new-reminder/baileys_auth` ke `/app/.baileys_auth` pada `reminder-worker`
-supaya sesi WhatsApp bertahan melewati rebuild dan recreate stack.
+[`docker-compose.coolify.yml`](docker-compose.coolify.yml).
 
-## API notifikasi WhatsApp
+### API notifikasi WhatsApp
 
 Aplikasi lain dapat mengirim notifikasi teks sekali jalan ke **pengguna
 terdaftar** lewat REST API peran web, memakai sesi WhatsApp yang sama dengan
@@ -217,34 +214,34 @@ sisi Anda sebelum memercayai payload.**
 Pedoman lengkap untuk tim integrasi:
 [`docs/notification-integration-guide.md`](docs/notification-integration-guide.md).
 
-## Perintah
+### Perintah
 
 Jalankan dari root repositori.
 
 | Perintah | Kegunaan |
 |---|---|
-| `npm run dev` | Monolit (`REMINDER_ROLE=all`, mode watch) |
-| `npm run dev:api` | API peran web, mode watch |
-| `npm run dev:web` | UI TanStack Start (mem-proxy `/api` ke API) |
-| `npm run dev:stack` | API + UI bersamaan |
-| `npm run start` | Monolit produksi |
-| `npm run start:scheduler` | Peran scheduler |
-| `npm run start:worker` | Peran worker (Baileys + antrean) |
-| `npm run start:web` | Peran web (REST + melayani build SPA) |
-| `npm run build` | Build `apps/api` lalu `apps/web` |
-| `npm run build:api` / `build:web` | Build satu workspace |
-| `npm run lint` | Type-check API |
-| `npm test` | Node test runner untuk `test/`, `test/unit/`, `test/integration/` |
-| `npm run test:integration` | Hanya uji integrasi |
-| `npm run users:import -- <csv>` | Impor pegawai massal dari CSV |
-| `npm run web:bootstrap-admin -- <email> '<password>'` | Buat admin pertama |
-| `npm run prisma:generate` | Regenerasi Prisma client |
-| `npm run prisma:migrate` | Terapkan migrasi tertunda |
+| `pnpm dev` | Monolit (`REMINDER_ROLE=all`, mode watch) |
+| `pnpm dev:api` | API peran web, mode watch |
+| `pnpm dev:web` | UI TanStack Start (mem-proxy `/api` ke API) |
+| `pnpm dev:stack` | API + UI bersamaan |
+| `pnpm start` | Monolit produksi |
+| `pnpm start:scheduler` | Peran scheduler |
+| `pnpm start:worker` | Peran worker (Baileys + antrean) |
+| `pnpm start:web` | Peran web (REST + melayani build SPA) |
+| `pnpm build` | Build `apps/api` lalu `apps/web` |
+| `pnpm build:api` / `build:web` | Build satu workspace |
+| `pnpm lint` | Type-check API |
+| `pnpm test` | Node test runner untuk `test/`, `test/unit/`, `test/integration/` |
+| `pnpm test:integration` | Hanya uji integrasi |
+| `pnpm users:import -- <csv>` | Impor pegawai massal dari CSV |
+| `pnpm web:bootstrap-admin -- <email> '<password>'` | Buat admin pertama |
+| `pnpm prisma:generate` | Regenerasi Prisma client |
+| `pnpm prisma:migrate` | Terapkan migrasi tertunda |
 
-Workspace web punya perintahnya sendiri: `npm run typecheck -w web`,
-`npm run lint -w web`, `npm run test -w web`, `npm run test:coverage -w web`.
+Workspace web punya perintahnya sendiri: `pnpm --filter web run typecheck`,
+`pnpm --filter web run lint`, `pnpm --filter web run test`, `pnpm --filter web run test:coverage`.
 
-## Impor pegawai dari CSV
+### Impor pegawai dari CSV
 
 Format berkas, tanpa baris header:
 
@@ -254,18 +251,18 @@ Siti Rahayu,6281298765432
 ```
 
 ```bash
-npm run users:import -- employees.csv
+pnpm users:import -- employees.csv
 ```
 
 Nomor berawalan `08` dinormalisasi otomatis menjadi `628`. Operasi ini bersifat
 upsert — nomor yang sudah ada akan diperbarui namanya.
 
-## Variabel lingkungan
+### Variabel lingkungan
 
 `.env.example` adalah inventaris konfigurasi; default dan validasinya ada di
 `apps/api/src/domain/config/env.ts`.
 
-### Umum
+#### Umum
 
 | Variabel | Wajib | Default | Keterangan |
 |---|---|---|---|
@@ -281,7 +278,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `PRIMARY_ADMIN` | **ya** | — | Nomor WhatsApp admin, format `62xxx` |
 | `ALERT_WEBHOOK_URL` | | — | Webhook untuk alert kritis saat WhatsApp terputus |
 
-### WhatsApp / Baileys
+#### WhatsApp / Baileys
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -292,7 +289,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `BAILEYS_PAIRING_CODE` | `false` | Pakai pairing code alih-alih QR bila belum ada sesi |
 | `BAILEYS_PAIRING_PHONE` | — | Nomor bot untuk pairing code; fallback ke `BOT_PHONE` |
 
-### Throttle dan pengiriman
+#### Throttle dan pengiriman
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -309,7 +306,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `REMINDER_SLA_MINUTES` | `15` | Job kedaluwarsa bila tak terkirim dalam jendela ini |
 | `REACHOUT_BLOCK_TTL_MS` | `86400000` | Durasi blokir nomor yang mengembalikan ack error 463; dicabut otomatis saat nomor itu mengirim pesan masuk (default 24 jam) |
 
-### Notifikasi dan webhook
+#### Notifikasi dan webhook
 
 | Variabel | Wajib | Default | Keterangan |
 |---|---|---|---|
@@ -320,7 +317,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `NOTIFY_DEFAULT_CALLBACK_URL` | | — | Webhook default bila pemanggil tidak mengirim `callbackUrl` |
 | `NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS` | | `false` | Izinkan callback ke host privat/loopback/link-local. **Biarkan `false`** — ini SSRF guard; setel `true` hanya untuk host callback internal yang disengaja |
 
-### Laporan dan hari libur
+#### Laporan dan hari libur
 
 | Variabel | Default | Keterangan |
 |---|---|---|
@@ -334,24 +331,23 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` | `true` | Commit hanya bila semua tahun target berhasil diambil |
 | `HOLIDAY_SYNC_MAX_AGE_HOURS` | `26` | Jalankan sinkronisasi saat start bila sukses terakhir lebih lama dari ini |
 
-### Dashboard web
+#### Dashboard web
 
 | Variabel | Wajib | Default | Keterangan |
 |---|---|---|---|
 | `WEB_JWT_ACCESS_SECRET` | **ya** (peran web) | — | Secret JWT access; ≥32 karakter di produksi |
-| `WEB_JWT_REFRESH_SECRET` | **ya** (peran web) | — | Secret JWT refresh; ≥32 karakter dan **berbeda** dari access |
 | `WEB_ACCESS_TOKEN_TTL_SECONDS` | | `900` | TTL access token (15 menit) |
 | `WEB_REFRESH_TOKEN_TTL_SECONDS` | | `604800` | TTL refresh token (7 hari) |
 | `WEB_DASHBOARD_STATIC_DIR` | | `apps/web/.output/public` | Path absolut SPA hasil build |
-| `WEB_COOKIE_SECURE` | | `false` | Setel `true` di produksi (HTTPS) |
-| `WEB_TRUST_PROXY` | | `false` | Setel `true` bila di belakang reverse proxy |
+| `WEB_COOKIE_SECURE` | | ikut `NODE_ENV` | Otomatis `true` saat NODE_ENV=production (HTTPS) |
+| `WEB_TRUST_PROXY` | | `1` | Jumlah hop reverse proxy yang dipercaya untuk IP klien (rate limit); `true` = 1, `false` bila diekspos langsung. Jangan percaya semua hop: klien bisa memalsukan `X-Forwarded-For` |
 | `WEB_LOGIN_RATE_MAX` | | `20` | Maksimum percobaan login per IP per jendela |
 | `WEB_LOGIN_RATE_TIME_WINDOW_MS` | | `60000` | Jendela rate limit login (ms) |
 | `SENTRY_DSN_WEB` | | — | DSN Sentry untuk proses peran web |
 
-## Perintah WhatsApp
+### Perintah WhatsApp
 
-### Pengguna
+#### Pengguna
 
 | Perintah | Keterangan |
 |---|---|
@@ -364,7 +360,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `#maxpengingat` | Atur jumlah maksimum follow-up |
 | `#pause` | Jeda pengingat sementara |
 
-### Admin
+#### Admin
 
 | Perintah | Keterangan |
 |---|---|
@@ -381,7 +377,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `#reminderon` / `#reminderoff` | Aktifkan atau nonaktifkan pengingat |
 | `#remindertest` | Kirim pengingat uji |
 
-### Kode balasan cepat
+#### Kode balasan cepat
 
 | Kode | Arti |
 |---|---|
@@ -390,7 +386,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `3` | Opsi respons 3 |
 | `4` | Opsi respons 4 |
 
-## Endpoint kesehatan
+### Endpoint kesehatan
 
 | Endpoint | Auth | Keterangan |
 |---|---|---|
@@ -399,7 +395,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `GET /health` | Opsional `HEALTH_TOKEN` | Detail lengkap termasuk state scheduler |
 | `GET /metrics` | — | Metrik format teks Prometheus |
 
-## Struktur direktori
+### Struktur direktori
 
 ```text
 apps/
@@ -426,21 +422,46 @@ test/                           # Uji unit + integrasi (Node test runner)
 docs/                           # Arsitektur, API, deployment, runbook, ADR
 ```
 
-## Pengujian
+## Deployment
+
+Compose menjalankan scheduler/worker/web dengan PostgreSQL dan Redis eksternal. Prosedur pairing, build secrets, backup, monitoring dan rollback ada di [operasional](docs/operations.md).
+
+## Kontribusi
+
+Ringkasnya (konvensi lengkap dan Definition of Done: `AGENTS.md`):
+
+- Terapkan perubahan sekecil mungkin; jangan melakukan cleanup atau refactor di
+  luar permintaan.
+- Untuk bug, tulis reproduksi yang gagal lebih dulu bila memungkinkan, lalu
+  perbaikan minimum, lalu jalankan uji terfokus.
+- Akses database lewat Prisma dan repository yang sudah ada. Perubahan skema
+  butuh migrasi baru — jangan mengedit migrasi yang sudah diterapkan.
+- PostgreSQL menyimpan state bisnis penting; Redis hanya untuk antrean dan
+  koordinasi yang memang dirancang dapat dipulihkan. Jangan memindahkan state
+  penting ke `Map` atau timer proses.
+- Pertahankan idempotency key, job ID BullMQ, transaksi/claim, dan transisi
+  status yang mencegah pengiriman ganda.
+- Pertahankan pemisahan peran: kode `web` tidak boleh diam-diam memulai
+  Baileys atau scheduler.
+- Route baru mengikuti prefiks `/api/v1`, auth hook, validasi schema, format
+  error, rate limit, dan audit untuk mutasi administratif.
+- Selaraskan `.env.example`, dokumentasi API, dan changelog bila kontrak berubah.
+
+### Pengujian
 
 Root/API dan workspace web memakai runner berbeda — jangan menukar opsinya.
-`npm test` memakai Node test runner lewat `node --import tsx --test`, sedangkan
+`pnpm test` memakai Node test runner lewat `node --import tsx --test`, sedangkan
 uji di `apps/web/src/**/*.test.{ts,tsx}` dijalankan Vitest/jsdom.
 
 | Perubahan | Pemeriksaan minimum |
 |---|---|
-| Domain/API umum | `npm run lint -w api` lalu uji Node terkait |
+| Domain/API umum | `pnpm --filter api run lint` lalu uji Node terkait |
 | Unit root/API | `node --import tsx --test test/unit/<file>.test.ts` |
-| Seluruh suite root | `npm test` |
-| Integrasi Prisma/Fastify | `npm run test:integration` dengan PostgreSQL/Redis uji yang aman |
-| Web React/TanStack | `npm run typecheck -w web`, `npm run lint -w web`, `npm run test -w web` |
-| Coverage web | `npm run test:coverage -w web` |
-| Build API / dashboard | `npm run build -w api` / `npm run build -w web` |
+| Seluruh suite root | `pnpm test` |
+| Integrasi Prisma/Fastify | `pnpm test:integration` dengan PostgreSQL/Redis uji yang aman |
+| Web React/TanStack | `pnpm --filter web run typecheck`, `pnpm --filter web run lint`, `pnpm --filter web run test` |
+| Coverage web | `pnpm --filter web run test:coverage` |
+| Build API / dashboard | `pnpm --filter api run build` / `pnpm --filter web run build` |
 | Dokumentasi saja | Periksa link, path, dan perintah yang disentuh; `git diff --check` |
 
 Target ≥80% coverage untuk kode baru atau berubah. Konfigurasi Vitest saat ini
@@ -449,6 +470,11 @@ hanya menegakkan threshold 80% pada berkas yang terdaftar di
 jangan mengklaimnya.
 
 Jangan menjalankan layanan, migrasi, atau uji integrasi terhadap data produksi.
+
+### Lisensi
+
+Privat — penggunaan internal BPS Provinsi Kalimantan Utara. Tidak ada lisensi
+publik yang diberikan.
 
 ## Keamanan
 
@@ -475,48 +501,20 @@ Jangan menjalankan layanan, migrasi, atau uji integrasi terhadap data produksi.
   code, atau PII yang tidak diperlukan.
 - Jangan hardcode atau commit secret, `.env`, kredensial, maupun sesi.
 
-Pelaporan kerentanan: [SECURITY.md](SECURITY.md).
+Pelaporan kerentanan: email maintainer **izzudin609@gmail.com** — jangan
+dibuka sebagai issue publik.
 
 ## Dokumentasi
 
-- [Arsitektur](docs/architecture.md) · [Arsitektur teknis](docs/technical-architecture.md)
-- [Referensi API](docs/api.md)
-- [Pedoman integrasi notifikasi WhatsApp](docs/notification-integration-guide.md)
-- [Skema database](docs/database.md) · [Catatan migrasi data](docs/data-migration.md)
-- [Panduan deployment](docs/deployment.md) · [Deployment Docker](docs/docker-deployment.md)
-- [Panduan pengembangan](docs/development.md) · [Runbook](docs/runbook.md)
-- [ADR](docs/decisions/)
-- [CLAUDE.md](CLAUDE.md) / [AGENTS.md](AGENTS.md) — invariant, matriks kualitas, Definition of Done
-- [CONTRIBUTING.md](CONTRIBUTING.md) · [CHANGELOG.md](CHANGELOG.md)
+- [PRODUCT.md](PRODUCT.md) — pengguna, tujuan dan batasan produk.
+- [DESIGN.md](DESIGN.md) — sistem visual dashboard.
+- [Arsitektur](docs/architecture.md), [API](docs/api.md), [database](docs/database.md).
+- [Operasional](docs/operations.md) dan [pengembangan](docs/development.md).
+- [Migrasi](docs/migrations.md) dan [integrasi notifikasi](docs/notification-integration-guide.md).
+- [Keputusan arsitektur](docs/adr/0001-record-architecture-decisions.md).
+- Paket: [API](apps/api/README.md), [web](apps/web/README.md), [shared](packages/shared/README.md).
+- [AGENTS.md](AGENTS.md) — aturan agent.
 
-Knowledge graph kode ada di `graphify-out/GRAPH_REPORT.md`.
-
-## Proyek terkait
+### Proyek terkait
 
 - [Suaraku](../suaraku) — konsumen API notifikasi WhatsApp.
-
-## Kontribusi
-
-Baca [CONTRIBUTING.md](CONTRIBUTING.md). Ringkasnya:
-
-- Terapkan perubahan sekecil mungkin; jangan melakukan cleanup atau refactor di
-  luar permintaan.
-- Untuk bug, tulis reproduksi yang gagal lebih dulu bila memungkinkan, lalu
-  perbaikan minimum, lalu jalankan uji terfokus.
-- Akses database lewat Prisma dan repository yang sudah ada. Perubahan skema
-  butuh migrasi baru — jangan mengedit migrasi yang sudah diterapkan.
-- PostgreSQL menyimpan state bisnis penting; Redis hanya untuk antrean dan
-  koordinasi yang memang dirancang dapat dipulihkan. Jangan memindahkan state
-  penting ke `Map` atau timer proses.
-- Pertahankan idempotency key, job ID BullMQ, transaksi/claim, dan transisi
-  status yang mencegah pengiriman ganda.
-- Pertahankan pemisahan peran: kode `web` tidak boleh diam-diam memulai
-  Baileys atau scheduler.
-- Route baru mengikuti prefiks `/api/v1`, auth hook, validasi schema, format
-  error, rate limit, dan audit untuk mutasi administratif.
-- Selaraskan `.env.example`, dokumentasi API, dan changelog bila kontrak berubah.
-
-## Lisensi
-
-Privat — penggunaan internal BPS Provinsi Kalimantan Utara. Tidak ada lisensi
-publik yang diberikan.

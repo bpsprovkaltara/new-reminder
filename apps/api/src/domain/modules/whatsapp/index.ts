@@ -5,7 +5,7 @@ import * as db from '../../db/database';
 import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
 import { logWhatsapp as logger } from '../../logger';
 import { resolveLidToPnJid, storeLidMapping } from './lid-map';
-import { sendMessage } from './outbound';
+import { sendMessage, setSendMessageOverride } from './outbound';
 import { createClient } from './session';
 import { waState } from './state';
 import { getPairingPhone, phoneToJid, reconnectDelayMs } from './util';
@@ -149,4 +149,8 @@ export const _test = {
   resolveLidToPnJid,
   storeLidMapping,
   getLidMapSize: () => waState.lidToJidMap.size,
+  setSendMessageOverride,
+  setIsReady: (ready: boolean) => {
+    waState.isReady = ready;
+  },
 };

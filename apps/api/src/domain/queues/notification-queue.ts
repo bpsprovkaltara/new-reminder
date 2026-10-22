@@ -11,6 +11,7 @@ import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
 import {
   assertPublicHttpUrl,
+  CallbackDnsUnavailableError,
   buildNotificationWebhookPayload,
   signNotificationWebhookBody,
   UnsafeCallbackUrlError,
@@ -280,6 +281,14 @@ async function processNotificationWebhookJob(
       });
       return;
     }
+    if (err instanceof CallbackDnsUnavailableError) {
+      // Transient: record like a failed delivery attempt and let BullMQ retry.
+      metrics.notificationWebhook.inc({ result: 'failed' });
+      await db.recordNotificationWebhookResult(payload.notificationId, {
+        callbackStatus: 'failed',
+        callbackAttempts: attempt,
+      });
+    }
     throw err;
   }
 
@@ -458,3 +467,9 @@ export async function enqueueBroadcast(params: {
   }
   return { enqueued: notificationIds.length, notificationIds };
 }
+
+/** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */
+export const _test = {
+  processNotificationJob,
+  processNotificationWebhookJob,
+};

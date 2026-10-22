@@ -16,6 +16,22 @@ function toBool(value: string | undefined, fallback: boolean): boolean {
   return fallback;
 }
 
+/**
+ * Fastify trustProxy as a hop count, never `true`: trusting every hop makes req.ip the
+ * client-controlled left-most X-Forwarded-For entry, which defeats IP rate limits.
+ * Unset/`true` → 1 (one reverse proxy, e.g. Coolify), a number → that many hops, `false`/`0` → off.
+ */
+function toTrustProxyHops(value: string | undefined): number | false {
+  const v = value?.trim().toLowerCase();
+  if (!v || v === 'true' || v === 'yes') return 1;
+  if (v === 'false' || v === 'no') return false;
+  const hops = Number.parseInt(v, 10);
+  if (String(hops) !== v || hops < 0) {
+    throw new Error(`WEB_TRUST_PROXY must be true, false or a hop count, got "${value}"`);
+  }
+  return hops === 0 ? false : hops;
+}
+
 export const env = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
@@ -100,7 +116,6 @@ export const env = {
   })(),
   /** JWT + dashboard (required when REMINDER_ROLE=web) */
   WEB_JWT_ACCESS_SECRET: process.env.WEB_JWT_ACCESS_SECRET ?? '',
-  WEB_JWT_REFRESH_SECRET: process.env.WEB_JWT_REFRESH_SECRET ?? '',
   WEB_ACCESS_TOKEN_TTL_SECONDS: toInt(
     process.env.WEB_ACCESS_TOKEN_TTL_SECONDS,
     900,
@@ -114,7 +129,8 @@ export const env = {
     process.env.WEB_COOKIE_SECURE,
     process.env.NODE_ENV === 'production',
   ),
-  WEB_TRUST_PROXY: toBool(process.env.WEB_TRUST_PROXY, false),
+  /** Reverse-proxy hops to trust for the client IP (rate limiting); false when exposed directly. */
+  WEB_TRUST_PROXY: toTrustProxyHops(process.env.WEB_TRUST_PROXY),
   WEB_LOGIN_RATE_MAX: toInt(process.env.WEB_LOGIN_RATE_MAX, 20),
   WEB_LOGIN_RATE_TIME_WINDOW_MS: toInt(
     process.env.WEB_LOGIN_RATE_TIME_WINDOW_MS,

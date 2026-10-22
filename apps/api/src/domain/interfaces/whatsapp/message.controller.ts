@@ -4,18 +4,16 @@ import { getCurrentDate, getCurrentTime } from '../../config/time';
 import { logHandler as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import { extractBody, getInteractivePayload } from '../../utils/messageBody';
-import {
-  clearAutoResendForPeriod,
-  sendReminder,
-  stopAutoResend,
-} from '../../modules/scheduler';
+import { dispatchInitial, stopFollowups } from '../../modules/reminder-delivery';
 import { baileysMessaging } from '../../adapters/messaging/baileys.adapter';
 import {
   clearReachOut,
-  isReachOutBlocked,
 } from '../../infra/reachout-suppression';
 import { enqueueBroadcast } from '../../queues/notification-queue';
 import { env } from '../../config/env';
+import { redactInboundMessageLog } from '../../services/log-redaction.service';
+import { isLikelyPhone, normalizePhone, resolvePhone } from '../../services/phone-resolution.service';
+import { selectBlastRecipients } from '../../services/blast.service';
 import type { IncomingMessage } from './incoming-message';
 
 export type { IncomingMessage } from './incoming-message';
@@ -38,41 +36,8 @@ const ADMIN_COMMANDS = [
   '#syncholiday',
 ] as const;
 
-function normalizePhone(rawPhone: string): string {
-  if (rawPhone.startsWith('0')) return `62${rawPhone.slice(1)}`;
-  return rawPhone;
-}
-
-function isLikelyPhone(raw: string): boolean {
-  if (!raw) return false;
-  if (raw.includes('@')) return false;
-  // Business identity must be a normal phone-like identifier, not LID/internal ids.
-  return /^(?:0|62)\d{7,15}$/.test(raw);
-}
-
-async function resolvePhone(msg: IncomingMessage): Promise<string> {
-  const fromParts = msg.from.split('@');
-  const fromUser = fromParts[0]?.includes(':')
-    ? fromParts[0].split(':')[0]
-    : fromParts[0] || '';
-  const fromDomain = fromParts[1] || '';
-
-  if (
-    (fromDomain === 's.whatsapp.net' || fromDomain === 'hosted') &&
-    isLikelyPhone(fromUser)
-  ) {
-    return normalizePhone(fromUser);
-  }
-
-  const contact = await msg.getContact();
-  const candidates = [contact.number || '', fromUser, contact.id?.user || ''];
-  for (const candidate of candidates) {
-    if (!isLikelyPhone(candidate)) continue;
-    return normalizePhone(candidate);
-  }
-  // Keep unresolved raw identifier (e.g. LID) for optional fallback mapping in handler.
-  return fromUser || '';
-}
+// Phone identity helpers (normalizePhone, isLikelyPhone, resolvePhone) live in
+// services/phone-resolution.service.ts — extracted verbatim (audit C1).
 
 async function shouldSkipRateLimit(
   phone: string,
@@ -469,7 +434,7 @@ async function handleLeaveApproval(
     return;
   }
   await db.setLeaveStatus(leaveId, 'approved');
-  await clearAutoResendForPeriod(row.phone, row.startDate, row.endDate);
+  await stopFollowups('on_leave', { phone: row.phone, from: row.startDate, to: row.endDate });
   await baileysMessaging.sendText(
     row.phone,
     `✅ *Izin disetujui* oleh admin.\n📆 Periode: *${row.startDate}* s/d *${row.endDate}*\n_Reminder dinonaktifkan selama periode izin._`,
@@ -673,42 +638,22 @@ async function cmdBroadcast(
   }
 
   const allUsers = await db.getAllActiveUsers();
-  // Exclude the sender and the bot's own number.
-  const candidates = allUsers.flatMap((u) =>
-    u.phone !== senderPhone && u.phone !== defaults.BOT_PHONE ? [u.phone] : [],
-  );
 
-  // Hard cap to limit blast exposure.
-  const capped = candidates.slice(0, env.BLAST_MAX_RECIPIENTS);
-  if (capped.length === 0) {
+  // Anti-ban filtering (exclusion, cap, 463/cold skips) lives in the service;
+  // enqueueing and replies stay here.
+  const selection = await selectBlastRecipients({
+    allPhones: allUsers.map((u) => u.phone),
+    senderPhone,
+    botPhone: defaults.BOT_PHONE,
+    maxRecipients: env.BLAST_MAX_RECIPIENTS,
+    skipColdContacts: env.BLAST_SKIP_COLD_CONTACTS,
+    getPhonesWithInteraction: (phones) => db.getPhonesWithInteraction(phones),
+  });
+  const { validPhones, candidatesCount } = selection;
+
+  if (candidatesCount === 0) {
     await msg.reply('📢 Tidak ada penerima broadcast.');
     return;
-  }
-
-  // Pre-compute which phones have interacted before (warm) vs cold contacts.
-  let warmPhones: Set<string> | null = null;
-  if (env.BLAST_SKIP_COLD_CONTACTS) {
-    warmPhones = await db.getPhonesWithInteraction(capped);
-  }
-
-  let skippedBlocked = 0;
-  let skippedCold = 0;
-  const validPhones: string[] = [];
-
-  for (const phone of capped) {
-    // Skip phones flagged with a 463 reach-out restriction.
-    if (await isReachOutBlocked(phone)) {
-      skippedBlocked += 1;
-      metrics.blastTotal.inc({ result: 'skipped_blocked' });
-      continue;
-    }
-    // Skip cold contacts (never interacted) to reduce 463 risk.
-    if (warmPhones && !warmPhones.has(phone)) {
-      skippedCold += 1;
-      metrics.blastTotal.inc({ result: 'skipped_cold' });
-      continue;
-    }
-    validPhones.push(phone);
   }
 
   if (validPhones.length === 0) {
@@ -730,13 +675,13 @@ async function cmdBroadcast(
     `📢 *Broadcast diantrikan.*`,
     `• 📨 Diantrikan: *${enqueued}*`,
   ];
-  if (skippedBlocked > 0)
-    parts.push(`• 🚫 Dilewati (terblokir 463): *${skippedBlocked}*`);
-  if (skippedCold > 0)
-    parts.push(`• ❄️ Dilewati (kontak dingin): *${skippedCold}*`);
-  if (candidates.length > env.BLAST_MAX_RECIPIENTS) {
+  if (selection.skippedBlocked > 0)
+    parts.push(`• 🚫 Dilewati (terblokir 463): *${selection.skippedBlocked}*`);
+  if (selection.skippedCold > 0)
+    parts.push(`• ❄️ Dilewati (kontak dingin): *${selection.skippedCold}*`);
+  if (selection.truncated) {
     parts.push(
-      `• ✂️ Terpotong dari *${candidates.length}* (batas ${env.BLAST_MAX_RECIPIENTS})`,
+      `• ✂️ Terpotong dari *${candidatesCount}* (batas ${env.BLAST_MAX_RECIPIENTS})`,
     );
   }
   await msg.reply(parts.join('\n'));
@@ -872,13 +817,18 @@ async function cmdTest(
   const user = await db.getUser(phone);
   const name = user?.name ?? phone;
   const max = reminder.maxFollowups ?? user?.maxFollowups ?? 1;
-  const ok = await sendReminder(phone, reminder, name, max);
-  if (ok) {
-    await msg.reply(`Reminder test ${reminder.title} berhasil dikirim.`);
+  const deliveryId = await dispatchInitial({
+    mode: 'adhoc',
+    phone,
+    reminderId: reminder.id,
+    name,
+    maxFollowups: max,
+    date: getCurrentDate(),
+  });
+  if (deliveryId) {
+    await msg.reply(`Reminder test ${reminder.title} masuk antrean kirim.`);
   } else {
-    await msg.reply(
-      'Gagal mengirim reminder test. Pastikan koneksi WhatsApp siap.',
-    );
+    await msg.reply('Gagal mengantrekan reminder test. Coba lagi beberapa saat.');
   }
 }
 
@@ -1060,7 +1010,7 @@ async function handleQuickReply(
         getCurrentTime(),
       );
       await db.clearPendingReminderContext(phone, targetId, currentDate);
-      await stopAutoResend(phone, targetId, currentDate);
+      await stopFollowups('replied', { phone, date: currentDate, reminderId: targetId });
       await msg.reply(
         defaults.MESSAGES.CONFIRMED.replace('{type}', reminderLabel)
           .replace('{name}', name)
@@ -1250,6 +1200,8 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   let phone = resolvedPhone;
   if (!isLikelyPhone(phone) && msg.from.endsWith('@lid')) {
     // Last-resort fallback when LID resolution is still pending.
+    // RISK: with more than one active user this heuristic would misattribute
+    // the message; guarded by the length check, but treat as fragile.
     const activeUsers = await db.getAllActiveUsers();
     if (activeUsers.length === 1) {
       phone = activeUsers[0].phone;
@@ -1257,7 +1209,7 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   }
 
   logger.info(
-    { correlationId, from: msg.from, resolvedPhone, phone, body, interactive },
+    redactInboundMessageLog(correlationId, msg.from, resolvedPhone, phone, body, interactive !== null),
     '[Handler] Message received',
   );
 

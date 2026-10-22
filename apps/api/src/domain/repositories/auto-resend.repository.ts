@@ -81,17 +81,19 @@ export async function removeAutoResend(
   phone: string,
   date: string,
   reminderId: string,
-): Promise<void> {
+): Promise<number> {
   const rid = normalizeReminderId(reminderId);
-  await prisma.autoResendState.deleteMany({
+  const { count } = await prisma.autoResendState.deleteMany({
     where: { phone, date, reminderId: rid },
   });
+  return count;
 }
 
-export async function deleteAutoResendOlderThan(prisma: PrismaClient, currentDate: string): Promise<void> {
-  await prisma.autoResendState.deleteMany({
+export async function deleteAutoResendOlderThan(prisma: PrismaClient, currentDate: string): Promise<number> {
+  const { count } = await prisma.autoResendState.deleteMany({
     where: { date: { lt: currentDate } },
   });
+  return count;
 }
 
 export async function clearForPeriod(
@@ -99,8 +101,9 @@ export async function clearForPeriod(
   phone: string,
   startDate: string,
   endDate: string,
-): Promise<void> {
-  await prisma.autoResendState.deleteMany({
+): Promise<number> {
+  const { count } = await prisma.autoResendState.deleteMany({
     where: { phone, date: { gte: startDate, lte: endDate } },
   });
+  return count;
 }

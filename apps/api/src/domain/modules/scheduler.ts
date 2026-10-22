@@ -3,7 +3,6 @@ import { defaults } from '../config/defaults';
 import { env } from '../config/env';
 import {
   getCurrentDate,
-  getCurrentDateTimeIso,
   getCurrentDay,
   getCurrentTime,
   getSpeedMultiplier,
@@ -11,15 +10,17 @@ import {
 import { metrics } from '../metrics';
 import * as db from '../db/database';
 import { onReminderSent as registerReminderSent } from './reminder-events';
-import { enqueueFollowupReminder, enqueueInitialReminder } from '../queues/reminder-queue';
+import { dispatchDueFollowups, dispatchInitial, stopFollowups } from './reminder-delivery';
 import { wa } from './whatsapp';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
-import { buildFollowupMessage } from '../services/followup-message.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
+import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
 
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
 let lastCheckedMinute: string | null = null;
+/** 90s lock TTL + one 60s tick ≈ 3 minutes a dead leader can miss; 4 stays under the 5-minute catch-up cap. */
+const FOLLOWER_LOOKBACK_MINUTES = 4;
 let lastDailyCleanupDate: string | null = null;
 let lastHealthReportDate: string | null = null;
 let lastHolidaySyncDate: string | null = null;
@@ -55,55 +56,13 @@ function getMinutesSinceLastCheck(currentMinute: string): string[] {
   return minutes;
 }
 
-async function sendReminder(
-  phone: string,
-  reminder: db.ReminderDefinition,
-  name: string,
-  maxFollowups = 1,
-  ctx?: { date: string; slotTime: string },
-): Promise<boolean> {
-  const date = ctx?.date ?? getCurrentDate();
-  const slotTime = ctx?.slotTime ?? getCurrentTime();
-  let deliveryId: string | undefined;
-  try {
-    const row = await db.createReminderDeliveryQueued({
-      phone,
-      date,
-      reminderId: reminder.id,
-      kind: 'INITIAL',
-      followupSeq: null,
-      slotTime,
-    });
-    deliveryId = row.id;
-    await enqueueInitialReminder({
-      phone,
-      reminderId: reminder.id,
-      name,
-      maxFollowups,
-      date,
-      deliveryId,
-    });
-    return true;
-  } catch (error) {
-    if (deliveryId) {
-      try {
-        await db.markReminderDeliveryFailedEnqueue(
-          deliveryId,
-          error instanceof Error ? error.message : String(error),
-        );
-      } catch (markErr) {
-        logger.warn({ markErr, deliveryId }, '[Scheduler] Failed to mark delivery FAILED');
-      }
-    }
-    logger.error({ error, phone }, '[Scheduler] Failed to enqueue reminder');
-    return false;
-  }
-}
-
-function addMinutesToIso(iso: string, minutes: number): string {
-  const date = new Date(iso);
-  date.setMinutes(date.getMinutes() + minutes);
-  return date.toISOString();
+/**
+ * Follower bookkeeping: keep lastCheckedMinute a few minutes behind so a takeover
+ * catches up the minutes a dead leader missed (its lock outlives it by up to LOCK_TTL_MS).
+ * Re-checking minutes the old leader already handled is safe: dispatch is deduped per day.
+ */
+function noteFollowerTick(currentMinute: string): void {
+  lastCheckedMinute = formatMinuteLabel(parseMinuteLabel(currentMinute) - FOLLOWER_LOOKBACK_MINUTES);
 }
 
 async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
@@ -181,93 +140,17 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
       const existing = await db.getReminderCompletion(reminder.user.phone, reminder.reminder.id, date);
       if (existing) continue;
 
-      await sendReminder(
-        reminder.user.phone,
-        reminder.reminder,
-        reminder.user.name,
-        reminder.reminder.maxFollowups ?? reminder.user.maxFollowups ?? 1,
-        { date, slotTime: minuteLabel },
-      );
+      await dispatchInitial({
+        mode: 'scheduled',
+        phone: reminder.user.phone,
+        reminderId: reminder.reminder.id,
+        name: reminder.user.name,
+        maxFollowups: reminder.reminder.maxFollowups ?? reminder.user.maxFollowups ?? 1,
+        date,
+        slotTime: minuteLabel,
+      });
     } catch (error) {
       logger.error({ error, phone: reminder.user.phone }, '[Scheduler] Failed sending reminder');
-    }
-  }
-}
-
-async function processDueAutoResends(): Promise<void> {
-  const nowIso = getCurrentDateTimeIso();
-  const dueRows = await db.getDueAutoResendStates(nowIso);
-  for (const row of dueRows) {
-    const reminderId = row.reminderId ?? 'absen_pagi';
-    const attendance = await db.getReminderCompletion(row.phone, reminderId, row.date);
-    if (attendance) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
-      continue;
-    }
-
-    const onLeave = await db.getActiveLeaves(row.phone, row.date);
-    if (onLeave.length > 0) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
-      continue;
-    }
-
-    if (row.followupCount >= row.maxFollowups) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
-      continue;
-    }
-
-    const claimRunAt = addMinutesToIso(nowIso, 1);
-    const claimed = await db.tryClaimAutoResendState(
-      row.phone,
-      row.date,
-      reminderId,
-      row.followupCount,
-      claimRunAt,
-    );
-    if (!claimed) continue;
-
-    const idempotencyKey = `${row.phone}|${row.date}|${reminderId}|${row.followupCount + 1}`;
-    const isFirstDispatch = await db.markMessageDispatched(idempotencyKey);
-    if (!isFirstDispatch) {
-      logger.warn({ idempotencyKey }, '[Scheduler] Skipping duplicate follow-up dispatch');
-      continue;
-    }
-
-    let deliveryId: string | undefined;
-    try {
-      const d = await db.createReminderDeliveryQueued({
-        phone: row.phone,
-        date: row.date,
-        reminderId,
-        kind: 'FOLLOWUP',
-        followupSeq: row.followupCount + 1,
-        slotTime: 'followup',
-      });
-      deliveryId = d.id;
-      await enqueueFollowupReminder({
-        phone: row.phone,
-        reminderId,
-        date: row.date,
-        idempotencyKey,
-        message: buildFollowupMessage(row),
-        maxFollowups: row.maxFollowups,
-        name: row.name,
-        reminderTitle: row.reminderTitle ?? row.reminderId ?? reminderId,
-        prevFollowupCount: row.followupCount,
-        deliveryId,
-      });
-    } catch (error) {
-      if (deliveryId) {
-        try {
-          await db.markReminderDeliveryFailedEnqueue(
-            deliveryId,
-            error instanceof Error ? error.message : String(error),
-          );
-        } catch (markErr) {
-          logger.warn({ markErr, deliveryId }, '[Scheduler] Failed to mark follow-up delivery FAILED');
-        }
-      }
-      logger.error({ error, phone: row.phone }, '[Scheduler] Failed to enqueue follow-up');
     }
   }
 }
@@ -286,6 +169,7 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
   if (currentMinute === '00:00' && lastDailyCleanupDate !== currentDate) {
     lastDailyCleanupDate = currentDate;
     await db.clearDailyRuntimeState(currentDate);
+    await stopFollowups('daily_cleanup', { olderThan: currentDate });
     logger.info({ currentDate }, '[Scheduler] Daily cleanup completed');
   }
 
@@ -342,6 +226,12 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
 }
 
 async function tickScheduler(): Promise<void> {
+  // Audit B2: follower replicas stay idle (only advancing minute bookkeeping)
+  // so a second scheduler cannot double-dispatch deliveries or reports.
+  if (!(await acquireOrRenewSchedulerLock())) {
+    noteFollowerTick(getCurrentTime());
+    return;
+  }
   const tickTimer = metrics.schedulerTickDuration.startTimer();
   const startedAt = Date.now();
   const currentMinute = getCurrentTime();
@@ -350,7 +240,7 @@ async function tickScheduler(): Promise<void> {
   for (const minuteLabel of minutesToCheck) {
     await dispatchRemindersForMinute(minuteLabel);
   }
-  await processDueAutoResends();
+  await dispatchDueFollowups();
   tickTimer();
   lastTickAt = new Date().toISOString();
   lastTickDurationMs = Date.now() - startedAt;
@@ -364,7 +254,9 @@ export function startScheduler(): void {
   const interval = speed > 1
     ? Math.max(1000, Math.floor(60000 / speed))
     : 60000;
-  void tickScheduler();
+  void tickScheduler().catch((error: unknown) => {
+    logger.error({ error }, '[Scheduler] Tick error');
+  });
   void syncIfStale().catch((error: unknown) => {
     logger.warn({ error }, '[Scheduler] Startup holiday sync failed');
   });
@@ -380,6 +272,9 @@ export function stopScheduler(): void {
   schedulerRunning = false;
   if (timer) clearInterval(timer);
   timer = null;
+  void releaseSchedulerLock().catch((error: unknown) => {
+    logger.warn({ error }, '[Scheduler] Failed to release leader lock');
+  });
   logger.info({ date: getCurrentDate() }, '[Scheduler] Stopped');
 }
 
@@ -399,19 +294,10 @@ export function onReminderSent(callback: (phone: string, reminderId: string) => 
   return registerReminderSent(callback);
 }
 
-export async function stopAutoResend(phone: string, reminderId: string, date: string): Promise<void> {
-  await db.removeAutoResendState(phone, date, reminderId);
-}
-
-export async function clearAutoResendForPeriod(phone: string, startDate: string, endDate: string): Promise<void> {
-  await db.clearAutoResendForPeriod(phone, startDate, endDate);
-}
-
-export { sendReminder };
-
 export const _test = {
   getMinutesSinceLastCheck,
   formatMinuteLabel,
+  noteFollowerTick,
   resetLastCheckedMinute: () => {
     lastCheckedMinute = null;
   },

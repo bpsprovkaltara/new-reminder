@@ -29,28 +29,25 @@ export async function createQueued(
 }
 
 export type UpdateReminderDeliveryInput = {
-  status: ReminderDeliveryStatus;
-  skipReason?: string | null;
-  lastError?: string | null;
-  bullJobId?: string | null;
-  sentAt?: Date | null;
+  status: Exclude<ReminderDeliveryStatus, 'QUEUED'>;
+  skipReason?: string;
+  lastError?: string;
+  sentAt?: Date;
 };
 
-export async function updateById(
+/** Final-status guard: only QUEUED rows may move to a final status. Returns false when the row was already final. */
+export async function transitionFromQueued(
   prisma: PrismaClient,
   id: string,
   data: UpdateReminderDeliveryInput,
-): Promise<void> {
-  await prisma.reminderDelivery.update({
-    where: { id },
-    data: {
-      status: data.status,
-      ...(data.skipReason !== undefined ? { skipReason: data.skipReason } : {}),
-      ...(data.lastError !== undefined ? { lastError: data.lastError } : {}),
-      ...(data.bullJobId !== undefined ? { bullJobId: data.bullJobId } : {}),
-      ...(data.sentAt !== undefined ? { sentAt: data.sentAt } : {}),
-    },
-  });
+): Promise<boolean> {
+  const { count } = await prisma.reminderDelivery.updateMany({ where: { id, status: 'QUEUED' }, data });
+  return count === 1;
+}
+
+export async function findStatus(prisma: PrismaClient, id: string): Promise<ReminderDeliveryStatus | null> {
+  const row = await prisma.reminderDelivery.findUnique({ where: { id }, select: { status: true } });
+  return row?.status ?? null;
 }
 
 export async function markFailedEnqueue(prisma: PrismaClient, id: string, message: string): Promise<void> {
@@ -67,18 +64,6 @@ export async function setBullJobId(prisma: PrismaClient, id: string, bullJobId: 
   await prisma.reminderDelivery.update({
     where: { id },
     data: { bullJobId },
-  });
-}
-
-/** When BullMQ exhausts retries (e.g. repeated "WhatsApp not ready"), avoid leaving rows stuck in QUEUED. */
-export async function markFailedIfStillQueued(
-  prisma: PrismaClient,
-  id: string,
-  message: string,
-): Promise<void> {
-  await prisma.reminderDelivery.updateMany({
-    where: { id, status: 'QUEUED' },
-    data: { status: 'FAILED', lastError: message.slice(0, 4000) },
   });
 }
 

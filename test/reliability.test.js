@@ -10,6 +10,9 @@ if (dbUrl && !process.env.DATABASE_URL?.trim()) {
 
 const runDb = Boolean(dbUrl);
 const db = runDb ? require('../src/db/database.ts') : null;
+const { getPrisma } = runDb ? require('../src/infra/prisma.ts') : {};
+const sentRepo = runDb ? require('../src/repositories/sent-message.repository.ts') : null;
+const autoResendRepo = runDb ? require('../src/repositories/auto-resend.repository.ts') : null;
 
 (runDb ? describe : describe.skip)('reliability (integration)', () => {
   before(async () => {
@@ -37,8 +40,8 @@ const db = runDb ? require('../src/db/database.ts') : null;
 
   test('idempotency key only dispatches once', async () => {
     const key = `followup|${Date.now()}`;
-    const first = await db.markMessageDispatched(key);
-    const second = await db.markMessageDispatched(key);
+    const first = await sentRepo.markDispatchedOnce(getPrisma(), key);
+    const second = await sentRepo.markDispatchedOnce(getPrisma(), key);
 
     assert.equal(first, true);
     assert.equal(second, false);
@@ -51,18 +54,18 @@ const db = runDb ? require('../src/db/database.ts') : null;
     const type = 'pagi';
 
     await db.upsertUser(phone, 'Reliability Tester', 'user');
-    await db.upsertAutoResendState({
+    await autoResendRepo.upsertAutoResend(getPrisma(), {
       phone,
       date,
       type,
-      followup_count: 0,
-      max_followups: 2,
-      next_run_at: new Date(base - 1000).toISOString(),
+      followupCount: 0,
+      maxFollowups: 2,
+      nextRunAt: new Date(base - 1000).toISOString(),
       name: 'Reliability Tester',
     });
 
-    const wrongClaim = await db.tryClaimAutoResendState(phone, date, type, 1, new Date(base + 5000).toISOString());
-    const goodClaim = await db.tryClaimAutoResendState(phone, date, type, 0, new Date(base + 10000).toISOString());
+    const wrongClaim = await autoResendRepo.tryClaim(getPrisma(), phone, date, type, 1, new Date(base + 5000).toISOString());
+    const goodClaim = await autoResendRepo.tryClaim(getPrisma(), phone, date, type, 0, new Date(base + 10000).toISOString());
 
     assert.equal(wrongClaim, false);
     assert.equal(goodClaim, true);

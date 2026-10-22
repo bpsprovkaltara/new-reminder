@@ -3,7 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../../db/database';
 import type { ReminderDefinition } from '../../db/types';
 import { getCurrentDate } from '../../config/time';
-import { enqueueInitialReminderAdhoc } from '../../queues/reminder-queue';
+import { dispatchInitial } from '../../modules/reminder-delivery';
 import { mapReminderOut, normalizeTarget } from '../mappers';
 import { reminderResponseSchema, reminderParticipantsResponseSchema } from '../response-schemas';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
@@ -394,24 +394,28 @@ export async function registerRemindersRoutes(
             reply.code(400).send({ error: 'unknown_user' });
             return;
           }
-          const date = getCurrentDate();
-          const row = await db.createReminderDeliveryQueued({
-            phone: targetPhone,
-            date,
-            reminderId: id,
-            kind: 'INITIAL',
-            followupSeq: null,
-            slotTime: 'test',
-          });
-          await enqueueInitialReminderAdhoc({
+          const deliveryId = await dispatchInitial({
+            mode: 'adhoc',
             phone: targetPhone,
             reminderId: id,
             name: u.name,
             maxFollowups: def.maxFollowups ?? u.maxFollowups ?? 1,
-            date,
-            deliveryId: row.id,
+            date: getCurrentDate(),
           });
-          reply.send({ ok: true, deliveryId: row.id });
+          if (!deliveryId) {
+            reply.code(503).send({ error: 'dispatch_failed' });
+            return;
+          }
+          const r = req as WebRequest;
+          await db.writeAdminAudit({
+            actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+            actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+            action: 'reminder_test',
+            targetType: 'reminder',
+            targetId: id,
+            metadata: { phone: targetPhone, deliveryId },
+          });
+          reply.send({ ok: true, deliveryId });
         },
       );
     },

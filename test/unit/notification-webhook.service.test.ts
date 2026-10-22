@@ -1,7 +1,9 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
+import dns from 'node:dns';
 import {
   assertPublicHttpUrl,
+  CallbackDnsUnavailableError,
   buildNotificationWebhookPayload,
   isBlockedAddress,
   isValidCallbackUrl,
@@ -93,4 +95,36 @@ test('assertPublicHttpUrl allows public IP literals and honors allowPrivate', as
   assert.equal(ok.hostname, '1.1.1.1');
   const bypass = await assertPublicHttpUrl('http://127.0.0.1/cb', true);
   assert.equal(bypass.hostname, '127.0.0.1');
+});
+
+function dnsError(code: string): Error {
+  return Object.assign(new Error(`getaddrinfo ${code} callback.example`), { code });
+}
+
+test('assertPublicHttpUrl: host yang tidak ada → unsafe dns_failed (permanen)', async (t) => {
+  t.after(() => mock.restoreAll());
+  mock.method(dns.promises, 'lookup', async () => { throw dnsError('ENOTFOUND'); });
+  await assert.rejects(
+    assertPublicHttpUrl('https://callback.example/cb'),
+    (err: unknown) => err instanceof UnsafeCallbackUrlError && err.reason === 'dns_failed',
+  );
+});
+
+test('assertPublicHttpUrl: resolver gagal sementara → CallbackDnsUnavailableError', async (t) => {
+  t.after(() => mock.restoreAll());
+  mock.method(dns.promises, 'lookup', async () => { throw dnsError('EAI_AGAIN'); });
+  await assert.rejects(
+    assertPublicHttpUrl('https://callback.example/cb'),
+    (err: unknown) => err instanceof CallbackDnsUnavailableError,
+  );
+});
+
+test('assertPublicHttpUrl: lookup yang menggantung dihentikan oleh batas waktu', async (t) => {
+  t.after(() => mock.restoreAll());
+  mock.timers.enable({ apis: ['setTimeout'] });
+  t.after(() => mock.timers.reset());
+  mock.method(dns.promises, 'lookup', () => new Promise(() => {}));
+  const pending = assertPublicHttpUrl('https://callback.example/cb');
+  mock.timers.tick(3_000);
+  await assert.rejects(pending, (err: unknown) => err instanceof CallbackDnsUnavailableError);
 });

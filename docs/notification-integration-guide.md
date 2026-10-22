@@ -82,7 +82,7 @@ API key **tidak** memerlukan header CSRF (berbeda dengan session cookie admin).
 
 ## Langkah 2 — Kirim notifikasi
 
-### Request
+### Permintaan
 
 ```http
 POST /api/v1/notifications
@@ -119,7 +119,7 @@ Nomor dinormalisasi ke format Indonesia `62xxxxxxxxxx`:
 Nomor invalid → `400 invalid_phone`.  
 Nomor valid tapi tidak terdaftar → `400 unknown_user`.
 
-### Response sukses (202 implicit — HTTP 200)
+### Respons sukses (HTTP 200 setelah enqueue)
 
 ```json
 {
@@ -144,7 +144,7 @@ Nomor valid tapi tidak terdaftar → `400 unknown_user`.
 
 Simpan `notification.id` di database aplikasi Anda untuk pelacakan.
 
-### Response idempotency (permintaan duplikat)
+### Respons idempotensi (permintaan duplikat)
 
 Jika `idempotencyKey` sudah pernah dipakai:
 
@@ -217,7 +217,7 @@ QUEUED ──► SENT          (pesan terkirim ke WhatsApp)
 
 Jika `callbackUrl` di-set (atau default server), worker `new-reminder` akan **POST** ke URL tersebut saat status terminal.
 
-### Request dari server ke aplikasi Anda
+### Permintaan server ke aplikasi Anda
 
 ```http
 POST https://app.example.com/webhooks/new-reminder
@@ -336,6 +336,7 @@ Server mencoba ulang webhook hingga `NOTIFY_WEBHOOK_MAX_ATTEMPTS` (default 5) de
 | 403 | `forbidden` | Scope API key tidak cukup |
 | 404 | `not_found` | ID notifikasi tidak ada |
 | 503 | `enqueue_failed` | Gagal menulis ke antrian Redis (cek koneksi Redis) |
+| 503 | `callback_dns_unavailable` | DNS host `callbackUrl` timeout (3 detik) atau gagal sementara; notifikasi tidak disimpan, ulangi request |
 
 ---
 
@@ -391,8 +392,7 @@ curl -sS "$BASE/api/v1/notifications/clxyz123" \
 
 ## Referensi terkait
 
-- [API reference — Notifications](api.md#notifications) — detail endpoint
-- [Deployment guide](deployment.md) — menjalankan role `web` + `worker`
-- [Runbook](runbook.md) — insiden WhatsApp disconnect
+- [API reference — Notifications](api.md#notifikasi) — detail endpoint
+- [Operations](operations.md) — menjalankan role `web`/`worker`, insiden WhatsApp disconnect
 
 Untuk pertanyaan operasional (menambah user, status WhatsApp), hubungi admin `new-reminder` di organisasi Anda.

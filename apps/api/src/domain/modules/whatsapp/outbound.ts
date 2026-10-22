@@ -42,11 +42,28 @@ export function enqueueOutbound<T>(task: () => Promise<T>): Promise<T> {
   });
 }
 
+/**
+ * Test seam (audit C2): queue integration tests stub the WhatsApp transport
+ * through here instead of connecting a real Baileys session.
+ */
+type SendOverride = (
+  phone: string,
+  content: string | AnyMessageContent,
+  options: { quoted?: WAMessage },
+) => Promise<unknown | null>;
+
+let sendOverride: SendOverride | null = null;
+
+export function setSendMessageOverride(fn: SendOverride | null): void {
+  sendOverride = fn;
+}
+
 export async function sendMessage(
   phone: string,
   content: string | AnyMessageContent,
   options: { quoted?: WAMessage } = {},
 ): Promise<unknown | null> {
+  if (sendOverride) return sendOverride(phone, content, options);
   return enqueueOutbound(async () => {
     if (!waState.sock || !waState.isReady) return null;
     const jid = phoneToJid(phone);

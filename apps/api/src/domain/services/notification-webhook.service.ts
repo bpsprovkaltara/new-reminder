@@ -105,10 +105,38 @@ export class UnsafeCallbackUrlError extends Error {
 }
 
 /**
+ * DNS could not answer in time (timeout or resolver failure): unlike
+ * {@link UnsafeCallbackUrlError} this says nothing about the target, so callers retry.
+ */
+export class CallbackDnsUnavailableError extends Error {
+  constructor(public readonly code: string) {
+    super(`callback dns unavailable: ${code}`);
+    this.name = 'CallbackDnsUnavailableError';
+  }
+}
+
+const DNS_LOOKUP_TIMEOUT_MS = 3_000;
+/** getaddrinfo answers that mean the name has no address: permanent, not transient. */
+const DNS_NO_SUCH_HOST = new Set(['ENOTFOUND', 'ENODATA']);
+
+async function lookupWithTimeout(host: string): Promise<Array<{ address: string; family: number }>> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new CallbackDnsUnavailableError('timeout')), DNS_LOOKUP_TIMEOUT_MS);
+  });
+  try {
+    return await Promise.race([lookup(host, { all: true, verbatim: true }), timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
  * Resolve a callback URL's host and reject it if the host (literal IP) or any
  * resolved A/AAAA record falls in a non-routable range — the core SSRF guard.
- * Throws {@link UnsafeCallbackUrlError} on any violation; returns the parsed URL
- * otherwise. Must be called both at request time and again in the worker, since
+ * Throws {@link UnsafeCallbackUrlError} on any violation, or
+ * {@link CallbackDnsUnavailableError} when DNS times out or fails transiently;
+ * returns the parsed URL otherwise. Must be called both at request time and again in the worker, since
  * BullMQ payloads can be replayed and DNS can change between checks.
  *
  * Residual risk: Node's fetch re-resolves DNS on connect, so a TOCTOU/DNS-rebind
@@ -139,9 +167,12 @@ export async function assertPublicHttpUrl(url: string, allowPrivate = false): Pr
 
   let records: Array<{ address: string; family: number }>;
   try {
-    records = await lookup(host, { all: true, verbatim: true });
-  } catch {
-    throw new UnsafeCallbackUrlError('dns_failed');
+    records = await lookupWithTimeout(host);
+  } catch (err) {
+    if (err instanceof CallbackDnsUnavailableError) throw err;
+    const code = (err as NodeJS.ErrnoException).code ?? 'unknown';
+    if (DNS_NO_SUCH_HOST.has(code)) throw new UnsafeCallbackUrlError('dns_failed');
+    throw new CallbackDnsUnavailableError(code);
   }
   if (records.length === 0) throw new UnsafeCallbackUrlError('dns_empty');
   for (const r of records) {

@@ -7,3 +7,8 @@ export async function markDispatchedOnce(prisma: PrismaClient, idempotencyKey: s
   });
   return result.count > 0;
 }
+
+/** Roll back a dispatch-log claim when the enqueue itself failed, so a retry in the next tick can proceed. */
+export async function releaseDispatched(prisma: PrismaClient, idempotencyKey: string): Promise<void> {
+  await prisma.sentMessageLog.deleteMany({ where: { idempotencyKey } });
+}
