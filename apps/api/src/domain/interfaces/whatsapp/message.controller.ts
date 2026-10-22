@@ -4,11 +4,8 @@ import { getCurrentDate, getCurrentTime } from '../../config/time';
 import { logHandler as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import { extractBody, getInteractivePayload } from '../../utils/messageBody';
-import {
-  clearAutoResendForPeriod,
-  sendReminder,
-  stopAutoResend,
-} from '../../modules/scheduler';
+import { sendReminder } from '../../modules/scheduler';
+import { stopFollowups } from '../../modules/reminder-delivery';
 import { baileysMessaging } from '../../adapters/messaging/baileys.adapter';
 import {
   clearReachOut,
@@ -438,7 +435,7 @@ async function handleLeaveApproval(
     return;
   }
   await db.setLeaveStatus(leaveId, 'approved');
-  await clearAutoResendForPeriod(row.phone, row.startDate, row.endDate);
+  await stopFollowups('on_leave', { phone: row.phone, from: row.startDate, to: row.endDate });
   await baileysMessaging.sendText(
     row.phone,
     `✅ *Izin disetujui* oleh admin.\n📆 Periode: *${row.startDate}* s/d *${row.endDate}*\n_Reminder dinonaktifkan selama periode izin._`,
@@ -1009,7 +1006,7 @@ async function handleQuickReply(
         getCurrentTime(),
       );
       await db.clearPendingReminderContext(phone, targetId, currentDate);
-      await stopAutoResend(phone, targetId, currentDate);
+      await stopFollowups('replied', { phone, date: currentDate, reminderId: targetId });
       await msg.reply(
         defaults.MESSAGES.CONFIRMED.replace('{type}', reminderLabel)
           .replace('{name}', name)

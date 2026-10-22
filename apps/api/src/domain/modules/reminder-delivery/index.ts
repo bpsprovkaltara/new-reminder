@@ -89,25 +89,53 @@ async function dispatchFollowup(row: AutoResendRecord, reminderId: string, nowIs
   }
 }
 
+export type StopReason = 'replied' | 'attendance_recorded' | 'on_leave' | 'limit_reached' | 'daily_cleanup';
+
+/** Which Follow-up state a stop removes: one reminder, a leave period, or everything before a date. */
+export type StopScope =
+  | { phone: string; date: string; reminderId: string }
+  | { phone: string; from: string; to: string }
+  | { olderThan: string };
+
+/** The one way to stop Follow-ups: every trigger comes through here and is logged the same way. */
+export async function stopFollowups(reason: StopReason, scope: StopScope): Promise<void> {
+  const prisma = getPrisma();
+  let removed: number;
+  let logScope: Record<string, string>;
+  if ('olderThan' in scope) {
+    removed = await autoResendRepo.deleteAutoResendOlderThan(prisma, scope.olderThan);
+    logScope = { olderThan: scope.olderThan };
+  } else if ('reminderId' in scope) {
+    removed = await autoResendRepo.removeAutoResend(prisma, scope.phone, scope.date, scope.reminderId);
+    logScope = { date: scope.date, reminderId: scope.reminderId };
+  } else {
+    removed = await autoResendRepo.clearForPeriod(prisma, scope.phone, scope.from, scope.to);
+    logScope = { from: scope.from, to: scope.to };
+  }
+  // No phone in the log (PII); reason + scope is enough to see why Follow-ups stopped.
+  if (removed > 0) logger.info({ reason, ...logScope, removed }, '[ReminderDelivery] Follow-up stopped');
+}
+
 /** Claim and dispatch every Follow-up due at `nowIso`; failed dispatches are rolled back for the next tick. */
 export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIso()): Promise<void> {
   const dueRows = await autoResendRepo.listDueAutoResend(getPrisma(), nowIso);
   for (const row of dueRows) {
     const reminderId = row.reminderId ?? 'absen_pagi';
     const attendance = await db.getReminderCompletion(row.phone, reminderId, row.date);
+    const scope = { phone: row.phone, date: row.date, reminderId };
     if (attendance) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
+      await stopFollowups('attendance_recorded', scope);
       continue;
     }
 
     const onLeave = await db.getActiveLeaves(row.phone, row.date);
     if (onLeave.length > 0) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
+      await stopFollowups('on_leave', scope);
       continue;
     }
 
     if (row.followupCount >= row.maxFollowups) {
-      await db.removeAutoResendState(row.phone, row.date, reminderId);
+      await stopFollowups('limit_reached', scope);
       continue;
     }
 
@@ -152,7 +180,9 @@ function followupDelayMinutes(sentCount: number): number {
 async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
   if (ctx.sentCount >= ctx.maxFollowups) {
     // An initial send with maxFollowups 0 (e.g. ad-hoc test) must not stop a chain already running.
-    if (ctx.sentCount > 0) await db.removeAutoResendState(ctx.phone, ctx.date, ctx.reminderId);
+    if (ctx.sentCount > 0) {
+      await stopFollowups('limit_reached', { phone: ctx.phone, date: ctx.date, reminderId: ctx.reminderId });
+    }
     return;
   }
   await db.upsertAutoResendState({

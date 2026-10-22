@@ -11,7 +11,7 @@ import { metrics } from '../metrics';
 import * as db from '../db/database';
 import { onReminderSent as registerReminderSent } from './reminder-events';
 import { enqueueInitialReminder } from '../queues/reminder-queue';
-import { dispatchDueFollowups } from './reminder-delivery';
+import { dispatchDueFollowups, stopFollowups } from './reminder-delivery';
 import { wa } from './whatsapp';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
@@ -225,6 +225,7 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
   if (currentMinute === '00:00' && lastDailyCleanupDate !== currentDate) {
     lastDailyCleanupDate = currentDate;
     await db.clearDailyRuntimeState(currentDate);
+    await stopFollowups('daily_cleanup', { olderThan: currentDate });
     logger.info({ currentDate }, '[Scheduler] Daily cleanup completed');
   }
 
@@ -345,14 +346,6 @@ export function getSchedulerHealth(): {
 
 export function onReminderSent(callback: (phone: string, reminderId: string) => void): () => void {
   return registerReminderSent(callback);
-}
-
-export async function stopAutoResend(phone: string, reminderId: string, date: string): Promise<void> {
-  await db.removeAutoResendState(phone, date, reminderId);
-}
-
-export async function clearAutoResendForPeriod(phone: string, startDate: string, endDate: string): Promise<void> {
-  await db.clearAutoResendForPeriod(phone, startDate, endDate);
 }
 
 export { sendReminder };

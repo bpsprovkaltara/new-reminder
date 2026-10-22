@@ -1,4 +1,3 @@
-import * as autoResendRepo from '../../repositories/auto-resend.repository';
 import * as flowRepo from '../../repositories/flow.repository';
 import * as pendingRepo from '../../repositories/pending.repository';
 import { p } from './prisma';
@@ -47,5 +46,4 @@ export async function clearAllPendingReminderContexts(): Promise<void> {
 export async function clearDailyRuntimeState(currentDate: string): Promise<void> {
   await flowRepo.clearAllFlows(p());
   await pendingRepo.deletePendingOlderThan(p(), currentDate);
-  await autoResendRepo.deleteAutoResendOlderThan(p(), currentDate);
 }
