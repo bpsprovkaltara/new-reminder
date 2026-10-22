@@ -264,6 +264,8 @@ export async function enqueueInitialReminder(params: {
   maxFollowups: number;
   date?: string;
   deliveryId?: string;
+  /** Test send: unique job id so it never collides with the scheduled initial's job. */
+  adhoc?: boolean;
 }): Promise<void> {
   const date = params.date ?? getCurrentDate();
   const planned = Date.now();
@@ -279,34 +281,9 @@ export async function enqueueInitialReminder(params: {
   };
   const safePhone = params.phone.replace(/:/g, '_');
   const jobId = `initial|${safePhone}|${params.reminderId}|${date}`;
-  await getReminderQueue().add('send', payload, { jobId });
-}
-
-/** Same as enqueueInitialReminder but unique Bull job id (for test sends / ad-hoc). */
-export async function enqueueInitialReminderAdhoc(params: {
-  phone: string;
-  reminderId: string;
-  name: string;
-  maxFollowups: number;
-  date?: string;
-  deliveryId?: string;
-}): Promise<void> {
-  const date = params.date ?? getCurrentDate();
-  const planned = Date.now();
-  const payload: ReminderJobPayload = {
-    kind: 'initial',
-    phone: params.phone,
-    reminderId: params.reminderId,
-    name: params.name,
-    maxFollowups: params.maxFollowups,
-    date,
-    expiresAtMs: planned + reminderSlaMs(),
-    deliveryId: params.deliveryId,
-  };
-  const suffix = randomBytes(8).toString('hex');
-  const safePhone = params.phone.replace(/:/g, '_');
-  const jobId = `initial|${safePhone}|${params.reminderId}|${date}|adhoc_${suffix}`;
-  await getReminderQueue().add('send', payload, { jobId });
+  await getReminderQueue().add('send', payload, {
+    jobId: params.adhoc ? `${jobId}|adhoc_${randomBytes(8).toString('hex')}` : jobId,
+  });
 }
 
 /**

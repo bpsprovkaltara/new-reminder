@@ -439,7 +439,7 @@ curl -b cookies.txt -X DELETE \
 
 ### POST /api/v1/reminders/:id/test
 
-Mengantrekan job test reminder ad-hoc untuk nomor tertentu.
+Mengantrekan reminder test ad-hoc untuk nomor tertentu. Test ad-hoc tidak memakai dedup reminder terjadwal: boleh diulang, dan tidak memblokir reminder terjadwal nomor itu hari yang sama.
 
 **Autentikasi:** sesi cookie (`X-CSRF-Token` wajib) atau API key (`write`)
 
@@ -452,8 +452,10 @@ Mengantrekan job test reminder ad-hoc untuk nomor tertentu.
 **Respons 200:**
 
 ```json
-{ "jobId": "initial|628120000001|sore|2026-05-02" }
+{ "ok": true, "deliveryId": "clx..." }
 ```
+
+**Error:** `400 phone_required` / `400 unknown_user`, `404 not_found`, `503 dispatch_failed` (enqueue gagal; delivery dicatat `FAILED`, aman diulang).
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders/pagi/test \

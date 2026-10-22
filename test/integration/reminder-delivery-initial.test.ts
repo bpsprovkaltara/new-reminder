@@ -67,8 +67,8 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
   test('tick berulang di slot yang sama hanya menghasilkan satu delivery dan satu job', async () => {
     const phone = await seedUser();
 
-    assert.equal(await dispatchInitial(scheduled(phone)), true);
-    assert.equal(await dispatchInitial(scheduled(phone)), false);
+    assert.ok(await dispatchInitial(scheduled(phone)));
+    assert.equal(await dispatchInitial(scheduled(phone)), null);
 
     const { deliveries, claim, job } = await observe(phone);
     assert.deepEqual(deliveries.map((d) => [d.kind, d.status, d.slotTime]), [['INITIAL', 'QUEUED', '07:00']]);
@@ -81,7 +81,7 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     await dispatchInitial(scheduled(phone));
     await getReminderQueue().remove(jobIdFor(phone)); // completed job removed by BullMQ
 
-    assert.equal(await dispatchInitial(scheduled(phone)), false);
+    assert.equal(await dispatchInitial(scheduled(phone)), null);
 
     const { deliveries, job } = await observe(phone);
     assert.equal(deliveries.length, 1);
@@ -98,7 +98,7 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
       await client.quit();
     });
     client.disconnect();
-    assert.equal(await dispatchInitial(scheduled(phone)), false);
+    assert.equal(await dispatchInitial(scheduled(phone)), null);
     await client.connect();
 
     const failed = await observe(phone);
@@ -106,7 +106,7 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     assert.equal(failed.claim, null, 'klaim dispatch log harus dilepas');
     assert.equal(failed.job, undefined);
 
-    assert.equal(await dispatchInitial(scheduled(phone)), true);
+    assert.ok(await dispatchInitial(scheduled(phone)));
 
     const retried = await observe(phone);
     assert.deepEqual(retried.deliveries.map((d) => d.status), ['FAILED', 'QUEUED']);
@@ -126,13 +126,35 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     assert.ok(await getReminderQueue().getJob(safeKey));
   });
 
+  test('test ad-hoc sebelum jam slot tidak memblokir reminder terjadwal hari itu', async () => {
+    const phone = await seedUser();
+    const adhoc = { mode: 'adhoc' as const, phone, reminderId: 'absen_pagi', name: 'Initial Test', maxFollowups: 2, date: DATE };
+
+    const firstTest = await dispatchInitial(adhoc);
+    const secondTest = await dispatchInitial(adhoc);
+    const real = await dispatchInitial(scheduled(phone));
+
+    assert.ok(firstTest && secondTest && real, 'tiap dispatch menghasilkan delivery');
+    const { deliveries, job } = await observe(phone);
+    assert.deepEqual(
+      deliveries.map((d) => [d.status, d.slotTime]),
+      [['QUEUED', 'test'], ['QUEUED', 'test'], ['QUEUED', '07:00']],
+    );
+    assert.equal(job?.data.deliveryId, real, 'jobId terjadwal tetap milik reminder sungguhan');
+    for (const id of [firstTest, secondTest]) {
+      const [testJob] = (await getReminderQueue().getJobs(['waiting', 'delayed', 'prioritized'])).filter((j) => j.data.deliveryId === id);
+      assert.ok(testJob, 'job test punya jobId unik sendiri');
+      await testJob.remove();
+    }
+  });
+
   test('unique index tetap memblokir duplikat bila klaim dispatch log hilang', async () => {
     const phone = await seedUser();
     await dispatchInitial(scheduled(phone));
     await getReminderQueue().remove(jobIdFor(phone));
     await getPrisma().sentMessageLog.delete({ where: { idempotencyKey: jobIdFor(phone) } });
 
-    assert.equal(await dispatchInitial(scheduled(phone)), false, 'P2002 = duplikat, bukan error');
+    assert.equal(await dispatchInitial(scheduled(phone)), null, 'P2002 = duplikat, bukan error');
 
     const { deliveries, job } = await observe(phone);
     assert.deepEqual(deliveries.map((d) => d.status), ['QUEUED']);

@@ -817,22 +817,18 @@ async function cmdTest(
   const user = await db.getUser(phone);
   const name = user?.name ?? phone;
   const max = reminder.maxFollowups ?? user?.maxFollowups ?? 1;
-  // Still the scheduled path (same as before); #12 moves #remindertest to ad-hoc mode.
-  const ok = await dispatchInitial({
-    mode: 'scheduled',
+  const deliveryId = await dispatchInitial({
+    mode: 'adhoc',
     phone,
     reminderId: reminder.id,
     name,
     maxFollowups: max,
     date: getCurrentDate(),
-    slotTime: getCurrentTime(),
   });
-  if (ok) {
-    await msg.reply(`Reminder test ${reminder.title} berhasil dikirim.`);
+  if (deliveryId) {
+    await msg.reply(`Reminder test ${reminder.title} masuk antrean kirim.`);
   } else {
-    await msg.reply(
-      'Gagal mengirim reminder test. Pastikan koneksi WhatsApp siap.',
-    );
+    await msg.reply('Gagal mengantrekan reminder test. Coba lagi beberapa saat.');
   }
 }
 
