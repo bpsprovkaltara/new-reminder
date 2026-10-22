@@ -455,7 +455,7 @@ Mengantrekan reminder test ad-hoc untuk nomor tertentu. Test ad-hoc tidak memaka
 { "ok": true, "deliveryId": "clx..." }
 ```
 
-**Error:** `400 phone_required` / `400 unknown_user`, `404 not_found`, `503 dispatch_failed` (enqueue gagal; delivery dicatat `FAILED`, aman diulang).
+**Error:** `400 phone_required` / `400 unknown_user`, `404 not_found`, `503 dispatch_failed` (dispatch gagal; delivery yang sudah dibuat dicatat `FAILED`, aman diulang). Setiap test yang berhasil dicatat di audit admin (`reminder_test`)..
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders/pagi/test \

@@ -260,6 +260,14 @@ export function reminderSlaMs(): number {
   return env.REMINDER_SLA_MINUTES * 60 * 1000;
 }
 
+/**
+ * One scheduled initial per phone/reminder/day: the BullMQ jobId and the dispatch log key
+ * (ReminderDelivery lifecycle module). Both must match for the dedup to hold.
+ */
+export function initialDispatchKey(phone: string, reminderId: string, date: string): string {
+  return `initial|${phone.replace(/:/g, '_')}|${reminderId}|${date}`;
+}
+
 export async function enqueueInitialReminder(params: {
   phone: string;
   reminderId: string;
@@ -283,8 +291,7 @@ export async function enqueueInitialReminder(params: {
     deliveryId: params.deliveryId,
     ...(params.adhoc ? { adhoc: true } : {}),
   };
-  const safePhone = params.phone.replace(/:/g, '_');
-  const jobId = `initial|${safePhone}|${params.reminderId}|${date}`;
+  const jobId = initialDispatchKey(params.phone, params.reminderId, date);
   await getReminderQueue().add('send', payload, {
     jobId: params.adhoc ? `${jobId}|adhoc_${randomBytes(8).toString('hex')}` : jobId,
   });

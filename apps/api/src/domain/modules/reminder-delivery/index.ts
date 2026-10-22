@@ -11,7 +11,7 @@ import * as autoResendRepo from '../../repositories/auto-resend.repository';
 import * as sentRepo from '../../repositories/sent-message.repository';
 import * as deliveryRepo from '../../repositories/reminder-delivery.repository';
 import type { AutoResendRecord } from '../../db/types';
-import { enqueueFollowupReminder, enqueueInitialReminder } from '../../queues/reminder-queue';
+import { enqueueFollowupReminder, enqueueInitialReminder, initialDispatchKey } from '../../queues/reminder-queue';
 import { buildFollowupMessage } from '../../services/followup-message.service';
 
 function addMinutesToIso(iso: string, minutes: number): string {
@@ -118,11 +118,16 @@ export async function stopFollowups(reason: StopReason, scope: StopScope): Promi
   if (removed > 0) logger.info({ reason, ...logScope, removed }, '[ReminderDelivery] Follow-up stopped');
 }
 
+/** Marks ad-hoc rows; the scheduled unique index (migration 20261022090000) excludes this slot_time. */
+const ADHOC_SLOT_TIME = 'test';
+
 type InitialRecipient = { phone: string; reminderId: string; name: string; maxFollowups: number; date: string };
 
 /**
  * `scheduled`: the reminder for one slot, deduped per phone/reminder/day.
  * `adhoc`: a test send (dashboard, #remindertest), never deduped and never blocking the scheduled one.
+ * It starts no Follow-up: the worker sees the job's `adhoc` flag and records SENT with maxFollowups 0,
+ * so here `maxFollowups` only fills {maxpengingat} in the message text.
  */
 export type InitialDispatch =
   | (InitialRecipient & {
@@ -145,11 +150,9 @@ function isUniqueViolation(error: unknown): boolean {
 export async function dispatchInitial(input: InitialDispatch): Promise<string | null> {
   const prisma = getPrisma();
   const scheduled = input.mode === 'scheduled';
-  // Same key as the scheduled BullMQ jobId (enqueueInitialReminder): one initial per
-  // phone/reminder/day, even across scheduler restarts after BullMQ removed the completed job.
-  const dispatchKey = `initial|${input.phone.replace(/:/g, '_')}|${input.reminderId}|${input.date}`;
-  // slotTime 'test' keeps ad-hoc rows out of the scheduled unique index.
-  const slotTime = scheduled ? input.slotTime : 'test';
+  // Holds across scheduler restarts, after BullMQ has removed the completed job.
+  const dispatchKey = initialDispatchKey(input.phone, input.reminderId, input.date);
+  const slotTime = scheduled ? input.slotTime : ADHOC_SLOT_TIME;
   const logCtx = { mode: input.mode, reminderId: input.reminderId, date: input.date, slotTime };
   if (scheduled && !(await sentRepo.markDispatchedOnce(prisma, dispatchKey))) return null;
 

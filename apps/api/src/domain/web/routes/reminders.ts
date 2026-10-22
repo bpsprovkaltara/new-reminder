@@ -406,6 +406,15 @@ export async function registerRemindersRoutes(
             reply.code(503).send({ error: 'dispatch_failed' });
             return;
           }
+          const r = req as WebRequest;
+          await db.writeAdminAudit({
+            actorAdminId: r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
+            actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
+            action: 'reminder_test',
+            targetType: 'reminder',
+            targetId: id,
+            metadata: { phone: targetPhone, deliveryId },
+          });
           reply.send({ ok: true, deliveryId });
         },
       );
