@@ -261,6 +261,7 @@ Unique partial scheduled delivery: phone/date/reminder_id saat kind=INITIAL dan 
 | `20260623100000_notif_idem_actor_scope`        | Idempotency per-principal: ganti unique global `idempotency_key` → composite unique `(created_by_api_key_id, idempotency_key)` (hardening IDOR) |
 | `20260623110000_whatsapp_auth_state`           | Tabel `whatsapp_auth_state` — sesi Baileys dipindah dari auth-dir file ke Postgres                                                         |
 | `20260822120000_reminder_delivery_unique_scheduled` | Unique constraint pengiriman `scheduled` (remediasi audit 2026-08-22)                                                                 |
+| `20261022090000_reminder_delivery_unique_scheduled_excl_failed` | Unique index pengiriman `scheduled` tidak lagi mencakup row `FAILED`, agar dispatch awal yang di-rollback bisa dicoba lagi (#11) |
 
 Dari root: `pnpm prisma:migrate` menerapkan migrasi existing; `pnpm exec prisma migrate dev --name nama_perubahan` membuat migrasi lokal; `pnpm prisma:generate` meregenerasi client. Panduan rinci termasuk reset development dan backfill di [migrations.md](migrations.md).
 

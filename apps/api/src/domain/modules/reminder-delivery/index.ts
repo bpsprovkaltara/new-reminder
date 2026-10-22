@@ -11,7 +11,7 @@ import * as autoResendRepo from '../../repositories/auto-resend.repository';
 import * as sentRepo from '../../repositories/sent-message.repository';
 import * as deliveryRepo from '../../repositories/reminder-delivery.repository';
 import type { AutoResendRecord } from '../../db/types';
-import { enqueueFollowupReminder } from '../../queues/reminder-queue';
+import { enqueueFollowupReminder, enqueueInitialReminder } from '../../queues/reminder-queue';
 import { buildFollowupMessage } from '../../services/followup-message.service';
 
 function addMinutesToIso(iso: string, minutes: number): string {
@@ -116,6 +116,73 @@ export async function stopFollowups(reason: StopReason, scope: StopScope): Promi
   }
   // No phone in the log (PII); reason + scope is enough to see why Follow-ups stopped.
   if (removed > 0) logger.info({ reason, ...logScope, removed }, '[ReminderDelivery] Follow-up stopped');
+}
+
+export type InitialDispatch = {
+  mode: 'scheduled';
+  phone: string;
+  reminderId: string;
+  name: string;
+  maxFollowups: number;
+  date: string;
+  /** The reminder slot being dispatched (catch-up ticks pass past minutes). */
+  slotTime: string;
+};
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { code?: string }).code === 'P2002';
+}
+
+/**
+ * Dispatch one initial reminder: claim → QUEUED row → BullMQ enqueue. Returns false when this
+ * slot was already dispatched (dispatch log claim, or the partial unique index backstop) or when
+ * the dispatch failed and was rolled back (row FAILED, claim released) for the next tick.
+ */
+export async function dispatchInitial(input: InitialDispatch): Promise<boolean> {
+  const prisma = getPrisma();
+  // Same key as the BullMQ jobId (enqueueInitialReminder): one initial per phone/reminder/day,
+  // even across scheduler restarts after BullMQ removed the completed job.
+  const dispatchKey = `initial|${input.phone.replace(/:/g, '_')}|${input.reminderId}|${input.date}`;
+  const logCtx = { reminderId: input.reminderId, date: input.date, slotTime: input.slotTime };
+  if (!(await sentRepo.markDispatchedOnce(prisma, dispatchKey))) return false;
+
+  let deliveryId: string | undefined;
+  try {
+    const row = await deliveryRepo.createQueued(prisma, {
+      phone: input.phone,
+      date: input.date,
+      reminderId: input.reminderId,
+      kind: 'INITIAL',
+      followupSeq: null,
+      slotTime: input.slotTime,
+    });
+    deliveryId = row.id;
+    await enqueueInitialReminder({
+      phone: input.phone,
+      reminderId: input.reminderId,
+      name: input.name,
+      maxFollowups: input.maxFollowups,
+      date: input.date,
+      deliveryId,
+    });
+    return true;
+  } catch (error) {
+    if (isUniqueViolation(error)) {
+      // Unique index backstop (migration 20260822120000): this slot already has a live row.
+      logger.warn(logCtx, '[ReminderDelivery] Duplicate scheduled initial blocked by unique index');
+      return false;
+    }
+    const ctx = { ...logCtx, deliveryId };
+    logger.error({ error, ...ctx }, '[ReminderDelivery] Failed to dispatch initial reminder; rolling back');
+    if (deliveryId) {
+      const id = deliveryId;
+      const message = error instanceof Error ? error.message : String(error);
+      // FAILED rows are outside the unique index, so the retry can create a fresh QUEUED row.
+      await rollbackStep('mark row FAILED', ctx, () => deliveryRepo.markFailedEnqueue(prisma, id, message));
+    }
+    await rollbackStep('release dispatch claim', ctx, () => sentRepo.releaseDispatched(prisma, dispatchKey));
+    return false;
+  }
 }
 
 /** Claim and dispatch every Follow-up due at `nowIso`; failed dispatches are rolled back for the next tick. */

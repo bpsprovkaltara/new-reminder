@@ -4,8 +4,7 @@ import { getCurrentDate, getCurrentTime } from '../../config/time';
 import { logHandler as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import { extractBody, getInteractivePayload } from '../../utils/messageBody';
-import { sendReminder } from '../../modules/scheduler';
-import { stopFollowups } from '../../modules/reminder-delivery';
+import { dispatchInitial, stopFollowups } from '../../modules/reminder-delivery';
 import { baileysMessaging } from '../../adapters/messaging/baileys.adapter';
 import {
   clearReachOut,
@@ -818,7 +817,16 @@ async function cmdTest(
   const user = await db.getUser(phone);
   const name = user?.name ?? phone;
   const max = reminder.maxFollowups ?? user?.maxFollowups ?? 1;
-  const ok = await sendReminder(phone, reminder, name, max);
+  // Still the scheduled path (same as before); #12 moves #remindertest to ad-hoc mode.
+  const ok = await dispatchInitial({
+    mode: 'scheduled',
+    phone,
+    reminderId: reminder.id,
+    name,
+    maxFollowups: max,
+    date: getCurrentDate(),
+    slotTime: getCurrentTime(),
+  });
   if (ok) {
     await msg.reply(`Reminder test ${reminder.title} berhasil dikirim.`);
   } else {

@@ -10,8 +10,7 @@ import {
 import { metrics } from '../metrics';
 import * as db from '../db/database';
 import { onReminderSent as registerReminderSent } from './reminder-events';
-import { enqueueInitialReminder } from '../queues/reminder-queue';
-import { dispatchDueFollowups, stopFollowups } from './reminder-delivery';
+import { dispatchDueFollowups, dispatchInitial, stopFollowups } from './reminder-delivery';
 import { wa } from './whatsapp';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
@@ -64,74 +63,6 @@ function getMinutesSinceLastCheck(currentMinute: string): string[] {
  */
 function noteFollowerTick(currentMinute: string): void {
   lastCheckedMinute = formatMinuteLabel(parseMinuteLabel(currentMinute) - FOLLOWER_LOOKBACK_MINUTES);
-}
-
-async function sendReminder(
-  phone: string,
-  reminder: db.ReminderDefinition,
-  name: string,
-  maxFollowups = 1,
-  ctx?: { date: string; slotTime: string },
-): Promise<boolean> {
-  const date = ctx?.date ?? getCurrentDate();
-  const slotTime = ctx?.slotTime ?? getCurrentTime();
-  // Audit B1: dispatch-log dedup keyed identically to the BullMQ jobId
-  // (see reminder-queue.ts enqueueInitialReminder). Survives scheduler restarts
-  // where lastCheckedMinute resets and BullMQ may have already completed and
-  // removed the original job.
-  const safePhone = phone.replace(/:/g, '_');
-  const dispatchKey = `initial|${safePhone}|${reminder.id}|${date}`;
-  const isFirstDispatch = await db.markMessageDispatched(dispatchKey);
-  if (!isFirstDispatch) return false;
-  let deliveryId: string | undefined;
-  try {
-    const row = await db.createReminderDeliveryQueued({
-      phone,
-      date,
-      reminderId: reminder.id,
-      kind: 'INITIAL',
-      followupSeq: null,
-      slotTime,
-    });
-    deliveryId = row.id;
-    await enqueueInitialReminder({
-      phone,
-      reminderId: reminder.id,
-      name,
-      maxFollowups,
-      date,
-      deliveryId,
-    });
-    return true;
-  } catch (error) {
-    // Partial unique index backstop (migration 20260822120000): a duplicate
-    // scheduled initial already exists — treat as already dispatched, not failed.
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: string }).code === 'P2002'
-    ) {
-      logger.warn({ phone, reminderId: reminder.id, date }, '[Scheduler] Duplicate scheduled initial blocked by unique index');
-      return false;
-    }
-    // Roll back the claim so the next tick can retry this delivery.
-    await db.releaseMessageDispatched(dispatchKey).catch((releaseErr) => {
-      logger.warn({ releaseErr, dispatchKey }, '[Scheduler] Failed to release dispatch claim');
-    });
-    if (deliveryId) {
-      try {
-        await db.markReminderDeliveryFailedEnqueue(
-          deliveryId,
-          error instanceof Error ? error.message : String(error),
-        );
-      } catch (markErr) {
-        logger.warn({ markErr, deliveryId }, '[Scheduler] Failed to mark delivery FAILED');
-      }
-    }
-    logger.error({ error, phone }, '[Scheduler] Failed to enqueue reminder');
-    return false;
-  }
 }
 
 async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
@@ -209,13 +140,15 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
       const existing = await db.getReminderCompletion(reminder.user.phone, reminder.reminder.id, date);
       if (existing) continue;
 
-      await sendReminder(
-        reminder.user.phone,
-        reminder.reminder,
-        reminder.user.name,
-        reminder.reminder.maxFollowups ?? reminder.user.maxFollowups ?? 1,
-        { date, slotTime: minuteLabel },
-      );
+      await dispatchInitial({
+        mode: 'scheduled',
+        phone: reminder.user.phone,
+        reminderId: reminder.reminder.id,
+        name: reminder.user.name,
+        maxFollowups: reminder.reminder.maxFollowups ?? reminder.user.maxFollowups ?? 1,
+        date,
+        slotTime: minuteLabel,
+      });
     } catch (error) {
       logger.error({ error, phone: reminder.user.phone }, '[Scheduler] Failed sending reminder');
     }
@@ -360,8 +293,6 @@ export function getSchedulerHealth(): {
 export function onReminderSent(callback: (phone: string, reminderId: string) => void): () => void {
   return registerReminderSent(callback);
 }
-
-export { sendReminder };
 
 export const _test = {
   getMinutesSinceLastCheck,

@@ -1,0 +1,141 @@
+import { after, afterEach, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { describeIntegration, uniquePhone } from './support/real-deps';
+
+import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
+import * as userRepo from '../../src/repositories/user.repository';
+import { closeRedis } from '../../src/infra/redis';
+import { closeReminderQueue, getReminderQueue } from '../../src/queues/reminder-queue';
+import { dispatchInitial } from '../../src/modules/reminder-delivery';
+
+// Far from other suites' dates: integration files share one test database.
+const DATE = '2026-03-02';
+const phones: string[] = [];
+
+async function seedUser(): Promise<string> {
+  const phone = uniquePhone();
+  phones.push(phone);
+  await userRepo.upsertUserRow(getPrisma(), phone, 'Initial Test', 'user');
+  return phone;
+}
+
+function scheduled(phone: string) {
+  return {
+    mode: 'scheduled' as const,
+    phone,
+    reminderId: 'absen_pagi',
+    name: 'Initial Test',
+    maxFollowups: 2,
+    date: DATE,
+    slotTime: '07:00',
+  };
+}
+
+function jobIdFor(phone: string): string {
+  return `initial|${phone}|absen_pagi|${DATE}`;
+}
+
+async function observe(phone: string) {
+  const prisma = getPrisma();
+  return {
+    deliveries: await prisma.reminderDelivery.findMany({ where: { phone }, orderBy: { createdAt: 'asc' } }),
+    claim: await prisma.sentMessageLog.findUnique({ where: { idempotencyKey: jobIdFor(phone) } }),
+    job: await getReminderQueue().getJob(jobIdFor(phone)),
+  };
+}
+
+describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwal', () => {
+  before(async () => {
+    await getPrisma().$connect();
+  });
+
+  afterEach(async () => {
+    const prisma = getPrisma();
+    for (const phone of phones.splice(0)) {
+      await getReminderQueue().remove(jobIdFor(phone));
+      await prisma.sentMessageLog.deleteMany({ where: { idempotencyKey: jobIdFor(phone) } });
+      await prisma.user.deleteMany({ where: { phone } }); // cascades deliveries
+    }
+  });
+
+  after(async () => {
+    await closeReminderQueue();
+    await closeRedis();
+    await disconnectPrisma();
+  });
+
+  test('tick berulang di slot yang sama hanya menghasilkan satu delivery dan satu job', async () => {
+    const phone = await seedUser();
+
+    assert.equal(await dispatchInitial(scheduled(phone)), true);
+    assert.equal(await dispatchInitial(scheduled(phone)), false);
+
+    const { deliveries, claim, job } = await observe(phone);
+    assert.deepEqual(deliveries.map((d) => [d.kind, d.status, d.slotTime]), [['INITIAL', 'QUEUED', '07:00']]);
+    assert.ok(claim);
+    assert.equal(job?.data.deliveryId, deliveries[0]!.id);
+  });
+
+  test('scheduler restart setelah job selesai dan dihapus BullMQ tidak mengirim ulang', async () => {
+    const phone = await seedUser();
+    await dispatchInitial(scheduled(phone));
+    await getReminderQueue().remove(jobIdFor(phone)); // completed job removed by BullMQ
+
+    assert.equal(await dispatchInitial(scheduled(phone)), false);
+
+    const { deliveries, job } = await observe(phone);
+    assert.equal(deliveries.length, 1);
+    assert.equal(job, undefined);
+  });
+
+  test('enqueue gagal membatalkan claim dan row, lalu tick berikutnya berhasil', { timeout: 15_000 }, async (t) => {
+    const phone = await seedUser();
+    // Cut the queue's real Redis connection, as in the Follow-up rollback test.
+    const client = await getReminderQueue().client;
+    t.after(async () => {
+      await getReminderQueue().remove(jobIdFor(phone));
+      await closeReminderQueue();
+      await client.quit();
+    });
+    client.disconnect();
+    assert.equal(await dispatchInitial(scheduled(phone)), false);
+    await client.connect();
+
+    const failed = await observe(phone);
+    assert.deepEqual(failed.deliveries.map((d) => d.status), ['FAILED']);
+    assert.equal(failed.claim, null, 'klaim dispatch log harus dilepas');
+    assert.equal(failed.job, undefined);
+
+    assert.equal(await dispatchInitial(scheduled(phone)), true);
+
+    const retried = await observe(phone);
+    assert.deepEqual(retried.deliveries.map((d) => d.status), ['FAILED', 'QUEUED']);
+    assert.equal(retried.job?.data.deliveryId, retried.deliveries[1]!.id);
+  });
+
+  test('dedup key dan jobId memakai nomor dengan ":" diganti "_"', async () => {
+    const phone = `${await seedUser()}:12`;
+    phones.push(phone);
+    await userRepo.upsertUserRow(getPrisma(), phone, 'Initial Test', 'user');
+    const safeKey = jobIdFor(phone.replace(/:/g, '_'));
+    phones.push(phone.replace(/:/g, '_')); // cleanup removes the job/claim under the safe key
+
+    await dispatchInitial(scheduled(phone));
+
+    assert.ok(await getPrisma().sentMessageLog.findUnique({ where: { idempotencyKey: safeKey } }));
+    assert.ok(await getReminderQueue().getJob(safeKey));
+  });
+
+  test('unique index tetap memblokir duplikat bila klaim dispatch log hilang', async () => {
+    const phone = await seedUser();
+    await dispatchInitial(scheduled(phone));
+    await getReminderQueue().remove(jobIdFor(phone));
+    await getPrisma().sentMessageLog.delete({ where: { idempotencyKey: jobIdFor(phone) } });
+
+    assert.equal(await dispatchInitial(scheduled(phone)), false, 'P2002 = duplikat, bukan error');
+
+    const { deliveries, job } = await observe(phone);
+    assert.deepEqual(deliveries.map((d) => d.status), ['QUEUED']);
+    assert.equal(job, undefined);
+  });
+});

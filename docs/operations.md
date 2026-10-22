@@ -495,7 +495,7 @@ baru tidak bisa di-enqueue. Throttle gagal.
    ```
 4. Job in-flight saat Redis mati bisa muncul lagi sebagai duplikat. Dedup
    job ID BullMQ (`initial|{phone}|{reminderId}|{date}`) + partial unique index
-   `(phone, date, reminder_id)` untuk kirim awal mencegah pesan ganda.
+   `(phone, date, reminder_id)` untuk kirim awal (selain row `FAILED`) mencegah pesan ganda.
 
 ### Tingkat kegagalan delivery tinggi
 
