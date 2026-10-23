@@ -8,7 +8,7 @@ const dbUrl = process.env.DATABASE_URL_TEST?.trim()
   || (process.env.RUN_INTEGRATION_TESTS === '1' ? process.env.DATABASE_URL?.trim() : undefined);
 const run = Boolean(dbUrl);
 
-if (run && dbUrl && !process.env.DATABASE_URL?.trim()) {
+if (run && dbUrl) {
   process.env.DATABASE_URL = dbUrl;
 }
 

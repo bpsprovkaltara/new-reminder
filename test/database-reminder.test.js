@@ -4,7 +4,8 @@ const assert = require('node:assert/strict');
 /** Set DATABASE_URL_TEST (or RUN_INTEGRATION_TESTS=1 and DATABASE_URL) to run DB-backed tests. */
 const dbUrl = process.env.DATABASE_URL_TEST?.trim()
   || (process.env.RUN_INTEGRATION_TESTS === '1' ? process.env.DATABASE_URL?.trim() : undefined);
-if (dbUrl && !process.env.DATABASE_URL?.trim()) {
+if (dbUrl) {
+  // A .env DATABASE_URL must never win over the test database.
   process.env.DATABASE_URL = dbUrl;
 }
 
@@ -26,10 +27,10 @@ const db = runDb ? require('../src/db/database.ts') : null;
       title: 'Laporan Harian',
       time: '15:30',
       days: JSON.stringify([1, 2, 3, 4, 5]),
-      message_template: 'Kirim laporan harian {name}',
+      messageTemplate: 'Kirim laporan harian {name}',
       target: 'all_active',
-      max_followups: 2,
-      is_active: true,
+      maxFollowups: 2,
+      isActive: true,
     });
 
     const active = await db.listReminderDefinitions(false);

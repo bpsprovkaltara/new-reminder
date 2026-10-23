@@ -216,7 +216,7 @@ Pedoman lengkap untuk tim integrasi:
 
 ### Perintah
 
-Jalankan dari root repositori.
+Jalankan dari root repositori dengan Node 22 (lihat `.nvmrc`).
 
 | Perintah | Kegunaan |
 |---|---|
@@ -231,6 +231,7 @@ Jalankan dari root repositori.
 | `pnpm build` | Build `apps/api` lalu `apps/web` |
 | `pnpm build:api` / `build:web` | Build satu workspace |
 | `pnpm lint` | Type-check API |
+| `pnpm check` | Gate sebelum PR: typecheck API+web, lint web, test web, dan seluruh test root (dijalankan CI dengan Postgres/Redis) |
 | `pnpm test` | Node test runner untuk `test/`, `test/unit/`, `test/integration/` |
 | `pnpm test:integration` | Hanya uji integrasi |
 | `pnpm users:import -- <csv>` | Impor pegawai massal dari CSV |
