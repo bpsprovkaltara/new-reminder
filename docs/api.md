@@ -524,7 +524,7 @@ Membuat pengguna.
 }
 ```
 
-Field role opsional; default user.
+Field role opsional; default role yang sudah ada, atau `user` untuk nomor baru. `role` hanya boleh dikirim sesi admin; API key yang mengirim `role` dibalas `403 forbidden`.
 
 **Respons 201:** objek pengguna baru.
 
@@ -556,6 +556,8 @@ Memperbarui sebagian field pengguna.
   "isActive": false
 }
 ```
+
+`role` hanya boleh dikirim sesi admin; API key yang mengirim `role` dibalas `403 forbidden`.
 
 **Respons 200:** objek pengguna yang diperbarui.
 

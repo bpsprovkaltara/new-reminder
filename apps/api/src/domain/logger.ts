@@ -19,6 +19,8 @@ export const logger = pino({
       '*.caption',
       'body',
       '*.body',
+      'pairingCode',
+      '*.pairingCode',
     ],
     censor: '[REDACTED]',
   },

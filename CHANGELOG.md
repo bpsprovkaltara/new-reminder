@@ -8,8 +8,15 @@
 - **`WEB_TRUST_PROXY` kini jumlah hop proxy, default 1.** Sebelumnya default `true` mempercayai semua hop, sehingga klien bisa memalsukan IP lewat entri kiri `X-Forwarded-For` dan melewati rate limit login. `true` kini berarti 1 hop; angka berarti jumlah hop; `false`/`0` mematikan. Nilai lain menggagalkan start. Bila ada CDN/proxy kedua di depan Coolify, set `WEB_TRUST_PROXY=2`.
 - **`POST /api/v1/notifications`: DNS callback yang gagal sementara → `503 callback_dns_unavailable`** (sebelumnya `400 unsafe_callback_url`). Lookup DNS guard SSRF dibatasi 3 detik. Host yang tidak ada tetap `400 unsafe_callback_url`. Worker webhook kini me-retry kegagalan DNS sementara (`callbackStatus: failed`), bukan mencatatnya `blocked`.
 - **`#remindertest` dan `POST /api/v1/reminders/:id/test` kini dispatch ad-hoc.** Sebelumnya `#remindertest` memakai jalur reminder terjadwal: test sebelum jam slot mengklaim dedup reminder hari itu sehingga reminder sungguhan tidak terkirim, dan test kedua dibalas "Pastikan koneksi WhatsApp siap" padahal yang terjadi benturan dedup. Kini test boleh diulang dan tidak memblokir reminder terjadwal. Test ad-hoc hanya mengirim pesan awal, **tanpa Follow-up**: rantai Follow-up test dulu memakai state dan key yang sama dengan reminder sungguhan, sehingga Follow-up reminder sungguhan hari itu terlewat. Balasan `#remindertest` menjadi "masuk antrean kirim" (pesan dikirim worker, bukan saat itu juga). Rute dashboard membalas `503 dispatch_failed` bila enqueue gagal, bukan 500 dengan row `QUEUED` yatim (#12).
+- **API key tidak lagi bisa mengubah `role` user.** `POST /api/v1/users` dan `PATCH /api/v1/users/:phone` dengan field `role` dari API key dibalas `403 forbidden`; hanya sesi admin dashboard yang boleh. `POST /users` tanpa `role` kini mempertahankan role user yang sudah ada (sebelumnya diturunkan ke `user`).
+- **Registrasi WhatsApp terkena rate limit biasa** dan nama dibatasi maksimal 80 karakter.
+- **Pesan dari LID yang belum ter-resolve diabaikan.** Sebelumnya, bila hanya ada satu user aktif, pesan itu dianggap dari user tersebut (bisa admin), sehingga orang asing bisa menjalankan perintah admin.
 
 ### Fixed
 
+- `#adduser` pada nomor admin tidak lagi menurunkannya menjadi `user`.
+- Persetujuan/penolakan izin via WhatsApp kini atomik; dua admin yang menekan tombol bersamaan tidak lagi memproses izin dua kali.
+- Pairing code WhatsApp tidak lagi ditulis ke log (juga ditambahkan ke daftar redaksi pino). Pairing code yang pernah masuk log lama sebaiknya dianggap bocor.
+- Perintah admin WhatsApp yang mengubah data (`#adduser`, `#removeuser`, `#broadcast`, `#setdefault`, `#libur`, `#syncholiday`, `#reminderadd`, `#reminderedit`, `#reminderon`/`#reminderoff`, persetujuan izin) kini dicatat di audit log dengan aksi `wa_*` dan `metadata.actorPhone`.
 - Follow-up yang gagal di-enqueue kini di-rollback (row `FAILED`, klaim dispatch log dilepas, `nextRunAt` dikembalikan) sehingga dicoba lagi pada tick berikutnya, bukan macet seharian (#14).
 - Reminder awal terjadwal yang gagal di-enqueue kini dicoba lagi pada tick berikutnya; unique index slot tidak lagi mencakup row `FAILED` (#11).

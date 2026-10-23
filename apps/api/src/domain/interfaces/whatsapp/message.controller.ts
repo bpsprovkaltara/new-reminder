@@ -39,6 +39,24 @@ const ADMIN_COMMANDS = [
 // Phone identity helpers (normalizePhone, isLikelyPhone, resolvePhone) live in
 // services/phone-resolution.service.ts — extracted verbatim (audit C1).
 
+/** WhatsApp admin mutations are audited like dashboard ones; the actor is the admin's phone. */
+async function auditWhatsappAdmin(
+  actorPhone: string,
+  action: string,
+  targetType: string,
+  targetId: string | null,
+  metadata: Record<string, string | number | boolean> = {},
+): Promise<void> {
+  await db.writeAdminAudit({
+    actorAdminId: null,
+    actorApiKeyId: null,
+    action,
+    targetType,
+    targetId,
+    metadata: { ...metadata, actorPhone, channel: 'whatsapp' },
+  });
+}
+
 async function shouldSkipRateLimit(
   phone: string,
   body: string,
@@ -46,9 +64,7 @@ async function shouldSkipRateLimit(
   if (['1', '2', '3', '4'].includes(body)) return true;
   if (/^leave_(ok|no)_\d+$/.test(body)) return true;
   const pendings = await db.listPendingReminders(phone, getCurrentDate());
-  if (pendings.length > 0) return true;
-  const flow = await db.getFlowState(phone);
-  return flow?.kind === 'registration';
+  return pendings.length > 0;
 }
 
 async function handleRegistration(
@@ -64,7 +80,7 @@ async function handleRegistration(
   }
 
   const name = body.trim();
-  if (name.length < 2 || /^\d+$/.test(name)) {
+  if (name.length < 2 || name.length > 80 || /^\d+$/.test(name)) {
     await msg.reply(defaults.MESSAGES.REGISTRATION_INVALID);
     return;
   }
@@ -425,7 +441,11 @@ async function handleLeaveApproval(
     return;
   }
   if (action === 'leave_no') {
-    await db.setLeaveStatus(leaveId, 'rejected');
+    if (!(await db.decidePendingLeave(leaveId, 'rejected'))) {
+      await msg.reply('Permintaan izin tidak ditemukan atau sudah diproses.');
+      return;
+    }
+    await auditWhatsappAdmin(adminPhone, 'wa_leave_reject', 'leave', String(leaveId));
     await baileysMessaging.sendText(
       row.phone,
       `❌ *Izin ditolak* oleh admin.\n📆 Periode: ${row.startDate} s/d ${row.endDate}`,
@@ -433,7 +453,11 @@ async function handleLeaveApproval(
     await msg.reply('✅ Permintaan izin berhasil *ditolak*.');
     return;
   }
-  await db.setLeaveStatus(leaveId, 'approved');
+  if (!(await db.decidePendingLeave(leaveId, 'approved'))) {
+    await msg.reply('Permintaan izin tidak ditemukan atau sudah diproses.');
+    return;
+  }
+  await auditWhatsappAdmin(adminPhone, 'wa_leave_approve', 'leave', String(leaveId));
   await stopFollowups('on_leave', { phone: row.phone, from: row.startDate, to: row.endDate });
   await baileysMessaging.sendText(
     row.phone,
@@ -583,7 +607,11 @@ async function cmdUsers(msg: IncomingMessage): Promise<void> {
   await msg.reply(lines.join('\n'));
 }
 
-async function cmdAddUser(msg: IncomingMessage, body: string): Promise<void> {
+async function cmdAddUser(
+  msg: IncomingMessage,
+  senderPhone: string,
+  body: string,
+): Promise<void> {
   const parts = body.split(/\s+/);
   if (parts.length < 3) {
     await msg.reply('Format: #adduser 628xxxx Nama Lengkap');
@@ -596,7 +624,9 @@ async function cmdAddUser(msg: IncomingMessage, body: string): Promise<void> {
     return;
   }
   const name = parts.slice(2).join(' ');
-  await db.upsertUser(phone, name, 'user');
+  const existing = await db.getUser(phone);
+  await db.upsertUser(phone, name, existing?.role ?? 'user');
+  await auditWhatsappAdmin(senderPhone, 'wa_user_upsert', 'user', phone);
   await msg.reply(
     `✅ User *${name}* (${phone}) berhasil ditambahkan/diperbarui.`,
   );
@@ -604,6 +634,7 @@ async function cmdAddUser(msg: IncomingMessage, body: string): Promise<void> {
 
 async function cmdRemoveUser(
   msg: IncomingMessage,
+  senderPhone: string,
   body: string,
 ): Promise<void> {
   const parts = body.split(/\s+/);
@@ -623,6 +654,7 @@ async function cmdRemoveUser(
     return;
   }
   await db.removeUser(phone);
+  await auditWhatsappAdmin(senderPhone, 'wa_user_remove', 'user', phone);
   await msg.reply(`🗑 User *${user.name}* (${phone}) berhasil dihapus.`);
 }
 
@@ -670,6 +702,7 @@ async function cmdBroadcast(
     message: `📢 *[BROADCAST]*\n\n${text}`,
   });
   metrics.blastTotal.inc({ result: 'queued' }, enqueued);
+  await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, { enqueued });
 
   const parts = [
     `📢 *Broadcast diantrikan.*`,
@@ -689,6 +722,7 @@ async function cmdBroadcast(
 
 async function cmdSetDefault(
   msg: IncomingMessage,
+  senderPhone: string,
   body: string,
 ): Promise<void> {
   const parts = body.split(/\s+/);
@@ -723,12 +757,17 @@ async function cmdSetDefault(
   if (existing) {
     await db.upsertReminderDefinition({ ...existing, time: value });
   }
+  await auditWhatsappAdmin(senderPhone, 'wa_set_default', 'settings', null, { type, value });
   await msg.reply(
     `✅ Default *${type}* diubah: ${result.oldDefault} → *${result.newDefault}*`,
   );
 }
 
-async function cmdLibur(msg: IncomingMessage, body: string): Promise<void> {
+async function cmdLibur(
+  msg: IncomingMessage,
+  senderPhone: string,
+  body: string,
+): Promise<void> {
   const text = body.slice('#libur'.length).trim();
   if (!text) {
     const holidays = await db.getUpcomingHolidays(10);
@@ -751,15 +790,23 @@ async function cmdLibur(msg: IncomingMessage, body: string): Promise<void> {
     return;
   }
   await db.addHoliday(date, name, false);
+  await auditWhatsappAdmin(senderPhone, 'wa_holiday', 'holiday', date);
   await msg.reply(`✅ Hari libur ditambahkan: *${date}* — ${name}`);
 }
 
-async function cmdSyncHoliday(msg: IncomingMessage): Promise<void> {
+async function cmdSyncHoliday(
+  msg: IncomingMessage,
+  senderPhone: string,
+): Promise<void> {
   await msg.reply('🔄 *Sinkronisasi hari libur nasional dimulai...*');
   try {
     const { syncNationalHolidays } =
       await import('../../services/holiday-sync.service');
     const result = await syncNationalHolidays();
+    await auditWhatsappAdmin(senderPhone, 'wa_holiday_sync', 'holiday', null, {
+      ok: result.ok,
+      count: result.count,
+    });
     const statusIcon = result.ok ? '✅' : result.committed ? '⚠️' : '❌';
     const statusText = result.ok
       ? 'Sinkronisasi sukses.'
@@ -870,6 +917,7 @@ async function cmdReminderList(msg: IncomingMessage): Promise<void> {
 
 async function cmdReminderAdd(
   msg: IncomingMessage,
+  senderPhone: string,
   body: string,
 ): Promise<void> {
   const text = body.slice('#reminderadd'.length).trim();
@@ -905,11 +953,13 @@ async function cmdReminderAdd(
     maxFollowups: 1,
     isActive: true,
   });
+  await auditWhatsappAdmin(senderPhone, 'wa_reminder_create', 'reminder', id);
   await msg.reply(`Reminder ${id} berhasil ditambahkan.`);
 }
 
 async function cmdReminderEdit(
   msg: IncomingMessage,
+  senderPhone: string,
   body: string,
 ): Promise<void> {
   const text = body.slice('#reminderedit'.length).trim();
@@ -943,11 +993,13 @@ async function cmdReminderEdit(
     days: JSON.stringify(days),
     messageTemplate: templateParts.join('|'),
   });
+  await auditWhatsappAdmin(senderPhone, 'wa_reminder_update', 'reminder', id);
   await msg.reply(`Reminder ${id} berhasil diperbarui.`);
 }
 
 async function cmdReminderToggle(
   msg: IncomingMessage,
+  senderPhone: string,
   body: string,
   isActive: boolean,
 ): Promise<void> {
@@ -963,6 +1015,9 @@ async function cmdReminderToggle(
     await msg.reply(`Reminder ${parts[1]} tidak ditemukan.`);
     return;
   }
+  await auditWhatsappAdmin(senderPhone, 'wa_reminder_toggle', 'reminder', parts[1], {
+    enabled: isActive,
+  });
   await msg.reply(
     `Reminder ${parts[1]} ${isActive ? 'diaktifkan' : 'dinonaktifkan'}.`,
   );
@@ -1122,11 +1177,11 @@ async function handleCommand(
     return;
   }
   if (cmd === '#adduser') {
-    await cmdAddUser(msg, body);
+    await cmdAddUser(msg, phone, body);
     return;
   }
   if (cmd === '#removeuser') {
-    await cmdRemoveUser(msg, body);
+    await cmdRemoveUser(msg, phone, body);
     return;
   }
   if (cmd === '#broadcast') {
@@ -1134,15 +1189,15 @@ async function handleCommand(
     return;
   }
   if (cmd === '#setdefault') {
-    await cmdSetDefault(msg, body);
+    await cmdSetDefault(msg, phone, body);
     return;
   }
   if (cmd === '#libur') {
-    await cmdLibur(msg, body);
+    await cmdLibur(msg, phone, body);
     return;
   }
   if (cmd === '#syncholiday') {
-    await cmdSyncHoliday(msg);
+    await cmdSyncHoliday(msg, phone);
     return;
   }
   if (cmd === '#statuspegawai') {
@@ -1158,19 +1213,19 @@ async function handleCommand(
     return;
   }
   if (cmd === '#reminderadd') {
-    await cmdReminderAdd(msg, body);
+    await cmdReminderAdd(msg, phone, body);
     return;
   }
   if (cmd === '#reminderedit') {
-    await cmdReminderEdit(msg, body);
+    await cmdReminderEdit(msg, phone, body);
     return;
   }
   if (cmd === '#reminderon') {
-    await cmdReminderToggle(msg, body, true);
+    await cmdReminderToggle(msg, phone, body, true);
     return;
   }
   if (cmd === '#reminderoff') {
-    await cmdReminderToggle(msg, body, false);
+    await cmdReminderToggle(msg, phone, body, false);
     return;
   }
   if (cmd === '#remindertest') {
@@ -1197,16 +1252,7 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   const interactive = getInteractivePayload(msg);
   const correlationId = msg.id || `${resolvedPhone}-${Date.now()}`;
 
-  let phone = resolvedPhone;
-  if (!isLikelyPhone(phone) && msg.from.endsWith('@lid')) {
-    // Last-resort fallback when LID resolution is still pending.
-    // RISK: with more than one active user this heuristic would misattribute
-    // the message; guarded by the length check, but treat as fragile.
-    const activeUsers = await db.getAllActiveUsers();
-    if (activeUsers.length === 1) {
-      phone = activeUsers[0].phone;
-    }
-  }
+  const phone = resolvedPhone;
 
   logger.info(
     redactInboundMessageLog(correlationId, msg.from, resolvedPhone, phone, body, interactive !== null),
