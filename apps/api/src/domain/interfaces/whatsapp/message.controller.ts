@@ -1106,10 +1106,6 @@ export async function setPendingReminder(
   await db.setPendingReminderContext(phone, reminderId, getCurrentDate());
 }
 
-export async function clearPendingStates(): Promise<void> {
-  await db.clearAllPendingReminderContexts();
-}
-
 async function handleCommand(
   msg: IncomingMessage,
   phone: string,

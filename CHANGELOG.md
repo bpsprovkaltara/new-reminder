@@ -10,10 +10,13 @@
 - **`#remindertest` dan `POST /api/v1/reminders/:id/test` kini dispatch ad-hoc.** Sebelumnya `#remindertest` memakai jalur reminder terjadwal: test sebelum jam slot mengklaim dedup reminder hari itu sehingga reminder sungguhan tidak terkirim, dan test kedua dibalas "Pastikan koneksi WhatsApp siap" padahal yang terjadi benturan dedup. Kini test boleh diulang dan tidak memblokir reminder terjadwal. Test ad-hoc hanya mengirim pesan awal, **tanpa Follow-up**: rantai Follow-up test dulu memakai state dan key yang sama dengan reminder sungguhan, sehingga Follow-up reminder sungguhan hari itu terlewat. Balasan `#remindertest` menjadi "masuk antrean kirim" (pesan dikirim worker, bukan saat itu juga). Rute dashboard membalas `503 dispatch_failed` bila enqueue gagal, bukan 500 dengan row `QUEUED` yatim (#12).
 - **API key tidak lagi bisa mengubah `role` user.** `POST /api/v1/users` dan `PATCH /api/v1/users/:phone` dengan field `role` dari API key dibalas `403 forbidden`; hanya sesi admin dashboard yang boleh. `POST /users` tanpa `role` kini mempertahankan role user yang sudah ada (sebelumnya diturunkan ke `user`).
 - **Registrasi WhatsApp terkena rate limit biasa** dan nama dibatasi maksimal 80 karakter.
+- **`unhandledRejection`/`uncaughtException` kini dicatat lalu memicu shutdown rapi (exit 1).** Sebelumnya proses mati tanpa menutup koneksi.
 - **Pesan dari LID yang belum ter-resolve diabaikan.** Sebelumnya, bila hanya ada satu user aktif, pesan itu dianggap dari user tersebut (bisa admin), sehingga orang asing bisa menjalankan perintah admin.
 
 ### Fixed
 
+- Worker restart tidak lagi menghapus konteks balasan semua user (balasan "1" setelah deploy kini tercatat).
+- Shutdown berurutan dan dibatasi 8 detik: HTTP → scheduler (menunggu tick yang sedang jalan) → worker BullMQ (menunggu job aktif selagi WhatsApp tersambung) → WhatsApp → Redis → DB; langkah yang gagal tidak lagi menghentikan langkah berikutnya.
 - `#adduser` pada nomor admin tidak lagi menurunkannya menjadi `user`.
 - Persetujuan/penolakan izin via WhatsApp kini atomik; dua admin yang menekan tombol bersamaan tidak lagi memproses izin dua kali.
 - Pairing code WhatsApp tidak lagi ditulis ke log (juga ditambahkan ke daftar redaksi pino). Pairing code yang pernah masuk log lama sebaiknya dianggap bocor.

@@ -57,10 +57,6 @@ export async function clearPendingForPhoneDate(
   await prisma.pendingReminderContext.deleteMany({ where: { phone, date } });
 }
 
-export async function clearAllPending(prisma: PrismaClient): Promise<void> {
-  await prisma.pendingReminderContext.deleteMany();
-}
-
 export async function deletePendingOlderThan(
   prisma: PrismaClient,
   currentDate: string,

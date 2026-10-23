@@ -39,10 +39,6 @@ export async function clearAllPendingForPhone(
   await pendingRepo.clearPendingForPhoneDate(p(), phone, date);
 }
 
-export async function clearAllPendingReminderContexts(): Promise<void> {
-  await pendingRepo.clearAllPending(p());
-}
-
 export async function clearDailyRuntimeState(currentDate: string): Promise<void> {
   await flowRepo.clearAllFlows(p());
   await pendingRepo.deletePendingOlderThan(p(), currentDate);
