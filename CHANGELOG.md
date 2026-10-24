@@ -26,7 +26,7 @@
 - Error web dan field `jobId`/`pnJid`/`from` kini lewat redaksi pino.
 - Worker restart tidak lagi menghapus konteks balasan semua user (balasan "1" setelah deploy kini tercatat).
 - Shutdown berurutan dan dibatasi 8 detik: HTTP → scheduler (menunggu tick yang sedang jalan) → worker BullMQ (menunggu job aktif selagi WhatsApp tersambung) → WhatsApp → Redis → DB; langkah yang gagal tidak lagi menghentikan langkah berikutnya.
-- `#adduser` pada nomor admin tidak lagi menurunkannya menjadi `user`.
+- `#adduser` dan `POST /api/v1/users/bulk` pada nomor admin tidak lagi menurunkannya menjadi `user`.
 - Persetujuan/penolakan izin via WhatsApp kini atomik; dua admin yang menekan tombol bersamaan tidak lagi memproses izin dua kali.
 - Pairing code WhatsApp tidak lagi ditulis ke log (juga ditambahkan ke daftar redaksi pino). Pairing code yang pernah masuk log lama sebaiknya dianggap bocor.
 - Perintah admin WhatsApp yang mengubah data (`#adduser`, `#removeuser`, `#broadcast`, `#setdefault`, `#libur`, `#syncholiday`, `#reminderadd`, `#reminderedit`, `#reminderon`/`#reminderoff`, persetujuan izin) kini dicatat di audit log dengan aksi `wa_*` dan `metadata.actorPhone`.

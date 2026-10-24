@@ -1,5 +1,6 @@
 import * as userRepo from '../../repositories/user.repository';
 import { p } from './prisma';
+import type { Role } from '../types';
 
 export async function getUser(phone: string) {
   return userRepo.findUserByPhone(p(), phone);
@@ -61,9 +62,10 @@ export async function bulkUpsertUsers(
     try {
       const existing = await prisma.user.findUnique({
         where: { phone: row.phone },
-        select: { phone: true },
+        select: { phone: true, role: true },
       });
-      await userRepo.upsertUserRow(prisma, row.phone, row.name, 'user');
+      // Keep an existing admin's role; the CSV only carries phone and name.
+      await userRepo.upsertUserRow(prisma, row.phone, row.name, (existing?.role as Role | undefined) ?? 'user');
       if (existing) updated += 1;
       else inserted += 1;
     } catch (e) {

@@ -83,4 +83,20 @@ describeIntegration('PATCH /users/:phone: role hanya untuk sesi admin', () => {
     const user = await getPrisma().user.findUnique({ where: { phone } });
     assert.equal(user?.role, 'admin');
   });
+
+  test('bulk upsert lewat API key tidak menurunkan admin', async () => {
+    const phone = `62899${String(Date.now()).slice(-6)}`;
+    phones.push(phone);
+    await userRepo.upsertUserRow(getPrisma(), phone, 'Admin Lama', 'admin');
+    const res = await app.inject({
+      method: 'POST',
+      url: '/api/v1/users/bulk',
+      headers: { 'x-api-key': KEY_RAW },
+      payload: { csv: `phone,name\n${phone},Admin Baru` },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const user = await getPrisma().user.findUnique({ where: { phone } });
+    assert.equal(user?.name, 'Admin Baru');
+    assert.equal(user?.role, 'admin');
+  });
 });
