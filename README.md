@@ -341,7 +341,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `WEB_REFRESH_TOKEN_TTL_SECONDS` | | `604800` | TTL refresh token (7 hari) |
 | `WEB_DASHBOARD_STATIC_DIR` | | `apps/web/.output/public` | Path absolut SPA hasil build |
 | `WEB_COOKIE_SECURE` | | ikut `NODE_ENV` | Otomatis `true` saat NODE_ENV=production (HTTPS) |
-| `WEB_TRUST_PROXY` | | `1` | Jumlah hop reverse proxy yang dipercaya untuk IP klien (rate limit); `true` = 1, `false` bila diekspos langsung. Jangan percaya semua hop: klien bisa memalsukan `X-Forwarded-For` |
+| `WEB_TRUST_PROXY` | | `loopback,uniquelocal` | Alamat reverse proxy (IP/CIDR, dipisah koma) yang dipercaya untuk IP klien (rate limit); `true` = default, `false` bila diekspos langsung. Hop count ditolak: klien yang menembak origin langsung bisa memalsukan `X-Forwarded-For` |
 | `WEB_LOGIN_RATE_MAX` | | `20` | Maksimum percobaan login per IP per jendela |
 | `WEB_LOGIN_RATE_TIME_WINDOW_MS` | | `60000` | Jendela rate limit login (ms) |
 | `SENTRY_DSN_WEB` | | — | DSN Sentry untuk proses peran web |

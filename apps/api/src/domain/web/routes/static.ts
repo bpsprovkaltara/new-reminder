@@ -1,6 +1,6 @@
 import path from 'node:path';
 import fs from 'node:fs';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import staticFiles from '@fastify/static';
 import { env } from '../../config/env';
 
@@ -15,15 +15,15 @@ function dashboardDir(): string {
 
 /** Avoid stale SPA shell after deploy; hashed `/assets/*` can stay long-cache. */
 function setDashboardStaticHeaders(
-  res: { setHeader: (name: string, value: string) => void },
+  reply: FastifyReply,
   filePath: string,
 ): void {
   const base = path.basename(filePath);
   const inAssets = filePath.includes(`${path.sep}assets${path.sep}`);
   if (base.endsWith('.html') && !inAssets) {
-    res.setHeader('Cache-Control', 'no-cache');
+    reply.header('Cache-Control', 'no-cache');
   } else if (inAssets) {
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    reply.header('Cache-Control', 'public, max-age=31536000, immutable');
   }
 }
 

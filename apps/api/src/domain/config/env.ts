@@ -16,20 +16,25 @@ function toBool(value: string | undefined, fallback: boolean): boolean {
   return fallback;
 }
 
+/** Coolify's Traefik reaches the app over the Docker network (private addresses). */
+const DEFAULT_TRUSTED_PROXIES = 'loopback,uniquelocal';
+
 /**
- * Fastify trustProxy as a hop count, never `true`: trusting every hop makes req.ip the
- * client-controlled left-most X-Forwarded-For entry, which defeats IP rate limits.
- * Unset/`true` → 1 (one reverse proxy, e.g. Coolify), a number → that many hops, `false`/`0` → off.
+ * Fastify trustProxy as the proxy addresses to trust, never `true` (every hop) nor a hop
+ * count: both let a direct client pick req.ip via a forged X-Forwarded-For, defeating IP
+ * rate limits (fastify >=5.12 rejects hop counts). Unset/`true` → private networks,
+ * `false`/`0` → off, otherwise a comma list of IP/CIDR or proxy-addr names (`loopback`, ...).
  */
-function toTrustProxyHops(value: string | undefined): number | false {
+function toTrustProxy(value: string | undefined): string | false {
   const v = value?.trim().toLowerCase();
-  if (!v || v === 'true' || v === 'yes') return 1;
-  if (v === 'false' || v === 'no') return false;
-  const hops = Number.parseInt(v, 10);
-  if (String(hops) !== v || hops < 0) {
-    throw new Error(`WEB_TRUST_PROXY must be true, false or a hop count, got "${value}"`);
+  if (!v || v === 'true' || v === 'yes') return DEFAULT_TRUSTED_PROXIES;
+  if (v === 'false' || v === 'no' || v === '0') return false;
+  if (/^\d+$/.test(v)) {
+    throw new Error(
+      `WEB_TRUST_PROXY no longer accepts a hop count ("${value}"); use true, false or proxy IP/CIDR`,
+    );
   }
-  return hops === 0 ? false : hops;
+  return v;
 }
 
 export const env = {
@@ -129,8 +134,8 @@ export const env = {
     process.env.WEB_COOKIE_SECURE,
     process.env.NODE_ENV === 'production',
   ),
-  /** Reverse-proxy hops to trust for the client IP (rate limiting); false when exposed directly. */
-  WEB_TRUST_PROXY: toTrustProxyHops(process.env.WEB_TRUST_PROXY),
+  /** Reverse-proxy addresses to trust for the client IP (rate limiting); false when exposed directly. */
+  WEB_TRUST_PROXY: toTrustProxy(process.env.WEB_TRUST_PROXY),
   WEB_LOGIN_RATE_MAX: toInt(process.env.WEB_LOGIN_RATE_MAX, 20),
   WEB_LOGIN_RATE_TIME_WINDOW_MS: toInt(
     process.env.WEB_LOGIN_RATE_TIME_WINDOW_MS,
@@ -146,3 +151,5 @@ export const env = {
   WORKER_HEALTH_URL:
     process.env.WORKER_HEALTH_URL ?? 'http://reminder-worker:3000',
 } as const;
+
+export const _test = { toTrustProxy };
