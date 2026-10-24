@@ -624,8 +624,7 @@ async function cmdAddUser(
     return;
   }
   const name = parts.slice(2).join(' ');
-  const existing = await db.getUser(phone);
-  await db.upsertUser(phone, name, existing?.role ?? 'user');
+  await db.upsertUserKeepRole(phone, name);
   await auditWhatsappAdmin(senderPhone, 'wa_user_upsert', 'user', phone);
   await msg.reply(
     `✅ User *${name}* (${phone}) berhasil ditambahkan/diperbarui.`,

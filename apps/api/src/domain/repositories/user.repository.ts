@@ -61,6 +61,15 @@ export async function upsertUserRow(
   });
 }
 
+/** Creates a `user` or renames an existing one; never touches an existing role. */
+export async function upsertUserKeepRole(prisma: PrismaClient, phone: string, name: string): Promise<void> {
+  await prisma.user.upsert({
+    where: { phone },
+    create: { phone, name, role: 'user', isActive: true },
+    update: { name },
+  });
+}
+
 export async function updateUserField(
   prisma: PrismaClient,
   phone: string,

@@ -101,8 +101,8 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
             reply.code(403).send({ error: 'forbidden' });
             return;
           }
-          const current = await db.getUser(body.phone);
-          await db.upsertUser(body.phone, body.name, body.role ?? current?.role ?? 'user');
+          if (body.role !== undefined) await db.upsertUser(body.phone, body.name, body.role);
+          else await db.upsertUserKeepRole(body.phone, body.name);
           await db.writeAdminAudit({
             actorAdminId:
               r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
