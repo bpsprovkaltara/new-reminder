@@ -36,6 +36,8 @@ jobs:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/new_reminder_test
       DATABASE_URL_TEST: postgresql://ci:ci@localhost:5432/new_reminder_test
       REDIS_URL: redis://localhost:6379
+      # Test-only placeholder: several web tests import env.ts before setting their own value.
+      WEB_JWT_ACCESS_SECRET: ci-only-test-secret-not-used-in-production-000
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
