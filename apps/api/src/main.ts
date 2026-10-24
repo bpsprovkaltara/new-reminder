@@ -21,7 +21,7 @@ import {
   closeNotificationQueue,
 } from './domain/queues/notification-queue';
 import { buildWebApp } from './domain/web/server';
-import { registerHealthRoutes } from './domain/web/routes/health';
+import { registerHealthRoutes, registerWaQrRoute } from './domain/web/routes/health';
 import { logger } from './domain/logger';
 import { runShutdown, type ShutdownStep } from './domain/infra/shutdown';
 
@@ -34,6 +34,7 @@ async function bootstrap(): Promise<void> {
   const needsScheduler = role === 'scheduler' || role === 'all';
   const needsWorker = role === 'worker' || role === 'all';
 
+  if (!env.DATABASE_URL.trim()) throw new Error('DATABASE_URL is required');
   await db.connect();
   if (!env.REDIS_URL.trim()) throw new Error('REDIS_URL is required (BullMQ)');
   getRedisConnection();
@@ -53,6 +54,7 @@ async function bootstrap(): Promise<void> {
   } else {
     httpApp = Fastify({ logger: false });
     await registerHealthRoutes(httpApp);
+    if (needsWorker) await registerWaQrRoute(httpApp);
   }
   await httpApp.listen({ port: env.PORT, host: env.HEALTH_BIND });
   logger.info(`[Http] role=${role} listening on ${env.HEALTH_BIND}:${env.PORT}`);

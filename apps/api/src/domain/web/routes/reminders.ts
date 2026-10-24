@@ -327,12 +327,15 @@ export async function registerRemindersRoutes(
           }
           const adminId =
             r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null;
+          // Validate every phone before writing so an unknown one leaves no partial set.
           for (const phone of body.phones) {
             const u = await db.getUser(phone);
             if (!u) {
               reply.code(400).send({ error: 'unknown_user', phone });
               return;
             }
+          }
+          for (const phone of body.phones) {
             await db.addReminderParticipant(id, phone, adminId);
           }
           await db.writeAdminAudit({

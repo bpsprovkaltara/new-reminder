@@ -10,6 +10,7 @@
 - **`#remindertest` dan `POST /api/v1/reminders/:id/test` kini dispatch ad-hoc.** Sebelumnya `#remindertest` memakai jalur reminder terjadwal: test sebelum jam slot mengklaim dedup reminder hari itu sehingga reminder sungguhan tidak terkirim, dan test kedua dibalas "Pastikan koneksi WhatsApp siap" padahal yang terjadi benturan dedup. Kini test boleh diulang dan tidak memblokir reminder terjadwal. Test ad-hoc hanya mengirim pesan awal, **tanpa Follow-up**: rantai Follow-up test dulu memakai state dan key yang sama dengan reminder sungguhan, sehingga Follow-up reminder sungguhan hari itu terlewat. Balasan `#remindertest` menjadi "masuk antrean kirim" (pesan dikirim worker, bukan saat itu juga). Rute dashboard membalas `503 dispatch_failed` bila enqueue gagal, bukan 500 dengan row `QUEUED` yatim (#12).
 - **API key tidak lagi bisa mengubah `role` user.** `POST /api/v1/users` dan `PATCH /api/v1/users/:phone` dengan field `role` dari API key dibalas `403 forbidden`; hanya sesi admin dashboard yang boleh. `POST /users` tanpa `role` kini mempertahankan role user yang sudah ada (sebelumnya diturunkan ke `user`).
 - **Registrasi WhatsApp terkena rate limit biasa** dan nama dibatasi maksimal 80 karakter.
+- **Env angka yang tidak valid (mis. `THROTTLE_MIN_MS=3s`) kini menggagalkan start** dengan pesan nama variabel (sebelumnya diam-diam memakai default); `DATABASE_URL` kosong juga gagal saat start.
 - **`unhandledRejection`/`uncaughtException` kini dicatat lalu memicu shutdown rapi (exit 1).** Sebelumnya proses mati tanpa menutup koneksi.
 - **Pesan dari LID yang belum ter-resolve diabaikan.** Sebelumnya, bila hanya ada satu user aktif, pesan itu dianggap dari user tersebut (bisa admin), sehingga orang asing bisa menjalankan perintah admin.
 
@@ -19,6 +20,8 @@
 
 ### Fixed
 
+- `POST /reminders/:id/participants` memvalidasi semua nomor sebelum menulis; nomor tak dikenal tidak lagi menyisakan participant sebagian tanpa audit.
+- QR/pairing code di dashboard kembali tampil: worker melayani `/wa/qr` (dilindungi `HEALTH_TOKEN`), dan role `all` membacanya langsung.
 - Label `route` metrik `web_http_requests` kini template route (mis. `/api/v1/users/:phone`), bukan URL mentah berisi nomor HP. Request tanpa route tercatat `unmatched`.
 - Error web dan field `jobId`/`pnJid`/`from` kini lewat redaksi pino.
 - Worker restart tidak lagi menghapus konteks balasan semua user (balasan "1" setelah deploy kini tercatat).

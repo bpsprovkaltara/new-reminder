@@ -21,3 +21,19 @@ describe('WEB_TRUST_PROXY', () => {
     assert.throws(() => _test.toTrustProxy('1'), /hop count/);
   });
 });
+
+describe('toInt', () => {
+  it('kosong → fallback', () => {
+    assert.equal(_test.toInt(undefined, 5), 5);
+    assert.equal(_test.toInt('', 5), 5);
+  });
+
+  it('bilangan bulat valid diparse', () => {
+    assert.equal(_test.toInt('42', 5), 42);
+  });
+
+  it('nilai tidak valid menggagalkan start dengan nama variabel', () => {
+    assert.throws(() => _test.toInt('3s', 5, 'THROTTLE_MIN_MS'), /THROTTLE_MIN_MS/);
+    assert.throws(() => _test.toInt('1.5', 5, 'X'), /X must be an integer/);
+  });
+});

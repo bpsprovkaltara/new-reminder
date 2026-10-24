@@ -17,7 +17,7 @@ function hasValidHealthToken(req: FastifyRequest): boolean {
   );
 }
 
-async function requireHealthToken(
+export async function requireHealthToken(
   req: FastifyRequest,
   reply: FastifyReply,
 ): Promise<FastifyReply | undefined> {
@@ -31,6 +31,15 @@ async function requireHealthToken(
     // handler still runs and overwrites this 401 with the metrics payload.
     return reply;
   }
+}
+
+/** Internal QR/pairing view for the web role's proxy; same fail-closed token as /metrics. */
+export async function registerWaQrRoute(app: FastifyInstance): Promise<void> {
+  // Dynamic import keeps web/scheduler roles from loading Baileys.
+  const { buildWaQrPayload } = await import('../../modules/whatsapp/qr');
+  app.get('/wa/qr', { preHandler: requireHealthToken }, async (_req, reply) => {
+    reply.header('Cache-Control', 'no-store').send(await buildWaQrPayload());
+  });
 }
 
 export async function registerHealthRoutes(
