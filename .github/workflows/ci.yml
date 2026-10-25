@@ -40,16 +40,20 @@ jobs:
       WEB_JWT_ACCESS_SECRET: ci-only-test-secret-not-used-in-production-000
     steps:
       - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: 1.3.14
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-          cache: pnpm
+      # Bun membaca token dari .npmrc proyek (bukan ~/.npmrc); file ini hanya ada di runner.
       - name: Auth GitHub Packages (@bpsprovkaltara)
-        run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" >> ~/.npmrc
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm exec prisma migrate deploy
-      - run: pnpm check
+        run: echo "//npm.pkg.github.com/:_authToken=$GITHUB_TOKEN" >> .npmrc
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - run: bun install --frozen-lockfile
+      - run: bunx prisma migrate deploy
+      - run: bun run check
       - name: Audit (informational)
-        run: pnpm audit --prod --audit-level=high
+        run: bun audit --prod --audit-level=high
         continue-on-error: true
