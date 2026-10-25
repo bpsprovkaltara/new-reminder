@@ -46,8 +46,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
+      # Bun membaca token dari .npmrc proyek (bukan ~/.npmrc); file ini hanya ada di runner.
       - name: Auth GitHub Packages (@bpsprovkaltara)
-        run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.GITHUB_TOKEN }}" >> ~/.npmrc
+        run: echo "//npm.pkg.github.com/:_authToken=$GITHUB_TOKEN" >> .npmrc
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: bun install --frozen-lockfile
       - run: bunx prisma migrate deploy
       - run: bun run check
