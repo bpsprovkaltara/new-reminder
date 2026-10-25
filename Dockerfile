@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS builder
+FROM oven/bun:1.3.14-slim AS builder
 
 WORKDIR /app
 
@@ -6,30 +6,28 @@ RUN apt-get update -y \
   && apt-get install -y --no-install-recommends openssl ca-certificates python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
 
-# Bun is the package manager; build and runtime stay on Node until the runtime PR.
-COPY --from=oven/bun:1.3.14 /usr/local/bin/bun /usr/local/bin/bun
-RUN ln -s bun /usr/local/bin/bunx
-
 COPY package.json bun.lock bunfig.toml .npmrc ./
 COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 COPY prisma ./prisma
+COPY patches ./patches
 
 RUN --mount=type=secret,id=github_token \
-  printf '//npm.pkg.github.com/:_authToken=%s\n' "$(cat /run/secrets/github_token)" >> ~/.npmrc \
+  printf '//npm.pkg.github.com/:_authToken=%s\n' "$(cat /run/secrets/github_token)" >> .npmrc \
   && bun install --frozen-lockfile
 
 COPY apps ./apps
 COPY packages ./packages
 COPY scripts ./scripts
 
-RUN bunx prisma generate
+RUN bun node_modules/prisma/build/index.js generate
 RUN bun run --cwd apps/api build
 RUN bun run --cwd apps/web build
-RUN bun install --frozen-lockfile --production
+# .npmrc (with the token) only exists in this builder stage; the runner copies node_modules alone.
+RUN bun install --frozen-lockfile --production && rm -f .npmrc
 
-FROM node:22-bookworm-slim AS runner
+FROM oven/bun:1.3.14-slim AS runner
 
 WORKDIR /app
 
@@ -51,7 +49,7 @@ COPY --from=builder /app/apps/web/.output/public ./apps/web/.output/public
 COPY scripts/docker-entrypoint.sh /docker-entrypoint.sh
 RUN chmod +x /docker-entrypoint.sh
 
-RUN node node_modules/prisma/build/index.js generate
+RUN bun node_modules/prisma/build/index.js generate
 
 EXPOSE 3000
 

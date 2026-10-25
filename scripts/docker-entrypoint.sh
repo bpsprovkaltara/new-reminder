@@ -7,6 +7,6 @@ set -eu
 # each role block until the schema is current before it boots — restricting
 # migration to one role would let scheduler/worker come up against a stale
 # schema whenever a release adds a migration.
-npx prisma migrate deploy
+bun node_modules/prisma/build/index.js migrate deploy
 
-exec node apps/api/dist/main.js
+exec bun apps/api/dist/main.js

@@ -54,6 +54,22 @@ jobs:
       - run: bun install --frozen-lockfile
       - run: bunx prisma migrate deploy
       - run: bun run check
+      - name: Build production image
+        run: docker build --secret id=github_token,env=GITHUB_TOKEN -t new-reminder:ci .
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # Container smoke: entrypoint migrates, then the web role must answer /readyz.
+      - name: Smoke test image
+        run: |
+          docker run -d --name nr-smoke --network host \
+            -e REMINDER_ROLE=web -e PORT=3999 -e DATABASE_URL -e REDIS_URL -e WEB_JWT_ACCESS_SECRET \
+            new-reminder:ci
+          for i in $(seq 1 30); do
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3999/readyz)" = 200 ]; then echo "ready after ${i}x2s"; exit 0; fi
+            sleep 2
+          done
+          docker logs nr-smoke
+          exit 1
       - name: Audit (informational)
         run: bun audit --prod --audit-level=high
         continue-on-error: true
