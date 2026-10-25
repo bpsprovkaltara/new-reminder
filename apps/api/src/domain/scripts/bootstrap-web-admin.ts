@@ -7,7 +7,6 @@
  *   WEB_BOOTSTRAP_EMAIL=a@x.com WEB_BOOTSTRAP_PASSWORD='secret' npx tsx src/scripts/bootstrap-web-admin.ts
  */
 import 'dotenv/config';
-import argon2 from 'argon2';
 import * as db from '../db/database';
 
 const DEFAULT_DEV_BOOTSTRAP_EMAIL = 'admin@local.dev';
@@ -39,7 +38,7 @@ async function main() {
     console.error('Admin already exists:', email);
     process.exit(1);
   }
-  const passwordHash = await argon2.hash(password, { type: argon2.argon2id });
+  const passwordHash = await Bun.password.hash(password, { algorithm: 'argon2id' });
   const row = await db.createAdminUser(email, passwordHash);
   console.log('Created admin:', row.email, row.id);
 }

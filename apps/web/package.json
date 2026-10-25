@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "vite dev --port 5173",
     "generate-routes": "tsr generate",
-    "build": "NODE_ENV=production vite build",
+    "build": "NODE_ENV=production bun --bun vite build",
     "preview": "vite preview",
     "test": "vitest run --config vitest.config.ts",
     "test:coverage": "vitest run --config vitest.config.ts --coverage",

@@ -1,7 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
 import { randomBytes, randomUUID } from 'node:crypto';
-import argon2 from 'argon2';
 import { env } from '../../config/env';
 import * as db from '../../db/database';
 import {
@@ -17,10 +16,11 @@ import { meResponseSchema } from '../response-schemas';
 
 // Kicked off once at module load (not awaited here — top-level await isn't
 // available under CommonJS) so an unknown-email login still pays the same
-// argon2.verify() cost as a real one instead of short-circuiting, which
+// Bun.password.verify() cost as a real one instead of short-circuiting, which
 // would otherwise leak via response timing which emails are registered.
-const dummyPasswordHash: Promise<string> = argon2.hash(
+const dummyPasswordHash: Promise<string> = Bun.password.hash(
   randomBytes(32).toString('hex'),
+  { algorithm: 'argon2id' },
 );
 
 export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
@@ -42,7 +42,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       }
       const user = await db.findAdminUserByEmail(body.email);
       const hashToVerify = user ? user.passwordHash : await dummyPasswordHash;
-      const ok = await argon2.verify(hashToVerify, body.password);
+      const ok = await Bun.password.verify(body.password, hashToVerify);
       if (!user || !ok) {
         reply.code(401).send({ error: 'invalid_credentials' });
         return;
