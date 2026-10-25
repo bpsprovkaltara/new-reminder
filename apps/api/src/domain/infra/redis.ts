@@ -31,6 +31,8 @@ export async function closeRedis(): Promise<void> {
   for (const conn of [...duplicates]) {
     try {
       await conn.quit();
+      // quit() resolves on the server reply; the socket (status 'end') closes a beat later.
+      if (conn.status !== 'end') await new Promise<void>((resolve) => { conn.once('end', () => resolve()); setTimeout(resolve, 2_000).unref(); });
     } catch {
       conn.disconnect();
     }
