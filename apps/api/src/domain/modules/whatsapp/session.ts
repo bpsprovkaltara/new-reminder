@@ -74,7 +74,7 @@ export async function requestPairingCodeForSocket(generation: number): Promise<v
     waState.lastPairingCode = pairingCode;
     waState.lastPairingGeneratedAt = new Date().toISOString();
     logger.warn(
-      { phone, pairingCode },
+      { phone },
       '[WhatsApp] Pairing code generated; open WhatsApp Linked Devices > Link with phone number',
     );
   } catch (error) {

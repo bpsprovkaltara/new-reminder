@@ -97,7 +97,12 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
             reply.code(400).send({ error: 'phone_name_required' });
             return;
           }
-          await db.upsertUser(body.phone, body.name, body.role ?? 'user');
+          if (body.role !== undefined && r.webAuth?.kind !== 'admin') {
+            reply.code(403).send({ error: 'forbidden' });
+            return;
+          }
+          if (body.role !== undefined) await db.upsertUser(body.phone, body.name, body.role);
+          else await db.upsertUserKeepRole(body.phone, body.name);
           await db.writeAdminAudit({
             actorAdminId:
               r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
@@ -125,6 +130,10 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
           const existing = await db.getUser(phone);
           if (!existing) {
             reply.code(404).send({ error: 'not_found' });
+            return;
+          }
+          if (body.role !== undefined && r.webAuth?.kind !== 'admin') {
+            reply.code(403).send({ error: 'forbidden' });
             return;
           }
           if (body.name !== undefined || body.role !== undefined) {

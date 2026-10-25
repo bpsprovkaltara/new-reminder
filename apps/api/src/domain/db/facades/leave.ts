@@ -27,6 +27,10 @@ export async function setLeaveStatus(id: number, status: import('../types').Leav
   await leaveRepo.setStatus(p(), id, status);
 }
 
+export async function decidePendingLeave(id: number, status: 'approved' | 'rejected'): Promise<boolean> {
+  return leaveRepo.decidePending(p(), id, status);
+}
+
 export async function getAllLeaves(phone: string) {
   return leaveRepo.listByPhone(p(), phone);
 }

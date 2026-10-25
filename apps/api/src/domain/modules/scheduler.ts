@@ -246,6 +246,19 @@ async function tickScheduler(): Promise<void> {
   lastTickDurationMs = Date.now() - startedAt;
 }
 
+let inFlightTick: Promise<void> | null = null;
+
+function runTick(): void {
+  const tick: Promise<void> = tickScheduler()
+    .catch((error: unknown) => {
+      logger.error({ error }, '[Scheduler] Tick error');
+    })
+    .finally(() => {
+      if (inFlightTick === tick) inFlightTick = null;
+    });
+  inFlightTick = tick;
+}
+
 export function startScheduler(): void {
   if (schedulerRunning) return;
   schedulerRunning = true;
@@ -254,25 +267,20 @@ export function startScheduler(): void {
   const interval = speed > 1
     ? Math.max(1000, Math.floor(60000 / speed))
     : 60000;
-  void tickScheduler().catch((error: unknown) => {
-    logger.error({ error }, '[Scheduler] Tick error');
-  });
+  runTick();
   void syncIfStale().catch((error: unknown) => {
     logger.warn({ error }, '[Scheduler] Startup holiday sync failed');
   });
-  timer = setInterval(() => {
-    void tickScheduler().catch((error: unknown) => {
-      logger.error({ error }, '[Scheduler] Tick error');
-    });
-  }, interval);
+  timer = setInterval(runTick, interval);
   logger.info({ interval }, '[Scheduler] Started');
 }
 
-export function stopScheduler(): void {
+export async function stopScheduler(): Promise<void> {
   schedulerRunning = false;
   if (timer) clearInterval(timer);
   timer = null;
-  void releaseSchedulerLock().catch((error: unknown) => {
+  if (inFlightTick) await inFlightTick;
+  await releaseSchedulerLock().catch((error: unknown) => {
     logger.warn({ error }, '[Scheduler] Failed to release leader lock');
   });
   logger.info({ date: getCurrentDate() }, '[Scheduler] Stopped');

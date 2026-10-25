@@ -366,7 +366,12 @@ export function startNotificationWorker(): Worker<NotificationJobPayload> {
         callbackUrl: payload.callbackUrl,
         error: row.lastError ?? msg.slice(0, 4000),
       });
-    })();
+    })().catch((e: unknown) => {
+      logger.warn(
+        { e, notificationId: payload.notificationId },
+        '[NotificationQueue] failed-handler follow-up failed',
+      );
+    });
   });
   return notificationWorkerInstance;
 }

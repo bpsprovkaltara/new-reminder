@@ -1,8 +1,9 @@
-import Fastify, { type FastifyError } from 'fastify';
+import Fastify, { type FastifyBaseLogger, type FastifyError } from 'fastify';
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
 import { env } from '../config/env';
 import { metrics } from '../metrics';
+import { logger } from '../logger';
 import { getRedisConnection } from '../infra/redis';
 import { assertWebSecrets } from './auth';
 import { registerHealthRoutes } from './routes/health';
@@ -39,7 +40,9 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
   assertWebSecrets();
 
   const app = Fastify({
-    logger: false,
+    loggerInstance: logger.child({ layer: 'web' }) as FastifyBaseLogger,
+    // Request logs would carry raw URLs (phone numbers); errors still go through req.log.
+    disableRequestLogging: true,
     trustProxy: env.WEB_TRUST_PROXY,
     bodyLimit: 1_048_576,
   });
@@ -54,7 +57,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     redis,
   });
 
-  app.setErrorHandler((err: FastifyError, _req, reply) => {
+  app.setErrorHandler((err: FastifyError, req, reply) => {
     if (err.validation) {
       reply.code(400).send({ error: 'validation_error' });
       return;
@@ -67,7 +70,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
         .send({ error: HTTP_ERROR_CODES[statusCode] ?? 'bad_request' });
       return;
     }
-    console.error('[web] unhandled error', err);
+    req.log.error({ err }, '[web] unhandled error');
     reply.code(500).send({ error: 'internal_error' });
   });
 
@@ -109,10 +112,8 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
   });
 
   app.addHook('onResponse', async (req, reply) => {
-    const route =
-      (req as { routerPath?: string }).routerPath ??
-      req.url.split('?')[0] ??
-      '';
+    // Route template, never the raw URL: raw paths carry phone numbers and are unbounded.
+    const route = req.routeOptions.url ?? 'unmatched';
     metrics.webHttpRequests.inc({
       method: req.method,
       route: route.slice(0, 80),

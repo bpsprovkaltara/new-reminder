@@ -46,6 +46,10 @@ export async function removeUser(phone: string): Promise<boolean> {
   return userRepo.deleteUserCascade(p(), phone);
 }
 
+export async function upsertUserKeepRole(phone: string, name: string): Promise<void> {
+  await userRepo.upsertUserKeepRole(p(), phone, name);
+}
+
 export async function bulkUpsertUsers(
   rows: Array<{ phone: string; name: string }>,
 ): Promise<{
@@ -63,7 +67,8 @@ export async function bulkUpsertUsers(
         where: { phone: row.phone },
         select: { phone: true },
       });
-      await userRepo.upsertUserRow(prisma, row.phone, row.name, 'user');
+      // The CSV only carries phone and name; an existing admin keeps its role.
+      await userRepo.upsertUserKeepRole(prisma, row.phone, row.name);
       if (existing) updated += 1;
       else inserted += 1;
     } catch (e) {

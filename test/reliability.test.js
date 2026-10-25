@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 /** Set DATABASE_URL_TEST (or RUN_INTEGRATION_TESTS=1 and DATABASE_URL) to run DB-backed tests. */
 const dbUrl = process.env.DATABASE_URL_TEST?.trim()
   || (process.env.RUN_INTEGRATION_TESTS === '1' ? process.env.DATABASE_URL?.trim() : undefined);
-if (dbUrl && !process.env.DATABASE_URL?.trim()) {
+if (dbUrl) {
   process.env.DATABASE_URL = dbUrl;
 }
 

@@ -5,11 +5,7 @@ import { metrics } from './domain/metrics';
 import * as db from './domain/db/database';
 import { getRedisConnection, closeRedis } from './domain/infra/redis';
 import { wa } from './domain/modules/whatsapp';
-import {
-  clearPendingStates,
-  handleMessage,
-  setPendingReminder,
-} from './domain/modules/handler';
+import { handleMessage, setPendingReminder } from './domain/modules/handler';
 import {
   onReminderSent,
   startScheduler,
@@ -25,7 +21,12 @@ import {
   closeNotificationQueue,
 } from './domain/queues/notification-queue';
 import { buildWebApp } from './domain/web/server';
-import { registerHealthRoutes } from './domain/web/routes/health';
+import { registerHealthRoutes, registerWaQrRoute } from './domain/web/routes/health';
+import { logger } from './domain/logger';
+import { runShutdown, type ShutdownStep } from './domain/infra/shutdown';
+
+/** Under Docker's default 10s stop grace period, before SIGKILL. */
+const SHUTDOWN_DEADLINE_MS = 8_000;
 
 async function bootstrap(): Promise<void> {
   const role = env.REMINDER_ROLE;
@@ -33,10 +34,11 @@ async function bootstrap(): Promise<void> {
   const needsScheduler = role === 'scheduler' || role === 'all';
   const needsWorker = role === 'worker' || role === 'all';
 
+  if (!env.DATABASE_URL.trim()) throw new Error('DATABASE_URL is required');
   await db.connect();
   if (!env.REDIS_URL.trim()) throw new Error('REDIS_URL is required (BullMQ)');
   getRedisConnection();
-  console.log(`[App] role=${role} | ${getStatusLabel()}`);
+  logger.info(`[App] role=${role} | ${getStatusLabel()}`);
 
   let httpApp: ReturnType<typeof Fastify>;
   if (needsWeb) {
@@ -45,29 +47,30 @@ async function bootstrap(): Promise<void> {
         const Sentry = await import('@sentry/node');
         Sentry.init({ dsn: env.SENTRY_DSN_WEB, tracesSampleRate: 0.1 });
       } catch (err) {
-        console.warn('[Web] Sentry init failed', err);
+        logger.warn({ error: err }, '[Web] Sentry init failed');
       }
     }
     httpApp = await buildWebApp();
   } else {
     httpApp = Fastify({ logger: false });
     await registerHealthRoutes(httpApp);
+    if (needsWorker) await registerWaQrRoute(httpApp);
   }
   await httpApp.listen({ port: env.PORT, host: env.HEALTH_BIND });
-  console.log(
-    `[Http] role=${role} listening on ${env.HEALTH_BIND}:${env.PORT}`,
-  );
+  logger.info(`[Http] role=${role} listening on ${env.HEALTH_BIND}:${env.PORT}`);
 
   if (needsWorker) {
     onReminderSent((phone, reminderId) => {
-      void setPendingReminder(phone, reminderId);
+      void setPendingReminder(phone, reminderId).catch((error: unknown) => {
+        logger.warn({ error, reminderId }, '[App] setPendingReminder failed');
+      });
     });
     wa.onMessage(async (msg) => {
       try {
         await handleMessage(msg);
       } catch (error) {
         metrics.handlerErrors.inc();
-        console.error('[Handler] Error', error);
+        logger.error({ error }, '[Handler] Error');
       }
     });
     wa.onReady(async () => {
@@ -75,7 +78,7 @@ async function bootstrap(): Promise<void> {
       startNotificationWorker();
       startNotificationWebhookWorker();
       if (!env.NOTIFY_WEBHOOK_SECRET.trim()) {
-        console.error(
+        logger.error(
           '[Notify] NOTIFY_WEBHOOK_SECRET is empty — status callbacks DISABLED; callers will never receive SENT/FAILED updates',
         );
       }
@@ -84,28 +87,38 @@ async function bootstrap(): Promise<void> {
   }
 
   if (needsScheduler) startScheduler();
-  if (isSimulated()) console.log('[App] Simulation enabled.');
+  if (isSimulated()) logger.info('[App] Simulation enabled.');
 
-  const shutdown = async (): Promise<void> => {
-    if (needsScheduler) stopScheduler();
-    if (needsWorker) {
-      await clearPendingStates();
-      await wa.shutdown();
-    }
+  let shuttingDown = false;
+  const shutdown = async (exitCode = 0): Promise<void> => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    // HTTP first so no request re-opens a closed queue; workers drain while WhatsApp is still up.
+    const steps: ShutdownStep[] = [{ label: 'close http', run: () => httpApp.close() }];
+    if (needsScheduler) steps.push({ label: 'stop scheduler', run: stopScheduler });
     if (needsWeb || needsWorker) {
-      await closeReminderQueue();
-      await closeNotificationQueue();
+      steps.push({ label: 'close reminder queue', run: closeReminderQueue });
+      steps.push({ label: 'close notification queue', run: closeNotificationQueue });
     }
-    await httpApp.close();
-    await closeRedis();
-    await db.close();
-    process.exit(0);
+    if (needsWorker) steps.push({ label: 'close whatsapp', run: () => wa.shutdown() });
+    steps.push({ label: 'close redis', run: closeRedis });
+    steps.push({ label: 'close db', run: () => db.close() });
+    const finished = await runShutdown(steps, SHUTDOWN_DEADLINE_MS);
+    process.exit(finished ? exitCode : 1);
   };
   process.once('SIGINT', () => void shutdown());
   process.once('SIGTERM', () => void shutdown());
+  process.on('unhandledRejection', (reason) => {
+    logger.error({ error: reason }, '[App] Unhandled rejection; shutting down');
+    void shutdown(1);
+  });
+  process.on('uncaughtException', (error) => {
+    logger.error({ error }, '[App] Uncaught exception; shutting down');
+    void shutdown(1);
+  });
 }
 
-bootstrap().catch((error) => {
-  console.error('[App] Boot failed', error);
+bootstrap().catch((error: unknown) => {
+  logger.error({ error }, '[App] Boot failed');
   process.exit(1);
 });

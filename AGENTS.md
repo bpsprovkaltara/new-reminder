@@ -142,6 +142,7 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 | Build API saja | `pnpm --filter api run build` |
 | Build dashboard saja | `pnpm --filter web run build` |
 | Dokumentasi saja | periksa link/path/perintah yang disentuh dan `git diff --check` |
+| Sebelum PR | `pnpm check` (CI menjalankan yang sama dengan Postgres/Redis) |
 
 Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `pnpm test` adalah Node built-in test runner via `node --import tsx --test` untuk `test/`, `test/unit/`, dan `test/integration/`; test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom. Target coverage >=80% berlaku untuk kode baru/berubah, bukan gate global — threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana; jangan mengklaim coverage lulus jika tidak benar-benar diukur.
 

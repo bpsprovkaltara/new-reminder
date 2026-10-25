@@ -78,6 +78,19 @@ export async function setStatus(prisma: PrismaClient, id: number, status: LeaveS
   });
 }
 
+/** Moves a pending leave to its final status; false when another admin already processed it. */
+export async function decidePending(
+  prisma: PrismaClient,
+  id: number,
+  status: 'approved' | 'rejected',
+): Promise<boolean> {
+  const { count } = await prisma.leaveRequest.updateMany({
+    where: { id: BigInt(id), status: 'pending' },
+    data: { status },
+  });
+  return count === 1;
+}
+
 export async function listByPhone(prisma: PrismaClient, phone: string): Promise<LeaveRecord[]> {
   const rows = await prisma.leaveRequest.findMany({
     where: { phone },

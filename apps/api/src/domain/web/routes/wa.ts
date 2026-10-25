@@ -15,8 +15,16 @@ export async function registerWaRoutes(app: FastifyInstance): Promise<void> {
       reply.code(403).send({ error: 'forbidden' });
       return;
     }
+    reply.header('Cache-Control', 'no-store');
+    if (env.REMINDER_ROLE === 'all') {
+      // Same process owns the WhatsApp session; no worker to proxy to.
+      const { buildWaQrPayload } = await import('../../modules/whatsapp/qr');
+      reply.send(await buildWaQrPayload());
+      return;
+    }
     try {
       const res = await fetch(`${env.WORKER_HEALTH_URL}/wa/qr`, {
+        headers: { authorization: `Bearer ${env.HEALTH_TOKEN}` },
         signal: AbortSignal.timeout(3000),
       });
       const body = (await res.json()) as {

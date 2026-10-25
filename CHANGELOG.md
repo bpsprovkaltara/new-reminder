@@ -5,11 +5,30 @@
 ### Changed (perilaku)
 
 - **Guard status final ReminderDelivery.** Hanya transisi `QUEUED` → `SENT` | `FAILED` | `SKIPPED` | `EXPIRED` yang diizinkan. Penulisan ke delivery berstatus final ditolak dan statusnya tidak berubah; sebelumnya update status menulis tanpa syarat sehingga retry/job ganda bisa menimpa `SENT`. Job reminder (termasuk retry BullMQ) yang menemukan delivery berstatus final berhenti tanpa mengirim. Worker kini mencatat hasil pengiriman lewat ReminderDelivery lifecycle module, yang juga satu-satunya tempat menghitung interval Fibonacci Follow-up (#9).
-- **`WEB_TRUST_PROXY` kini jumlah hop proxy, default 1.** Sebelumnya default `true` mempercayai semua hop, sehingga klien bisa memalsukan IP lewat entri kiri `X-Forwarded-For` dan melewati rate limit login. `true` kini berarti 1 hop; angka berarti jumlah hop; `false`/`0` mematikan. Nilai lain menggagalkan start. Bila ada CDN/proxy kedua di depan Coolify, set `WEB_TRUST_PROXY=2`.
+- **`WEB_TRUST_PROXY` kini daftar alamat proxy yang dipercaya, default `loopback,uniquelocal`.** Sebelumnya default `true` mempercayai semua hop, sehingga klien bisa memalsukan IP lewat entri kiri `X-Forwarded-For` dan melewati rate limit login. Hop count juga tidak aman (klien yang menembak origin langsung tetap bisa memalsukan IP) dan ditolak fastify ≥5.12, jadi angka kini menggagalkan start. `true`/kosong berarti proxy di jaringan privat (Traefik Coolify); `false`/`0` mematikan; selain itu daftar IP/CIDR dipisah koma. Bila ada CDN di depan Coolify, tambahkan CIDR CDN-nya.
 - **`POST /api/v1/notifications`: DNS callback yang gagal sementara → `503 callback_dns_unavailable`** (sebelumnya `400 unsafe_callback_url`). Lookup DNS guard SSRF dibatasi 3 detik. Host yang tidak ada tetap `400 unsafe_callback_url`. Worker webhook kini me-retry kegagalan DNS sementara (`callbackStatus: failed`), bukan mencatatnya `blocked`.
 - **`#remindertest` dan `POST /api/v1/reminders/:id/test` kini dispatch ad-hoc.** Sebelumnya `#remindertest` memakai jalur reminder terjadwal: test sebelum jam slot mengklaim dedup reminder hari itu sehingga reminder sungguhan tidak terkirim, dan test kedua dibalas "Pastikan koneksi WhatsApp siap" padahal yang terjadi benturan dedup. Kini test boleh diulang dan tidak memblokir reminder terjadwal. Test ad-hoc hanya mengirim pesan awal, **tanpa Follow-up**: rantai Follow-up test dulu memakai state dan key yang sama dengan reminder sungguhan, sehingga Follow-up reminder sungguhan hari itu terlewat. Balasan `#remindertest` menjadi "masuk antrean kirim" (pesan dikirim worker, bukan saat itu juga). Rute dashboard membalas `503 dispatch_failed` bila enqueue gagal, bukan 500 dengan row `QUEUED` yatim (#12).
+- **API key tidak lagi bisa mengubah `role` user.** `POST /api/v1/users` dan `PATCH /api/v1/users/:phone` dengan field `role` dari API key dibalas `403 forbidden`; hanya sesi admin dashboard yang boleh. `POST /users` tanpa `role` kini mempertahankan role user yang sudah ada (sebelumnya diturunkan ke `user`).
+- **Registrasi WhatsApp terkena rate limit biasa** dan nama dibatasi maksimal 80 karakter.
+- **Env angka yang tidak valid (mis. `THROTTLE_MIN_MS=3s`) kini menggagalkan start** dengan pesan nama variabel (sebelumnya diam-diam memakai default); `DATABASE_URL` kosong juga gagal saat start.
+- **`unhandledRejection`/`uncaughtException` kini dicatat lalu memicu shutdown rapi (exit 1).** Sebelumnya proses mati tanpa menutup koneksi.
+- **Pesan dari LID yang belum ter-resolve diabaikan.** Sebelumnya, bila hanya ada satu user aktif, pesan itu dianggap dari user tersebut (bisa admin), sehingga orang asing bisa menjalankan perintah admin.
+
+### Security
+
+- fastify ≥5.12.5, @fastify/static ≥10.1.2, fast-uri dan brace-expansion dipatch: menutup advisory auth bypass, path traversal, X-Forwarded spoofing (trustProxy hop-count), SSRF parser URI, dan DoS glob.
 
 ### Fixed
 
+- `POST /reminders/:id/participants` memvalidasi semua nomor sebelum menulis; nomor tak dikenal tidak lagi menyisakan participant sebagian tanpa audit.
+- QR/pairing code di dashboard kembali tampil: worker melayani `/wa/qr` (dilindungi `HEALTH_TOKEN`), dan role `all` membacanya langsung.
+- Label `route` metrik `web_http_requests` kini template route (mis. `/api/v1/users/:phone`), bukan URL mentah berisi nomor HP. Request tanpa route tercatat `unmatched`.
+- Error web dan field `jobId`/`pnJid`/`from` kini lewat redaksi pino.
+- Worker restart tidak lagi menghapus konteks balasan semua user (balasan "1" setelah deploy kini tercatat).
+- Shutdown berurutan dan dibatasi 8 detik: HTTP → scheduler (menunggu tick yang sedang jalan) → worker BullMQ (menunggu job aktif selagi WhatsApp tersambung) → WhatsApp → Redis → DB; langkah yang gagal tidak lagi menghentikan langkah berikutnya.
+- `#adduser` dan `POST /api/v1/users/bulk` pada nomor admin tidak lagi menurunkannya menjadi `user`.
+- Persetujuan/penolakan izin via WhatsApp kini atomik; dua admin yang menekan tombol bersamaan tidak lagi memproses izin dua kali.
+- Pairing code WhatsApp tidak lagi ditulis ke log (juga ditambahkan ke daftar redaksi pino). Pairing code yang pernah masuk log lama sebaiknya dianggap bocor.
+- Perintah admin WhatsApp yang mengubah data (`#adduser`, `#removeuser`, `#broadcast`, `#setdefault`, `#libur`, `#syncholiday`, `#reminderadd`, `#reminderedit`, `#reminderon`/`#reminderoff`, persetujuan izin) kini dicatat di audit log dengan aksi `wa_*` dan `metadata.actorPhone`.
 - Follow-up yang gagal di-enqueue kini di-rollback (row `FAILED`, klaim dispatch log dilepas, `nextRunAt` dikembalikan) sehingga dicoba lagi pada tick berikutnya, bukan macet seharian (#14).
 - Reminder awal terjadwal yang gagal di-enqueue kini dicoba lagi pada tick berikutnya; unique index slot tidak lagi mencakup row `FAILED` (#11).
