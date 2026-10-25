@@ -11,6 +11,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/web/package.json ./apps/web/
 COPY packages/shared/package.json ./packages/shared/
 COPY prisma ./prisma
+COPY patches ./patches
 
 RUN --mount=type=secret,id=github_token \
   printf '//npm.pkg.github.com/:_authToken=%s\n' "$(cat /run/secrets/github_token)" >> .npmrc \
@@ -38,6 +39,7 @@ RUN apt-get update -y \
 
 COPY package.json ./
 COPY prisma ./prisma
+COPY patches ./patches
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
