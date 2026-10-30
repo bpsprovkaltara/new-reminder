@@ -47,6 +47,7 @@ Baca .npmrc/pnpm-workspace.yaml sebelum mengubah dependency: hoisted linker, all
 | pnpm users:import -- path.csv | CSV pegawai lokal |
 | pnpm web:bootstrap-admin -- email password | Bootstrap admin produksi (email dan sandi wajib) |
 | bun run db:seed | Akun uji `admin@test.local` / `Test1234!` ke DB lokal |
+| bun run test:e2e | Playwright: smoke dashboard headless ([testing](testing.md#e2e)) |
 
 Frontend: pnpm --filter web run typecheck/lint/test/test:coverage/build. API: pnpm --filter api run build/lint/start:dev. postinstall menjalankan Prisma generate; package shared tidak mempunyai build/test script sendiri.
 

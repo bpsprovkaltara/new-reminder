@@ -43,8 +43,9 @@ export function worktreeSlug(cwd = ROOT, env: Record<string, string | undefined>
   }
 }
 
-export function testDatabaseNames(slug: string): { template: string; run: string } {
-  return { template: `new_reminder_${slug}_tmpl_test`, run: `new_reminder_${slug}_test` };
+/** `suffix` memisahkan DB run lain (mis. `_e2e`) yang berbagi templat. */
+export function testDatabaseNames(slug: string, suffix = ''): { template: string; run: string } {
+  return { template: `new_reminder_${slug}_tmpl_test`, run: `new_reminder_${slug}${suffix}_test` };
 }
 
 /** Tolak nama di luar `^[a-z0-9_]+_test$` sebelum ada satu pun penulisan. */
@@ -120,6 +121,7 @@ export interface AdminClient {
 export interface PrepareOptions {
   server: URL;
   slug: string;
+  suffix?: string;
   admin: AdminClient;
   hash: string;
   migrate: (templateUrl: string) => void;
@@ -129,8 +131,8 @@ export interface PrepareOptions {
  * Pastikan templat mutakhir lalu buat ulang DB run dari templat. Nama
  * diperiksa sebelum query pertama dikirim.
  */
-export async function prepareTestDatabase({ server, slug, admin, hash, migrate }: PrepareOptions): Promise<string> {
-  const { template, run } = testDatabaseNames(slug);
+export async function prepareTestDatabase({ server, slug, suffix, admin, hash, migrate }: PrepareOptions): Promise<string> {
+  const { template, run } = testDatabaseNames(slug, suffix);
   assertTestDatabaseName(template);
   assertTestDatabaseName(run);
 
@@ -188,5 +190,30 @@ export function loadEnvTest(): void {
     const match = line.match(/^\s*(TEST_[A-Z0-9_]+)\s*=\s*(.*)\s*$/);
     if (!match || process.env[match[1]] !== undefined) continue;
     process.env[match[1]] = match[2].replace(/^(['"])(.*)\1$/, '$2');
+  }
+}
+
+/** Koneksi admin ke server uji lalu `prepareTestDatabase`; `null` tanpa `TEST_DATABASE_URL`. */
+export async function prepareLocalTestDatabase(suffix = ''): Promise<string | null> {
+  loadEnvTest();
+  const server = testServerUrl();
+  if (!server) return null;
+  // URL server tanpa nama DB: koneksi admin memakai DB pemeliharaan `postgres`.
+  const adminUrl = new URL(server);
+  if (adminUrl.pathname === '' || adminUrl.pathname === '/') adminUrl.pathname = '/postgres';
+  // Import lambat: unit test guard tidak perlu memuat Prisma Client.
+  const { PrismaClient } = await import('@prisma/client');
+  const prisma = new PrismaClient({ datasourceUrl: adminUrl.toString() });
+  try {
+    return await prepareTestDatabase({
+      server,
+      slug: worktreeSlug(),
+      suffix,
+      admin: { query: (sql, params = []) => prisma.$queryRawUnsafe(sql, ...params) },
+      hash: migrationsHash(),
+      migrate: prismaMigrate,
+    });
+  } finally {
+    await prisma.$disconnect();
   }
 }

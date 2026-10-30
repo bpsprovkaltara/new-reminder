@@ -1,6 +1,6 @@
 # Testing
 
-Standar workspace ada di `TESTING.md` (§2–§4). Dokumen ini mencatat penerapannya di new-reminder.
+Standar workspace ada di `TESTING.md` (§2–§5). Dokumen ini mencatat penerapannya di new-reminder.
 
 ## Database dan Redis uji
 
@@ -39,6 +39,21 @@ Sumber tunggal: `prisma/test-accounts.ts`. Sandi `TEST_PASSWORD=Test1234!` (buka
 | `admin@test.local` | Admin dashboard SPA |
 
 `AdminUser` hanya punya email dan sandi: tanpa peran, status aktif, atau unit. Akun negatif `nonaktif`, `tanpaunit`, dan `pegawai2` belum bisa diwakili tanpa perubahan skema.
+
+## E2E
+
+```bash
+bunx playwright install chromium   # sekali per mesin
+bun run test:e2e
+E2E_SKIP_BUILD=1 bun run test:e2e   # pakai apps/web/.output yang sudah ada
+```
+
+`playwright.config.ts` menjalankan API role `web` (yang juga menyajikan SPA) di port bebas (`reuseExistingServer: false`) dan menunggu `/readyz`. Sebelum start, `e2e/setup-db.ts` membuat ulang `new_reminder_<slug>_e2e_test` dari templat worktree dan menjalankan `prisma/seed.ts`. Lalu `bun run build:web`, kecuali `E2E_SKIP_BUILD=1`. Redis memakai `TEST_REDIS_URL` dengan prefix `<slug>_e2e:`, terpisah dari suite `node --test`. `WEB_JWT_ACCESS_SECRET` acak per run; `WEB_COOKIE_SECURE=false` karena server lokal memakai HTTP.
+
+- `e2e/auth.setup.ts` login lewat UI sekali per akun uji dan menyimpan `storageState` di `e2e/.auth/` (gitignored).
+- `e2e/role-matrix.spec.ts`: `admin@test.local` membuka `/` (Ringkasan) dan `/users`. Dashboard hanya punya satu peran, jadi "halaman peran lain" diwakili pengunjung tanpa sesi: `/users` dikembalikan ke `/login?redirect=/users`. Sandi salah ditolak.
+
+Chromium headless. Trace, screenshot, dan video hanya disimpan saat gagal (`test-results/`). Job CI `e2e` memakai `postgres:16` dan `redis:7`, dan mengunggah `test-results/` serta `playwright-report/` sebagai artefak `e2e-trace` bila gagal.
 
 ## Seed dev
 

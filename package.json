@@ -22,6 +22,7 @@
     "typecheck": "bun run --cwd apps/api lint && bun run --cwd apps/web typecheck",
     "check": "bun run typecheck && bun run --cwd apps/web lint && bun run --cwd apps/web test && bun run test",
     "test": "bun test/support/prepare-test-db.ts && node --import tsx --import ./test/support/bun-shim.ts --import ./test/support/test-env.ts --test --test-concurrency=1 test/*.test.js test/*.test.ts test/unit/*.test.ts test/integration/*.test.ts && bun test test/bun",
+    "test:e2e": "playwright test",
     "test:integration": "bun test/support/prepare-test-db.ts && node --import tsx --import ./test/support/bun-shim.ts --import ./test/support/test-env.ts --test --test-concurrency=1 test/integration/*.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
@@ -51,6 +52,7 @@
     "qrcode-terminal": "^0.12.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.15.19",
     "@types/qrcode": "^1.5.6",
