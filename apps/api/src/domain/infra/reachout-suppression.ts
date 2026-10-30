@@ -1,4 +1,4 @@
-import { getRedisConnection } from './redis';
+import { getRedisConnection, REDIS_KEY_PREFIX } from './redis';
 
 /**
  * Redis-backed suppression list for WhatsApp 463 "account reach-out restriction".
@@ -7,7 +7,7 @@ import { getRedisConnection } from './redis';
  *
  * Key pattern mirrors outbound-throttle.ts.
  */
-const KEY_PREFIX = 'reminder:reachout-block:';
+const KEY_PREFIX = `${REDIS_KEY_PREFIX}reminder:reachout-block:`;
 
 export type ReachOutBlock = {
   phone: string;

@@ -1,4 +1,4 @@
-import { getRedisConnection } from './redis';
+import { getRedisConnection, REDIS_KEY_PREFIX } from './redis';
 
 /**
  * One-shot map: WhatsApp message-id → notificationId.
@@ -7,7 +7,7 @@ import { getRedisConnection } from './redis';
  *
  * Key pattern matches outbound-throttle.ts style.
  */
-const KEY_PREFIX = 'reminder:notif:msgid:';
+const KEY_PREFIX = `${REDIS_KEY_PREFIX}reminder:notif:msgid:`;
 const MIN_TTL_MS = 60_000;
 
 function msgIdKey(waMsgId: string): string {

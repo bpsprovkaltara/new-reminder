@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
-import { duplicateRedis } from '../infra/redis';
+import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
 import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
 import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { tryAcquireFailureAlertCooldown } from '../infra/failure-alert-cooldown';
@@ -161,6 +161,7 @@ export function getReminderQueue(): Queue<ReminderJobPayload> {
   if (!queueInstance) {
     queueInstance = new Queue<ReminderJobPayload>(REMINDER_QUEUE_NAME, {
       connection: duplicateRedis(),
+      prefix: BULLMQ_PREFIX,
     });
   }
   return queueInstance;
@@ -218,6 +219,7 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
     },
     {
       connection: duplicateRedis(),
+      prefix: BULLMQ_PREFIX,
       concurrency: Math.max(1, env.OUTBOUND_CONCURRENCY),
     },
   );

@@ -4,8 +4,7 @@ import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import * as userRepo from '../../src/repositories/user.repository';
 import * as deliveryRepo from '../../src/repositories/reminder-delivery.repository';
 
-const dbUrl = process.env.DATABASE_URL_TEST?.trim()
-  || (process.env.RUN_INTEGRATION_TESTS === '1' ? process.env.DATABASE_URL?.trim() : undefined);
+const dbUrl = process.env.DATABASE_URL_TEST?.trim();
 const run = Boolean(dbUrl);
 
 if (run && dbUrl) {

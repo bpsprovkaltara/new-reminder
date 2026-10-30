@@ -1,6 +1,11 @@
 import Redis from 'ioredis';
 import { env } from '../config/env';
 
+/** Prepended to every key and BullMQ prefix so parallel test runs never share a keyspace. */
+export const REDIS_KEY_PREFIX = env.REDIS_KEY_PREFIX;
+/** BullMQ `prefix` option; `bull` is BullMQ's default. */
+export const BULLMQ_PREFIX = `${REDIS_KEY_PREFIX}bull`;
+
 let shared: Redis | null = null;
 const duplicates = new Set<Redis>();
 

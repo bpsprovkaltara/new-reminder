@@ -9,29 +9,14 @@
 import 'dotenv/config';
 import * as db from '../db/database';
 
-const DEFAULT_DEV_BOOTSTRAP_EMAIL = 'admin@local.dev';
-const DEFAULT_DEV_BOOTSTRAP_PASSWORD = 'DevPassword123!';
-
+// Tanpa default: akun dev/test datang dari `db:seed` (prisma/test-accounts.ts).
 async function main() {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const email = (
-    process.argv[2] ||
-    process.env.WEB_BOOTSTRAP_EMAIL ||
-    (isProduction ? '' : DEFAULT_DEV_BOOTSTRAP_EMAIL)
-  )
-    .trim()
-    .toLowerCase();
-  const password =
-    process.argv[3] ||
-    process.env.WEB_BOOTSTRAP_PASSWORD ||
-    (isProduction ? '' : DEFAULT_DEV_BOOTSTRAP_PASSWORD);
+  const email = (process.argv[2] || process.env.WEB_BOOTSTRAP_EMAIL || '').trim().toLowerCase();
+  const password = process.argv[3] || process.env.WEB_BOOTSTRAP_PASSWORD || '';
   if (!email || !password) {
     console.error('Usage: tsx src/scripts/bootstrap-web-admin.ts <email> <password>');
     console.error('Or set WEB_BOOTSTRAP_EMAIL and WEB_BOOTSTRAP_PASSWORD.');
     process.exit(1);
-  }
-  if (!process.argv[2] && !process.env.WEB_BOOTSTRAP_EMAIL && !isProduction) {
-    console.warn(`[bootstrap-web-admin] Using default dev email: ${DEFAULT_DEV_BOOTSTRAP_EMAIL}`);
   }
   const existing = await db.findAdminUserByEmail(email);
   if (existing) {

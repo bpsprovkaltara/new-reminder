@@ -1,4 +1,4 @@
-import { getRedisConnection } from './redis';
+import { getRedisConnection, REDIS_KEY_PREFIX } from './redis';
 
 /**
  * Atomic per-phone spacing for outbound WhatsApp (shared across worker processes).
@@ -20,7 +20,7 @@ redis.call('SET', key, now_ms, 'PX', ttl_ms)
 return 0
 `;
 
-const KEY_PREFIX = 'reminder:outbound:last:';
+const KEY_PREFIX = `${REDIS_KEY_PREFIX}reminder:outbound:last:`;
 /** Drop stale keys so Redis does not grow with every phone forever. */
 const KEY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 

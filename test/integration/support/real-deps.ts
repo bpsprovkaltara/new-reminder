@@ -2,12 +2,11 @@
 // Import this BEFORE any src module: env.ts reads process.env at import time,
 // and dotenv never overrides values already set here.
 //
-// Runs when DATABASE_URL_TEST is set (or RUN_INTEGRATION_TESTS=1, which reuses
-// DATABASE_URL); otherwise suites built with `describeIntegration` are skipped.
+// Runs when DATABASE_URL_TEST is set (test/support/test-env.ts derives it from
+// TEST_DATABASE_URL); otherwise suites built with `describeIntegration` are skipped.
 import { describe } from 'node:test';
 
-const dbUrl = process.env.DATABASE_URL_TEST?.trim()
-  || (process.env.RUN_INTEGRATION_TESTS === '1' ? process.env.DATABASE_URL?.trim() : undefined);
+const dbUrl = process.env.DATABASE_URL_TEST?.trim();
 
 export const runIntegration = Boolean(dbUrl);
 

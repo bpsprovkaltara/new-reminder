@@ -1,9 +1,8 @@
 const { describe, before, after, test } = require('node:test');
 const assert = require('node:assert/strict');
 
-/** Set DATABASE_URL_TEST (or RUN_INTEGRATION_TESTS=1 and DATABASE_URL) to run DB-backed tests. */
-const dbUrl = process.env.DATABASE_URL_TEST?.trim()
-  || (process.env.RUN_INTEGRATION_TESTS === '1' ? process.env.DATABASE_URL?.trim() : undefined);
+/** Runs when DATABASE_URL_TEST is set (derived from TEST_DATABASE_URL; see docs/testing.md). */
+const dbUrl = process.env.DATABASE_URL_TEST?.trim();
 if (dbUrl) {
   // A .env DATABASE_URL must never win over the test database.
   process.env.DATABASE_URL = dbUrl;

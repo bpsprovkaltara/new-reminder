@@ -235,7 +235,8 @@ Jalankan dari root repositori dengan Node 22 (lihat `.nvmrc`).
 | `pnpm test` | Node test runner untuk `test/`, `test/unit/`, `test/integration/` |
 | `pnpm test:integration` | Hanya uji integrasi |
 | `pnpm users:import -- <csv>` | Impor pegawai massal dari CSV |
-| `pnpm web:bootstrap-admin -- <email> '<password>'` | Buat admin pertama |
+| `pnpm web:bootstrap-admin -- <email> '<password>'` | Buat admin pertama (email dan sandi wajib) |
+| `bun run db:seed` | Akun uji `admin@test.local` / `Test1234!` ke DB lokal ([testing](docs/testing.md)) |
 | `pnpm prisma:generate` | Regenerasi Prisma client |
 | `pnpm prisma:migrate` | Terapkan migrasi tertunda |
 
@@ -459,7 +460,7 @@ uji di `apps/web/src/**/*.test.{ts,tsx}` dijalankan Vitest/jsdom.
 | Domain/API umum | `pnpm --filter api run lint` lalu uji Node terkait |
 | Unit root/API | `node --import tsx --test test/unit/<file>.test.ts` |
 | Seluruh suite root | `pnpm test` |
-| Integrasi Prisma/Fastify | `pnpm test:integration` dengan PostgreSQL/Redis uji yang aman |
+| Integrasi Prisma/Fastify | `pnpm test:integration` dengan `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
 | Web React/TanStack | `pnpm --filter web run typecheck`, `pnpm --filter web run lint`, `pnpm --filter web run test` |
 | Coverage web | `pnpm --filter web run test:coverage` |
 | Build API / dashboard | `pnpm --filter api run build` / `pnpm --filter web run build` |

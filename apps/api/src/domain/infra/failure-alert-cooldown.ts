@@ -1,11 +1,11 @@
-import { getRedisConnection } from './redis';
+import { getRedisConnection, REDIS_KEY_PREFIX } from './redis';
 
 /**
  * Redis-backed cooldown gate for WhatsApp delivery-failure alerts to admins.
  * A single shared key (not per-phone/per-job) so repeated failures across the
  * fleet during an incident don't spam admins faster than the cooldown window.
  */
-const COOLDOWN_KEY = 'reminder:failure-alert:cooldown';
+const COOLDOWN_KEY = `${REDIS_KEY_PREFIX}reminder:failure-alert:cooldown`;
 
 /** Minimal Redis surface used by this module (for unit tests). */
 export type FailureAlertRedis = {

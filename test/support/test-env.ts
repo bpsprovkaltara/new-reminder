@@ -1,0 +1,30 @@
+// Preload `node --test` (lewat --import, berlaku di setiap proses test):
+// arahkan DB dan Redis ke milik worktree ini sebelum modul aplikasi membaca
+// env (env.ts membaca saat import; dotenv tidak menimpa nilai yang sudah ada).
+// DB run disiapkan prepare-test-db.ts.
+import {
+  assertTestDatabaseUrl,
+  databaseUrl,
+  loadEnvTest,
+  redisKeyPrefix,
+  testDatabaseNames,
+  testRedisUrl,
+  testServerUrl,
+  worktreeSlug,
+} from './test-db';
+
+loadEnvTest();
+const slug = worktreeSlug();
+const server = testServerUrl();
+if (server) {
+  process.env.DATABASE_URL_TEST = databaseUrl(server, testDatabaseNames(slug).run);
+} else if (process.env.DATABASE_URL_TEST?.trim()) {
+  assertTestDatabaseUrl(process.env.DATABASE_URL_TEST.trim());
+}
+// DATABASE_URL dari .env (DB dev) tidak boleh menang di proses test mana pun.
+if (process.env.DATABASE_URL_TEST) process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
+// Redis uji selalu DB 1–15 dengan prefix slug, juga untuk test yang hanya
+// mengisi REDIS_URL placeholder: antrean worktree lain dan dev (DB 0) tak tersentuh.
+process.env.REDIS_URL_TEST = testRedisUrl(process.env.REDIS_URL_TEST?.trim() || process.env.TEST_REDIS_URL?.trim() || undefined);
+process.env.REDIS_URL = process.env.REDIS_URL_TEST;
+process.env.REDIS_KEY_PREFIX = redisKeyPrefix(slug);
