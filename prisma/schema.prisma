@@ -38,13 +38,18 @@ model User {
   usesDefaultSore   Boolean  @default(true) @map("uses_default_sore")
   hariKerja         Json     @default("[1,2,3,4,5]") @map("hari_kerja")
   maxFollowups      Int      @default(1) @map("max_followups")
-  createdAt         DateTime @default(now()) @map("created_at")
-  updatedAt         DateTime @updatedAt @map("updated_at")
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   reminderDeliveries   ReminderDelivery[]
   reminderParticipants ReminderParticipant[]
   teamMemberships      TeamMember[]
   notifications        Notification[]
+  attendanceLogs       AttendanceLog[]
+  autoResendStates     AutoResendState[]
+  flowState            FlowState?
+  leaveRequests        LeaveRequest[]
+  reminderCompletions  ReminderCompletion[]
 
   @@map("users")
 }
@@ -68,11 +73,11 @@ model ReminderDelivery {
   bullJobId   String?                @map("bull_job_id")
   lastError   String?                @map("last_error")
   skipReason  String?                @map("skip_reason")
-  sentAt      DateTime?              @map("sent_at")
-  createdAt   DateTime               @default(now()) @map("created_at")
-  updatedAt   DateTime               @updatedAt @map("updated_at")
+  sentAt      DateTime?              @map("sent_at") @db.Timestamptz(6)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [phone], references: [phone], onDelete: Cascade)
+  user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([phone, date, reminderId], map: "idx_reminder_deliveries_phone_date_reminder")
   @@index([status, createdAt], map: "idx_reminder_deliveries_status_created")
@@ -81,7 +86,7 @@ model ReminderDelivery {
 
 model SentMessageLog {
   idempotencyKey String   @id @map("idempotency_key")
-  createdAt      DateTime @default(now()) @map("created_at")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("sent_message_log")
 }
@@ -92,7 +97,9 @@ model AttendanceLog {
   type        String   @map("type")
   confirmedAt String   @map("confirmed_at")
   method      String   @map("method")
-  createdAt   DateTime @default(now()) @map("created_at")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([phone, date, type])
   @@map("attendance_log")
@@ -102,16 +109,17 @@ model ReminderDefinition {
   id               String   @id @map("id")
   title            String   @map("title")
   time             String   @map("time")
-  days             Json     @map("days")
+  days             Json     @default("[1, 2, 3, 4, 5]") @map("days")
   messageTemplate  String   @map("message_template")
   target           String   @default("all_active") @map("target")
   teamId           String?  @map("team_id")
   maxFollowups     Int      @default(1) @map("max_followups")
   isActive         Boolean  @default(true) @map("is_active")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   participants ReminderParticipant[]
+  completions  ReminderCompletion[]
   team         Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
   @@index([teamId], map: "idx_reminder_definitions_team")
@@ -225,7 +233,10 @@ model ReminderCompletion {
   reminderId   String   @map("reminder_id")
   confirmedAt  String   @map("confirmed_at")
   method       String   @map("method")
-  createdAt    DateTime @default(now()) @map("created_at")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user     User               @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
+  reminder ReminderDefinition @relation(fields: [reminderId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([phone, date, reminderId])
   @@map("reminder_completion")
@@ -235,7 +246,9 @@ model FlowState {
   phone     String   @id @map("phone")
   kind      String   @map("kind")
   data      Json     @default("{}") @map("data")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
 
   @@map("flow_state")
 }
@@ -261,9 +274,12 @@ model AutoResendState {
   nextRunAt      String   @map("next_run_at")
   name           String   @map("name")
   reminderTitle  String   @default("") @map("reminder_title")
-  updatedAt      DateTime @updatedAt @map("updated_at")
+  updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
 
   @@id([phone, date, reminderId])
+  @@index([nextRunAt], map: "idx_auto_resend_next_run")
   @@map("auto_resend_state")
 }
 
@@ -274,8 +290,10 @@ model LeaveRequest {
   endDate   String   @map("end_date")
   reason    String   @map("reason")
   status    String   @map("status")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([phone, status, startDate, endDate], map: "idx_leave_requests_phone_status_dates")
   @@map("leave_requests")
@@ -285,7 +303,7 @@ model Holiday {
   date       String   @id @map("date")
   name       String   @map("name")
   isNational Boolean  @default(false) @map("is_national")
-  createdAt  DateTime @default(now()) @map("created_at")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   @@map("holidays")
 }
@@ -293,16 +311,16 @@ model Holiday {
 model RateLimit {
   id        BigInt   @id @default(autoincrement()) @map("id")
   phone     String   @map("phone")
-  timestamp DateTime @default(now()) @map("timestamp")
+  timestamp DateTime @default(now()) @map("timestamp") @db.Timestamptz(6)
 
-  @@index([phone, timestamp], map: "idx_rate_limit_phone_timestamp")
+  @@index([phone, timestamp(sort: Desc)], map: "idx_rate_limit_phone_timestamp")
   @@map("rate_limit")
 }
 
 model Setting {
   key       String   @id @map("key")
   value     String   @map("value")
-  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("settings")
 }
