@@ -45,7 +45,8 @@ Baca .npmrc/pnpm-workspace.yaml sebelum mengubah dependency: hoisted linker, all
 | pnpm test / test:integration | Node --import tsx --test untuk suite root/integrasi |
 | pnpm prisma:generate / prisma:migrate | Client/schema existing |
 | pnpm users:import -- path.csv | CSV pegawai lokal |
-| pnpm web:bootstrap-admin -- email password | Bootstrap admin |
+| pnpm web:bootstrap-admin -- email password | Bootstrap admin produksi (email dan sandi wajib) |
+| bun run db:seed | Akun uji `admin@test.local` / `Test1234!` ke DB lokal |
 
 Frontend: pnpm --filter web run typecheck/lint/test/test:coverage/build. API: pnpm --filter api run build/lint/start:dev. postinstall menjalankan Prisma generate; package shared tidak mempunyai build/test script sendiri.
 
@@ -87,7 +88,7 @@ pnpm --filter web run test
 pnpm --filter web run test:coverage
 ```
 
-Test integrasi dengan Postgres dan Redis asli memakai harness `test/integration/support/real-deps.ts` (import paling awal). Suite jalan bila `DATABASE_URL_TEST` di-set (atau `RUN_INTEGRATION_TESTS=1` memakai `DATABASE_URL`) dan di-skip bila tidak. Harness memaksa `DATABASE_URL` ke database test dan memakai Redis `REDIS_URL_TEST` (default `redis://localhost:6379/15`) supaya job test tidak masuk antrean dev. Database test perlu `prisma migrate deploy` lebih dulu.
+Test integrasi dengan Postgres dan Redis asli memakai harness `test/integration/support/real-deps.ts` (import paling awal). `test` dan `test:integration` lebih dulu menyiapkan DB `new_reminder_<slug>_test` dari `TEST_DATABASE_URL`, lalu preload `test/support/test-env.ts` mengisi `DATABASE_URL_TEST`, Redis uji (DB 1–15) dan prefix antrean per worktree. Tanpa `TEST_DATABASE_URL` suite integrasi di-skip. Mode lama `RUN_INTEGRATION_TESTS=1` (memakai `DATABASE_URL` dev) dihapus. Rincian dan akun uji di [testing](testing.md).
 
 Vitest/jsdom frontend terpisah dari runner Node. Threshold 80% hanya untuk file yang terdaftar di vitest.config.ts; bukan gate coverage global seluruh repo.
 

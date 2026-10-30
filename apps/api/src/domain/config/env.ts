@@ -76,6 +76,8 @@ export const env = {
   BOT_PHONE: process.env.BOT_PHONE ?? '',
   DATABASE_URL: process.env.DATABASE_URL ?? '',
   REDIS_URL: process.env.REDIS_URL ?? '',
+  /** Prefix all Redis keys and BullMQ queues (tests: `<slug>:`); empty in production. */
+  REDIS_KEY_PREFIX: process.env.REDIS_KEY_PREFIX ?? '',
   THROTTLE_PROFILE: process.env.THROTTLE_PROFILE ?? 'default',
   THROTTLE_MIN_MS: toInt(process.env.THROTTLE_MIN_MS, 3000, 'THROTTLE_MIN_MS'),
   THROTTLE_JITTER_MS: toInt(process.env.THROTTLE_JITTER_MS, 2000, 'THROTTLE_JITTER_MS'),

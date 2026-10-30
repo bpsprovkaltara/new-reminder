@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
-import { duplicateRedis } from '../infra/redis';
+import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
 import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
 import { setNotificationMsgId } from '../infra/notification-msgid-map';
 import { isReachOutBlocked } from '../infra/reachout-suppression';
@@ -83,6 +83,7 @@ export function getNotificationQueue(): Queue<NotificationJobPayload> {
       NOTIFICATION_QUEUE_NAME,
       {
         connection: duplicateRedis(),
+        prefix: BULLMQ_PREFIX,
       },
     );
   }
@@ -95,6 +96,7 @@ function getWebhookQueue(): Queue<NotificationWebhookJobPayload> {
       NOTIFICATION_WEBHOOK_QUEUE_NAME,
       {
         connection: duplicateRedis(),
+        prefix: BULLMQ_PREFIX,
       },
     );
   }
@@ -339,6 +341,7 @@ export function startNotificationWorker(): Worker<NotificationJobPayload> {
     },
     {
       connection: duplicateRedis(),
+      prefix: BULLMQ_PREFIX,
       concurrency: Math.max(1, env.OUTBOUND_CONCURRENCY),
     },
   );
@@ -385,6 +388,7 @@ export function startNotificationWebhookWorker(): Worker<NotificationWebhookJobP
     },
     {
       connection: duplicateRedis(),
+      prefix: BULLMQ_PREFIX,
       concurrency: 2,
     },
   );

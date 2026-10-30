@@ -34,7 +34,9 @@ jobs:
           --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/new_reminder_test
-      DATABASE_URL_TEST: postgresql://ci:ci@localhost:5432/new_reminder_test
+      # Server saja; test/support/test-db.ts menurunkan new_reminder_main_test.
+      TEST_DATABASE_URL: postgresql://ci:ci@localhost:5432/
+      TEST_REDIS_URL: redis://localhost:6379/15
       REDIS_URL: redis://localhost:6379
       # Test-only placeholder: several web tests import env.ts before setting their own value.
       WEB_JWT_ACCESS_SECRET: ci-only-test-secret-not-used-in-production-000

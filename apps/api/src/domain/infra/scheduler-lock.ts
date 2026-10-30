@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { getRedisConnection } from './redis';
+import { getRedisConnection, REDIS_KEY_PREFIX } from './redis';
 
 /**
  * Audit B2: Redis leader lock so only one scheduler replica dispatches
@@ -10,7 +10,7 @@ import { getRedisConnection } from './redis';
  * Key pattern mirrors reachout-suppression.ts / outbound-throttle.ts.
  */
 
-const KEY_PREFIX = 'reminder:scheduler:leader:';
+const KEY_PREFIX = `${REDIS_KEY_PREFIX}reminder:scheduler:leader:`;
 const LOCK_TTL_MS = 90_000;
 
 // Per-process identity: a restart of the same process gets a fresh owner id,
