@@ -234,6 +234,7 @@ Jalankan dari root repositori dengan Node 22 (lihat `.nvmrc`).
 | `pnpm check` | Gate sebelum PR: typecheck API+web, lint web, test web, dan seluruh test root (dijalankan CI dengan Postgres/Redis) |
 | `pnpm test` | Node test runner untuk `test/`, `test/unit/`, `test/integration/` |
 | `pnpm test:integration` | Hanya uji integrasi |
+| `bun run test:e2e` | Playwright: smoke dashboard di Chromium headless ([testing](docs/testing.md#e2e)) |
 | `pnpm users:import -- <csv>` | Impor pegawai massal dari CSV |
 | `pnpm web:bootstrap-admin -- <email> '<password>'` | Buat admin pertama (email dan sandi wajib) |
 | `bun run db:seed` | Akun uji `admin@test.local` / `Test1234!` ke DB lokal ([testing](docs/testing.md)) |

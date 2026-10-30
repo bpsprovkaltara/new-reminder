@@ -137,6 +137,7 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 | Unit root/API | `node --import tsx --test test/unit/<file>.test.ts` |
 | Seluruh suite root | `pnpm test` |
 | Integrasi Prisma/Fastify | `pnpm test:integration` dengan `TEST_DATABASE_URL`; DB, Redis, dan prefix antrean per worktree ([testing](docs/testing.md)) |
+| Dashboard SPA/auth | `bun run test:e2e` (smoke Playwright headless) |
 | Web React/TanStack | `pnpm --filter web run typecheck`, `pnpm --filter web run lint`, `pnpm --filter web run test` |
 | Coverage web | `pnpm --filter web run test:coverage` |
 | Build API saja | `pnpm --filter api run build` |

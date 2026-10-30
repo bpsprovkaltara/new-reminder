@@ -37,6 +37,7 @@ describe('guard DB/Redis uji', () => {
 
   test('nama turunan slug; URL tidak pernah keluar dari pola', () => {
     assert.deepEqual(testDatabaseNames('fitur_x'), { template: 'new_reminder_fitur_x_tmpl_test', run: 'new_reminder_fitur_x_test' });
+    assert.equal(testDatabaseNames('main', '_e2e').run, 'new_reminder_main_e2e_test');
     assert.equal(databaseUrl(new URL('postgresql://u@localhost:5432/'), 'new_reminder_main_test'), 'postgresql://u@localhost:5432/new_reminder_main_test');
     assert.throws(() => databaseUrl(new URL('postgresql://u@localhost:5432/'), 'new_reminder'), /ditolak/);
     assert.equal(worktreeSlug('/tmp', { TEST_DB_SLUG: 'Fitur-Baru' }), 'fitur_baru');
