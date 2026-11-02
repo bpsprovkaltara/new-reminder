@@ -263,13 +263,13 @@ Unique partial scheduled delivery: phone/date/reminder_id saat kind=INITIAL dan 
 | `20260822120000_reminder_delivery_unique_scheduled` | Unique constraint pengiriman `scheduled` (remediasi audit 2026-08-22)                                                                 |
 | `20261022090000_reminder_delivery_unique_scheduled_excl_failed` | Unique index pengiriman `scheduled` tidak lagi mencakup row `FAILED`, agar dispatch awal yang di-rollback bisa dicoba lagi (#11) |
 
-Dari root: `pnpm prisma:migrate` menerapkan migrasi existing; `pnpm exec prisma migrate dev --name nama_perubahan` membuat migrasi lokal; `pnpm prisma:generate` meregenerasi client. Panduan rinci termasuk reset development dan backfill di [migrations.md](migrations.md).
+Dari root: `bun run prisma:migrate` menerapkan migrasi existing; `bunx prisma migrate dev --name nama_perubahan` membuat migrasi lokal; `bun run prisma:generate` meregenerasi client. Panduan rinci termasuk reset development dan backfill di [migrations.md](migrations.md).
 
 `schema.prisma` wajib sama dengan DB hasil migrasi. CI menjalankan `prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code` setelah `migrate deploy` dan gagal bila ada drift. Index parsial yang tidak bisa ditulis di Prisma (unique `reminder_deliveries` per jadwal) tetap hanya ada di migrasi; `migrate diff` tidak melaporkannya.
 
 ## Seeding
 
-Buat admin awal dengan `pnpm web:bootstrap-admin -- <email> '<password>'`; impor pengguna dengan `pnpm users:import -- <csv-lokal>`. CSV pegawai tidak masuk git. Tidak ada ETL wajib untuk memulai schema kosong.
+Buat admin awal dengan `bun run web:bootstrap-admin -- <email> '<password>'`; impor pengguna dengan `bun run users:import -- <csv-lokal>`. CSV pegawai tidak masuk git. Tidak ada ETL wajib untuk memulai schema kosong.
 
 ## Aturan akses data
 

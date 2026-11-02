@@ -7,16 +7,16 @@ SPA TanStack Start/React yang dilayani proses API Fastify. Routes file-based ber
 Ikuti [pengembangan root](../../docs/development.md): dependency private GitHub Packages, konfigurasi .env, PostgreSQL/Redis dan API role web. Dari root:
 
 ```bash
-pnpm dev:api
+bun run dev:api
 # Terminal kedua
-pnpm dev:web
+bun run dev:web
 ```
 
 Vite port 5173 mem-proxy /api dan health ke 127.0.0.1 pada API_PORT atau PORT (default 3000). WEB_PORT mengubah port Vite. Konfigurasi spa enabled berada di vite.config.ts; build statis .output/public dilayani Fastify atau lokasi WEB_DASHBOARD_STATIC_DIR.
 
 ## Perintah
 
-Dari root: `pnpm --filter web run typecheck`, `run lint`, `run test`, `run test:coverage`, dan `run build`. Vitest/jsdom menjalankan test frontend; test Node root merupakan suite terpisah. Vite/TanStack meregenerasi route tree saat dev/build.
+Dari root: `bun run --cwd apps/web <script>` untuk `typecheck`, `lint`, `test`, `test:coverage`, dan `build`. Vitest/jsdom menjalankan test frontend; test Node root merupakan suite terpisah. Vite/TanStack meregenerasi route tree saat dev/build.
 
 ## Rujukan
 

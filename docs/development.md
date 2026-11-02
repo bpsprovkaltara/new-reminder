@@ -4,52 +4,52 @@
 
 | Tool | Sumber versi / kebutuhan |
 |---|---|
-| Node.js | Docker memakai 22; cocokkan engines dependency/CI |
-| pnpm | packageManager root: 12.6.0 |
-| TypeScript/framework | Dokumen runtime kedua pnpm-lock.yaml |
+| Bun | packageManager root: 1.3.14; runtime API dan image Docker |
+| Node.js | 22 (`.nvmrc`, engines); runner test `node --test` + tsx |
+| TypeScript/framework | bun.lock |
 | PostgreSQL/Redis | Layanan lokal/test terpisah; jangan memakai produksi |
 | GitHub Packages | Token read:packages untuk paket private design system |
 
-Periksa node --version dan pnpm --version. Token GitHub Packages berada di ~/.npmrc user-level; project .npmrc tidak mengekspansi GITHUB_TOKEN. Bila memakai gh, autentikasi read:packages dilakukan operator sebelum instalasi; jangan menulis token ke repo/log.
+Periksa bun --version dan node --version. Token GitHub Packages tidak ditulis ke `.npmrc` repo; ikuti komentar di `.npmrc` (CI menambah `_authToken` hanya di runner). Bila memakai gh, autentikasi read:packages dilakukan operator sebelum instalasi; jangan menulis token ke repo/log.
 
 ## Setup lokal
 
 Dari root checkout, siapkan PostgreSQL/Redis lokal dahulu: compose repo ini tidak menyediakan service postgres/redis.
 
 ```bash
-pnpm install
+bun install
 cp .env.example .env
 # Isi DATABASE_URL, REDIS_URL, PRIMARY_ADMIN dan WEB_JWT_ACCESS_SECRET
-pnpm prisma:migrate
-pnpm prisma:generate
-pnpm web:bootstrap-admin -- <email> '<password>'
-pnpm dev
+bun run prisma:migrate
+bun run prisma:generate
+bun run web:bootstrap-admin -- <email> '<password>'
+bun run dev
 ```
 
-Role all membuka WhatsApp untuk pairing awal. Untuk mengembangkan dashboard tanpa koneksi bot, jalankan pnpm dev:api dan pnpm dev:web di dua terminal, atau pnpm dev:stack.
+Role all membuka WhatsApp untuk pairing awal. Untuk mengembangkan dashboard tanpa koneksi bot, jalankan bun run dev:api dan bun run dev:web di dua terminal, atau bun run dev:stack.
 
 ## Environment
 
 Config authoritative apps/api/src/domain/config/env.ts; template .env.example. Semua role berbagi DB/Redis yang sama. JWT hanya WEB_JWT_ACCESS_SECRET (>=32 karakter); refresh adalah token acak/hash berotasi. WEB_JWT_REFRESH_SECRET pada template Docker lama diabaikan implementasi, bukan secret kedua yang harus dibuat.
 
-Baca .npmrc/pnpm-workspace.yaml sebelum mengubah dependency: hoisted linker, allowBuilds dan patchedDependencies adalah konfigurasi nyata. pnpm lock multi-document menyimpan package manager dan runtime secara terpisah.
+Baca bunfig.toml dan package.json sebelum mengubah dependency: `linker = "hoisted"`, `trustedDependencies` dan `patchedDependencies` adalah konfigurasi nyata. Versi resolved ada di bun.lock.
 
 ## Scripts
 
 | Perintah root | Fungsi |
 |---|---|
-| pnpm dev / dev:api / dev:web / dev:stack | All, API role web, Vite atau keduanya |
-| pnpm build / build:api / build:web | Build dua paket atau salah satu |
-| pnpm start / start:scheduler / start:worker / start:web | Proses dari build API |
-| pnpm lint | tsc --noEmit pada API |
-| pnpm test / test:integration | Node --import tsx --test untuk suite root/integrasi |
-| pnpm prisma:generate / prisma:migrate | Client/schema existing |
-| pnpm users:import -- path.csv | CSV pegawai lokal |
-| pnpm web:bootstrap-admin -- email password | Bootstrap admin produksi (email dan sandi wajib) |
+| bun run dev / dev:api / dev:web / dev:stack | All, API role web, Vite atau keduanya |
+| bun run build / build:api / build:web | Build dua paket atau salah satu |
+| bun run start / start:scheduler / start:worker / start:web | Proses dari build API |
+| bun run lint | tsc --noEmit pada API |
+| bun run test / test:integration | Node --import tsx --test untuk suite root/integrasi |
+| bun run prisma:generate / prisma:migrate | Client/schema existing |
+| bun run users:import -- path.csv | CSV pegawai lokal |
+| bun run web:bootstrap-admin -- email password | Bootstrap admin produksi (email dan sandi wajib) |
 | bun run db:seed | Akun uji `admin@test.local` / `Test1234!` ke DB lokal |
 | bun run test:e2e | Playwright: smoke dashboard headless ([testing](testing.md#e2e)) |
 
-Frontend: pnpm --filter web run typecheck/lint/test/test:coverage/build. API: pnpm --filter api run build/lint/start:dev. postinstall menjalankan Prisma generate; package shared tidak mempunyai build/test script sendiri.
+Frontend: bun run --cwd apps/web typecheck/lint/test/test:coverage/build. API: bun run --cwd apps/api build/lint/start:dev. postinstall menjalankan Prisma generate; package shared tidak mempunyai build/test script sendiri.
 
 ## Branching dan commit
 
@@ -80,13 +80,13 @@ Unit Node di test/unit memakai mock dependency eksternal; suite root dapat juga 
 
 ```bash
 node --import tsx --test test/unit/<file>.test.ts
-pnpm --filter api run lint
-pnpm test
-pnpm test:integration
-pnpm --filter web run typecheck
-pnpm --filter web run lint
-pnpm --filter web run test
-pnpm --filter web run test:coverage
+bun run --cwd apps/api lint
+bun run test
+bun run test:integration
+bun run --cwd apps/web typecheck
+bun run --cwd apps/web lint
+bun run --cwd apps/web test
+bun run --cwd apps/web test:coverage
 ```
 
 Test integrasi dengan Postgres dan Redis asli memakai harness `test/integration/support/real-deps.ts` (import paling awal). `test` dan `test:integration` lebih dulu menyiapkan DB `new_reminder_<slug>_test` dari `TEST_DATABASE_URL`, lalu preload `test/support/test-env.ts` mengisi `DATABASE_URL_TEST`, Redis uji (DB 1–15) dan prefix antrean per worktree. Tanpa `TEST_DATABASE_URL` suite integrasi di-skip. Mode lama `RUN_INTEGRATION_TESTS=1` (memakai `DATABASE_URL` dev) dihapus. Rincian dan akun uji di [testing](testing.md).
@@ -98,7 +98,7 @@ Vitest/jsdom frontend terpisah dari runner Node. Threshold 80% hanya untuk file 
 - Pino JSON dapat dipipe ke pino-pretty; filter nama child logger tanpa mencetak body sensitif.
 - WhatsApp terputus: periksa readiness/worker/sessionId dan [playbook](operations.md). Re-link menghapus state database sesi tertentu hanya sebagai tindakan operator; jangan hapus auth-dir/volume pada rebuild.
 - Queue menumpuk: cek worker/Redis/throttle/SLA dan status persisten, bukan menghapus antrean secara membabi buta.
-- Simulasi waktu tersedia di apps/api/src/domain/config/time.ts; contoh pnpm dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60. Percepatan tick hanya untuk lingkungan uji.
+- Simulasi waktu tersedia di apps/api/src/domain/config/time.ts; contoh bun run dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60. Percepatan tick hanya untuk lingkungan uji.
 - Login gagal: periksa satu access secret, cookie secure/proxy, CSRF dan admin bootstrap.
 
 ## Kontribusi

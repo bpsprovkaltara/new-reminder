@@ -30,7 +30,7 @@ Secara historis reminder_deliveries diperkenalkan sebagai tabel baru; data deliv
 Pastikan `DATABASE_URL` menunjuk ke database target, lalu:
 
 ```bash
-pnpm exec prisma migrate deploy
+bunx prisma migrate deploy
 ```
 
 Perintah ini menerapkan semua migrasi yang belum diterapkan secara berurutan. Aman dijalankan ulang — Prisma melacak migrasi yang sudah diterapkan di tabel `_prisma_migrations`.
@@ -38,7 +38,7 @@ Perintah ini menerapkan semua migrasi yang belum diterapkan secara berurutan. Am
 Di Docker, jalankan dari dalam container scheduler:
 
 ```bash
-docker compose exec reminder-scheduler pnpm exec prisma migrate deploy
+docker compose exec reminder-scheduler bunx prisma migrate deploy
 ```
 
 ---
@@ -49,13 +49,13 @@ Setelah mengubah `prisma/schema.prisma`:
 
 ```bash
 # Buat file migrasi baru (development)
-pnpm exec prisma migrate dev --name <nama_deskriptif>
+bunx prisma migrate dev --name <nama_deskriptif>
 
 # Contoh:
-pnpm exec prisma migrate dev --name add_user_timezone
+bunx prisma migrate dev --name add_user_timezone
 ```
 
-Setelah membuat migrasi, jalankan pnpm prisma:generate agar client yang dipakai aplikasi sesuai schema.
+Setelah membuat migrasi, jalankan bun run prisma:generate agar client yang dipakai aplikasi sesuai schema.
 
 Untuk menerapkan ke staging/produksi, gunakan `migrate deploy` (bukan `migrate dev`).
 
@@ -66,7 +66,7 @@ Untuk menerapkan ke staging/produksi, gunakan `migrate deploy` (bukan `migrate d
 Diperlukan setelah mengubah `prisma/schema.prisma` tanpa menjalankan `migrate dev`:
 
 ```bash
-pnpm exec prisma generate
+bunx prisma generate
 ```
 
 ---
@@ -81,7 +81,7 @@ pnpm exec prisma generate
 ## Reset database lokal
 
 ```bash
-pnpm exec prisma migrate reset
+bunx prisma migrate reset
 ```
 
 Perintah ini **menghapus seluruh data** dan menerapkan ulang semua migrasi dari awal. **Jangan jalankan di produksi.**

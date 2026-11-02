@@ -8,7 +8,7 @@ Pasang dependency dan konfigurasi dari root mengikuti [panduan pengembangan](../
 
 ## Perintah
 
-Dari root: `pnpm --filter api run start:dev`, `pnpm --filter api run build`, dan `pnpm --filter api run lint`. Lint adalah tsc --noEmit. Role proses diatur REMINDER_ROLE; scripts root menyediakan all/scheduler/worker/web.
+Dari root: `bun run --cwd apps/api start:dev`, `bun run --cwd apps/api build`, dan `bun run --cwd apps/api lint`. Lint adalah tsc --noEmit. Role proses diatur REMINDER_ROLE; scripts root menyediakan all/scheduler/worker/web.
 
 ## Rujukan
 

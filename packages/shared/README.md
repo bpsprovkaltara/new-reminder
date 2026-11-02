@@ -4,7 +4,7 @@ Paket konstanta bersama untuk workspace. Entry dan tipe berasal dari src/index.t
 
 ## Penggunaan
 
-Pasang dependency melalui pnpm install dari root repo; impor package @new-reminder/shared di workspace pemakai. Paket ini tidak mempunyai scripts build/test sendiri.
+Pasang dependency melalui bun install dari root repo; impor package @new-reminder/shared di workspace pemakai. Paket ini tidak mempunyai scripts build/test sendiri.
 
 ## Rujukan
 
