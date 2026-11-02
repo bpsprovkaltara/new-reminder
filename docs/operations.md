@@ -4,7 +4,7 @@
 
 | Lingkungan | Infrastruktur | Catatan |
 | --- | --- | --- |
-| Local | Satu mesin, `pnpm dev` (role `all`) | Pakai `.env`, QR Baileys di terminal |
+| Local | Satu mesin, `bun run dev` (role `all`) | Pakai `.env`, QR Baileys di terminal |
 | Staging | Docker Compose di VPS | Konfigurasi mencerminkan produksi; tempat menguji migrasi |
 | Production | Docker Compose di VPS (atau setara) | Role terpisah; TLS via reverse proxy; `WEB_COOKIE_SECURE=true` |
 | Coolify | `docker-compose.coolify.yml` + Postgres/Redis terpisah | Lihat [§ Coolify](#coolify-dengan-postgresqlredis-terpisah) |
@@ -102,11 +102,11 @@ docker compose logs -f reminder-worker
 ```
 
 Migrasi Prisma dijalankan otomatis oleh entrypoint: `scripts/docker-entrypoint.sh`
-memanggil `npx prisma migrate deploy` di **setiap role** sebelum boot (advisory
+memanggil `bunx prisma migrate deploy` di **setiap role** sebelum boot (advisory
 lock Prisma membuat start paralel terserialisasi, bukan balapan). Konfirmasi saja:
 
 ```bash
-docker compose exec reminder-worker npx prisma migrate deploy
+docker compose exec reminder-worker bunx prisma migrate deploy
 ```
 
 Buat admin web pertama:
@@ -156,7 +156,7 @@ sehingga hostname di connection string terjangkau dari container
 #### Migrasi & admin web
 
 ```bash
-docker compose -f docker-compose.coolify.yml exec reminder-scheduler npx prisma migrate deploy
+docker compose -f docker-compose.coolify.yml exec reminder-scheduler bunx prisma migrate deploy
 docker compose -f docker-compose.coolify.yml exec reminder-web \
   node apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
 ```
@@ -229,7 +229,7 @@ docker compose up -d --no-deps reminder-scheduler
 docker compose up -d --no-deps reminder-worker
 
 # 4. Migrasi sudah dijalankan entrypoint tiap role; konfirmasi:
-docker compose exec reminder-worker npx prisma migrate deploy
+docker compose exec reminder-worker bunx prisma migrate deploy
 
 # 5. Cek kesehatan (lihat bagian berikutnya)
 ```
@@ -269,7 +269,7 @@ Jalankan tiap bulan, atau sebelum deployment besar / perubahan skema:
   ORDER BY date
   LIMIT 10;
   ```
-- `pnpm outdated` — rencanakan pembaruan dependency per [development.md](development.md).
+- `bun outdated` — rencanakan pembaruan dependency per [development.md](development.md).
 - Tarik image base terbaru untuk patch keamanan (di Dockerfile), lalu rebuild.
 - Cek disk host: `df -h`.
 - Pastikan `/readyz` lulus di ketiga role.
@@ -529,7 +529,7 @@ baru tidak bisa di-enqueue. Throttle gagal.
 | Worker terus restart / tidak ready | QR belum dipindai, atau DB/Redis belum sehat | Cek `docker compose logs -f reminder-worker`; cek `/readyz` |
 | QR tidak muncul di log | `BAILEYS_PRINT_QR_IN_TERMINAL` mati, atau sesi masih valid | Set `true`; atau buka QR dari dashboard (`GET /api/v1/wa/qr`) |
 | Sesi hilang tiap deploy | `DATABASE_URL` berpindah antar deployment | Pastikan ketiga role (dan antar-deploy) memakai Postgres yang sama |
-| Migrasi gagal saat startup | DB tidak terjangkau / skema bentrok | Jalankan manual: `docker compose exec reminder-scheduler npx prisma migrate deploy`; dari luar container: `DATABASE_URL=... npx prisma migrate deploy` |
+| Migrasi gagal saat startup | DB tidak terjangkau / skema bentrok | Jalankan manual: `docker compose exec reminder-scheduler bunx prisma migrate deploy`; dari luar container: `DATABASE_URL=... bunx prisma migrate deploy` |
 | Port bentrok | Port host dipakai proses lain | Ubah mapping host di compose, mis. `"13000:3000"` |
 
 ### Eskalasi
@@ -563,7 +563,7 @@ seluruh kolaborator dan jalankan saat window tenang.
 3. `git push --force --all && git push --force --tags`
 4. Umumkan ke kolaborator: re-clone, atau `git fetch && git reset --hard origin/main`.
 5. Import data pegawai berikutnya tetap bisa dari file lokal:
-   `pnpm users:import -- /path/lokal/database_pegawai.csv` (path tidak boleh
+   `bun run users:import -- /path/lokal/database_pegawai.csv` (path tidak boleh
    di-commit lagi; sudah ter-ignore).
 
 Prosedur rewrite history di atas memerlukan keputusan operator eksplisit dan koordinasi seluruh clone; dokumentasi ini tidak mengizinkan agent menjalankannya.
@@ -607,7 +607,7 @@ prosedur ini menghapus sesi WhatsApp aktif:
 ```bash
 docker compose stop reminder-worker
 docker compose exec reminder-worker sh -c \
-  'npx prisma db execute --stdin' <<'SQL'
+  'bunx prisma db execute --stdin' <<'SQL'
 DELETE FROM whatsapp_auth_state WHERE session_id = 'default';
 SQL
 docker compose start reminder-worker

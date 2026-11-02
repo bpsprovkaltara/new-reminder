@@ -44,7 +44,7 @@ layanan multi-peran yang dapat diskalakan horizontal.
 | `@sentry/node` ^10.50.0 | Pelacakan error (opsional) |
 | `typescript` ^5.8.3 | Kompilasi |
 
-**Runtime:** Node.js 22 · monorepo pnpm workspaces (`pnpm-workspace.yaml`).
+**Runtime:** Bun 1.3.14 · monorepo Bun workspaces (`workspaces` di `package.json`) · Node.js 22 untuk runner test.
 
 ### Struktur workspace
 
@@ -94,13 +94,14 @@ tersimpan lewat Prisma dan dibedakan oleh `BAILEYS_SESSION_ID`.
 Job yang melewati `REMINDER_SLA_MINUTES` atau `NOTIFY_SLA_MINUTES` berakhir
 `EXPIRED` — tidak dikirim terlambat.
 
-Sumber versi ter-resolve adalah dokumen runtime kedua di `pnpm-lock.yaml`; dokumen pertama menyimpan dependency package manager. Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14, React 19.2.8 dan Vite 8.2.0. Nilai bertanda `^` pada tabel adalah constraints manifest.
+Sumber versi ter-resolve adalah `bun.lock`. Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14, React 19.2.8 dan Vite 8.2.0. Nilai bertanda `^` pada tabel adalah constraints manifest.
 
 ## Mulai cepat
 
 ### Prasyarat
 
-- Node.js 22+
+- Bun 1.3.14 (`packageManager`; pnpm/npm ditolak `preinstall`)
+- Node.js 22 (`.nvmrc`) untuk test
 - PostgreSQL 16+
 - Redis 7+
 - `GITHUB_TOKEN` dengan akses GitHub Packages — `.npmrc` mengambil paket
@@ -108,7 +109,7 @@ Sumber versi ter-resolve adalah dokumen runtime kedua di `pnpm-lock.yaml`; dokum
 
 ```bash
 # 1. Pasang dependency
-pnpm install
+bun install
 
 # 2. Siapkan environment
 cp .env.example .env
@@ -124,10 +125,10 @@ PRIMARY_ADMIN=62812xxxxxxxx
 
 ```bash
 # 3. Terapkan skema database
-npx prisma migrate deploy
+bunx prisma migrate deploy
 
 # 4. Jalankan mode monolit
-ppnpm dev
+bun run dev
 ```
 
 Pindai kode QR yang tercetak di terminal dengan WhatsApp untuk memulai sesi. Bot
@@ -146,13 +147,13 @@ WEB_JWT_ACCESS_SECRET=<secret-access>
 
 ```bash
 # Buat akun admin pertama
-ppnpm web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
+bun run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 
 # Build API + dashboard
-ppnpm build
+bun run build
 
 # Dev: API Fastify (port 3000) + UI TanStack Start (port 5173, mem-proxy /api)
-ppnpm dev:stack
+bun run dev:stack
 # Buka http://localhost:5173
 ```
 
@@ -220,29 +221,29 @@ Jalankan dari root repositori dengan Node 22 (lihat `.nvmrc`).
 
 | Perintah | Kegunaan |
 |---|---|
-| `pnpm dev` | Monolit (`REMINDER_ROLE=all`, mode watch) |
-| `pnpm dev:api` | API peran web, mode watch |
-| `pnpm dev:web` | UI TanStack Start (mem-proxy `/api` ke API) |
-| `pnpm dev:stack` | API + UI bersamaan |
-| `pnpm start` | Monolit produksi |
-| `pnpm start:scheduler` | Peran scheduler |
-| `pnpm start:worker` | Peran worker (Baileys + antrean) |
-| `pnpm start:web` | Peran web (REST + melayani build SPA) |
-| `pnpm build` | Build `apps/api` lalu `apps/web` |
-| `pnpm build:api` / `build:web` | Build satu workspace |
-| `pnpm lint` | Type-check API |
-| `pnpm check` | Gate sebelum PR: typecheck API+web, lint web, test web, dan seluruh test root (dijalankan CI dengan Postgres/Redis) |
-| `pnpm test` | Node test runner untuk `test/`, `test/unit/`, `test/integration/` |
-| `pnpm test:integration` | Hanya uji integrasi |
+| `bun run dev` | Monolit (`REMINDER_ROLE=all`, mode watch) |
+| `bun run dev:api` | API peran web, mode watch |
+| `bun run dev:web` | UI TanStack Start (mem-proxy `/api` ke API) |
+| `bun run dev:stack` | API + UI bersamaan |
+| `bun run start` | Monolit produksi |
+| `bun run start:scheduler` | Peran scheduler |
+| `bun run start:worker` | Peran worker (Baileys + antrean) |
+| `bun run start:web` | Peran web (REST + melayani build SPA) |
+| `bun run build` | Build `apps/api` lalu `apps/web` |
+| `bun run build:api` / `build:web` | Build satu workspace |
+| `bun run lint` | Type-check API |
+| `bun run check` | Gate sebelum PR: typecheck API+web, lint web, test web, dan seluruh test root (dijalankan CI dengan Postgres/Redis) |
+| `bun run test` | Node test runner untuk `test/`, `test/unit/`, `test/integration/` |
+| `bun run test:integration` | Hanya uji integrasi |
 | `bun run test:e2e` | Playwright: smoke dashboard di Chromium headless ([testing](docs/testing.md#e2e)) |
-| `pnpm users:import -- <csv>` | Impor pegawai massal dari CSV |
-| `pnpm web:bootstrap-admin -- <email> '<password>'` | Buat admin pertama (email dan sandi wajib) |
+| `bun run users:import -- <csv>` | Impor pegawai massal dari CSV |
+| `bun run web:bootstrap-admin -- <email> '<password>'` | Buat admin pertama (email dan sandi wajib) |
 | `bun run db:seed` | Akun uji `admin@test.local` / `Test1234!` ke DB lokal ([testing](docs/testing.md)) |
-| `pnpm prisma:generate` | Regenerasi Prisma client |
-| `pnpm prisma:migrate` | Terapkan migrasi tertunda |
+| `bun run prisma:generate` | Regenerasi Prisma client |
+| `bun run prisma:migrate` | Terapkan migrasi tertunda |
 
-Workspace web punya perintahnya sendiri: `pnpm --filter web run typecheck`,
-`pnpm --filter web run lint`, `pnpm --filter web run test`, `pnpm --filter web run test:coverage`.
+Workspace web punya perintahnya sendiri: `bun run --cwd apps/web typecheck`,
+`bun run --cwd apps/web lint`, `bun run --cwd apps/web test`, `bun run --cwd apps/web test:coverage`.
 
 ### Impor pegawai dari CSV
 
@@ -254,7 +255,7 @@ Siti Rahayu,6281298765432
 ```
 
 ```bash
-pnpm users:import -- employees.csv
+bun run users:import -- employees.csv
 ```
 
 Nomor berawalan `08` dinormalisasi otomatis menjadi `628`. Operasi ini bersifat
@@ -453,18 +454,18 @@ Ringkasnya (konvensi lengkap dan Definition of Done: `AGENTS.md`):
 ### Pengujian
 
 Root/API dan workspace web memakai runner berbeda — jangan menukar opsinya.
-`pnpm test` memakai Node test runner lewat `node --import tsx --test`, sedangkan
+`bun run test` memakai Node test runner lewat `node --import tsx --test`, sedangkan
 uji di `apps/web/src/**/*.test.{ts,tsx}` dijalankan Vitest/jsdom.
 
 | Perubahan | Pemeriksaan minimum |
 |---|---|
-| Domain/API umum | `pnpm --filter api run lint` lalu uji Node terkait |
+| Domain/API umum | `bun run --cwd apps/api lint` lalu uji Node terkait |
 | Unit root/API | `node --import tsx --test test/unit/<file>.test.ts` |
-| Seluruh suite root | `pnpm test` |
-| Integrasi Prisma/Fastify | `pnpm test:integration` dengan `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
-| Web React/TanStack | `pnpm --filter web run typecheck`, `pnpm --filter web run lint`, `pnpm --filter web run test` |
-| Coverage web | `pnpm --filter web run test:coverage` |
-| Build API / dashboard | `pnpm --filter api run build` / `pnpm --filter web run build` |
+| Seluruh suite root | `bun run test` |
+| Integrasi Prisma/Fastify | `bun run test:integration` dengan `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
+| Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
+| Coverage web | `bun run --cwd apps/web test:coverage` |
+| Build API / dashboard | `bun run --cwd apps/api build` / `bun run --cwd apps/web build` |
 | Dokumentasi saja | Periksa link, path, dan perintah yang disentuh; `git diff --check` |
 
 Target ≥80% coverage untuk kode baru atau berubah. Konfigurasi Vitest saat ini

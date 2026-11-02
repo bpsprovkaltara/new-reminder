@@ -8,36 +8,36 @@ Panduan ini berlaku untuk semua agent yang bekerja di repositori ini. Kerjakan p
 
 | Teknologi | Sumber versi |
 |---|---|
-| pnpm 12.6.0 | `packageManager` dan dokumen pertama `pnpm-lock.yaml` |
-| Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | Dokumen runtime kedua `pnpm-lock.yaml` |
-| React 19.2.8, Vite 8.2.0 | Dokumen runtime kedua `pnpm-lock.yaml` |
+| Bun 1.3.14 | `packageManager`; runtime API dan image Docker |
+| Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | `bun.lock` |
+| React 19.2.8, Vite 8.2.0 | `bun.lock` |
 | PostgreSQL dan Redis | Layanan eksternal; konfigurasi Docker/operasional |
 
 ## Perintah
 
-Jalankan dari root repositori: `pnpm install`. GOTCHA token GitHub Packages: paket privat `@bpsprovkaltara` diambil dari GitHub Packages. pnpm **tidak** mengekspansi `${GITHUB_TOKEN}` di `.npmrc` project-level — token harus ada di `~/.npmrc` user-level (`//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}`, scope `read:packages`). Dengan `gh` CLI cukup sekali: `gh auth refresh -h github.com -s read:packages`. Gotcha install lain ada di `.npmrc` (`node-linker=hoisted`) dan `pnpm-workspace.yaml` (`allowBuilds`, `patchedDependencies`) — baca komentarnya sebelum mengubah dependency.
+Jalankan dari root repositori: `bun install`. GOTCHA token GitHub Packages: paket privat `@bpsprovkaltara` diambil dari GitHub Packages. Token (scope `read:packages`) tidak ditulis ke `.npmrc` repo; ikuti komentar di `.npmrc`. CI menambah `//npm.pkg.github.com/:_authToken` ke `.npmrc` hanya di runner, dan Docker memakai build secret `github_token`. Dengan `gh` CLI: `gh auth refresh -h github.com -s read:packages`. Gotcha install lain ada di `bunfig.toml` (`linker = "hoisted"`) dan `package.json` (`trustedDependencies`, `patchedDependencies`) — baca sebelum mengubah dependency.
 
 ```bash
-pnpm install
+bun install
 
-pnpm dev
-pnpm dev:api
-pnpm dev:web
-pnpm dev:stack
-pnpm build
-pnpm build:api
-pnpm build:web
-pnpm start
-pnpm start:scheduler
-pnpm start:worker
-pnpm start:web
-pnpm prisma:generate
-pnpm prisma:migrate
-pnpm users:import
-pnpm web:bootstrap-admin -- <email> '<password>'
+bun run dev
+bun run dev:api
+bun run dev:web
+bun run dev:stack
+bun run build
+bun run build:api
+bun run build:web
+bun run start
+bun run start:scheduler
+bun run start:worker
+bun run start:web
+bun run prisma:generate
+bun run prisma:migrate
+bun run users:import
+bun run web:bootstrap-admin -- <email> '<password>'
 ```
 
-`pnpm dev`/`start` memakai role `all`; `dev:api` memakai role `web`. `dev:web` menjalankan Vite di port 5173 dan mem-proxy `/api` serta endpoint health ke API lokal.
+`bun run dev`/`start` memakai role `all`; `dev:api` memakai role `web`. `dev:web` menjalankan Vite di port 5173 dan mem-proxy `/api` serta endpoint health ke API lokal.
 
 ## Sumber kebenaran
 
@@ -51,7 +51,7 @@ Jangan mengarang script, path, endpoint, model, atau fungsi.
 
 ## Struktur / Lapisan
 
-`new-reminder` adalah bot reminder absensi WhatsApp dan dashboard operasi. Repositori memakai **pnpm workspaces**, versi pnpm di-pin lewat field `packageManager` di `package.json`.
+`new-reminder` adalah bot reminder absensi WhatsApp dan dashboard operasi. Repositori memakai **Bun workspaces** (`workspaces` di `package.json`), versi Bun di-pin lewat field `packageManager`.
 
 | Lokasi | Paket | Tanggung jawab |
 | --- | --- | --- |
@@ -133,19 +133,19 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 
 | Perubahan | Pemeriksaan minimum |
 | --- | --- |
-| Domain/API umum | `pnpm --filter api run lint` lalu test Node terkait |
+| Domain/API umum | `bun run --cwd apps/api lint` lalu test Node terkait |
 | Unit root/API | `node --import tsx --test test/unit/<file>.test.ts` |
-| Seluruh suite root | `pnpm test` |
-| Integrasi Prisma/Fastify | `pnpm test:integration` dengan `TEST_DATABASE_URL`; DB, Redis, dan prefix antrean per worktree ([testing](docs/testing.md)) |
+| Seluruh suite root | `bun run test` |
+| Integrasi Prisma/Fastify | `bun run test:integration` dengan `TEST_DATABASE_URL`; DB, Redis, dan prefix antrean per worktree ([testing](docs/testing.md)) |
 | Dashboard SPA/auth | `bun run test:e2e` (smoke Playwright headless) |
-| Web React/TanStack | `pnpm --filter web run typecheck`, `pnpm --filter web run lint`, `pnpm --filter web run test` |
-| Coverage web | `pnpm --filter web run test:coverage` |
-| Build API saja | `pnpm --filter api run build` |
-| Build dashboard saja | `pnpm --filter web run build` |
+| Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
+| Coverage web | `bun run --cwd apps/web test:coverage` |
+| Build API saja | `bun run --cwd apps/api build` |
+| Build dashboard saja | `bun run --cwd apps/web build` |
 | Dokumentasi saja | periksa link/path/perintah yang disentuh dan `git diff --check` |
-| Sebelum PR | `pnpm check` (CI menjalankan yang sama dengan Postgres/Redis) |
+| Sebelum PR | `bun run check` (CI menjalankan yang sama dengan Postgres/Redis) |
 
-Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `pnpm test` adalah Node built-in test runner via `node --import tsx --test` untuk `test/`, `test/unit/`, dan `test/integration/`; test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom. Target coverage >=80% berlaku untuk kode baru/berubah, bukan gate global — threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana; jangan mengklaim coverage lulus jika tidak benar-benar diukur.
+Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `bun run test` adalah Node built-in test runner via `node --import tsx --test` untuk `test/`, `test/unit/`, dan `test/integration/`; test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom. Target coverage >=80% berlaku untuk kode baru/berubah, bukan gate global — threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana; jangan mengklaim coverage lulus jika tidak benar-benar diukur.
 
 ## Definition of Done
 

@@ -8,8 +8,8 @@ State bisnis dan sesi WhatsApp persisten di PostgreSQL; antrean/throttle/koordin
 
 | Lapisan | Teknologi ter-resolve | Sumber |
 |---|---|---|
-| Package manager | pnpm 12.6.0 | packageManager + dokumen pertama lock |
-| Backend | Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | Dokumen runtime kedua pnpm-lock.yaml |
+| Package manager | Bun 1.3.14 | packageManager |
+| Backend | Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | bun.lock |
 | Dashboard | React 19.2.8, Vite 8.2.0, TanStack Start | Lock runtime dan apps/web/package.json |
 | Infrastruktur | PostgreSQL/Redis eksternal | DATABASE_URL/REDIS_URL dan compose |
 
