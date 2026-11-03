@@ -13,17 +13,15 @@ import {
   requireAuth,
 } from '../auth';
 import { meResponseSchema } from '../response-schemas';
+import type { PasswordHasher } from '../../adapters/auth/port';
 
-// Kicked off once at module load (not awaited here — top-level await isn't
-// available under CommonJS) so an unknown-email login still pays the same
-// Bun.password.verify() cost as a real one instead of short-circuiting, which
-// would otherwise leak via response timing which emails are registered.
-const dummyPasswordHash: Promise<string> = Bun.password.hash(
-  randomBytes(32).toString('hex'),
-  { algorithm: 'argon2id' },
-);
+export async function registerAuthRoutes(app: FastifyInstance, passwordHasher: PasswordHasher): Promise<void> {
+  // Kicked off once at registration (not awaited) so an unknown-email login
+  // still pays the same password verify cost as a real one instead of
+  // short-circuiting, which would otherwise leak via response timing which
+  // emails are registered.
+  const dummyPasswordHash: Promise<string> = passwordHasher.hash(randomBytes(32).toString('hex'));
 
-export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
   app.post(
     '/api/v1/auth/login',
     {
@@ -42,7 +40,7 @@ export async function registerAuthRoutes(app: FastifyInstance): Promise<void> {
       }
       const user = await db.findAdminUserByEmail(body.email);
       const hashToVerify = user ? user.passwordHash : await dummyPasswordHash;
-      const ok = await Bun.password.verify(body.password, hashToVerify);
+      const ok = await passwordHasher.verify(body.password, hashToVerify);
       if (!user || !ok) {
         reply.code(401).send({ error: 'invalid_credentials' });
         return;

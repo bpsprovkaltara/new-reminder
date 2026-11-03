@@ -1,6 +1,6 @@
-import { after, afterEach, before, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import { describeIntegration, uniquePhone } from './support/real-deps';
+import { uniquePhone } from './support/real-deps';
 
 import type { FastifyInstance } from 'fastify';
 import { buildWebApp } from '../../src/web/server';
@@ -14,11 +14,11 @@ const KEY_RAW = `nrk_users_role_${Date.now()}_000000000000000`;
 const CSRF = 'csrf-users-role-test';
 const phones: string[] = [];
 
-describeIntegration('PATCH /users/:phone: role hanya untuk sesi admin', () => {
+describe('PATCH /users/:phone: role hanya untuk sesi admin', () => {
   let app: FastifyInstance;
   let keyId: string;
 
-  before(async () => {
+  beforeAll(async () => {
     app = await buildWebApp();
     await app.ready();
     const key = await getPrisma().apiKey.create({
@@ -35,7 +35,7 @@ describeIntegration('PATCH /users/:phone: role hanya untuk sesi admin', () => {
     }
   });
 
-  after(async () => {
+  afterAll(async () => {
     await getPrisma().apiKey.deleteMany({ where: { id: keyId } });
     await app.close();
     await closeRedis();

@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { test, beforeAll, afterAll, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Tahap 1b: JSON Schema validation on write endpoints. These tests exercise
@@ -9,9 +9,12 @@ import assert from 'node:assert/strict';
 //   2. Fields with an existing dedicated error code (missing_fields) must
 //      keep returning that code, not `validation_error` — the schema must
 //      NOT declare them `required`, or the public API contract breaks.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+});
 
 import type { FastifyInstance } from 'fastify';
 import { buildWebApp } from '../../src/web/server';
@@ -24,7 +27,7 @@ const WRITE_KEY_RAW = 'nrk_schema_test_write_key_000000000000';
 let app: FastifyInstance;
 let upsertCalls: unknown[] = [];
 
-before(async () => {
+beforeAll(async () => {
   app = await buildWebApp();
   await app.ready();
 
@@ -47,7 +50,7 @@ before(async () => {
   prisma.adminAuditLog.create = async () => ({});
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });

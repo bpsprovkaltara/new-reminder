@@ -1,17 +1,20 @@
-import { after, test } from 'node:test';
+import { test, afterAll, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Characterization tests for blast recipient selection extracted from
 // message.controller.ts cmdBroadcast (audit C1). Behavior must be identical:
 // sender/bot excluded, hard cap applied, 463-blocked and cold contacts skipped.
-process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL ??= 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL ??= 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+});
 
 import { selectBlastRecipients } from '../../src/services/blast.service';
 import { closeRedis } from '../../src/infra/redis';
 
-after(async () => {
+afterAll(async () => {
   // The 463-block case touches the real reachout-suppression Redis keys.
   await closeRedis();
 });

@@ -1,12 +1,15 @@
-import { afterEach, beforeEach, test } from 'node:test';
+import { test, beforeEach, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Audit B2: only one scheduler replica may dispatch reminders. The Redis
 // leader lock (SET NX PX + owner-checked renew/release) makes a second
 // replica idle instead of double-dispatching health reports / deliveries.
-process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL ??= 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL ??= 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+});
 
 type FakeEntry = { value: string; expiresAt: number };
 

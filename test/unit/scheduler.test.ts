@@ -1,6 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const scheduler = require('../src/modules/scheduler.ts');
+import { test } from 'vitest';
+import assert from 'node:assert/strict';
+import * as scheduler from '../../src/modules/scheduler';
 
 test('scheduler catch-up returns skipped minutes up to current minute', () => {
   scheduler._test.resetLastCheckedMinute();

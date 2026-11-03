@@ -455,14 +455,15 @@ Ringkasnya (konvensi lengkap dan Definition of Done: `AGENTS.md`):
 ### Pengujian
 
 Root/API dan workspace web memakai runner berbeda — jangan menukar opsinya.
-`bun run test` memakai Node test runner lewat `node --import tsx --test`, sedangkan
-uji di `apps/web/src/**/*.test.{ts,tsx}` dijalankan Vitest/jsdom.
+`bun run test` menjalankan Vitest di Bun untuk API (project `unit` dan `integration`), lalu
+uji `apps/web/src/**/*.test.{ts,tsx}` lewat Vitest/jsdom. Rincian di [testing](docs/testing.md).
 
 | Perubahan | Pemeriksaan minimum |
 |---|---|
-| Domain/API umum | `bun run --cwd apps/api lint` lalu uji Node terkait |
-| Unit root/API | `node --import tsx --test test/unit/<file>.test.ts` |
-| Seluruh suite root | `bun run test` |
+| Domain/API umum | `bun run --cwd apps/api lint` lalu uji terkait |
+| Unit root/API | `bun run test:unit` |
+| Seluruh suite | `bun run test` |
+| Coverage | `bun run test:coverage` |
 | Integrasi Prisma/Fastify | `bun run test:integration` dengan `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
 | Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
 | Coverage web | `bun run --cwd apps/web test:coverage` |

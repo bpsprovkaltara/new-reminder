@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
 
 // The worker's /wa/qr returns the pairing code (a credential), so it sits behind HEALTH_TOKEN.
@@ -9,7 +9,7 @@ const HEALTH_TOKEN = 'test-health-token-wa-qr-0123456789';
 
 let app: FastifyInstance;
 
-before(async () => {
+beforeAll(async () => {
   process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
   process.env.REDIS_URL ??= 'redis://localhost:6379';
   process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
@@ -21,7 +21,7 @@ before(async () => {
   await app.ready();
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
 });
 

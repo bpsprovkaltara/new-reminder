@@ -1,16 +1,21 @@
-import { after, before, mock, test } from 'node:test';
+import { test, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import dns from 'node:dns';
+import { lookup } from 'node:dns/promises';
+// The service imports `lookup` from node:dns/promises: spy on that module (real lookup unless a test overrides it).
+vi.mock('node:dns/promises', { spy: true });
 
 // Audit C2: integration coverage for the notification worker — SLA expiry,
 // 463 suppression skip, SENT transition, and the one-shot msgid→notification
 // mapping consumed by the ack-463 reconciler.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
-process.env.THROTTLE_MIN_MS = '0';
-process.env.THROTTLE_JITTER_MS = '0';
-process.env.OUTBOUND_MIN_DELAY_MS = '0';
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+  process.env.THROTTLE_MIN_MS = '0';
+  process.env.THROTTLE_JITTER_MS = '0';
+  process.env.OUTBOUND_MIN_DELAY_MS = '0';
+});
 
 import type { Job } from 'bullmq';
 import { getPrisma } from '../../src/infra/prisma';
@@ -38,7 +43,7 @@ function fakeJob(data: Partial<NotificationJobPayload>): Job<NotificationJobPayl
 
 let statusUpdates: Array<Record<string, unknown>> = [];
 
-before(() => {
+beforeAll(() => {
   waTest.setIsReady(true);
   const prisma = getPrisma() as unknown as Record<string, any>;
   prisma.notification = {
@@ -52,7 +57,7 @@ before(() => {
   };
 });
 
-after(async () => {
+afterAll(async () => {
   waTest.setSendMessageOverride(null);
   await clearReachOut(PHONE);
   await closeNotificationQueue();
@@ -106,15 +111,15 @@ test('kirim sukses → SENT dan mapping msgId tersimpan serta terkonsumsi sekali
   assert.equal(second, null, 'mapping harus dikonsumsi sekali pakai');
 });
 
-test('webhook: DNS gagal sementara → attempt dicatat failed dan job dilempar untuk retry', async (t) => {
+test('webhook: DNS gagal sementara → attempt dicatat failed dan job dilempar untuk retry', async () => {
   statusUpdates = [];
-  t.after(() => mock.restoreAll());
+  onTestFinished(() => vi.mocked(lookup).mockReset());
   // Set on env directly: imports are hoisted, so process.env assignments here run after env.ts loads.
   const mutableEnv = env as { NOTIFY_WEBHOOK_SECRET: string };
   const originalSecret = mutableEnv.NOTIFY_WEBHOOK_SECRET;
   mutableEnv.NOTIFY_WEBHOOK_SECRET = 'webhook-test-secret';
-  t.after(() => { mutableEnv.NOTIFY_WEBHOOK_SECRET = originalSecret; });
-  mock.method(dns.promises, 'lookup', async () => {
+  onTestFinished(() => { mutableEnv.NOTIFY_WEBHOOK_SECRET = originalSecret; });
+  vi.mocked(lookup).mockImplementation(async () => {
     throw Object.assign(new Error('getaddrinfo EAI_AGAIN hooks.example.com'), { code: 'EAI_AGAIN' });
   });
   const job = {

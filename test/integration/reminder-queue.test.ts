@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { test, beforeAll, afterAll, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Audit C2: integration coverage for the reminder worker — the most critical
@@ -7,12 +7,15 @@ import assert from 'node:assert/strict';
 // reminder-delivery-outcome.test.ts. The WhatsApp transport is stubbed via the
 // sendMessage override seam; Redis and Prisma access are mocked at the
 // repository boundary so no database is needed.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
-process.env.THROTTLE_MIN_MS = '0';
-process.env.THROTTLE_JITTER_MS = '0';
-process.env.OUTBOUND_MIN_DELAY_MS = '0';
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+  process.env.THROTTLE_MIN_MS = '0';
+  process.env.THROTTLE_JITTER_MS = '0';
+  process.env.OUTBOUND_MIN_DELAY_MS = '0';
+});
 
 import type { Job } from 'bullmq';
 import { getPrisma } from '../../src/infra/prisma';
@@ -44,7 +47,7 @@ type StatusUpdate = { id: string; status?: string; skipReason?: string | null; s
 
 let statusUpdates: StatusUpdate[] = [];
 
-before(() => {
+beforeAll(() => {
   waTest.setIsReady(true);
   waTest.setSendMessageOverride(async () => ({ key: { id: 'wa-msg-1' } }));
 
@@ -86,7 +89,7 @@ before(() => {
   };
 });
 
-after(async () => {
+afterAll(async () => {
   waTest.setSendMessageOverride(null);
   await clearReachOut(PHONE);
   await closeReminderQueue();

@@ -1,6 +1,6 @@
-import { after, afterEach, before, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import { describeIntegration, uniquePhone } from './support/real-deps';
+import { uniquePhone } from './support/real-deps';
 
 import type { FastifyInstance } from 'fastify';
 import { buildWebApp } from '../../src/web/server';
@@ -13,10 +13,10 @@ const REMINDER_ID = `atomic_${Date.now()}`;
 const CSRF = 'csrf-participants-atomic';
 const phones: string[] = [];
 
-describeIntegration('POST /reminders/:id/participants: semua atau tidak sama sekali', () => {
+describe('POST /reminders/:id/participants: semua atau tidak sama sekali', () => {
   let app: FastifyInstance;
 
-  before(async () => {
+  beforeAll(async () => {
     app = await buildWebApp();
     await app.ready();
     await getPrisma().reminderDefinition.create({
@@ -30,7 +30,7 @@ describeIntegration('POST /reminders/:id/participants: semua atau tidak sama sek
     for (const phone of phones.splice(0)) await prisma.user.deleteMany({ where: { phone } });
   });
 
-  after(async () => {
+  afterAll(async () => {
     await getPrisma().reminderDefinition.deleteMany({ where: { id: REMINDER_ID } });
     await app.close();
     await closeRedis();

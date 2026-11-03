@@ -1,6 +1,6 @@
-import { after, afterEach, before, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, afterEach, onTestFinished } from 'vitest';
 import assert from 'node:assert/strict';
-import { describeIntegration, uniquePhone } from './support/real-deps';
+import { uniquePhone } from './support/real-deps';
 
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import * as userRepo from '../../src/repositories/user.repository';
@@ -46,8 +46,8 @@ async function observe(phone: string) {
   };
 }
 
-describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwal', () => {
-  before(async () => {
+describe('ReminderDelivery lifecycle: dispatch reminder awal terjadwal', () => {
+  beforeAll(async () => {
     await getPrisma().$connect();
   });
 
@@ -66,7 +66,7 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     }
   });
 
-  after(async () => {
+  afterAll(async () => {
     await closeReminderQueue();
     await closeRedis();
     await disconnectPrisma();
@@ -96,11 +96,11 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     assert.equal(job, undefined);
   });
 
-  test('enqueue gagal membatalkan claim dan row, lalu tick berikutnya berhasil', { timeout: 15_000 }, async (t) => {
+  test('enqueue gagal membatalkan claim dan row, lalu tick berikutnya berhasil', { timeout: 15_000 }, async () => {
     const phone = await seedUser();
     // Cut the queue's real Redis connection, as in the Follow-up rollback test.
     const client = await getReminderQueue().client;
-    t.after(async () => {
+    onTestFinished(async () => {
       await getReminderQueue().remove(jobIdFor(phone));
       await closeReminderQueue();
       await client.quit();
@@ -169,7 +169,7 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     assert.equal(job, undefined);
   });
 
-  test('Follow-up reminder terjadwal tetap jalan setelah test ad-hoc terkirim lebih dulu', async (t) => {
+  test('Follow-up reminder terjadwal tetap jalan setelah test ad-hoc terkirim lebih dulu', async () => {
     const phone = await seedUser();
     const followup = { phone, date: DATE, reminderId: 'absen_pagi', maxFollowups: 2, name: 'Initial Test', reminderTitle: 'Absen Pagi' };
     const later = (minutes: number) => new Date(Date.now() + minutes * 60_000).toISOString();
@@ -181,7 +181,7 @@ describeIntegration('ReminderDelivery lifecycle: dispatch reminder awal terjadwa
     const [testJob] = (await getReminderQueue().getJobs(['waiting', 'delayed', 'prioritized'])).filter((j) => j.data.deliveryId === testId);
     waTest.setIsReady(true);
     waTest.setSendMessageOverride(async () => ({ key: { id: 'wa-test' } })); // never reach WhatsApp
-    t.after(() => waTest.setSendMessageOverride(null));
+    onTestFinished(() => waTest.setSendMessageOverride(null));
     await queueTest.processReminderJob(testJob as Job<ReminderJobPayload>);
     assert.equal((await getPrisma().reminderDelivery.findUnique({ where: { id: testId! } }))?.status, 'SENT');
     await dispatchDueFollowups(later(6));

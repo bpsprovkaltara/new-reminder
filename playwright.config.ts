@@ -60,7 +60,7 @@ export default defineConfig({
       HEALTH_BIND: '127.0.0.1',
       DATABASE_URL: databaseUrl(server, testDatabaseNames(slug, '_e2e').run),
       REDIS_URL: testRedisUrl(process.env.TEST_REDIS_URL?.trim() || undefined),
-      // Antrean dan key E2E terpisah dari suite node --test worktree yang sama.
+      // Antrean dan key E2E terpisah dari suite Vitest worktree yang sama.
       REDIS_KEY_PREFIX: redisKeyPrefix(`${slug}_e2e`),
       WEB_JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
       WEB_COOKIE_SECURE: 'false',

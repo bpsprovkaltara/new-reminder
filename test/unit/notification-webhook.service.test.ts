@@ -1,6 +1,8 @@
-import test, { mock } from 'node:test';
+import { test, onTestFinished, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import dns from 'node:dns';
+import { lookup } from 'node:dns/promises';
+// The service imports `lookup` from node:dns/promises: spy on that module (real lookup unless a test overrides it).
+vi.mock('node:dns/promises', { spy: true });
 import {
   assertPublicHttpUrl,
   CallbackDnsUnavailableError,
@@ -101,30 +103,30 @@ function dnsError(code: string): Error {
   return Object.assign(new Error(`getaddrinfo ${code} callback.example`), { code });
 }
 
-test('assertPublicHttpUrl: host yang tidak ada → unsafe dns_failed (permanen)', async (t) => {
-  t.after(() => mock.restoreAll());
-  mock.method(dns.promises, 'lookup', async () => { throw dnsError('ENOTFOUND'); });
+test('assertPublicHttpUrl: host yang tidak ada → unsafe dns_failed (permanen)', async () => {
+  onTestFinished(() => vi.mocked(lookup).mockReset());
+  vi.mocked(lookup).mockImplementation(async () => { throw dnsError('ENOTFOUND'); });
   await assert.rejects(
     assertPublicHttpUrl('https://callback.example/cb'),
     (err: unknown) => err instanceof UnsafeCallbackUrlError && err.reason === 'dns_failed',
   );
 });
 
-test('assertPublicHttpUrl: resolver gagal sementara → CallbackDnsUnavailableError', async (t) => {
-  t.after(() => mock.restoreAll());
-  mock.method(dns.promises, 'lookup', async () => { throw dnsError('EAI_AGAIN'); });
+test('assertPublicHttpUrl: resolver gagal sementara → CallbackDnsUnavailableError', async () => {
+  onTestFinished(() => vi.mocked(lookup).mockReset());
+  vi.mocked(lookup).mockImplementation(async () => { throw dnsError('EAI_AGAIN'); });
   await assert.rejects(
     assertPublicHttpUrl('https://callback.example/cb'),
     (err: unknown) => err instanceof CallbackDnsUnavailableError,
   );
 });
 
-test('assertPublicHttpUrl: lookup yang menggantung dihentikan oleh batas waktu', async (t) => {
-  t.after(() => mock.restoreAll());
-  mock.timers.enable({ apis: ['setTimeout'] });
-  t.after(() => mock.timers.reset());
-  mock.method(dns.promises, 'lookup', () => new Promise(() => {}));
+test('assertPublicHttpUrl: lookup yang menggantung dihentikan oleh batas waktu', async () => {
+  onTestFinished(() => vi.mocked(lookup).mockReset());
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  onTestFinished(() => vi.useRealTimers());
+  vi.mocked(lookup).mockImplementation(() => new Promise(() => {}));
   const pending = assertPublicHttpUrl('https://callback.example/cb');
-  mock.timers.tick(3_000);
+  vi.advanceTimersByTime(3_000);
   await assert.rejects(pending, (err: unknown) => err instanceof CallbackDnsUnavailableError);
 });

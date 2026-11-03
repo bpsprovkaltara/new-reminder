@@ -1,13 +1,16 @@
-import { after, before, test } from 'node:test';
+import { test, beforeAll, afterAll, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Phase 1 contract test (per spec §5): verifies GET /api/v1/deliveries emits
 // only camelCase DTO keys and that an upstream-introduced extra prisma column
 // (simulated by a findMany mock that returns an undeclared key) is stripped at
 // the wire boundary by the `additionalProperties: false` response schema.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+});
 
 import type { FastifyInstance } from 'fastify';
 import { buildWebApp } from '../../src/web/server';
@@ -19,7 +22,7 @@ const READ_KEY_RAW = 'nrk_deliveries_contract_read_key_yyyyy';
 
 let app: FastifyInstance;
 
-before(async () => {
+beforeAll(async () => {
   app = await buildWebApp();
   await app.ready();
 
@@ -63,7 +66,7 @@ before(async () => {
   ];
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });

@@ -5,6 +5,7 @@ import { env } from '../config/env';
 import { metrics } from '../metrics';
 import { logger } from '../logger';
 import { getRedisConnection } from '../infra/redis';
+import { bunPasswordHasher } from '../adapters/auth/bun-password-hasher';
 import { assertWebSecrets } from './auth';
 import { registerHealthRoutes } from './routes/health';
 import { registerAuthRoutes } from './routes/auth';
@@ -122,7 +123,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
   });
 
   await registerHealthRoutes(app);
-  await registerAuthRoutes(app);
+  await registerAuthRoutes(app, bunPasswordHasher);
   await registerRemindersRoutes(app);
   await registerTeamsRoutes(app);
   await registerUsersRoutes(app);

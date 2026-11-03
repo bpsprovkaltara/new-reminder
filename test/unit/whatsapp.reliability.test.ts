@@ -1,6 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const waModule = require('../src/modules/whatsapp.ts');
+import { test } from 'vitest';
+import assert from 'node:assert/strict';
+import * as waModule from '../../src/modules/whatsapp';
 
 test('reconnect delay is exponential and bounded', () => {
   const delays = [];

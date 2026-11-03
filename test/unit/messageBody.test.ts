@@ -1,6 +1,6 @@
-const test = require('node:test');
-const assert = require('node:assert/strict');
-const { extractBody, getInteractivePayload, mapQuickReplyId } = require('../src/utils/messageBody.ts');
+import { test } from 'vitest';
+import assert from 'node:assert/strict';
+import { extractBody, getInteractivePayload, mapQuickReplyId } from '../../src/utils/messageBody';
 
 test('maps quick reply row ids to numeric replies', () => {
   assert.equal(mapQuickReplyId('qr_1'), '1');

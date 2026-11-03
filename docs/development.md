@@ -5,7 +5,7 @@
 | Tool | Sumber versi / kebutuhan |
 |---|---|
 | Bun | packageManager root: 1.3.14; runtime API dan image Docker |
-| Node.js | 22 (`.nvmrc`, engines); runner test `node --test` + tsx |
+| Node.js | 22 (`.nvmrc`, engines); tooling E2E saja. Test API memakai Vitest di Bun |
 | TypeScript/framework | bun.lock |
 | PostgreSQL/Redis | Layanan lokal/test terpisah; jangan memakai produksi |
 | GitHub Packages | Token read:packages untuk paket private design system |
@@ -42,7 +42,7 @@ Baca bunfig.toml dan package.json sebelum mengubah dependency: `linker = "hoiste
 | bun run build / build:api / build:web | Build dua paket atau salah satu |
 | bun run start / start:scheduler / start:worker / start:web | Proses dari build API |
 | bun run lint | tsc --noEmit pada API |
-| bun run test / test:integration | Node --import tsx --test untuk suite root/integrasi |
+| bun run test / test:unit / test:integration / test:coverage | Vitest di Bun (project `unit`, `integration`); `test` dan `test:coverage` juga menjalankan web |
 | bun run prisma:generate / prisma:migrate | Client/schema existing |
 | bun run users:import -- path.csv | CSV pegawai lokal |
 | bun run web:bootstrap-admin -- email password | Bootstrap admin produksi (email dan sandi wajib) |
@@ -76,22 +76,24 @@ TypeScript bertipe, routes berschema, parameter database melalui Prisma. Jangan 
 
 ## Testing
 
-Unit Node di test/unit memakai mock dependency eksternal; suite root dapat juga mencakup integrasi nyata. Integrasi membutuhkan DATABASE_URL/REDIS_URL test aman dan cleanup masing-masing file. Jangan menjalankan suite terhadap produksi.
+Unit di test/unit tanpa DB dan Redis (URL keduanya menunjuk port tertutup); test yang butuh Postgres atau Redis ada di test/integration. Jangan menjalankan suite terhadap produksi.
 
 ```bash
-node --import tsx --test test/unit/<file>.test.ts
+bun --bun vitest run --project unit test/unit/<file>.test.ts
 bun run --cwd apps/api lint
-bun run test
+bun run test:unit
 bun run test:integration
+bun run test
+bun run test:coverage
 bun run --cwd apps/web typecheck
 bun run --cwd apps/web lint
 bun run --cwd apps/web test
 bun run --cwd apps/web test:coverage
 ```
 
-Test integrasi dengan Postgres dan Redis asli memakai harness `test/integration/support/real-deps.ts` (import paling awal). `test` dan `test:integration` lebih dulu menyiapkan DB `new_reminder_<slug>_test` dari `TEST_DATABASE_URL`, lalu preload `test/support/test-env.ts` mengisi `DATABASE_URL_TEST`, Redis uji (DB 1–15) dan prefix antrean per worktree. Tanpa `TEST_DATABASE_URL` suite integrasi di-skip. Mode lama `RUN_INTEGRATION_TESTS=1` (memakai `DATABASE_URL` dev) dihapus. Rincian dan akun uji di [testing](testing.md).
+Project `integration` menyiapkan DB `new_reminder_<slug>_test` dari `TEST_DATABASE_URL` di globalSetup, lalu setupFiles `test/support/test-env.ts` mengisi `DATABASE_URL_TEST`, Redis uji (DB 1–15) dan prefix antrean per worktree. Tanpa `TEST_DATABASE_URL` project integration gagal, tidak di-skip. Mode lama `RUN_INTEGRATION_TESTS=1` (memakai `DATABASE_URL` dev) dihapus. Rincian dan akun uji di [testing](testing.md).
 
-Vitest/jsdom frontend terpisah dari runner Node. Threshold 80% hanya untuk file yang terdaftar di vitest.config.ts; bukan gate coverage global seluruh repo.
+Vitest/jsdom frontend memakai config sendiri (`apps/web/vitest.config.ts`). Threshold 80% hanya untuk file yang terdaftar di vitest.config.ts; bukan gate coverage global seluruh repo.
 
 ## Debugging
 

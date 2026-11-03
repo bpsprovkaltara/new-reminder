@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it } from 'vitest';
 import { _test } from '../../src/config/env';
 
 describe('WEB_TRUST_PROXY', () => {

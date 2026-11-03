@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, vi } from 'vitest';
 
-process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL ??= 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL ??= 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+});
 
 import { runShutdown } from '../../src/infra/shutdown';
 

@@ -133,9 +133,10 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 
 | Perubahan | Pemeriksaan minimum |
 | --- | --- |
-| Domain/API umum | `bun run --cwd apps/api lint` lalu test Node terkait |
-| Unit root/API | `node --import tsx --test test/unit/<file>.test.ts` |
-| Seluruh suite root | `bun run test` |
+| Domain/API umum | `bun run --cwd apps/api lint` lalu test terkait |
+| Unit root/API | `bun run test:unit` (satu file: `bun --bun vitest run --project unit test/unit/<file>.test.ts`) |
+| Seluruh suite | `bun run test` (API unit + integration, lalu web) |
+| Coverage | `bun run test:coverage` |
 | Integrasi Prisma/Fastify | `bun run test:integration` dengan `TEST_DATABASE_URL`; DB, Redis, dan prefix antrean per worktree ([testing](docs/testing.md)) |
 | Dashboard SPA/auth | `bun run test:e2e` (smoke Playwright headless) |
 | Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
@@ -145,7 +146,7 @@ Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,
 | Dokumentasi saja | periksa link/path/perintah yang disentuh dan `git diff --check` |
 | Sebelum PR | `bun run check` (CI menjalankan yang sama dengan Postgres/Redis) |
 
-Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. `bun run test` adalah Node built-in test runner via `node --import tsx --test` untuk `test/`, `test/unit/`, dan `test/integration/`; test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom. Target coverage >=80% berlaku untuk kode baru/berubah, bukan gate global — threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana; jangan mengklaim coverage lulus jika tidak benar-benar diukur.
+Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. Suite API memakai Vitest di Bun (`bun --bun`, `vitest.config.ts` root) dengan project `unit` (`test/unit/`) dan `integration` (`test/integration/`); test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom (`apps/web/vitest.config.ts`). Coverage API memakai istanbul dengan threshold ratchet global (baseline di [testing](docs/testing.md)); threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana. Jangan mengklaim coverage lulus jika tidak benar-benar diukur.
 
 ## Definition of Done
 
