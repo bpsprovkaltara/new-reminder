@@ -177,8 +177,9 @@ docker compose up -d --build
 Panduan lengkap — prosedur pindai QR, penyimpanan sesi WhatsApp di Postgres,
 dan penanganan insiden — ada di [`docs/operations.md`](docs/operations.md).
 
-Untuk **Coolify** atau Postgres/Redis eksternal, pakai
-[`docker-compose.coolify.yml`](docker-compose.coolify.yml).
+Deploy **Coolify** memakai satu aplikasi dengan buildpack Dockerfile (role `all`)
+dan Postgres/Redis sebagai resource terpisah; lihat
+[`docs/operations.md`](docs/operations.md#coolify-buildpack-dockerfile-satu-aplikasi).
 
 ### API notifikasi WhatsApp
 
@@ -428,7 +429,7 @@ docs/                           # Arsitektur, API, deployment, runbook, ADR
 
 ## Deployment
 
-Compose menjalankan scheduler/worker/web dengan PostgreSQL dan Redis eksternal. Prosedur pairing, build secrets, backup, monitoring dan rollback ada di [operasional](docs/operations.md).
+Deploy pemilik: satu aplikasi Coolify (buildpack Dockerfile, role `all`). Alternatif self-host: compose menjalankan scheduler/worker/web dengan PostgreSQL dan Redis eksternal. Prosedur pairing, build secrets, backup, monitoring dan rollback ada di [operasional](docs/operations.md).
 
 ## Kontribusi
 

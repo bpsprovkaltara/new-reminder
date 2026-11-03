@@ -5,9 +5,8 @@
 | Lingkungan | Infrastruktur | Catatan |
 | --- | --- | --- |
 | Local | Satu mesin, `bun run dev` (role `all`) | Pakai `.env`, QR Baileys di terminal |
-| Staging | Docker Compose di VPS | Konfigurasi mencerminkan produksi; tempat menguji migrasi |
-| Production | Docker Compose di VPS (atau setara) | Role terpisah; TLS via reverse proxy; `WEB_COOKIE_SECURE=true` |
-| Coolify | `docker-compose.coolify.yml` + Postgres/Redis terpisah | Lihat [§ Coolify](#coolify-dengan-postgresqlredis-terpisah) |
+| Coolify (deploy pemilik) | Satu aplikasi, buildpack Dockerfile, role `all`; Postgres/Redis resource terpisah | Lihat [§ Coolify](#coolify-buildpack-dockerfile-satu-aplikasi) |
+| Self-host | `docker-compose.yml` di VPS, tiga role terpisah | Alternatif untuk mereplikasi aplikasi; TLS via reverse proxy; `WEB_COOKIE_SECURE=true` |
 
 `docker-compose.yml` hanya mendefinisikan tiga service aplikasi —
 `reminder-scheduler` (host 3000), `reminder-worker` (host 3001), dan
@@ -15,9 +14,7 @@
 **PostgreSQL dan Redis tidak dijalankan compose ini.** File tersebut mengasumsikan
 DB/Redis eksternal yang terjangkau dari jaringan Docker `storage_internal`
 (pola repo `infrastructure`, kini diarsipkan di `04-archived/infrastructure` —
-jika stack storage itu masih berjalan, cukup pastikan network-nya ada). Untuk
-deployment mandiri dengan DB/Redis dikelola terpisah, pakai
-[`docker-compose.coolify.yml`](../docker-compose.coolify.yml).
+jika stack storage itu masih berjalan, cukup pastikan network-nya ada).
 
 URL produksi, branch deploy dan kontak operator spesifik: diisi operator — belum ditetapkan dalam konfigurasi repo.
 
@@ -116,62 +113,54 @@ docker compose exec reminder-web \
   node apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
 ```
 
-### Coolify dengan PostgreSQL/Redis terpisah
+### Coolify (buildpack Dockerfile, satu aplikasi)
 
-Gunakan [`docker-compose.coolify.yml`](../docker-compose.coolify.yml) bila
-Postgres dan Redis bukan service di `docker-compose.yml`, melainkan resource
-terpisah di Coolify (atau host lain) dalam project/jaringan Docker yang sama,
-sehingga hostname di connection string terjangkau dari container
-`reminder-scheduler`, `reminder-worker`, dan `reminder-web`.
+Deploy pemilik memakai **satu** aplikasi Coolify dengan buildpack Dockerfile
+dan role `all` (default `REMINDER_ROLE`): satu proses menjalankan dashboard,
+scheduler, dan Baileys. Untuk satu nomor WhatsApp, worker dan scheduler memang
+harus tunggal, jadi memecah role tidak menambah kapasitas. PostgreSQL dan Redis
+adalah resource Coolify terpisah dalam project yang sama.
 
 #### Resource di Coolify
 
 1. Dalam satu project, buat **PostgreSQL** dan **Redis** (resource bawaan Coolify).
-2. Buat resource **Docker Compose** → arahkan ke repo ini.
-3. Set **Compose file** ke `docker-compose.coolify.yml`.
+2. Buat aplikasi dari repo ini, branch `main`, **Build Pack: Dockerfile**,
+   port `3000`, replika 1. Domain publik diarahkan ke aplikasi ini.
+3. Tambahkan `GITHUB_TOKEN` (scope `read:packages`) sebagai **Build Variable**:
+   `Dockerfile` membacanya sebagai build arg karena Coolify tidak memasang
+   build secret.
 
 #### Environment
 
-- Isi **DATABASE_URL** dan **REDIS_URL** dengan connection string **internal**
-  dari dashboard Coolify (host biasanya nama service Postgres/Redis di jaringan
-  project, bukan `postgres`/`redis`).
+- **DATABASE_URL** dan **REDIS_URL**: connection string **internal** dari
+  dashboard Coolify.
+- `REMINDER_ROLE` tidak perlu diisi (default `all`).
+- `WEB_TRUST_PROXY=true` (di belakang proxy Coolify), `WEB_COOKIE_SECURE=true`.
+- `WORKER_HEALTH_URL=http://127.0.0.1:3000`: di role `all`, worker ada di proses
+  yang sama.
 - Variabel lain mengikuti `.env.example` (`PRIMARY_ADMIN`, `WEB_JWT_ACCESS_SECRET`,
-  `HEALTH_TOKEN`, `WEB_COOKIE_SECURE=true` di belakang HTTPS,
-  `BAILEYS_PRINT_QR_IN_TERMINAL=true`, dll.).
-- `docker-compose.coolify.yml` memetakan variabel penting secara eksplisit
-  dengan `${VAR}` sehingga nilai dari UI/secret Coolify ikut masuk container
-  tanpa bergantung `env_file: .env`.
-- Pastikan **ketiga** service aplikasi memakai URL yang sama ke satu Postgres
-  dan satu Redis.
+  `HEALTH_TOKEN`, dll.).
 
-#### Jaringan & urutan start
+#### Health, migrasi, dan admin web
 
-- Resource Compose harus terhubung ke jaringan yang sama dengan Postgres/Redis
-  (di Coolify biasanya otomatis dalam satu project).
-- Tidak ada `depends_on` ke DB: deploy dulu Postgres + Redis, lalu stack
-  aplikasi; `restart: unless-stopped` menutup race start awal.
-- `reminder-scheduler` dan `reminder-worker` hanya `expose` port `3000`
-  internal. Cukup `reminder-web` yang dipublish ke domain/ingress Coolify.
-
-#### Migrasi & admin web
+- Coolify memakai `HEALTHCHECK` di `Dockerfile` (`/readyz`: DB dan Redis).
+- Entrypoint menjalankan `prisma migrate deploy` sebelum aplikasi start.
+- Admin web pertama dari terminal container Coolify:
 
 ```bash
-docker compose -f docker-compose.coolify.yml exec reminder-scheduler bunx prisma migrate deploy
-docker compose -f docker-compose.coolify.yml exec reminder-web \
-  node apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
+bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
 ```
-
-Di Coolify, domain publik biasanya diarahkan hanya ke service `reminder-web`
-pada container port `3000`.
 
 #### Volume & backup
 
+- Tidak ada volume yang perlu dijaga. Sesi WhatsApp ada di Postgres
+  (`whatsapp_auth_state`), jadi ikut ter-backup bersama database.
 - Data Postgres/Redis dikelola Coolify — backup lewat fitur backup resource
-  Coolify.
-- Sesi WhatsApp ada di Postgres (`whatsapp_auth_state`) — ikut ter-backup
-  bersama database. Volume `baileys_auth` pada compose Coolify adalah warisan
-  lama dan tidak menyimpan state.
-- Data hari libur, setting, dan audit log juga di Postgres — cukup backup DB.
+  Coolify. Data hari libur, setting, dan audit log juga di Postgres.
+
+Memecah role menjadi beberapa aplikasi hanya perlu bila ada kebutuhan terbukti
+(mis. dashboard publik yang diskalakan terpisah). Contoh tiga role tersedia di
+`docker-compose.yml`.
 
 ### Reverse proxy nginx untuk role web
 
@@ -296,10 +285,10 @@ curl -H "Authorization: Bearer <HEALTH_TOKEN>" http://localhost:3000/health
 curl http://localhost:3000/metrics | grep scheduler
 ```
 
-`/readyz` worker mengembalikan 503 selama WhatsApp tersambung ulang — normal
-hingga ±30 detik setelah restart (`start_period` compose worker: 180 s untuk
-memberi waktu scan QR). Compose healthcheck memakai `node` memanggil `/readyz`
-dari dalam container.
+`/readyz` memeriksa DB dan Redis saja, bukan koneksi WhatsApp; status WhatsApp
+dilihat di dashboard atau log worker. `HEALTHCHECK` di `Dockerfile` memanggil
+`/readyz` dengan `bun -e` dari dalam container, dan dipakai Coolify maupun
+compose.
 
 Uji cepat tanpa worker (hanya web + DB + Redis, tanpa scan QR):
 
