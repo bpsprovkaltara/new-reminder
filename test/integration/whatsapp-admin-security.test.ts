@@ -1,6 +1,5 @@
-import { after, afterEach, before, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import { describeIntegration } from './support/real-deps';
 
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
@@ -41,8 +40,8 @@ async function seedUser(role: 'admin' | 'user', name = 'Security Test'): Promise
   return phone;
 }
 
-describeIntegration('WhatsApp admin: keamanan dan audit', () => {
-  before(async () => {
+describe('WhatsApp admin: keamanan dan audit', () => {
+  beforeAll(async () => {
     await getPrisma().$connect();
     waTest.setIsReady(true);
     waTest.setSendMessageOverride(async () => ({ key: { id: 'wa-test' } }));
@@ -57,7 +56,7 @@ describeIntegration('WhatsApp admin: keamanan dan audit', () => {
     }
   });
 
-  after(async () => {
+  afterAll(async () => {
     waTest.setSendMessageOverride(null);
     await closeRedis();
     await disconnectPrisma();

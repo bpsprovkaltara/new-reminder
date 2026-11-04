@@ -1,14 +1,19 @@
-import { after, before, mock, test } from 'node:test';
+import { test, beforeAll, afterAll, onTestFinished, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import dns from 'node:dns';
+import { lookup } from 'node:dns/promises';
+// The service imports `lookup` from node:dns/promises: spy on that module (real lookup unless a test overrides it).
+vi.mock('node:dns/promises', { spy: true });
 
 // Audit A3: the SSRF guard must run at REQUEST time too, not only inside the
 // webhook worker. A callbackUrl pointing at loopback/private/link-local/
 // metadata IPs must be rejected with `unsafe_callback_url` BEFORE the
 // notification row is persisted or enqueued.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+});
 // Deliberately NOT setting NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS (default false).
 
 import type { FastifyInstance } from 'fastify';
@@ -21,7 +26,7 @@ const WRITE_KEY_RAW = 'nrk_notifications_ssrf_write_key';
 
 let app: FastifyInstance;
 
-before(async () => {
+beforeAll(async () => {
   app = await buildWebApp();
   await app.ready();
 
@@ -53,7 +58,7 @@ before(async () => {
   };
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });
@@ -102,9 +107,9 @@ test('shape-invalid protocol still reports invalid_callback_url', async () => {
   assert.equal((JSON.parse(body) as { error: string }).error, 'invalid_callback_url');
 });
 
-test('DNS yang gagal sementara → 503 callback_dns_unavailable, notifikasi tidak disimpan', async (t) => {
-  t.after(() => mock.restoreAll());
-  mock.method(dns.promises, 'lookup', async () => {
+test('DNS yang gagal sementara → 503 callback_dns_unavailable, notifikasi tidak disimpan', async () => {
+  onTestFinished(() => vi.mocked(lookup).mockReset());
+  vi.mocked(lookup).mockImplementation(async () => {
     throw Object.assign(new Error('getaddrinfo EAI_AGAIN hooks.example.com'), { code: 'EAI_AGAIN' });
   });
   const { statusCode, body } = await postNotification('https://hooks.example.com/cb');

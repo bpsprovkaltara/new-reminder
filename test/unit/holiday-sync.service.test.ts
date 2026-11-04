@@ -1,10 +1,13 @@
-import { test } from 'node:test';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
-process.env.HOLIDAY_API_URL = 'http://test.local/api';
-process.env.HOLIDAY_API_TIMEOUT_MS = '500';
-process.env.HOLIDAY_API_RETRY_MAX = '3';
-process.env.HOLIDAY_API_RETRY_BASE_MS = '1';
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.HOLIDAY_API_URL = 'http://test.local/api';
+  process.env.HOLIDAY_API_TIMEOUT_MS = '500';
+  process.env.HOLIDAY_API_RETRY_MAX = '3';
+  process.env.HOLIDAY_API_RETRY_BASE_MS = '1';
+});
 
 import { fetchHolidaysForYear } from '../../src/services/holiday-sync.service';
 

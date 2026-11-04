@@ -1,4 +1,4 @@
-import { describe, test } from 'node:test';
+import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
 import { TEST_ADMIN_ACCOUNTS, TEST_PASSWORD, seedRefusalReason } from '../../prisma/test-accounts';
 

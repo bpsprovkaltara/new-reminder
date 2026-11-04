@@ -1,4 +1,4 @@
-import test from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { hasReadScope, hasWriteScope, parseScopes } from '../../src/web/auth-helpers';
 

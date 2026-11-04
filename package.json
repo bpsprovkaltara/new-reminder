@@ -20,10 +20,12 @@
     "start:web": "REMINDER_ROLE=web bun apps/api/dist/main.js",
     "lint": "bun run --cwd apps/api lint",
     "typecheck": "bun run --cwd apps/api lint && bun run --cwd apps/web typecheck",
-    "check": "bun run typecheck && bun run --cwd apps/web lint && bun run --cwd apps/web test && bun run test",
-    "test": "bun test/support/prepare-test-db.ts && node --import tsx --import ./test/support/bun-shim.ts --import ./test/support/test-env.ts --test --test-concurrency=1 test/*.test.js test/*.test.ts test/unit/*.test.ts test/integration/*.test.ts && bun test test/bun",
+    "check": "bun run typecheck && bun run --cwd apps/web lint && bun run test",
+    "test": "bun --bun vitest run && bun run --cwd apps/web test",
+    "test:unit": "bun --bun vitest run --project unit",
+    "test:integration": "bun --bun vitest run --project integration",
+    "test:coverage": "bun --bun vitest run --coverage && bun run --cwd apps/web test:coverage",
     "test:e2e": "playwright test",
-    "test:integration": "bun test/support/prepare-test-db.ts && node --import tsx --import ./test/support/bun-shim.ts --import ./test/support/test-env.ts --test --test-concurrency=1 test/integration/*.test.ts",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy",
     "postinstall": "prisma generate",
@@ -57,10 +59,10 @@
     "@types/node": "^22.15.19",
     "@types/qrcode": "^1.5.6",
     "@types/qrcode-terminal": "^0.12.2",
-    "argon2": "^0.44.0",
+    "@vitest/coverage-istanbul": "4.1.12",
     "concurrently": "^9.2.1",
-    "tsx": "^4.20.3",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "vitest": "4.1.12"
   },
   "workspaces": [
     "apps/*",
@@ -70,7 +72,6 @@
     "@prisma/client",
     "@prisma/engines",
     "@whiskeysockets/baileys",
-    "argon2",
     "esbuild",
     "lightningcss",
     "msgpackr-extract",
@@ -79,6 +80,7 @@
     "unrs-resolver"
   ],
   "patchedDependencies": {
-    "whatsapp-rust-bridge@0.5.4": "patches/whatsapp-rust-bridge@0.5.4.patch"
+    "whatsapp-rust-bridge@0.5.4": "patches/whatsapp-rust-bridge@0.5.4.patch",
+    "light-my-request@6.8.0": "patches/light-my-request@6.8.0.patch"
   }
 }

@@ -1,6 +1,6 @@
-import { after, afterEach, before, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, afterEach, onTestFinished } from 'vitest';
 import assert from 'node:assert/strict';
-import { describeIntegration, uniquePhone } from './support/real-deps';
+import { uniquePhone } from './support/real-deps';
 
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import * as userRepo from '../../src/repositories/user.repository';
@@ -45,8 +45,8 @@ async function observe(phone: string) {
   return { deliveries, claim, state, job };
 }
 
-describeIntegration('ReminderDelivery lifecycle: Follow-up dispatch', () => {
-  before(async () => {
+describe('ReminderDelivery lifecycle: Follow-up dispatch', () => {
+  beforeAll(async () => {
     await getPrisma().$connect();
   });
 
@@ -60,7 +60,7 @@ describeIntegration('ReminderDelivery lifecycle: Follow-up dispatch', () => {
     }
   });
 
-  after(async () => {
+  afterAll(async () => {
     await closeReminderQueue();
     await closeRedis();
     await disconnectPrisma();
@@ -82,14 +82,14 @@ describeIntegration('ReminderDelivery lifecycle: Follow-up dispatch', () => {
     assert.equal(job.data.deliveryId, deliveries[0]!.id);
   });
 
-  test('enqueue gagal membatalkan claim dan row, lalu tick berikutnya berhasil', { timeout: 15_000 }, async (t) => {
+  test('enqueue gagal membatalkan claim dan row, lalu tick berikutnya berhasil', { timeout: 15_000 }, async () => {
     const phone = await seedDueFollowup();
 
     // Cut the queue's real Redis connection (no Prisma mock): queue.add rejects with
     // "Connection is closed". Queue.close() is not enough, BullMQ keeps passed-in clients.
     const client = await getReminderQueue().client;
     // disconnect() emits 'end', which drops the client from closeRedis() tracking: quit it here.
-    t.after(async () => {
+    onTestFinished(async () => {
       await getReminderQueue().remove(keyFor(phone));
       await closeReminderQueue();
       await client.quit();

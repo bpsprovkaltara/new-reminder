@@ -1,7 +1,7 @@
-import { describe, test } from 'node:test';
+import { describe, test } from 'vitest';
 import assert from 'node:assert/strict';
-import { userHasWorkingDay } from '../src/services/reminder-eligibility.service';
-import type { UserRow } from '../src/db/types';
+import { userHasWorkingDay } from '../../src/services/reminder-eligibility.service';
+import type { UserRow } from '../../src/db/types';
 
 describe('reminder-eligibility.service', () => {
   test('userHasWorkingDay parses hari_kerja json', () => {

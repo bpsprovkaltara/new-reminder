@@ -1,22 +1,14 @@
-const { describe, before, after, test } = require('node:test');
-const assert = require('node:assert/strict');
+import { describe, test, beforeAll, afterAll } from 'vitest';
+import assert from 'node:assert/strict';
+// DATABASE_URL points at this worktree's run DB (test/support/test-env.ts, integration setupFiles).
+import * as db from '../../src/db/database';
 
-/** Runs when DATABASE_URL_TEST is set (derived from TEST_DATABASE_URL; see docs/testing.md). */
-const dbUrl = process.env.DATABASE_URL_TEST?.trim();
-if (dbUrl) {
-  // A .env DATABASE_URL must never win over the test database.
-  process.env.DATABASE_URL = dbUrl;
-}
-
-const runDb = Boolean(dbUrl);
-const db = runDb ? require('../src/db/database.ts') : null;
-
-(runDb ? describe : describe.skip)('database-reminder (integration)', () => {
-  before(async () => {
+describe('database-reminder (integration)', () => {
+  beforeAll(async () => {
     await db.connect();
   });
 
-  after(async () => {
+  afterAll(async () => {
     await db.close();
   });
 

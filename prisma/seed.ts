@@ -5,6 +5,7 @@
  */
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
+import { bunPasswordHasher } from '../apps/api/src/domain/adapters/auth/bun-password-hasher';
 import { TEST_ADMIN_ACCOUNTS, TEST_PASSWORD, seedRefusalReason } from './test-accounts';
 
 const refusal = seedRefusalReason(process.env);
@@ -12,7 +13,7 @@ if (refusal) throw new Error(`Seed akun uji ditolak: ${refusal}`);
 
 const prisma = new PrismaClient();
 try {
-  const passwordHash = await Bun.password.hash(TEST_PASSWORD, { algorithm: 'argon2id' });
+  const passwordHash = await bunPasswordHasher.hash(TEST_PASSWORD);
   for (const { email } of TEST_ADMIN_ACCOUNTS) {
     await prisma.adminUser.upsert({ where: { email }, update: { passwordHash }, create: { email, passwordHash } });
   }

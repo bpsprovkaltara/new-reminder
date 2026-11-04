@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { test, beforeAll, afterAll, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Closure test for the new /api/v1/audit-logs response schema (DoD #4 gap):
@@ -12,9 +12,12 @@ import assert from 'node:assert/strict';
 //
 // The /audit-logs route is admin-only (it rejects API keys with 403), so this test
 // signs an admin access token with the same secret the auth hook verifies against.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+});
 
 import type { FastifyInstance } from 'fastify';
 import { buildWebApp } from '../../src/web/server';
@@ -25,7 +28,7 @@ import { signAccess, COOKIE_ACCESS } from '../../src/web/auth';
 let app: FastifyInstance;
 let adminCookie: string;
 
-before(async () => {
+beforeAll(async () => {
   app = await buildWebApp();
   await app.ready();
 
@@ -58,7 +61,7 @@ before(async () => {
   adminCookie = signAccess('audit-admin-1', 'audit@example.test');
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });

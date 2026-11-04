@@ -1,4 +1,4 @@
-import { after, before, describe, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // These tests only exercise the auth/scope *guard* layer: every case below is
@@ -6,9 +6,12 @@ import assert from 'node:assert/strict';
 // runs — so no real Postgres/Redis I/O happens for the actual assertions.
 // buildWebApp()/assertWebSecrets() still read these env vars at boot time,
 // so they need *some* well-formed value even though nothing connects.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+});
 
 import type { FastifyInstance } from 'fastify';
 import { buildWebApp } from '../../src/web/server';
@@ -98,12 +101,12 @@ const PUBLIC_ENDPOINTS: Array<{ method: HttpMethod; path: string; payload?: unkn
 
 let app: FastifyInstance;
 
-before(async () => {
+beforeAll(async () => {
   app = await buildWebApp();
   await app.ready();
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });
@@ -141,7 +144,7 @@ describe('public /api/v1/auth/* routes are reachable without auth', () => {
 describe('write endpoints reject a read-scope API key (403)', () => {
   const READ_KEY_RAW = 'nrk_readonly_test_key_0000000000000000';
 
-  before(() => {
+  beforeAll(() => {
     // Guard-only test: stub the one Prisma call requireAuth() makes to
     // resolve an API key, so this never touches a real database.
     const prisma = getPrisma() as unknown as {

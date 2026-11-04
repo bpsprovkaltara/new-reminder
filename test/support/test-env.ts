@@ -1,7 +1,7 @@
-// Preload `node --test` (lewat --import, berlaku di setiap proses test):
-// arahkan DB dan Redis ke milik worktree ini sebelum modul aplikasi membaca
-// env (env.ts membaca saat import; dotenv tidak menimpa nilai yang sudah ada).
-// DB run disiapkan prepare-test-db.ts.
+// setupFiles project Vitest `integration` (jalan di setiap worker sebelum file
+// test): arahkan DB dan Redis ke milik worktree ini sebelum modul aplikasi
+// membaca env (env.ts membaca saat import; dotenv tidak menimpa nilai yang
+// sudah ada). DB run disiapkan test/support/global-setup.ts.
 import {
   assertTestDatabaseUrl,
   databaseUrl,
@@ -28,3 +28,5 @@ if (process.env.DATABASE_URL_TEST) process.env.DATABASE_URL = process.env.DATABA
 process.env.REDIS_URL_TEST = testRedisUrl(process.env.REDIS_URL_TEST?.trim() || process.env.TEST_REDIS_URL?.trim() || undefined);
 process.env.REDIS_URL = process.env.REDIS_URL_TEST;
 process.env.REDIS_KEY_PREFIX = redisKeyPrefix(slug);
+// Placeholder khusus test: validasi env.ts butuh secret 32+ karakter saat import.
+process.env.WEB_JWT_ACCESS_SECRET ??= 'integration-only-test-secret-not-for-production';

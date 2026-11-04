@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
 
 // The route label must be the route template: raw URLs carry phone numbers and are unbounded.
@@ -9,7 +9,7 @@ let app: FastifyInstance;
 let closeRedis: () => Promise<void>;
 let metricsText: () => Promise<string>;
 
-before(async () => {
+beforeAll(async () => {
   process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
   process.env.REDIS_URL ??= 'redis://localhost:6379';
   process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
@@ -27,7 +27,7 @@ before(async () => {
   await app.ready();
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });

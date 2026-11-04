@@ -1,4 +1,4 @@
-import { after, before, test } from 'node:test';
+import { test, beforeAll, afterAll, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Phase 3 contract test (per spec §5): verifies GET /api/v1/notifications and
@@ -7,9 +7,12 @@ import assert from 'node:assert/strict';
 // stripped at the wire boundary. Unlike deliveries, `mapNotificationOut`
 // already picks fields manually so the mapper is the primary guard; the
 // response schema's `additionalProperties: false` provides the secondary strip.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+});
 
 import type { FastifyInstance } from 'fastify';
 import { buildWebApp } from '../../src/web/server';
@@ -21,7 +24,7 @@ const READ_KEY_RAW = 'nrk_notifications_contract_read_zzzz';
 
 let app: FastifyInstance;
 
-before(async () => {
+beforeAll(async () => {
   app = await buildWebApp();
   await app.ready();
 
@@ -69,7 +72,7 @@ before(async () => {
   });
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });

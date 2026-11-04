@@ -1,15 +1,14 @@
-import { test } from 'node:test';
+import { describe, test, onTestFinished } from 'vitest';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { describeIntegration } from './support/real-deps';
 
 import { closeRedis, duplicateRedis } from '../../src/infra/redis';
 
-describeIntegration('Redis duplicate connections', () => {
-  test('koneksi yang reconnect setelah putus sesaat tetap ditutup oleh closeRedis', { timeout: 10_000 }, async (t) => {
+describe('Redis duplicate connections', () => {
+  test('koneksi yang reconnect setelah putus sesaat tetap ditutup oleh closeRedis', { timeout: 10_000 }, async () => {
     const conn = duplicateRedis();
     // A leaked socket would keep the test process alive; drop it so a failure ends cleanly.
-    t.after(() => conn.disconnect());
+    onTestFinished(() => conn.disconnect());
     await conn.ping();
 
     // Transient drop: ioredis emits 'close' and then reconnects on its own.

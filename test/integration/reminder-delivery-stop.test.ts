@@ -1,6 +1,6 @@
-import { after, afterEach, before, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import { describeIntegration, uniquePhone } from './support/real-deps';
+import { uniquePhone } from './support/real-deps';
 
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import * as userRepo from '../../src/repositories/user.repository';
@@ -50,8 +50,8 @@ function assertStopped(observed: Awaited<ReturnType<typeof tickAndObserve>>): vo
   assert.equal(observed.job, undefined, 'tidak boleh ada job Follow-up');
 }
 
-describeIntegration('ReminderDelivery lifecycle: penghentian Follow-up', () => {
-  before(async () => {
+describe('ReminderDelivery lifecycle: penghentian Follow-up', () => {
+  beforeAll(async () => {
     await getPrisma().$connect();
   });
 
@@ -67,7 +67,7 @@ describeIntegration('ReminderDelivery lifecycle: penghentian Follow-up', () => {
     }
   });
 
-  after(async () => {
+  afterAll(async () => {
     await closeReminderQueue();
     await closeRedis();
     await disconnectPrisma();

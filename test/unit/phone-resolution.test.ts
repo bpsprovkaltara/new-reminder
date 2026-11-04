@@ -1,11 +1,14 @@
-import { test } from 'node:test';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Characterization tests for the inbound phone resolution extracted from
 // message.controller.ts (audit C1). Behavior must remain identical.
-process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL ??= 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL ??= 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
+});
 
 import { isLikelyPhone, normalizePhone, resolvePhone } from '../../src/services/phone-resolution.service';
 

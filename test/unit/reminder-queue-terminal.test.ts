@@ -1,22 +1,24 @@
-import { test } from 'node:test';
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 // Audit B5: retry exhaustion past the SLA window must end EXPIRED (never sent
 // late), while retries exhausted inside the window stay FAILED.
-process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
-process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
-process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.DATABASE_URL = process.env.DATABASE_URL ?? 'postgresql://test:test@localhost:5432/test';
+  process.env.REDIS_URL = process.env.REDIS_URL ?? 'redis://localhost:6379';
+  process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
+});
 
 import { getPrisma } from '../../src/infra/prisma';
+// Static import: the module graph (BullMQ, Prisma) loads at collection time, not inside the 5 s test timeout.
+import { markDeliveryTerminalOnRetryExhaustion as terminalHelper } from '../../src/queues/reminder-queue';
 
 type UpdateManyArgs = { where: { id: string; status: string }; data: Record<string, unknown> };
 
 async function loadHelper() {
-  const mod = await import('../../src/queues/reminder-queue');
-  return mod.markDeliveryTerminalOnRetryExhaustion;
+  return terminalHelper;
 }
-
-type UpdateManyArgs = { where: { id: string; status: string }; data: Record<string, unknown> };
 
 function mockUpdateMany(): { calls: UpdateManyArgs[] } {
   const prisma = getPrisma() as unknown as Record<string, any>;

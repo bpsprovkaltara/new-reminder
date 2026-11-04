@@ -1,10 +1,13 @@
-import { after, afterEach, before, test } from 'node:test';
+import { describe, test, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { describeIntegration, uniquePhone } from './support/real-deps';
+import { uniquePhone } from './support/real-deps';
 
-process.env.THROTTLE_MIN_MS = '0';
-process.env.THROTTLE_JITTER_MS = '0';
-process.env.OUTBOUND_MIN_DELAY_MS = '0';
+// vi.hoisted: env.ts reads process.env at import time, and imports are hoisted.
+vi.hoisted(() => {
+  process.env.THROTTLE_MIN_MS = '0';
+  process.env.THROTTLE_JITTER_MS = '0';
+  process.env.OUTBOUND_MIN_DELAY_MS = '0';
+});
 
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import * as userRepo from '../../src/repositories/user.repository';
@@ -51,8 +54,8 @@ async function seedQueued(): Promise<{ phone: string; deliveryId: string }> {
   return { phone, deliveryId: id };
 }
 
-describeIntegration('ReminderDelivery lifecycle: hasil pengiriman', () => {
-  before(async () => {
+describe('ReminderDelivery lifecycle: hasil pengiriman', () => {
+  beforeAll(async () => {
     await getPrisma().$connect();
     waTest.setIsReady(true);
     // Stubbed transport: count sends, never reach WhatsApp.
@@ -73,7 +76,7 @@ describeIntegration('ReminderDelivery lifecycle: hasil pengiriman', () => {
     }
   });
 
-  after(async () => {
+  afterAll(async () => {
     waTest.setSendMessageOverride(null);
     await closeReminderQueue();
     await closeRedis();

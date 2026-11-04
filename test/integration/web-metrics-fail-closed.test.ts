@@ -1,4 +1,4 @@
-import { after, before, describe, test } from 'node:test';
+import { describe, test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
 
 // /metrics is fail-closed: when HEALTH_TOKEN is unset (misconfigured operator),
@@ -9,13 +9,13 @@ import assert from 'node:assert/strict';
 //
 // The env vars MUST be assigned before src/config/env.ts is evaluated. Static `import`
 // declarations are hoisted and run before any top-level statement, so the modules are
-// pulled in with dynamic import() inside before() instead.
+// pulled in with dynamic import() inside beforeAll() instead.
 import type { FastifyInstance } from 'fastify';
 
 let app: FastifyInstance;
 let closeRedis: () => Promise<void>;
 
-before(async () => {
+beforeAll(async () => {
   process.env.DATABASE_URL ??= 'postgresql://test:test@localhost:5432/test';
   process.env.REDIS_URL ??= 'redis://localhost:6379';
   process.env.WEB_JWT_ACCESS_SECRET ??= 'x'.repeat(32);
@@ -31,7 +31,7 @@ before(async () => {
   await app.ready();
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   await closeRedis();
 });

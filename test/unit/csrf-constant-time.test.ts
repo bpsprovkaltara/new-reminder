@@ -1,4 +1,4 @@
-import { test } from 'node:test';
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import type { FastifyReply } from 'fastify';
 import { requireCsrfForAdmin, type WebRequest } from '../../src/web/auth';

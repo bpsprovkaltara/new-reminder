@@ -1,21 +1,15 @@
-import { describe, before, after, test } from 'node:test';
+import { describe, test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import * as userRepo from '../../src/repositories/user.repository';
 
-const dbUrl = process.env.DATABASE_URL_TEST?.trim();
-const run = Boolean(dbUrl);
-
-if (run && dbUrl) {
-  process.env.DATABASE_URL = dbUrl;
-}
-
-(run ? describe : describe.skip)('UserRepository integration', () => {
-  before(async () => {
+// DATABASE_URL points at this worktree's run DB (test/support/test-env.ts, integration setupFiles).
+describe('UserRepository integration', () => {
+  beforeAll(async () => {
     await getPrisma().$connect();
   });
 
-  after(async () => {
+  afterAll(async () => {
     await disconnectPrisma();
   });
 

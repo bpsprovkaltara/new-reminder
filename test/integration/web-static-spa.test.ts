@@ -1,4 +1,4 @@
-import { after, before, describe, test } from 'node:test';
+import { describe, test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -17,14 +17,14 @@ import type { FastifyInstance } from 'fastify';
 // same file, so setting `process.env.WEB_DASHBOARD_STATIC_DIR` above a static
 // `import { buildWebApp } from '../../src/web/server'` would NOT reliably run
 // before env.ts's own module evaluation. Set env vars first, then load the
-// module graph with `await import()` inside `before()`.
+// module graph with `await import()` inside `beforeAll()`.
 
 const SHELL_MARKER = 'web-static-spa-test-shell-marker';
 
 let app: FastifyInstance;
 let staticDir: string;
 
-before(async () => {
+beforeAll(async () => {
   staticDir = fs.mkdtempSync(path.join(os.tmpdir(), 'web-static-spa-'));
   fs.writeFileSync(
     path.join(staticDir, '_shell.html'),
@@ -41,7 +41,7 @@ before(async () => {
   await app.ready();
 });
 
-after(async () => {
+afterAll(async () => {
   await app.close();
   const { closeRedis } = await import('../../src/infra/redis');
   await closeRedis();

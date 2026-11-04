@@ -2,9 +2,37 @@
 
 Standar workspace ada di `TESTING.md` (§2–§5). Dokumen ini mencatat penerapannya di new-reminder.
 
-## Database dan Redis uji
+## Lane dan perintah
 
-`bun run test` dan `bun run test:integration` lebih dulu menjalankan `test/support/prepare-test-db.ts`, lalu `node --test` dengan preload `test/support/test-env.ts`.
+Suite API memakai Vitest 4 di Bun (`bun --bun`, ADR 0001 workspace) dengan satu config di root, `vitest.config.ts`, dan dua project. Web punya config sendiri (`apps/web/vitest.config.ts`, jsdom).
+
+| Script | Isi |
+|---|---|
+| `bun run test:unit` | Project `unit`: `test/unit/**`. Tanpa DB dan Redis |
+| `bun run test:integration` | Project `integration`: `test/integration/**`, DB dan Redis uji worktree |
+| `bun run test` | Kedua project API, lalu `test` web |
+| `bun run test:coverage` | Kedua project API dengan coverage istanbul, lalu `test:coverage` web |
+
+Satu file: `bun --bun vitest run --project unit test/unit/<file>.test.ts`.
+
+- **Unit.** setupFiles `test/support/unit-env.ts` mengarahkan `DATABASE_URL` dan `REDIS_URL` ke port tertutup, sehingga test DB/Redis yang salah taruh di `unit` gagal, bukan hijau. File berjalan paralel.
+- **Integration.** globalSetup `test/support/global-setup.ts` menyiapkan DB sekali per run dan gagal tanpa `TEST_DATABASE_URL` (tidak di-skip). setupFiles `test/support/test-env.ts` mengisi env DB dan Redis di setiap worker. `fileParallelism: false`, karena semua file berbagi satu DB run dan satu prefix Redis (setara `--test-concurrency=1` lama). Timeout test dan hook 30 s, karena node:test dulu tanpa batas waktu.
+- **Env sebelum import.** Import ESM di-hoist; nilai env khusus satu file ditulis di `vi.hoisted(...)` agar terbaca `env.ts` saat import.
+- **Port runtime.** `Bun.password` hanya ada di `apps/api/src/domain/adapters/auth/bun-password-hasher.ts` (port: `adapters/auth/port.ts`). Route auth, `web:bootstrap-admin`, dan seed memakai adapter itu. `test/unit/bun-password-hasher.test.ts` menguji adapter asli di Bun, termasuk hash argon2id lama.
+- **Patch `light-my-request`.** Di Bun, `Response` milik `inject()` tidak pernah menyetel `writableEnded`, sehingga Fastify menjalankan handler route setelah hook async sudah membalas (mis. 401 dari guard). HTTP sungguhan di Bun tidak terdampak. `patches/light-my-request@6.8.0.patch` memperbaikinya; `test/unit/inject-guard-harness.test.ts` gagal bila patch tidak lagi terpasang.
+
+## Coverage
+
+Istanbul (`@vitest/coverage-v8` butuh `node:inspector`, yang tidak ada di Bun). `include` mencakup `apps/api/src/**` dan `packages/shared/src/**`; file khusus tipe dan barrel re-export tidak punya statement sehingga tidak muncul di laporan. Threshold global = floor baseline, hanya boleh naik, target 80.
+
+| Metrik | Baseline | Threshold | Diukur | Tindak lanjut |
+|---|---|---|---|---|
+| lines | 39.29% | 39 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
+| functions | 44.24% | 44 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
+| branches | 34.62% | 34 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
+| statements | 38.86% | 38 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
+
+## Database dan Redis uji
 
 | Sumber daya | Nama |
 |---|---|
@@ -18,7 +46,7 @@ Standar workspace ada di `TESTING.md` (§2–§5). Dokumen ini mencatat penerapa
 - Templat dibangun ulang dengan `prisma migrate deploy` hanya bila hash `prisma/migrations` berubah (disimpan sebagai komentar DB). DB run dibuat ulang setiap run dengan `CREATE DATABASE ... TEMPLATE`.
 - `TEST_DATABASE_URL` menunjuk server lokal saja, tanpa nama DB dan tanpa `?host=`. Preload mengisi `DATABASE_URL_TEST` dan menimpa `DATABASE_URL`, sehingga `DATABASE_URL` dev dari `.env` tidak pernah dipakai test. `DATABASE_URL_TEST` yang diisi tangan tetap wajib lokal dan berakhiran `_test`.
 - Redis uji wajib lokal; DB 0 (dev) ditolak. Preload selalu mengisi `REDIS_URL` dan `REDIS_KEY_PREFIX`, juga untuk test yang hanya memasang placeholder.
-- Tanpa `TEST_DATABASE_URL`, suite integrasi di-skip; unit test tetap jalan.
+- Tanpa `TEST_DATABASE_URL`, project `integration` gagal di globalSetup; `test:unit` tetap jalan tanpa service.
 - `FLUSHALL`/`FLUSHDB` dilarang. Bersihkan hanya key dengan prefix sendiri.
 
 `REDIS_KEY_PREFIX` juga dipakai aplikasi: semua key Redis biasa dan opsi `prefix` BullMQ (`${REDIS_KEY_PREFIX}bull`). Default kosong, jadi keyspace produksi tetap `bull:` dan `reminder:`.
@@ -28,7 +56,7 @@ cp .env.test.example .env.test   # isi USER
 bun run test
 ```
 
-Helper hanya membaca variabel `TEST_*` dari `.env.test`. Worktree tanpa `.env.test` memakai milik checkout utama. Suite web juga butuh `WEB_JWT_ACCESS_SECRET` (CI mengisinya; lokal dari `.env`). CI memakai `postgres:16`, `redis:7`, dan `TEST_DATABASE_URL` tanpa nama DB, sehingga run CI memakai `new_reminder_main_test` dan prefix `main:`.
+Helper hanya membaca variabel `TEST_*` dari `.env.test`. Worktree tanpa `.env.test` memakai milik checkout utama. `WEB_JWT_ACCESS_SECRET` diisi placeholder khusus test oleh setupFiles bila kosong (CI tetap mengisinya). CI memakai `postgres:16`, `redis:7`, dan `TEST_DATABASE_URL` tanpa nama DB, sehingga run CI memakai `new_reminder_main_test` dan prefix `main:`.
 
 ## Akun uji
 
@@ -48,7 +76,7 @@ bun run test:e2e
 E2E_SKIP_BUILD=1 bun run test:e2e   # pakai apps/web/.output yang sudah ada
 ```
 
-`playwright.config.ts` menjalankan API role `web` (yang juga menyajikan SPA) di port bebas (`reuseExistingServer: false`) dan menunggu `/readyz`. Sebelum start, `e2e/setup-db.ts` membuat ulang `new_reminder_<slug>_e2e_test` dari templat worktree dan menjalankan `prisma/seed.ts`. Lalu `bun run build:web`, kecuali `E2E_SKIP_BUILD=1`. Redis memakai `TEST_REDIS_URL` dengan prefix `<slug>_e2e:`, terpisah dari suite `node --test`. `WEB_JWT_ACCESS_SECRET` acak per run; `WEB_COOKIE_SECURE=false` karena server lokal memakai HTTP.
+`playwright.config.ts` menjalankan API role `web` (yang juga menyajikan SPA) di port bebas (`reuseExistingServer: false`) dan menunggu `/readyz`. Sebelum start, `e2e/setup-db.ts` membuat ulang `new_reminder_<slug>_e2e_test` dari templat worktree dan menjalankan `prisma/seed.ts`. Lalu `bun run build:web`, kecuali `E2E_SKIP_BUILD=1`. Redis memakai `TEST_REDIS_URL` dengan prefix `<slug>_e2e:`, terpisah dari suite Vitest. `WEB_JWT_ACCESS_SECRET` acak per run; `WEB_COOKIE_SECURE=false` karena server lokal memakai HTTP.
 
 - `e2e/auth.setup.ts` login lewat UI sekali per akun uji dan menyimpan `storageState` di `e2e/.auth/` (gitignored).
 - `e2e/role-matrix.spec.ts`: `admin@test.local` membuka `/` (Ringkasan) dan `/users`. Dashboard hanya punya satu peran, jadi "halaman peran lain" diwakili pengunjung tanpa sesi: `/users` dikembalikan ke `/login?redirect=/users`. Sandi salah ditolak.
