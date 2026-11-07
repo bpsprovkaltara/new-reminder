@@ -1,34 +1,37 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { FilterBar } from '@/components/ui/filter-bar'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import {
-  DataStatePanel,
-  FilterBar,
-  PageHeader,
-  Button,
-  Card,
-  CardContent,
-  ConfirmDialog,
   Dialog,
   DialogContent,
   DialogHeader,
   DialogTitle,
-  Input,
-  Label,
+} from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+} from '@/components/ui/select'
+import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-  StatusBadge,
-  Textarea,
-  useToast,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/sheet'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { Textarea } from '@/components/ui/textarea'
+import { useToast } from '@/hooks/use-toast'
 import { Plus, Upload } from 'lucide-react'
 import { parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'

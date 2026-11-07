@@ -1,15 +1,15 @@
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
+import { EmptyState } from '@/components/patterns/empty-state'
+import { Skeleton } from '@/components/ui/skeleton'
 import {
-  EmptyState,
-  Skeleton,
   Table,
   TableBody,
   TableCell,
   TableHead,
   TableHeader,
   TableRow,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/table'
 
 export type DataTableColumn<T> = {
   key: string

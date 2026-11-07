@@ -1,23 +1,22 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
-  DataStatePanel,
-  PageHeader,
-  Button,
-  Card,
-  CardContent,
-  ConfirmDialog,
-  Input,
-  Label,
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-  TablePagination,
-  useToast,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/sheet'
+import { TablePagination } from '@/components/ui/table-pagination'
+import { useToast } from '@/hooks/use-toast'
 import { Plus } from 'lucide-react'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'

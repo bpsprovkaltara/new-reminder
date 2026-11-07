@@ -1,4 +1,4 @@
-/** StatusBadge variants supported by @bpsprovkaltara/design-system. */
+/** StatusBadge variants supported by the BPS design system (registry copy). */
 export type StatusTone =
   | 'default'
   | 'secondary'

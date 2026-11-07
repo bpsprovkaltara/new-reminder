@@ -1,6 +1,7 @@
 import { HeadContent, Scripts, createRootRouteWithContext, useRouter } from '@tanstack/react-router'
 import { QueryClientProvider } from '@tanstack/react-query'
-import { Toaster, TooltipProvider } from '@bpsprovkaltara/design-system'
+import { Toaster } from '@/components/ui/toaster'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import appCss from '../styles.css?url'
 import type { RouterContext } from '../lib/router-context'
 

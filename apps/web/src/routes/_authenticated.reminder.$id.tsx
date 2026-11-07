@@ -1,32 +1,26 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { FormSection } from '@/components/ui/form-section'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
+import { EmptyState } from '@/components/patterns/empty-state'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
-  FormSection,
-  PageHeader,
-  Button,
-  Card,
-  CardContent,
-  ConfirmDialog,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  Input,
-  Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
-  StatusBadge,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-  Textarea,
-  useToast,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
+import { useToast } from '@/hooks/use-toast'
 import { ChevronLeft } from 'lucide-react'
 import { parseDaysJson, previewTemplate } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'

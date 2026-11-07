@@ -1,23 +1,22 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
+import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { FilterBar } from '@/components/ui/filter-bar'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
-  DataStatePanel,
-  FilterBar,
-  PageHeader,
-  Button,
-  Card,
-  CardContent,
-  Input,
-  Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Separator,
-  StatusBadge,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import { StatusBadge } from '@/components/ui/status-badge'
 import { DashboardDatePicker } from '../components/DashboardDatePicker'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
