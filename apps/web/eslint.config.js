@@ -17,4 +17,13 @@ export default [
   {
     ignores: ['eslint.config.js', 'prettier.config.js'],
   },
+  {
+    // Salinan registry DS (ADR 0003 repo DS): di-lint & dites di repo DS, jangan diedit di sini.
+    ignores: [
+      'src/components/ui/**',
+      'src/components/patterns/**',
+      'src/hooks/use-toast.ts',
+      'src/lib/utils.ts',
+    ],
+  },
 ]
