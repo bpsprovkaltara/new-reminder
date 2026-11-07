@@ -20,4 +20,4 @@ Dari root: `bun run --cwd apps/web <script>` untuk `typecheck`, `lint`, `test`, 
 
 ## Rujukan
 
-[README root](../../README.md), [PRODUCT](../../PRODUCT.md), [DESIGN](../../DESIGN.md), [API](../../docs/api.md), dan [AGENTS](../../AGENTS.md). Primitif UI berasal dari @bpsprovkaltara/design-system.
+[README root](../../README.md), [PRODUCT](../../PRODUCT.md), [DESIGN](../../DESIGN.md), [API](../../docs/api.md), dan [AGENTS](../../AGENTS.md). Primitif UI adalah salinan shadcn registry design system BPS (`components.json`, `src/components/ui/`); jangan diedit di sini.

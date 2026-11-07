@@ -6,7 +6,7 @@ import {
   BreadcrumbList,
   BreadcrumbPage,
   BreadcrumbSeparator,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/breadcrumb'
 import { AppLink } from '../lib/dashboard-link'
 
 type RouteStaticData = {

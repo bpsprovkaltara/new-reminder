@@ -1,4 +1,4 @@
-import { Button } from '@bpsprovkaltara/design-system'
+import { Button } from '@/components/ui/button'
 
 type CursorProps = {
   mode: 'cursor'

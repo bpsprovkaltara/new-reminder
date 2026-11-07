@@ -15,7 +15,7 @@ Panduan ini berlaku untuk semua agent yang bekerja di repositori ini. Kerjakan p
 
 ## Perintah
 
-Jalankan dari root repositori: `bun install`. GOTCHA token GitHub Packages: paket privat `@bpsprovkaltara` diambil dari GitHub Packages. Token (scope `read:packages`) tidak ditulis ke `.npmrc` repo; ikuti komentar di `.npmrc`. CI menambah `//npm.pkg.github.com/:_authToken` ke `.npmrc` hanya di runner, dan Docker memakai build secret `github_token`. Dengan `gh` CLI: `gh auth refresh -h github.com -s read:packages`. Gotcha install lain ada di `bunfig.toml` (`linker = "hoisted"`) dan `package.json` (`trustedDependencies`, `patchedDependencies`) — baca sebelum mengubah dependency.
+Jalankan dari root repositori: `bun install`. Install tidak butuh token. Komponen design system BPS adalah salinan shadcn registry (`@bps`, `https://design.kaltarastats.id/r`, ADR 0003 repo design system) di `apps/web/src/components/ui/`, `apps/web/src/components/patterns/`, `apps/web/src/hooks/use-toast.ts`, `apps/web/src/lib/utils.ts`, dan `apps/web/src/styles/bps-tokens.css`. Jangan edit salinan itu di sini: perbaiki di repo design system, lalu tarik ulang dengan `cd apps/web && bunx shadcn@4.22.1 add @bps/<item> --overwrite` dan tinjau diff `src/styles.css`. Salinan dikecualikan dari ESLint dan Prettier. Gotcha install lain ada di `bunfig.toml` (`linker = "hoisted"`) dan `package.json` (`trustedDependencies`, `patchedDependencies`) — baca sebelum mengubah dependency.
 
 ```bash
 bun install

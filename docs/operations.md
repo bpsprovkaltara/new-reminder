@@ -40,7 +40,7 @@ Template utama .env.example dan config authoritative apps/api/src/domain/config/
 
 ## Build dan image
 
-Dockerfile membangun API dan SPA dengan frozen lock. Dependency GitHub Packages memakai BuildKit secret github_token; token tidak menjadi ARG/image layer. Runtime membawa build API dan apps/web/.output/public; entrypoint melakukan Prisma migration/client setup sesuai source.
+Dockerfile membangun API dan SPA dengan frozen lock. Install tidak butuh token: komponen design system ada di repo sebagai salinan registry. Runtime membawa build API dan apps/web/.output/public; entrypoint melakukan Prisma migration/client setup sesuai source.
 
 Compose hanya scheduler, worker dan web. PostgreSQL/Redis diprovisikan terpisah, bukan service postgres/redis pada file ini.
 
@@ -126,9 +126,6 @@ adalah resource Coolify terpisah dalam project yang sama.
 1. Dalam satu project, buat **PostgreSQL** dan **Redis** (resource bawaan Coolify).
 2. Buat aplikasi dari repo ini, branch `main`, **Build Pack: Dockerfile**,
    port `3000`, replika 1. Domain publik diarahkan ke aplikasi ini.
-3. Tambahkan `GITHUB_TOKEN` (scope `read:packages`) sebagai **Build Variable**:
-   `Dockerfile` membacanya sebagai build arg karena Coolify tidak memasang
-   build secret.
 
 #### Environment
 

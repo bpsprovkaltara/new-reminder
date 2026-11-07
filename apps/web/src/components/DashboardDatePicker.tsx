@@ -1,4 +1,7 @@
-import { DatePicker, Button, Label, cn } from '@bpsprovkaltara/design-system'
+import { DatePicker } from '@/components/ui/date-picker'
+import { Button } from '@/components/ui/button'
+import { Label } from '@/components/ui/label'
+import { cn } from '@/lib/utils'
 
 type DashboardDatePickerProps = {
   label?: string

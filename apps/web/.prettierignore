@@ -1,3 +1,9 @@
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+# Salinan registry DS (ADR 0003 repo DS): jangan diformat ulang di sini.
+src/components/ui/
+src/components/patterns/
+src/hooks/use-toast.ts
+src/lib/utils.ts
+src/styles/bps-tokens.css

@@ -1,4 +1,4 @@
-import { Button } from '@bpsprovkaltara/design-system'
+import { Button } from '@/components/ui/button'
 import { Eye, Pencil, Trash2 } from 'lucide-react'
 
 type Props = {

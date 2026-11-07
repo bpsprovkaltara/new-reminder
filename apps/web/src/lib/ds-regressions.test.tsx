@@ -1,10 +1,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
-import {
-  AppShell,
-  ConfirmDialog,
-  FilterBar,
-  TablePagination,
-} from '@bpsprovkaltara/design-system'
+import { AppShell } from '@/components/ui/app-shell'
+import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
+import { FilterBar } from '@/components/ui/filter-bar'
+import { TablePagination } from '@/components/ui/table-pagination'
 import { describe, expect, it, vi } from 'vitest'
 import { renderDashboardLink } from './dashboard-link'
 

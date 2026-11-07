@@ -1,4 +1,5 @@
-import { Button, cn } from '@bpsprovkaltara/design-system'
+import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { RefreshCcw } from 'lucide-react'
 
 export function RefreshButton({

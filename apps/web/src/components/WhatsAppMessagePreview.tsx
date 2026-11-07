@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { cn } from '@bpsprovkaltara/design-system'
+import { cn } from '@/lib/utils'
 
 type InlineFormat = {
   marker: string

@@ -104,8 +104,6 @@ Sumber versi ter-resolve adalah `bun.lock`. Fastify 5.11.0, Prisma 6.19.3, BullM
 - Node.js 22 (`.nvmrc`) untuk test
 - PostgreSQL 16+
 - Redis 7+
-- `GITHUB_TOKEN` dengan akses GitHub Packages — `.npmrc` mengambil paket
-  `@bpsprovkaltara` dari sana.
 
 ```bash
 # 1. Pasang dependency

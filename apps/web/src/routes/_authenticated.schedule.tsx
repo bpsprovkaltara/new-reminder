@@ -1,14 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
-import {
-  DataStatePanel,
-  PageHeader,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-} from '@bpsprovkaltara/design-system'
+import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { EmptyState } from '@/components/patterns/empty-state'
 import { addDaysYmd, parseDaysJson, weekdayMakassar } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'

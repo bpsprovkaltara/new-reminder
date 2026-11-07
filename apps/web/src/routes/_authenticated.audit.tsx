@@ -1,11 +1,8 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useMemo } from 'react'
-import {
-  DataStatePanel,
-  PageHeader,
-  Card,
-  CardContent,
-} from '@bpsprovkaltara/design-system'
+import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { PageHeader } from '@/components/ui/page-header'
+import { Card, CardContent } from '@/components/ui/card'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'

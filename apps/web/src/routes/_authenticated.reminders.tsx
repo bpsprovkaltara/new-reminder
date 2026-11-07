@@ -1,31 +1,32 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { FilterBar } from '@/components/ui/filter-bar'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
-  DataStatePanel,
-  FilterBar,
-  PageHeader,
-  Button,
-  Card,
-  CardContent,
-  ConfirmDialog,
-  Input,
-  Label,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
+} from '@/components/ui/select'
+import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
   SheetTrigger,
-  StatusBadge,
-  Textarea,
-  TablePagination,
-  useToast,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/sheet'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { Textarea } from '@/components/ui/textarea'
+import { TablePagination } from '@/components/ui/table-pagination'
+import { useToast } from '@/hooks/use-toast'
 import { Plus } from 'lucide-react'
 import { parseDaysJson } from '../api'
 import { DayOfWeekPicker, DAY_LABELS } from '../components/DayOfWeekPicker'

@@ -1,20 +1,15 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
-import {
-  FormSection,
-  PageHeader,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Checkbox,
-  EmptyState,
-  Input,
-  Label,
-  useToast,
-} from '@bpsprovkaltara/design-system'
+import { FormSection } from '@/components/ui/form-section'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
+import { EmptyState } from '@/components/patterns/empty-state'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { useToast } from '@/hooks/use-toast'
 import { ChevronLeft } from 'lucide-react'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'

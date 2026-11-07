@@ -1,18 +1,13 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import {
-  DataStatePanel,
-  KpiCard,
-  PageHeader,
-  Button,
-  Card,
-  CardContent,
-  ConfirmDialog,
-  CardHeader,
-  CardTitle,
-  EmptyState,
-  StatusBadge,
-} from '@bpsprovkaltara/design-system'
+import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { KpiCard } from '@/components/ui/kpi-card'
+import { PageHeader } from '@/components/ui/page-header'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
+import { EmptyState } from '@/components/patterns/empty-state'
+import { StatusBadge } from '@/components/ui/status-badge'
 import {
   Activity,
   Ban,

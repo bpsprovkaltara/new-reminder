@@ -1,12 +1,12 @@
 import { useCallback, useState } from 'react'
+import { Button } from '@/components/ui/button'
 import {
-  Button,
   Popover,
   PopoverContent,
   PopoverTrigger,
-  StatusBadge,
-  cn,
-} from '@bpsprovkaltara/design-system'
+} from '@/components/ui/popover'
+import { StatusBadge } from '@/components/ui/status-badge'
+import { cn } from '@/lib/utils'
 import {
   Copy,
   MessageCircleMore,

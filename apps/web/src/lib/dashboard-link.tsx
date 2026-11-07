@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import type { AppSidebarNavItem } from '@bpsprovkaltara/design-system'
+import type { AppSidebarNavItem } from '@/components/ui/app-sidebar'
 import type { MouseEvent, ReactNode } from 'react'
 
 export function renderDashboardLink(

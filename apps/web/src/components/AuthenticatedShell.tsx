@@ -1,12 +1,8 @@
 import { Component, useCallback, useState } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  AppShell,
-  Button,
-} from '@bpsprovkaltara/design-system'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { AppShell } from '@/components/ui/app-shell'
+import { Button } from '@/components/ui/button'
 import {
   CalendarDays,
   CalendarOff,

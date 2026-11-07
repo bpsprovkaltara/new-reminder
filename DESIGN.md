@@ -49,7 +49,7 @@ Dashboard operasi memakai identitas BPS Provinsi Kalimantan Utara yang sudah dii
 
 ## Stack visual
 
-React/TanStack Start SPA, Tailwind v4, lucide-react dan `@bpsprovkaltara/design-system`. Paket design system ter-resolve 4.6.0 di lock runtime. `apps/web/src/styles.css` mengimpor tokens.css dan font Google Fraunces/IBM Plex Sans/Mono; root route menerapkan lang=id serta providers Query/Tooltip/Toaster.
+React/TanStack Start SPA, Tailwind v4, lucide-react dan salinan shadcn registry design system BPS (`apps/web/components.json`, item di `apps/web/src/components/ui/` dan sejenisnya; jangan diedit lokal). `apps/web/src/styles.css` mengimpor `./styles/bps-tokens.css` dan font Google Fraunces/IBM Plex Sans/Mono; root route menerapkan lang=id serta providers Query/Tooltip/Toaster.
 
 ## Token warna
 
