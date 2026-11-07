@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  packages: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -48,11 +47,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      # Bun membaca token dari .npmrc proyek (bukan ~/.npmrc); file ini hanya ada di runner.
-      - name: Auth GitHub Packages (@bpsprovkaltara)
-        run: echo "//npm.pkg.github.com/:_authToken=$GITHUB_TOKEN" >> .npmrc
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: bun install --frozen-lockfile
       - run: bunx prisma migrate deploy
       # schema.prisma harus sama persis dengan DB hasil migrasi; exit 2 bila drift.
@@ -60,9 +54,7 @@ jobs:
         run: bunx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel prisma/schema.prisma --exit-code
       - run: bun run check
       - name: Build production image
-        run: docker build --secret id=github_token,env=GITHUB_TOKEN -t new-reminder:ci .
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: docker build -t new-reminder:ci .
       # Container smoke: entrypoint migrates, then the web role must answer /readyz.
       - name: Smoke test image
         run: |
@@ -109,10 +101,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      - name: Auth GitHub Packages (@bpsprovkaltara)
-        run: echo "//npm.pkg.github.com/:_authToken=$GITHUB_TOKEN" >> .npmrc
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: bun install --frozen-lockfile
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
