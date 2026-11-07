@@ -8,9 +8,8 @@
 | Node.js | 22 (`.nvmrc`, engines); tooling E2E saja. Test API memakai Vitest di Bun |
 | TypeScript/framework | bun.lock |
 | PostgreSQL/Redis | Layanan lokal/test terpisah; jangan memakai produksi |
-| GitHub Packages | Token read:packages untuk paket private design system |
 
-Periksa bun --version dan node --version. Token GitHub Packages tidak ditulis ke `.npmrc` repo; ikuti komentar di `.npmrc` (CI menambah `_authToken` hanya di runner). Bila memakai gh, autentikasi read:packages dilakukan operator sebelum instalasi; jangan menulis token ke repo/log.
+Periksa bun --version dan node --version. Install tidak butuh token GitHub; komponen design system sudah ada di repo sebagai salinan registry (lihat [AGENTS](../AGENTS.md)).
 
 ## Setup lokal
 

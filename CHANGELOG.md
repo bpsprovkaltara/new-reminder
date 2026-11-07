@@ -14,6 +14,8 @@
 - **`unhandledRejection`/`uncaughtException` kini dicatat lalu memicu shutdown rapi (exit 1).** Sebelumnya proses mati tanpa menutup koneksi.
 - **Pesan dari LID yang belum ter-resolve diabaikan.** Sebelumnya, bila hanya ada satu user aktif, pesan itu dianggap dari user tersebut (bisa admin), sehingga orang asing bisa menjalankan perintah admin.
 
+- **Komponen design system kini salinan shadcn registry BPS, bukan paket `@bpsprovkaltara/design-system`.** Install, CI, dan build Docker tidak lagi butuh token GitHub Packages; Build Variable `GITHUB_TOKEN` di Coolify boleh dihapus setelah deploy hijau. Komponen naik dari paket 4.6.0 ke isi registry saat ini (4.8.1 + perbaikan): `DatePicker` lebarnya ikut parent dan tombol hapusnya `<button>` terpisah, `TablePagination` nonaktif tidak bisa difokus, `lucide-react` naik ke 1.x.
+
 ### Security
 
 - fastify ≥5.12.5, @fastify/static ≥10.1.2, fast-uri dan brace-expansion dipatch: menutup advisory auth bypass, path traversal, X-Forwarded spoofing (trustProxy hop-count), SSRF parser URI, dan DoS glob.
