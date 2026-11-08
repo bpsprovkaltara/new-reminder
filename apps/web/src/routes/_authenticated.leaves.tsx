@@ -8,13 +8,9 @@ import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+import { FormSheet } from '@/components/form-sheet'
+import { DatePicker } from '@/components/ui/date-picker'
+import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useToast } from '@/hooks/use-toast'
 import { Plus } from 'lucide-react'
@@ -118,66 +114,72 @@ export function LeavesPage() {
         title="Cuti"
         description="Kelola cuti pegawai yang men-skip reminder otomatis"
         action={
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetTrigger asChild>
+          <FormSheet
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
                 Tambah cuti
               </Button>
-            </SheetTrigger>
-            <SheetContent className="w-full sm:max-w-md">
-              <SheetHeader>
-                <SheetTitle>Tambah cuti</SheetTitle>
-              </SheetHeader>
-              <form
-                className="mt-4 space-y-4"
-                onSubmit={(e) => void onCreate(e)}
-              >
-                {error && sheetOpen ? (
-                  <p className="text-sm text-destructive">{error}</p>
-                ) : null}
-                <div className="space-y-2">
-                  <Label>Nomor WhatsApp</Label>
-                  <Input
-                    type="tel"
-                    value={phone}
-                    onChange={(ev) => setPhone(ev.target.value)}
-                    required
-                  />
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Mulai</Label>
-                    <Input
-                      value={startDate}
-                      onChange={(ev) => setStartDate(ev.target.value)}
-                      required
-                      pattern="\d{4}-\d{2}-\d{2}"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Selesai</Label>
-                    <Input
-                      value={endDate}
-                      onChange={(ev) => setEndDate(ev.target.value)}
-                      required
-                      pattern="\d{4}-\d{2}-\d{2}"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Alasan</Label>
-                  <Input
-                    value={reason}
-                    onChange={(ev) => setReason(ev.target.value)}
-                  />
-                </div>
-                <Button type="submit" disabled={busy}>
-                  Simpan
-                </Button>
-              </form>
-            </SheetContent>
-          </Sheet>
+            }
+            title="Tambah cuti"
+            error={error && sheetOpen ? error : null}
+            busy={busy}
+            submitLabel="Simpan"
+            onSubmit={(e) => void onCreate(e)}
+          >
+            <div className="space-y-2">
+              <Label>Nomor WhatsApp</Label>
+              <Input
+                type="tel"
+                value={phone}
+                onChange={(ev) => setPhone(ev.target.value)}
+                required
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label>Mulai</Label>
+                <DatePicker
+                  date={isoDateToDate(startDate)}
+                  onChange={(value) => setStartDate(value ? dateToIsoDate(value) : '')}
+                  placeholder="Pilih tanggal"
+                />
+                <input
+                  className="sr-only"
+                  tabIndex={-1}
+                  value={startDate}
+                  required
+                  pattern="\d{4}-\d{2}-\d{2}"
+                  onChange={() => undefined}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Selesai</Label>
+                <DatePicker
+                  date={isoDateToDate(endDate)}
+                  onChange={(value) => setEndDate(value ? dateToIsoDate(value) : '')}
+                  placeholder="Pilih tanggal"
+                />
+                <input
+                  className="sr-only"
+                  tabIndex={-1}
+                  value={endDate}
+                  required
+                  pattern="\d{4}-\d{2}-\d{2}"
+                  onChange={() => undefined}
+                />
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label>Alasan</Label>
+              <Input
+                value={reason}
+                onChange={(ev) => setReason(ev.target.value)}
+              />
+            </div>
+          </FormSheet>
         }
       />
 

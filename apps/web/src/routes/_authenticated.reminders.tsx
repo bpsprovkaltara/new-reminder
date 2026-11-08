@@ -16,13 +16,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+import { FormSheet } from '@/components/form-sheet'
+import { normalizeTime } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
 import { TablePagination } from '@/components/ui/table-pagination'
@@ -89,7 +84,7 @@ export function RemindersPage() {
       await createReminder.mutateAsync({
         id: createdId,
         title: newTitle.trim(),
-        time: newTime,
+        time: normalizeTime(newTime) || newTime,
         days: dayBits,
         messageTemplate: newTemplate,
         target: newTarget,
@@ -198,24 +193,22 @@ export function RemindersPage() {
         title="Reminder"
         description="Kelola definisi reminder"
         action={
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetTrigger asChild>
+          <FormSheet
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            size="lg"
+            trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
                 Buat Reminder
               </Button>
-            </SheetTrigger>
-            <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-              <SheetHeader>
-                <SheetTitle>Buat reminder baru</SheetTitle>
-              </SheetHeader>
-              <form
-                className="mt-4 space-y-4"
-                onSubmit={(e) => void onCreate(e)}
-              >
-                {error ? (
-                  <p className="text-sm text-destructive">{error}</p>
-                ) : null}
+            }
+            title="Buat reminder baru"
+            error={error}
+            busy={busy || dayBits.length === 0}
+            submitLabel="Simpan reminder"
+            onSubmit={(e) => void onCreate(e)}
+          >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>ID (unik, tanpa spasi)</Label>
@@ -237,12 +230,13 @@ export function RemindersPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label>Jam (HH:MM)</Label>
+                    <Label>Jam</Label>
                     <Input
+                      type="time"
+                      step={60}
                       value={newTime}
                       onChange={(ev) => setNewTime(ev.target.value)}
                       required
-                      pattern="\d{2}:\d{2}"
                     />
                   </div>
                   <div className="space-y-2">
@@ -282,12 +276,7 @@ export function RemindersPage() {
                     <code>{'{maxpengingat}'}</code>
                   </p>
                 </div>
-                <Button type="submit" disabled={busy || dayBits.length === 0}>
-                  Simpan reminder
-                </Button>
-              </form>
-            </SheetContent>
-          </Sheet>
+          </FormSheet>
         }
       />
 
