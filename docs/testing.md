@@ -81,7 +81,13 @@ E2E_SKIP_BUILD=1 bun run test:e2e   # pakai apps/web/.output yang sudah ada
 - `e2e/auth.setup.ts` login lewat UI sekali per akun uji dan menyimpan `storageState` di `e2e/.auth/` (gitignored).
 - `e2e/role-matrix.spec.ts`: `admin@test.local` membuka `/` (Ringkasan) dan `/users`. Dashboard hanya punya satu peran, jadi "halaman peran lain" diwakili pengunjung tanpa sesi: `/users` dikembalikan ke `/login?redirect=/users`. Sandi salah ditolak.
 
+`test:e2e` berjalan lewat `scripts/browser-slot.sh`, yang mengambil satu browser slot mesin (`TESTING.md` §5e) dan langsung menjalankan perintah bila `CI` terpasang. Slot yang sedang dipakai membuat perintah menunggu, lalu keluar dengan kode 75 tanpa menyalakan browser. Di lokal, `with-browser-slot` harus ada di `PATH` (`python3 ../../setup/machine-sync.py apply --only local-bin-links`). Worker lokal diambil dari `PW_WORKERS` (anggaran mesin, default 2) dan run dibatasi `globalTimeout` 45 menit. Sub-agent tidak menjalankan lane ini; gate menjalankannya sekali. Test web di `apps/web` berjalan di jsdom, bukan browser, jadi belum ada lane `test:browser`; bila ditambahkan, scriptnya juga lewat shim ini.
+
 Chromium headless. Trace, screenshot, dan video hanya disimpan saat gagal (`test-results/`). Job CI `e2e` memakai `postgres:16` dan `redis:7`, dan mengunggah `test-results/` serta `playwright-report/` sebagai artefak `e2e-trace` bila gagal.
+
+## Profil lane
+
+New-reminder adalah API Fastify dengan SPA React terpisah (`TESTING.md` §9). Bobot utama test ada di tier unit dan integration untuk API (Postgres dan Redis uji, termasuk job BullMQ). Lane browser hanya untuk smoke peran dan satu E2E tipis; komponen kritis SPA yang butuh browser sungguhan masuk ke Browser Mode, bukan ke E2E. Test baru untuk logika atau otorisasi masuk ke tier integration.
 
 ## Seed dev
 
