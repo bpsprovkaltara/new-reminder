@@ -272,14 +272,14 @@ curl http://localhost:3002/livez   # {"status":"live","role":"web"}
 
 # Readiness
 curl http://localhost:3000/readyz
-curl http://localhost:3001/readyz  # harus "whatsapp":"ok"
+curl http://localhost:3001/readyz
 curl http://localhost:3002/readyz
 
-# Health lengkap (butuh HEALTH_TOKEN bila diset)
-curl -H "Authorization: Bearer <HEALTH_TOKEN>" http://localhost:3000/health
+# Health lengkap (DB + Redis; tidak memakai HEALTH_TOKEN)
+curl http://localhost:3000/health
 
-# Sampel metrik
-curl http://localhost:3000/metrics | grep scheduler
+# Sampel metrik (fail-closed: tanpa bearer selalu 401, termasuk bila HEALTH_TOKEN kosong)
+curl -H "Authorization: Bearer $HEALTH_TOKEN" http://localhost:3000/metrics | grep scheduler
 ```
 
 `/readyz` memeriksa DB dan Redis saja, bukan koneksi WhatsApp; status WhatsApp
@@ -306,21 +306,22 @@ Semua role mengekspos `/metrics` (format teks Prometheus; interval scrape
 | Metrik | Tipe | Arti | Ambang |
 | --- | --- | --- | --- |
 | `scheduler_tick_duration_seconds` | histogram | Durasi satu tick scheduler | Normal p99 < 2 s; waspada bila p99 > 10 s konsisten (DB lambat / user banyak) |
-| `reminders_sent_total` | counter | Pesan reminder terkirim (label `reminder_id`, `kind`) | Non-zero di jam kirim hari kerja; nol = masalah |
-| `handler_errors_total` | counter | Error handler pesan masuk (label `error_type`) | Normal mendekati nol |
-| `web_http_requests_total` | counter | Request HTTP role web (label `method`, `route`, `status_code`) | Lonjakan 5xx di `/api/v1/auth/login` = indikasi brute force |
+| `reminders_sent_total` | counter | Pesan reminder terkirim (label `kind` saja; tidak ada `reminder_id`) | Non-zero di jam kirim hari kerja; nol di luar jadwal bukan bukti insiden |
+| `handler_errors_total` | counter | Error handler pesan masuk (tanpa label) | Normal mendekati nol |
+| `web_http_requests_total` | counter | Request HTTP role web (label `method`, `route`, `status`) | Lonjakan 5xx di `/api/v1/auth/login` = indikasi brute force |
 | `wa_reconnect_attempts_total` / `wa_reconnect_failures_total` / `wa_reconnect_success_total` | counter | Siklus reconnect Baileys | Failure terus naik = koneksi/akun bermasalah |
 | `messages_failed_total` | counter | Gagalan kirim | Korelasikan dengan `reminder_deliveries.last_error` |
 | `wa_outbound_queue_depth` | gauge | Antrean outbound internal | Membengkak = throttle terlalu ketat / worker lambat |
 
 Contoh query: `histogram_quantile(0.99, rate(scheduler_tick_duration_seconds_bucket[5m]))`,
 `rate(reminders_sent_total[5m])`,
-`rate(web_http_requests_total{status_code=~"5.."}[5m])`.
+`rate(web_http_requests_total{status=~"5.."}[5m])`.
 
 #### Aturan alert yang disarankan
 
 ```yaml
-# Tidak ada reminder terkirim dalam 30 menit (jam kerja)
+# Nol di luar jam kerja dan hari libur adalah normal. Jangan pakai expr ini
+# mentah: batasi ke jam kirim, atau terima noise di luar jadwal.
 - alert: NoRemindersSent
   expr: rate(reminders_sent_total[30m]) == 0
   for: 5m
@@ -384,26 +385,45 @@ Pastikan image lama kompatibel schema terbaru; migrasi destructive tidak dibalik
 
 ### WhatsApp terputus
 
-**Gejala**: `/readyz` worker menunjukkan `"whatsapp":"connecting"` atau
-`"disconnected"`. Tidak ada reminder terkirim. `ALERT_WEBHOOK_URL` menerima
-notifikasi disconnect.
+**Gejala**: reminder berhenti, log worker memuat `connection`/`close`/`logout`,
+atau `ALERT_WEBHOOK_URL` menerima `logged_out` / `reconnect_exhausted` /
+`pairing_wait`. `/readyz` **tidak** melaporkan status WhatsApp: ketiga role
+mengembalikan `checks.whatsapp: "skipped_web"` selama DB dan Redis sehat.
+Status soket ada di log worker dan dashboard, bukan di readiness.
 
 **Langkah**:
 
 1. Periksa alasan disconnect di log worker:
    ```bash
-   docker compose logs --tail=100 reminder-worker | grep -i "connection\|close\|logout"
+   docker compose logs --tail=100 reminder-worker | grep -i "connection\|close\|logout\|exhausted"
    ```
-2. Jika `loggedOut` — sesi diputus dari ponsel. Periksa **Linked Devices** di
-   ponsel bot; link ulang dengan memindai QR baru (log worker atau dashboard).
-   Tidak ada volume yang perlu dihapus — state sesi ada di database.
-3. Jika error jaringan sementara — worker reconnect otomatis. Tunggu 60 s,
-   cek ulang `/readyz`.
+2. Jika `loggedOut` (401) — sesi diputus dari ponsel. Periksa **Linked Devices**
+   di ponsel bot; link ulang dengan memindai QR baru (log worker atau dashboard).
+   Tidak ada volume yang perlu dihapus — state sesi ada di database. Logout 401
+   tidak di-retry otomatis.
+3. Jika error jaringan sementara — worker reconnect otomatis (maks. 8 percobaan,
+   lalu jeda ~15 menit). Jangan restart berulang.
 4. Jika worker crash-loop — periksa OOM atau fatal error startup, lalu
    `docker compose restart reminder-worker`.
 5. Job BullMQ yang aktif saat koneksi putus di-retry otomatis. Job yang melewati
    SLA berakhir `EXPIRED` — kehilangan kirim seperti ini memang diharapkan
    selama downtime.
+
+### Decision tree insiden pengiriman
+
+Pilih satu cabang dari bukti, jangan dari dugaan. Saat ack 463 atau indikasi
+pembatasan akun: **tunggu**. Jangan restart, logout, atau re-pair. Suppression
+hanya dibuka oleh pesan masuk, atau oleh keputusan operator yang diaudit.
+
+| Bukti | Artinya | Tindakan |
+| --- | --- | --- |
+| `/readyz` 503, `db`/`redis` gagal | Dependency, bukan WhatsApp | Playbook DB atau Redis |
+| Log `Reconnect exhausted` + alert `reconnect_exhausted` | Anggaran reconnect habis; jeda panjang sudah dijadwalkan | Tunggu jeda. Jangan `restart` berulang |
+| Alert `logged_out` atau log status 401 | Sesi dicabut | Re-link sekali (QR). Pairing code hanya bila QR gagal |
+| Alert `pairing_wait` > 5 menit | QR/pairing belum dipindai | Pindai dari dashboard. Satu percobaan per interval |
+| Log ack `463` atau alert `reachout_restricted` | Akun dibatasi untuk nomor itu | Tunggu balasan masuk. Jangan clear suppression diam-diam |
+| `FAILED` naik, soket `open`, tanpa 463 | Isi/throttle/penerima | Playbook tingkat kegagalan delivery |
+| Callback `failed` / secret kosong | Integrator, bukan kirim WA | Cek `NOTIFY_WEBHOOK_SECRET` dan antrean webhook |
 
 ### Antrean menumpuk
 
@@ -562,15 +582,18 @@ Prosedur rewrite history di atas memerlukan keputusan operator eksplisit dan koo
    saat `BAILEYS_PRINT_QR_IN_TERMINAL=true`.
 2. WhatsApp di ponsel bot → **Linked Devices → Link a Device** → pindai.
    Log menampilkan `WhatsApp connection open` saat sukses.
-3. Alternatif tanpa scan: set `BAILEYS_PAIRING_CODE=true` dan
-   `BAILEYS_PAIRING_PHONE=628xxxxxxxxxx`, restart worker, lalu masukkan
-   `pairingCode` dari log di **Linked Devices → Link with phone number**.
-4. Alternatif ketiga: login sebagai admin di dashboard dan buka status WhatsApp
+3. Link pertama dari jaringan kantor atau residensial. IP datacenter/VPS sering
+   ditolak; jangan jadikan VPS sebagai tempat scan pertama.
+4. QR adalah jalur default. Pairing code (`BAILEYS_PAIRING_CODE=true` dan
+   `BAILEYS_PAIRING_PHONE=628xxxxxxxxxx`) bersifat eksperimental: bila gagal,
+   berhenti dan kembali ke QR. Jangan ulang pairing berkali-kali dalam interval
+   pendek.
+5. Alternatif ketiga: login sebagai admin di dashboard dan buka status WhatsApp
    — dashboard mengambil QR dari worker lewat `GET /api/v1/wa/qr` (admin-only;
    API key scope `read` sengaja tidak bisa mengambilnya).
 
-QR kedaluwarsa → `docker compose restart reminder-worker` untuk memunculkan
-yang baru.
+QR kedaluwarsa → satu `docker compose restart reminder-worker`, lalu pindai.
+Jangan restart berulang bila log memuat ack 463.
 
 ### Di mana sesi disimpan
 
@@ -592,7 +615,8 @@ prosedur ini menghapus sesi WhatsApp aktif:
 
 ```bash
 docker compose stop reminder-worker
-docker compose exec reminder-worker sh -c \
+# Jangan `exec` ke container yang baru di-stop — perintah itu gagal.
+docker compose run --rm --no-deps reminder-worker sh -c \
   'bunx prisma db execute --stdin' <<'SQL'
 DELETE FROM whatsapp_auth_state WHERE session_id = 'default';
 SQL

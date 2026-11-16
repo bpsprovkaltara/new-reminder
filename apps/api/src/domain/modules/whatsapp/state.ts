@@ -3,6 +3,11 @@ import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message
 
 export const MAX_RECONNECT_ATTEMPTS = 8;
 export const BASE_RECONNECT_MS = 15000;
+/** Long pause after the fast reconnect budget is spent. Not a process exit. */
+export const EXHAUSTED_COOLDOWN_MS = 15 * 60 * 1000;
+export const EXHAUSTED_COOLDOWN_JITTER_MS = 60 * 1000;
+/** One operator alert if QR/pairing is still waiting. Not reset on each QR refresh. */
+export const PAIRING_WAIT_ALERT_MS = 5 * 60 * 1000;
 export const POST_CONNECT_SYNC_DELAY_MS = 25_000;
 export const WA_ACK_ERROR_ACCOUNT_RESTRICTION = '463';
 
@@ -15,6 +20,9 @@ export const waState = {
   reconnectAttempts: 0,
   reconnectTimer: null as NodeJS.Timeout | null,
   reconnectBusy: false,
+  /** True while the long post-exhaustion timer is the one in `reconnectTimer`. */
+  reconnectCooldown: false,
+  pairingWaitTimer: null as NodeJS.Timeout | null,
   saveCredsRef: null as (() => Promise<void>) | null,
   lastPairingCode: null as string | null,
   lastPairingPhone: null as string | null,

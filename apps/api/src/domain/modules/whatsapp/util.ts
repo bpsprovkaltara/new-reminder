@@ -1,21 +1,99 @@
 import path from 'node:path';
 import { jidDecode } from '@whiskeysockets/baileys';
 import { env } from '../../config/env';
+import { tryAcquireOperatorAlertCooldown } from '../../infra/failure-alert-cooldown';
 import { logWhatsapp as logger } from '../../logger';
-import { waState, BASE_RECONNECT_MS } from './state';
+import {
+  BASE_RECONNECT_MS,
+  EXHAUSTED_COOLDOWN_JITTER_MS,
+  EXHAUSTED_COOLDOWN_MS,
+  MAX_RECONNECT_ATTEMPTS,
+  PAIRING_WAIT_ALERT_MS,
+  waState,
+} from './state';
+
+export const ALERT_FETCH_TIMEOUT_MS = 5_000;
+
+export type OperatorAlertKind =
+  | 'logged_out'
+  | 'reconnect_exhausted'
+  | 'pairing_wait'
+  | 'reachout_restricted';
+
+type AlertOverride = {
+  url: string;
+  cooldownMs: number;
+  fetchImpl: typeof fetch;
+};
+
+let alertOverride: AlertOverride | null = null;
+
+/** Test seam. Production leaves this null and reads env. */
+export const _test = {
+  setAlertOverride(next: AlertOverride | null) {
+    alertOverride = next;
+  },
+};
+
+/**
+ * Operator webhook outside WhatsApp. Payload is `{ text, source, kind }` only —
+ * callers must not put phone numbers, message bodies, pairing codes, or QR data in `message`.
+ * One retry. Cooldown is per kind in Redis so a restart does not re-spam.
+ */
+export async function postAlert(kind: OperatorAlertKind, message: string): Promise<void> {
+  const url = (alertOverride?.url ?? env.ALERT_WEBHOOK_URL)?.trim();
+  if (!url) return;
+  const cooldownMs = alertOverride?.cooldownMs ?? env.FAILURE_ALERT_COOLDOWN_MS;
+  const fetchImpl = alertOverride?.fetchImpl ?? fetch;
+  let acquired = true;
+  try {
+    acquired = await tryAcquireOperatorAlertCooldown(kind, cooldownMs);
+  } catch (error) {
+    logger.warn({ error, kind }, '[WhatsApp] operator alert cooldown check failed; sending anyway');
+  }
+  if (!acquired) return;
+
+  const body = JSON.stringify({ text: message, source: 'new-reminder', kind });
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const response = await fetchImpl(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+        signal: AbortSignal.timeout(ALERT_FETCH_TIMEOUT_MS),
+      });
+      if (response.ok) return;
+      lastError = new Error(`alert webhook status ${response.status}`);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  logger.warn({ error: lastError, kind }, '[WhatsApp] ALERT_WEBHOOK_URL request failed');
+}
 
 export async function postLogoutAlert(message: string): Promise<void> {
-  const url = env.ALERT_WEBHOOK_URL?.trim();
-  if (!url) return;
-  try {
-    await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: message, source: 'new-reminder' }),
-    });
-  } catch (error) {
-    logger.warn({ error }, '[WhatsApp] ALERT_WEBHOOK_URL request failed');
-  }
+  return postAlert('logged_out', message);
+}
+
+export function clearPairingWaitTimer(): void {
+  if (!waState.pairingWaitTimer) return;
+  clearTimeout(waState.pairingWaitTimer);
+  waState.pairingWaitTimer = null;
+}
+
+/** Arms once. A later QR refresh must not postpone the alert. */
+export function armPairingWaitAlert(): void {
+  if (waState.pairingWaitTimer || waState.isReady) return;
+  waState.pairingWaitTimer = setTimeout(() => {
+    waState.pairingWaitTimer = null;
+    if (waState.isReady) return;
+    void postAlert(
+      'pairing_wait',
+      `WhatsApp QR/pairing has been waiting longer than ${PAIRING_WAIT_ALERT_MS / 60_000} minutes at the worker. Scan the QR from the dashboard. Do not restart or re-pair repeatedly.`,
+    );
+  }, PAIRING_WAIT_ALERT_MS);
+  waState.pairingWaitTimer.unref?.();
 }
 
 export function sleep(ms: number): Promise<void> {
@@ -25,6 +103,29 @@ export function sleep(ms: number): Promise<void> {
 export function reconnectDelayMs(): number {
   const exp = Math.min(6, Math.max(0, waState.reconnectAttempts - 1));
   return Math.min(5 * 60 * 1000, BASE_RECONNECT_MS * 2 ** exp);
+}
+
+/** Bounded long retry after the fast budget. Jitter avoids a fleet reconnecting together. */
+export function exhaustedCooldownDelayMs(random: () => number = Math.random): number {
+  const unit = Math.min(1, Math.max(0, random()));
+  return EXHAUSTED_COOLDOWN_MS + Math.floor(unit * (EXHAUSTED_COOLDOWN_JITTER_MS + 1));
+}
+
+/**
+ * Fast backoff until `MAX_RECONNECT_ATTEMPTS`, then one cooldown timer.
+ * Never `process.exit`: role `all` would also kill web and scheduler.
+ * Logout 401 is not this path.
+ */
+export function nextReconnectAction(input: {
+  attempts: number;
+  busy: boolean;
+  cooldown: boolean;
+}): 'skip' | 'fast' | 'cooldown' {
+  if (input.attempts >= MAX_RECONNECT_ATTEMPTS) {
+    return input.cooldown ? 'skip' : 'cooldown';
+  }
+  if (input.busy) return 'skip';
+  return 'fast';
 }
 
 export function outboundJitterMs(): number {
