@@ -11,6 +11,21 @@ vi.hoisted(() => {
 });
 
 import { getPrisma } from '../../src/infra/prisma';
+import { getReminderPreSendOutcome } from '../../src/queues/reminder-queue';
+
+test('pre-send recheck expires a reminder whose SLA elapsed while waiting', () => {
+  assert.deepEqual(getReminderPreSendOutcome(1_000, false, 1_001), { status: 'EXPIRED' });
+});
+
+test('pre-send recheck skips suppressed outreach and allows active unsuppressed reminders', () => {
+  assert.deepEqual(getReminderPreSendOutcome(2_000, true, 1_000), {
+    status: 'SKIPPED',
+    reason: 'reachout_restricted',
+  });
+  assert.equal(getReminderPreSendOutcome(2_000, false, 1_000), undefined);
+});
+
+
 // Static import: the module graph (BullMQ, Prisma) loads at collection time, not inside the 5 s test timeout.
 import { markDeliveryTerminalOnRetryExhaustion as terminalHelper } from '../../src/queues/reminder-queue';
 

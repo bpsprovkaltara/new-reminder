@@ -291,6 +291,7 @@ export const overviewResponseSchema = {
         reachoutBlockedCount: { type: 'integer', minimum: 0 },
         reachoutRestrictedToday: { type: 'integer', minimum: 0 },
         outboundQueueDepth: { type: 'integer', minimum: 0 },
+        queueRead: { type: 'string', enum: ['ok', 'unknown'] },
         queueCounts: {
           type: 'object',
           properties: {

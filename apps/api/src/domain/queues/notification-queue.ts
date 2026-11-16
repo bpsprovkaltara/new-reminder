@@ -379,6 +379,10 @@ export function startNotificationWorker(): Worker<NotificationJobPayload> {
   return notificationWorkerInstance;
 }
 
+export function shouldCountWebhookExhausted(attempts: number, maxAttempts: number): boolean {
+  return attempts >= maxAttempts;
+}
+
 export function startNotificationWebhookWorker(): Worker<NotificationWebhookJobPayload> {
   if (webhookWorkerInstance) return webhookWorkerInstance;
   webhookWorkerInstance = new Worker<NotificationWebhookJobPayload>(
@@ -393,6 +397,9 @@ export function startNotificationWebhookWorker(): Worker<NotificationWebhookJobP
     },
   );
   webhookWorkerInstance.on('failed', (job, err) => {
+    if (job && shouldCountWebhookExhausted(job.attemptsMade, job.opts.attempts ?? 1)) {
+      metrics.notificationWebhookExhausted.inc();
+    }
     logger.error({ err, jobId: job?.id }, '[NotificationWebhook] Job failed');
   });
   return webhookWorkerInstance;

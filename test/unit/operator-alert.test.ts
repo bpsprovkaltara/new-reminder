@@ -5,7 +5,7 @@ import {
   _test as cooldownTest,
   type FailureAlertRedis,
 } from '../../src/infra/failure-alert-cooldown';
-import { scheduleReconnect } from '../../src/modules/whatsapp/session';
+import { scheduleReconnect, recordPairingCodeFailure, requestPairingCodeForSocket } from '../../src/modules/whatsapp/session';
 import { MAX_RECONNECT_ATTEMPTS, waState } from '../../src/modules/whatsapp/state';
 import {
   ALERT_FETCH_TIMEOUT_MS,
@@ -45,6 +45,9 @@ function clearReconnectState(): void {
   waState.reconnectBusy = false;
   waState.reconnectCooldown = false;
   waState.reconnectAttempts = 0;
+  waState.pairingCodeFailures = 0;
+  waState.lastQr = null;
+  waState.sock = null;
 }
 
 describe('operator alert cooldown', () => {
@@ -91,6 +94,48 @@ describe('postAlert', () => {
     alertTest.setAlertOverride(null);
     cooldownTest.setRedisOverride(null);
     clearReconnectState();
+  });
+
+  it('alerts after three pairing failures and keeps the socket-independent QR path available', async () => {
+    cooldownTest.setRedisOverride(createMemoryRedis());
+    const bodies: string[] = [];
+    alertTest.setAlertOverride({
+      url: 'https://alerts.example.test/hook',
+      cooldownMs: 60_000,
+      fetchImpl: (async (_url: string, init?: RequestInit) => {
+        bodies.push(String(init?.body));
+        return new Response('ok', { status: 204 });
+      }) as unknown as typeof fetch,
+    });
+    const fakeSocket = {
+      authState: { creds: { registered: false, pairingCode: 'sensitive' } },
+    } as unknown as import('@whiskeysockets/baileys').WASocket;
+    waState.pairingCodeFailures = 0;
+    waState.lastQr = 'qr-data-held-in-state';
+
+    await recordPairingCodeFailure(fakeSocket);
+    await recordPairingCodeFailure(fakeSocket);
+    assert.equal(bodies.length, 0);
+    await recordPairingCodeFailure(fakeSocket);
+
+    assert.equal(waState.pairingCodeFailures, 3);
+    assert.equal(bodies.length, 1);
+    assert.equal(bodies[0]?.includes('sensitive'), false);
+    assert.match(bodies[0] ?? '', /pairing_wait/);
+    assert.equal(fakeSocket.authState.creds.pairingCode, undefined);
+    assert.equal(waState.lastQr, 'qr-data-held-in-state');
+    let pairingRequests = 0;
+    waState.sock = {
+      authState: { creds: { registered: false } },
+      requestPairingCode: async () => {
+        pairingRequests += 1;
+        return 'never-requested';
+      },
+    } as unknown as import('@whiskeysockets/baileys').WASocket;
+    waState.socketGeneration = 88;
+    await requestPairingCodeForSocket(88);
+    assert.equal(pairingRequests, 0);
+    waState.sock = null;
   });
 
   it('does not call the network when the webhook is unset', async () => {

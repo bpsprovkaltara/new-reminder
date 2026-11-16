@@ -62,6 +62,20 @@ export function useWhatsAppStatus(enabled: boolean) {
   })
 }
 
+export function useWaSessionStatus() {
+  return useQuery({
+    queryKey: ['status', 'wa-session'],
+    queryFn: async () => {
+      try {
+        return await api<{ state: string }>('/api/v1/wa/status')
+      } catch {
+        return { state: 'unknown' }
+      }
+    },
+    refetchInterval: 30_000,
+  })
+}
+
 export function useWaQr() {
   return useQuery({
     queryKey: queryKeys.waQr,

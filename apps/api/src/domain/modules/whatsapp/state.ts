@@ -8,7 +8,10 @@ export const EXHAUSTED_COOLDOWN_MS = 15 * 60 * 1000;
 export const EXHAUSTED_COOLDOWN_JITTER_MS = 60 * 1000;
 /** One operator alert if QR/pairing is still waiting. Not reset on each QR refresh. */
 export const PAIRING_WAIT_ALERT_MS = 5 * 60 * 1000;
+export const MAX_PAIRING_CODE_FAILURES = 3;
 export const POST_CONNECT_SYNC_DELAY_MS = 25_000;
+export const WA_ZOMBIE_EVENT_TIMEOUT_MS = 2 * 60 * 1000;
+export const WA_ZOMBIE_WATCHDOG_INTERVAL_MS = 30 * 1000;
 export const WA_ACK_ERROR_ACCOUNT_RESTRICTION = '463';
 
 export type WaVersion = [number, number, number];
@@ -16,6 +19,8 @@ export type WaVersion = [number, number, number];
 export const waState = {
   sock: null as WASocket | null,
   isReady: false,
+  lastEventAt: null as number | null,
+  zombieWatchdog: null as NodeJS.Timeout | null,
   adminPhone: null as string | null,
   reconnectAttempts: 0,
   reconnectTimer: null as NodeJS.Timeout | null,
@@ -28,6 +33,7 @@ export const waState = {
   lastPairingPhone: null as string | null,
   lastPairingGeneratedAt: null as string | null,
   pairingRequestGeneration: 0,
+  pairingCodeFailures: 0,
   lastQr: null as string | null,
   lastQrGeneratedAt: null as string | null,
   readyCallbacks: new Set<() => Promise<void> | void>(),

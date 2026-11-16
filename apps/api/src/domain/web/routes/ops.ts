@@ -18,6 +18,7 @@ import {
   statusResponseSchema,
 } from '../response-schemas';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { queueReadStatus } from '../queue-read';
 
 /** Read blast_total Prometheus counter values into a simple summary object. */
 async function readBlastStats(): Promise<Record<string, number>> {
@@ -74,12 +75,10 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           listReachOutBlocks().catch(() => []),
           getReminderQueue()
             .getJobCounts('waiting', 'active', 'delayed', 'failed', 'paused')
+            .then((counts) => ({ counts, failed: false }))
             .catch(() => ({
-              waiting: 0,
-              active: 0,
-              delayed: 0,
-              failed: 0,
-              paused: 0,
+              counts: { waiting: 0, active: 0, delayed: 0, failed: 0, paused: 0 },
+              failed: true,
             })),
         ]);
         const activeList = allDefs.filter((d) => d.isActive);
@@ -87,10 +86,11 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
         for (const row of counts) {
           deliveryCounts[row.status] = row.count;
         }
+        const jobCounts = queueCounts.counts;
         const outboundQueueDepth =
-          (queueCounts.waiting ?? 0) +
-          (queueCounts.active ?? 0) +
-          (queueCounts.delayed ?? 0);
+          (jobCounts.waiting ?? 0) +
+          (jobCounts.active ?? 0) +
+          (jobCounts.delayed ?? 0);
         reply.send({
           date,
           stats,
@@ -118,11 +118,12 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             reachoutBlockedCount: reachoutBlocks.length,
             reachoutRestrictedToday: reachoutRestrictedCount,
             outboundQueueDepth,
+            queueRead: queueReadStatus(queueCounts.failed),
             queueCounts: {
-              waiting: queueCounts.waiting ?? 0,
-              active: queueCounts.active ?? 0,
-              delayed: queueCounts.delayed ?? 0,
-              failed: queueCounts.failed ?? 0,
+              waiting: jobCounts.waiting ?? 0,
+              active: jobCounts.active ?? 0,
+              delayed: jobCounts.delayed ?? 0,
+              failed: jobCounts.failed ?? 0,
             },
           },
         });

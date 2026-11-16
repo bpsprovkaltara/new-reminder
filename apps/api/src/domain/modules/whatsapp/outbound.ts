@@ -5,6 +5,10 @@ import { metrics } from '../../metrics';
 import { waState } from './state';
 import { outboundJitterMs, phoneToJid, sleep } from './util';
 
+export function reserveOutboundSlot(now: number, nextSendAt: number, delayMs: number): number {
+  return Math.max(now, nextSendAt) + Math.max(0, delayMs);
+}
+
 export function runOutboundQueue(): void {
   while (waState.outboundActive < Math.max(1, env.OUTBOUND_CONCURRENCY) && waState.outboundQueue.length > 0) {
     const next = waState.outboundQueue.shift();
@@ -19,9 +23,11 @@ export function enqueueOutbound<T>(task: () => Promise<T>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     waState.outboundQueue.push(() => {
       const now = Date.now();
-      const gapMs = Math.max(0, env.OUTBOUND_MIN_DELAY_MS + outboundJitterMs() - (now - waState.outboundLastRunAt));
+      const delayMs = env.OUTBOUND_MIN_DELAY_MS + outboundJitterMs();
+      const reservedSendAt = reserveOutboundSlot(now, waState.outboundLastRunAt, delayMs);
+      waState.outboundLastRunAt = reservedSendAt;
+      const gapMs = Math.max(0, reservedSendAt - now);
       const run = () => {
-        waState.outboundLastRunAt = Date.now();
         task()
           .then(resolve)
           .catch(reject)
@@ -46,10 +52,12 @@ export function enqueueOutbound<T>(task: () => Promise<T>): Promise<T> {
  * Test seam (audit C2): queue integration tests stub the WhatsApp transport
  * through here instead of connecting a real Baileys session.
  */
+type SendOptions = { quoted?: WAMessage; beforeSend?: () => Promise<boolean> };
+
 type SendOverride = (
   phone: string,
   content: string | AnyMessageContent,
-  options: { quoted?: WAMessage },
+  options: SendOptions,
 ) => Promise<unknown | null>;
 
 let sendOverride: SendOverride | null = null;
@@ -61,11 +69,12 @@ export function setSendMessageOverride(fn: SendOverride | null): void {
 export async function sendMessage(
   phone: string,
   content: string | AnyMessageContent,
-  options: { quoted?: WAMessage } = {},
+  options: SendOptions = {},
 ): Promise<unknown | null> {
   if (sendOverride) return sendOverride(phone, content, options);
   return enqueueOutbound(async () => {
     if (!waState.sock || !waState.isReady) return null;
+    if (options.beforeSend && !(await options.beforeSend())) return null;
     const jid = phoneToJid(phone);
     const max = env.SEND_MESSAGE_MAX_RETRIES;
     const base = env.SEND_MESSAGE_RETRY_BASE_MS;

@@ -2,9 +2,38 @@ import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
 import { requireAuth, type WebRequest } from '../auth';
+import { waStatusProxyCode } from '../wa-status-proxy';
 
 
 export async function registerWaRoutes(app: FastifyInstance): Promise<void> {
+  app.get('/api/v1/wa/status', async (req, reply) => {
+    const r = req as WebRequest;
+    await requireAuth(r, reply);
+    if (reply.sent) return;
+    if (r.webAuth?.kind !== 'admin') {
+      reply.code(403).send({ error: 'forbidden' });
+      return;
+    }
+    reply.header('Cache-Control', 'no-store');
+    if (env.REMINDER_ROLE === 'all') {
+      const { getWaSessionSnapshot } = await import('../../modules/whatsapp/session-status');
+      reply.send(await getWaSessionSnapshot());
+      return;
+    }
+    try {
+      const res = await fetch(`${env.WORKER_HEALTH_URL}/wa/status`, {
+        headers: { authorization: `Bearer ${env.HEALTH_TOKEN}` },
+        signal: AbortSignal.timeout(3000),
+      });
+      if (waStatusProxyCode(res.ok) !== 200) {
+        reply.code(502).send({ error: 'worker_status_unavailable' });
+        return;
+      }
+      reply.send(await res.json());
+    } catch {
+      reply.code(502).send({ error: 'worker_status_unavailable' });
+    }
+  });
   app.get('/api/v1/wa/qr', async (req, reply) => {
     const r = req as WebRequest;
     // Admin-only: scanning this QR links a device to the WhatsApp account.
