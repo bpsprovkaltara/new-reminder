@@ -46,6 +46,10 @@ export async function registerHealthRoutes(
   app: FastifyInstance,
 ): Promise<void> {
   const redis = getRedisConnection();
+  app.get('/wa/status', { preHandler: requireHealthToken }, async (_req, reply) => {
+    const { getWaSessionSnapshot } = await import('../../modules/whatsapp/session-status');
+    reply.header('Cache-Control', 'no-store').send(await getWaSessionSnapshot());
+  });
   app.get(
     '/metrics',
     { preHandler: requireHealthToken },

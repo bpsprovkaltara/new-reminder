@@ -16,7 +16,9 @@ import { defaults } from '../../config/defaults';
 import { env } from '../../config/env';
 import { getCurrentTime } from '../../config/time';
 import * as db from '../../db/database';
+import { getRedisConnection, REDIS_KEY_PREFIX } from '../../infra/redis';
 import { takeNotificationMsgId } from '../../infra/notification-msgid-map';
+import { processInboundMessageOnce } from '../../infra/inbound-message-dedup';
 import { blockReachOut } from '../../infra/reachout-suppression';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
@@ -26,7 +28,10 @@ import { ingestContacts, prefetchLidMappingsForKnownUsers } from './lid-map';
 import { sendMessage } from './outbound';
 import {
   MAX_RECONNECT_ATTEMPTS,
+  MAX_PAIRING_CODE_FAILURES,
   POST_CONNECT_SYNC_DELAY_MS,
+  WA_ZOMBIE_EVENT_TIMEOUT_MS,
+  WA_ZOMBIE_WATCHDOG_INTERVAL_MS,
   WA_ACK_ERROR_ACCOUNT_RESTRICTION,
   waState,
   type WaVersion,
@@ -47,6 +52,34 @@ import {
   nextReconnectAction,
 } from './util';
 
+export function isZombieConnection(
+  isReady: boolean,
+  socketOpen: boolean,
+  lastEventAt: number | null,
+  now = Date.now(),
+): 'socket_not_open' | 'stale_event' | null {
+  if (!isReady) return null;
+  if (!socketOpen) return 'socket_not_open';
+  if (lastEventAt === null || now - lastEventAt > WA_ZOMBIE_EVENT_TIMEOUT_MS) return 'stale_event';
+  return null;
+}
+
+function startZombieWatchdog(generation: number): void {
+  if (waState.zombieWatchdog) clearInterval(waState.zombieWatchdog);
+  waState.zombieWatchdog = setInterval(() => {
+    if (generation !== waState.socketGeneration || !waState.isReady) return;
+    const reason = isZombieConnection(
+      waState.isReady,
+      waState.sock?.ws.isOpen ?? false,
+      waState.lastEventAt,
+    );
+    if (!reason) return;
+    metrics.zombieConnections.inc({ reason });
+    logger.warn({ reason }, '[WhatsApp] Ready connection appears unresponsive');
+  }, WA_ZOMBIE_WATCHDOG_INTERVAL_MS);
+  waState.zombieWatchdog.unref();
+}
+
 export async function clearFailedPairingCredentials(currentSock: WASocket): Promise<void> {
   if (currentSock.authState.creds.registered) return;
   currentSock.authState.creds.pairingCode = undefined;
@@ -57,10 +90,25 @@ export async function clearFailedPairingCredentials(currentSock: WASocket): Prom
   if (waState.saveCredsRef) await waState.saveCredsRef();
 }
 
+export function shouldCountPairingCloseFailure(statusCode: number | undefined): boolean {
+  return statusCode !== DisconnectReason.restartRequired;
+}
+
+export async function recordPairingCodeFailure(currentSock: WASocket): Promise<void> {
+  waState.pairingCodeFailures += 1;
+  await clearFailedPairingCredentials(currentSock);
+  if (waState.pairingCodeFailures === MAX_PAIRING_CODE_FAILURES) {
+    await postAlert(
+      'pairing_wait',
+      `WhatsApp pairing code failed ${MAX_PAIRING_CODE_FAILURES} consecutive times. Pairing code requests stopped; scan the QR from the dashboard.`,
+    );
+  }
+}
+
 export async function requestPairingCodeForSocket(generation: number): Promise<void> {
   const currentSock = waState.sock;
   if (!currentSock || generation !== waState.socketGeneration || currentSock.authState.creds.registered) return;
-  if (!env.BAILEYS_PAIRING_CODE || waState.pairingRequestGeneration === generation) return;
+  if (!env.BAILEYS_PAIRING_CODE || waState.pairingCodeFailures >= MAX_PAIRING_CODE_FAILURES || waState.pairingRequestGeneration === generation) return;
 
   const phone = getPairingPhone();
   if (!phone) {
@@ -78,17 +126,11 @@ export async function requestPairingCodeForSocket(generation: number): Promise<v
     if (generation !== waState.socketGeneration) return;
     waState.lastPairingCode = pairingCode;
     waState.lastPairingGeneratedAt = new Date().toISOString();
-    logger.warn(
-      { phone },
-      '[WhatsApp] Pairing code generated; open WhatsApp Linked Devices > Link with phone number',
-    );
-  } catch (error) {
+    logger.warn('[WhatsApp] Pairing code generated; open WhatsApp Linked Devices > Link with phone number');
+  } catch {
     if (generation !== waState.socketGeneration) return;
-    waState.lastPairingCode = null;
-    waState.lastPairingGeneratedAt = null;
-    waState.pairingRequestGeneration = 0;
-    await clearFailedPairingCredentials(currentSock);
-    logger.error({ error, phone }, '[WhatsApp] Failed requesting pairing code; QR login remains available when enabled');
+    await recordPairingCodeFailure(currentSock);
+    logger.error('[WhatsApp] Failed requesting pairing code; QR login remains available when enabled');
   }
 }
 
@@ -121,11 +163,30 @@ export async function notifyAdmins(type: keyof typeof defaults.MESSAGES): Promis
   }
 }
 
+const WA_VERSION_CACHE_KEY = `${REDIS_KEY_PREFIX}whatsapp:wa-web-version`;
+
 export async function resolveWaVersion(): Promise<{ version?: WaVersion; source: string }> {
+  let redis: ReturnType<typeof getRedisConnection> | null = null;
+  try {
+    redis = getRedisConnection();
+  } catch {
+    // Redis may be unavailable during startup; live version discovery still works.
+  }
+
+  const remember = async (version: WaVersion): Promise<void> => {
+    try {
+      await redis?.set(WA_VERSION_CACHE_KEY, JSON.stringify(version));
+    } catch {
+      // A cache write must not change the socket's version selection.
+    }
+  };
+
   try {
     const waWeb = await fetchLatestWaWebVersion();
     if (waWeb.version && waWeb.version.length === 3) {
-      return { version: waWeb.version as WaVersion, source: 'wa_web' };
+      const version = waWeb.version as WaVersion;
+      await remember(version);
+      return { version, source: 'wa_web' };
     }
   } catch (error) {
     logger.warn({ error }, '[WhatsApp] Failed fetching latest WA Web version');
@@ -134,10 +195,24 @@ export async function resolveWaVersion(): Promise<{ version?: WaVersion; source:
   try {
     const baileys = await fetchLatestBaileysVersion();
     if (baileys.version && baileys.version.length === 3) {
-      return { version: baileys.version as WaVersion, source: 'baileys_latest' };
+      const version = baileys.version as WaVersion;
+      await remember(version);
+      return { version, source: 'baileys_latest' };
     }
   } catch (error) {
     logger.warn({ error }, '[WhatsApp] Failed fetching latest Baileys version');
+  }
+
+  try {
+    const cached = await redis?.get(WA_VERSION_CACHE_KEY);
+    if (cached) {
+      const parsed: unknown = JSON.parse(cached);
+      if (Array.isArray(parsed) && parsed.length === 3 && parsed.every(Number.isInteger)) {
+        return { version: parsed as WaVersion, source: 'redis_cache' };
+      }
+    }
+  } catch {
+    // Invalid cache data or Redis failure falls through to Baileys' default.
   }
 
   return { source: 'default' };
@@ -153,6 +228,10 @@ export async function connectSocket(): Promise<WASocket> {
   waState.socketGeneration = generation;
 
   const previousSock = waState.sock;
+  if (waState.zombieWatchdog) {
+    clearInterval(waState.zombieWatchdog);
+    waState.zombieWatchdog = null;
+  }
   if (previousSock?.ev?.removeAllListeners) {
     previousSock.ev.removeAllListeners('creds.update');
     previousSock.ev.removeAllListeners('connection.update');
@@ -182,10 +261,13 @@ export async function connectSocket(): Promise<WASocket> {
 
   waState.sock.ev.on('creds.update', async () => {
     if (generation !== waState.socketGeneration) return;
+    waState.lastEventAt = Date.now();
     if (waState.saveCredsRef) await waState.saveCredsRef();
   });
 
   waState.sock.ev.on('contacts.upsert', (contacts) => {
+    if (generation !== waState.socketGeneration) return;
+    waState.lastEventAt = Date.now();
     const withLid = contacts.filter((c) => c.lid);
     logger.info(
       { total: contacts.length, withLid: withLid.length, sample: withLid.slice(0, 3).map((c) => ({ id: c.id, lid: c.lid })) },
@@ -195,11 +277,14 @@ export async function connectSocket(): Promise<WASocket> {
   });
 
   waState.sock.ev.on('contacts.update', (contacts) => {
+    if (generation !== waState.socketGeneration) return;
+    waState.lastEventAt = Date.now();
     ingestContacts(contacts);
   });
 
   waState.sock.ev.on('messages.update', (updates) => {
     if (generation !== waState.socketGeneration) return;
+    waState.lastEventAt = Date.now();
     for (const { key, update } of updates) {
       const errorCode = update.messageStubParameters?.[0];
       if (update.status !== proto.WebMessageInfo.Status.ERROR || errorCode !== WA_ACK_ERROR_ACCOUNT_RESTRICTION) {
@@ -255,13 +340,14 @@ export async function connectSocket(): Promise<WASocket> {
 
   waState.sock.ev.on('connection.update', async (update) => {
     if (generation !== waState.socketGeneration) return;
+    waState.lastEventAt = Date.now();
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
       waState.lastQr = qr;
       waState.lastQrGeneratedAt = new Date().toISOString();
       armPairingWaitAlert();
-      if (shouldRequestPairingCode()) {
+      if (shouldRequestPairingCode() && waState.pairingCodeFailures < MAX_PAIRING_CODE_FAILURES) {
         void requestPairingCodeForSocket(generation);
       } else if (env.BAILEYS_PRINT_QR_IN_TERMINAL) {
         qrcode.generate(qr, { small: true });
@@ -270,12 +356,15 @@ export async function connectSocket(): Promise<WASocket> {
 
     if (connection === 'open') {
       waState.isReady = true;
+      waState.lastEventAt = Date.now();
+      startZombieWatchdog(generation);
       waState.lastQr = null;
       waState.lastQrGeneratedAt = null;
       waState.lastPairingCode = null;
       waState.lastPairingPhone = null;
       waState.lastPairingGeneratedAt = null;
       waState.pairingRequestGeneration = 0;
+      waState.pairingCodeFailures = 0;
       waState.reconnectAttempts = 0;
       waState.reconnectBusy = false;
       waState.reconnectCooldown = false;
@@ -311,6 +400,10 @@ export async function connectSocket(): Promise<WASocket> {
     if (connection === 'close') {
       const wasReady = waState.isReady;
       waState.isReady = false;
+      if (waState.zombieWatchdog) {
+        clearInterval(waState.zombieWatchdog);
+        waState.zombieWatchdog = null;
+      }
       if (wasReady) await notifyAdmins('BOT_STOPPED');
 
       try {
@@ -327,6 +420,9 @@ export async function connectSocket(): Promise<WASocket> {
       }
 
       const statusCode = getDisconnectStatusCode(lastDisconnect?.error);
+      if (shouldCountPairingCloseFailure(statusCode) && waState.sock && !waState.sock.authState.creds.registered && waState.lastPairingCode) {
+        await recordPairingCodeFailure(waState.sock);
+      }
       // Saat Baileys meminta "restart required", pairing biasanya perlu restart cepat.
       // Backoff reconnect yang panjang bisa bikin sesi jadi invalid hingga butuh re-auth.
       if (statusCode === DisconnectReason.restartRequired) {
@@ -378,15 +474,19 @@ export async function connectSocket(): Promise<WASocket> {
 
   waState.sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (generation !== waState.socketGeneration) return;
+    waState.lastEventAt = Date.now();
     // Baileys can emit different upsert types depending on the source (new message vs append/history-like events).
     // We only handle user-facing incoming messages, but both `notify` and `append` are relevant.
     if (type !== 'notify' && type !== 'append') return;
     for (const message of messages) {
       if (message.key.fromMe) continue;
-      const normalized = await normalizeIncomingMessage(message);
-      for (const callback of waState.messageCallbacks) {
-        await callback(normalized);
-      }
+      const messageId = message.key.id ?? '';
+      await processInboundMessageOnce(messageId, async () => {
+        const normalized = await normalizeIncomingMessage(message);
+        for (const callback of waState.messageCallbacks) {
+          await callback(normalized);
+        }
+      });
     }
   });
 

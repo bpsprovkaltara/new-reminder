@@ -63,6 +63,20 @@ function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFoll
     .replace(/\{maxpengingat\}/g, String(reminder.maxFollowups ?? maxFollowups ?? 1));
 }
 
+export type ReminderPreSendOutcome =
+  | { status: 'EXPIRED' }
+  | { status: 'SKIPPED'; reason: 'reachout_restricted' };
+
+export function getReminderPreSendOutcome(
+  expiresAtMs: number,
+  isSuppressed: boolean,
+  now: number,
+): ReminderPreSendOutcome | undefined {
+  if (now > expiresAtMs) return { status: 'EXPIRED' };
+  if (isSuppressed) return { status: 'SKIPPED', reason: 'reachout_restricted' };
+  return undefined;
+}
+
 async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const payload = job.data;
   const { deliveryId } = payload;
@@ -129,10 +143,27 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   }
 
   await throttleSend(payload.phone);
+  let terminalOutcomeWritten = false;
+  let sent: unknown | null;
   try {
-    const sent = await wa.sendMessage(payload.phone, message);
-    if (!sent) throw new Error('WhatsApp send failed');
+    sent = await wa.sendMessage(payload.phone, message, {
+      beforeSend: async () => {
+        const expired = Date.now() > payload.expiresAtMs;
+        const suppressed = expired ? false : await isReachOutBlocked(payload.phone);
+        const outcome = getReminderPreSendOutcome(payload.expiresAtMs, suppressed, Date.now());
+        if (!outcome) return true;
+        await recordDeliveryOutcome(deliveryId, outcome);
+        terminalOutcomeWritten = true;
+        return false;
+      },
+    });
   } catch (err) {
+    await recordDeliveryOutcome(deliveryId, { status: 'FAILED', error: String(err) });
+    throw err;
+  }
+  if (terminalOutcomeWritten) return;
+  if (!sent) {
+    const err = new Error('WhatsApp send failed');
     await recordDeliveryOutcome(deliveryId, { status: 'FAILED', error: String(err) });
     throw err;
   }

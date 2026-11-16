@@ -1,6 +1,55 @@
-import { test } from 'vitest';
+vi.mock('@whiskeysockets/baileys', { spy: true });
+import { test, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { DisconnectReason } from '@whiskeysockets/baileys';
+import * as baileys from '@whiskeysockets/baileys';
+import * as redisModule from '../../src/infra/redis';
+import { resolveWaVersion, shouldCountPairingCloseFailure, isZombieConnection } from '../../src/modules/whatsapp/session';
 import * as waModule from '../../src/modules/whatsapp';
+import { reserveOutboundSlot } from '../../src/modules/whatsapp/outbound';
+
+test('zombie connection detection is observational and requires a ready socket', () => {
+  const now = 500_000;
+  assert.equal(isZombieConnection(false, false, null, now), null);
+  assert.equal(isZombieConnection(true, false, now, now), 'socket_not_open');
+  assert.equal(isZombieConnection(true, true, now - 120_001, now), 'stale_event');
+  assert.equal(isZombieConnection(true, true, now, now), null);
+});
+
+test('restartRequired does not count as a pairing-code failure', () => {
+  assert.equal(shouldCountPairingCloseFailure(DisconnectReason.restartRequired), false);
+  assert.equal(shouldCountPairingCloseFailure(DisconnectReason.loggedOut), true);
+});
+
+test('WA version resolver uses the cached version after network discovery fails', async () => {
+  const redis = {
+    get: vi.fn(async () => '[2,3000,1015901307]'),
+    set: vi.fn(async () => 'OK'),
+  };
+  const redisSpy = vi.spyOn(redisModule, 'getRedisConnection').mockReturnValue(redis as never);
+  vi.mocked(baileys.fetchLatestWaWebVersion).mockRejectedValue(new Error('offline'));
+  vi.mocked(baileys.fetchLatestBaileysVersion).mockRejectedValue(new Error('offline'));
+  try {
+    assert.deepEqual(await resolveWaVersion(), { version: [2, 3000, 1015901307], source: 'redis_cache' });
+    assert.equal(redis.get.mock.calls.length, 1);
+  } finally {
+    redisSpy.mockRestore();
+    vi.mocked(baileys.fetchLatestWaWebVersion).mockRestore();
+    vi.mocked(baileys.fetchLatestBaileysVersion).mockRestore();
+  }
+});
+
+test('global outbound reservations space concurrent dequeues using a fake clock', () => {
+  let fakeNow = 10_000;
+  let nextSendAt = 0;
+  const firstSlot = reserveOutboundSlot(fakeNow, nextSendAt, 500);
+  nextSendAt = firstSlot;
+  const secondSlot = reserveOutboundSlot(fakeNow, nextSendAt, 700);
+  assert.equal(firstSlot, 10_500);
+  assert.equal(secondSlot, 11_200);
+  fakeNow = firstSlot;
+  assert.equal(reserveOutboundSlot(fakeNow, secondSlot, 300), 11_500);
+});
 
 test('reconnect delay is exponential and bounded', () => {
   const delays = [];
