@@ -3,6 +3,8 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../../db/database';
 import { getCurrentDate } from '../../config/time';
 import { getReminderQueue } from '../../queues/reminder-queue';
+import { getNotificationQueue, getWebhookQueue } from '../../queues/notification-queue';
+import { readQueueHealth } from '../../infra/queue-health';
 import {
   clearReachOut,
   listReachOutBlocks,
@@ -12,6 +14,7 @@ import { metrics } from '../../metrics';
 import { mapAuditLogOut, mapReminderOut } from '../mappers';
 import {
   auditLogsResponseSchema,
+  opsQueuesResponseSchema,
   overviewResponseSchema,
   reachOutBlocksResponseSchema,
   scheduleTodayResponseSchema,
@@ -126,6 +129,37 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
               failed: jobCounts.failed ?? 0,
             },
           },
+        });
+      });
+
+      scope.get('/ops/queues', { schema: { response: { 200: opsQueuesResponseSchema } } }, async (_req, reply) => {
+        const date = getCurrentDate();
+        const startOfDay = new Date(`${date}T00:00:00.000Z`);
+        const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+        const [reminderOutbound, notificationOutbound, notificationWebhook, notificationCounts, notificationFailures] =
+          await Promise.all([
+            readQueueHealth(getReminderQueue()),
+            readQueueHealth(getNotificationQueue()),
+            readQueueHealth(getWebhookQueue()),
+            db.countNotificationsByDateStatus(startOfDay, endOfDay).catch(() => []),
+            db.listRecentNotificationFailures(20).catch(() => []),
+          ]);
+        const notificationStatusCountsToday: Record<string, number> = {};
+        for (const row of notificationCounts) {
+          notificationStatusCountsToday[row.status] = row.count;
+        }
+        reply.send({
+          queues: { reminderOutbound, notificationOutbound, notificationWebhook },
+          notificationStatusCountsToday,
+          recentNotificationFailures: notificationFailures.map((f) => ({
+            id: f.id,
+            phone: f.phone,
+            status: f.status,
+            callbackStatus: f.callbackStatus,
+            callbackAttempts: f.callbackAttempts,
+            lastError: f.lastError,
+            updatedAt: f.updatedAt.toISOString(),
+          })),
         });
       });
 
