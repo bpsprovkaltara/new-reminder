@@ -309,6 +309,72 @@ export const overviewResponseSchema = {
   additionalProperties: false,
 } as const;
 
+// GET /api/v1/ops/queues — per-queue job health plus today's status breakdown
+// for reminders and notifications. A failed Redis read for any queue is
+// reported as `status: 'unknown'`, never a silent empty queue.
+const queueHealthSchema = {
+  type: 'object',
+  oneOf: [
+    {
+      type: 'object',
+      properties: {
+        status: { type: 'string', enum: ['ok'] },
+        waiting: { type: 'integer', minimum: 0 },
+        active: { type: 'integer', minimum: 0 },
+        delayed: { type: 'integer', minimum: 0 },
+        failed: { type: 'integer', minimum: 0 },
+        paused: { type: 'integer', minimum: 0 },
+        oldestWaitingAgeMs: { type: ['integer', 'null'], minimum: 0 },
+      },
+      required: ['status', 'waiting', 'active', 'delayed', 'failed', 'paused', 'oldestWaitingAgeMs'],
+      additionalProperties: false,
+    },
+    {
+      type: 'object',
+      properties: { status: { type: 'string', enum: ['unknown'] } },
+      required: ['status'],
+      additionalProperties: false,
+    },
+  ],
+} as const;
+
+export const opsQueuesResponseSchema = {
+  type: 'object',
+  properties: {
+    queues: {
+      type: 'object',
+      properties: {
+        reminderOutbound: queueHealthSchema,
+        notificationOutbound: queueHealthSchema,
+        notificationWebhook: queueHealthSchema,
+      },
+      required: ['reminderOutbound', 'notificationOutbound', 'notificationWebhook'],
+      additionalProperties: false,
+    },
+    notificationStatusCountsToday: {
+      type: 'object',
+      additionalProperties: { type: 'integer', minimum: 0 },
+    },
+    recentNotificationFailures: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'string' },
+          phone: { type: 'string' },
+          status: { type: 'string' },
+          callbackStatus: nullableString,
+          callbackAttempts: { type: 'integer', minimum: 0 },
+          lastError: nullableString,
+          updatedAt: { type: 'string' },
+        },
+        additionalProperties: false,
+      },
+    },
+  },
+  additionalProperties: false,
+} as const;
+
 // GET /api/v1/status — worker health summary (whatsapp, pairing). The route
 // always returns 200 and uses 'unreachable' as the sentinel on fetch failure.
 export const statusResponseSchema = {

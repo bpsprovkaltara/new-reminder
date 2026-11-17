@@ -141,3 +141,35 @@ export async function listPaged(
   }
   return { items, nextCursor };
 }
+
+/** Status breakdown for notifications created on the given calendar date (server local). */
+export async function countByDateAndStatus(
+  prisma: PrismaClient,
+  startOfDay: Date,
+  endOfDay: Date,
+): Promise<{ status: NotificationStatus; count: number }[]> {
+  const grouped = await prisma.notification.groupBy({
+    by: ['status'],
+    where: { createdAt: { gte: startOfDay, lt: endOfDay } },
+    _count: { status: true },
+  });
+  return grouped.map((g) => ({ status: g.status, count: g._count.status }));
+}
+
+/** Most recent notifications whose delivery or callback failed, newest first. */
+export async function listRecentNotificationFailures(prisma: PrismaClient, take: number) {
+  return prisma.notification.findMany({
+    where: { OR: [{ status: 'FAILED' }, { callbackStatus: 'exhausted' }, { callbackStatus: 'blocked' }] },
+    orderBy: { updatedAt: 'desc' },
+    take,
+    select: {
+      id: true,
+      phone: true,
+      status: true,
+      callbackStatus: true,
+      callbackAttempts: true,
+      lastError: true,
+      updatedAt: true,
+    },
+  });
+}

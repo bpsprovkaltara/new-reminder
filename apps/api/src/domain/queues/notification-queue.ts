@@ -90,7 +90,7 @@ export function getNotificationQueue(): Queue<NotificationJobPayload> {
   return notificationQueueInstance;
 }
 
-function getWebhookQueue(): Queue<NotificationWebhookJobPayload> {
+export function getWebhookQueue(): Queue<NotificationWebhookJobPayload> {
   if (!webhookQueueInstance) {
     webhookQueueInstance = new Queue<NotificationWebhookJobPayload>(
       NOTIFICATION_WEBHOOK_QUEUE_NAME,
@@ -295,6 +295,7 @@ async function processNotificationWebhookJob(
   }
 
   let callbackStatus = 'failed';
+  const startedAt = Date.now();
   try {
     const res = await fetch(target, {
       method: 'POST',
@@ -312,12 +313,15 @@ async function processNotificationWebhookJob(
     if (res.ok) {
       callbackStatus = 'delivered';
       metrics.notificationWebhook.inc({ result: 'delivered' });
+      metrics.notificationWebhookLatency.observe({ result: 'delivered' }, (Date.now() - startedAt) / 1000);
     } else {
       metrics.notificationWebhook.inc({ result: 'http_error' });
+      metrics.notificationWebhookLatency.observe({ result: 'http_error' }, (Date.now() - startedAt) / 1000);
       throw new Error(`Webhook HTTP ${res.status}`);
     }
   } catch (err) {
     metrics.notificationWebhook.inc({ result: 'failed' });
+    metrics.notificationWebhookLatency.observe({ result: 'failed' }, (Date.now() - startedAt) / 1000);
     await db.recordNotificationWebhookResult(payload.notificationId, {
       callbackStatus,
       callbackAttempts: attempt,

@@ -46,3 +46,11 @@ export async function listNotificationsPaged(
 ) {
   return notificationRepo.listPaged(p(), filter, { take, cursor });
 }
+
+export async function countNotificationsByDateStatus(startOfDay: Date, endOfDay: Date) {
+  return notificationRepo.countByDateAndStatus(p(), startOfDay, endOfDay);
+}
+
+export async function listRecentNotificationFailures(take: number) {
+  return notificationRepo.listRecentNotificationFailures(p(), take);
+}

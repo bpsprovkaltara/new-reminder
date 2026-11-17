@@ -4,6 +4,10 @@
 
 ### Changed (perilaku)
 
+- **Error kirim WhatsApp dengan status code yang jelas tidak-bisa-di-retry berhenti lebih cepat.** `sendMessage` kini mengklasifikasi error sinkron (401 → `auth`, 463 → `restriction`, 475 terbukti capping → `capping`) dan berhenti tanpa menghabiskan sisa percobaan retry; error tanpa status code (timeout, socket putus) tetap retry seperti sebelumnya — ini tidak mengubah rekonsiliasi ack 463 asinkron di `session.ts`. Metrik `messages_failed_total{stage="send_<class>"}` baru untuk kasus ini.
+- **`GET /api/v1/ops/queues` baru.** Mengembalikan kesehatan tiga antrean (`reminder-outbound`, `notification-outbound`, `notification-webhook`: jumlah waiting/active/delayed/failed/paused, usia job waiting tertua), ringkasan status notifikasi hari ini, dan 20 kegagalan notifikasi terbaru. Baca Redis yang gagal dilaporkan `status: 'unknown'`, tidak pernah nol diam-diam.
+- **`notification_webhook_latency_seconds` (histogram, label `result`) baru** untuk waktu tempuh satu percobaan callback webhook.
+
 - **Reconnect WhatsApp yang habis tidak lagi berhenti diam-diam.** Setelah 8 percobaan, worker mengirim alert `reconnect_exhausted` ke `ALERT_WEBHOOK_URL` dan menjadwalkan jeda ~15 menit (plus jitter hingga 1 menit), lalu mencoba lagi. Proses tidak di-`exit`: role `all` akan ikut mematikan web dan scheduler. Logout 401 tetap jalur re-link, bukan retry.
 - **Alert operator lewat `ALERT_WEBHOOK_URL` punya timeout 5 detik, satu retry, dan cooldown Redis per `kind`.** Payload menambah field `kind` (`logged_out`, `reconnect_exhausted`, `pairing_wait`, `reachout_restricted`) di samping `text` dan `source`. QR yang menunggu lebih dari 5 menit dan ack 463 mengirim alert agregat tanpa nomor. `postLogoutAlert` tetap ada dan memakai jalur yang sama.
 - **`@whiskeysockets/baileys` dipin persis ke `7.0.0-rc14`.** Range `^7.0.0-rc.9` dihapus supaya regenerasi lock tidak meloncat RC diam-diam. Naik versi hanya lewat PR. Lihat ADR 0002.

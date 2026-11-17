@@ -133,6 +133,14 @@ const notificationWebhookExhausted = new Counter({
   registers: [register],
 });
 
+const notificationWebhookLatency = new Histogram({
+  name: 'notification_webhook_latency_seconds',
+  help: 'Duration of a single notification webhook delivery attempt',
+  buckets: [0.1, 0.25, 0.5, 1, 2, 5, 10],
+  labelNames: ['result'],
+  registers: [register],
+});
+
 const blastTotal = new Counter({
   name: 'blast_total',
   help: 'Broadcast (#broadcast) recipients by outcome',
@@ -162,5 +170,6 @@ export const metrics = {
   notificationsSent,
   notificationWebhook,
   notificationWebhookExhausted,
+  notificationWebhookLatency,
   blastTotal,
 } as const;

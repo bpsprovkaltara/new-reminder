@@ -310,8 +310,13 @@ Semua role mengekspos `/metrics` (format teks Prometheus; interval scrape
 | `handler_errors_total` | counter | Error handler pesan masuk (tanpa label) | Normal mendekati nol |
 | `web_http_requests_total` | counter | Request HTTP role web (label `method`, `route`, `status`) | Lonjakan 5xx di `/api/v1/auth/login` = indikasi brute force |
 | `wa_reconnect_attempts_total` / `wa_reconnect_failures_total` / `wa_reconnect_success_total` | counter | Siklus reconnect Baileys | Failure terus naik = koneksi/akun bermasalah |
-| `messages_failed_total` | counter | Gagalan kirim | Korelasikan dengan `reminder_deliveries.last_error` |
+| `messages_failed_total` | counter | Gagalan kirim (label `stage`: `send` dan sejak P1-4 `send_<class>` untuk kelas tak-retryable — `send_restriction`, `send_auth`, `send_capping`, dst.) | Korelasikan dengan `reminder_deliveries.last_error` |
 | `wa_outbound_queue_depth` | gauge | Antrean outbound internal | Membengkak = throttle terlalu ketat / worker lambat |
+| `wa_session_up` | gauge | 1 saat sesi WhatsApp ready, 0 selainnya | 0 berkepanjangan di luar maintenance = sesi mati |
+| `wa_zombie_connections_total` | counter | Observasi soket terlihat ready tapi tidak ada event (read-only, tidak memicu reconnect) | Naik terus = indikasi perlu reconnect manual, bukan error otomatis |
+| `notification_webhook_total` | counter | Percobaan callback webhook notifikasi (label `result`: `delivered`/`http_error`/`failed`/`blocked`) | `http_error` juga menaikkan `failed` — ini disengaja |
+| `notification_webhook_latency_seconds` | histogram | Durasi satu percobaan callback webhook (label `result`) | p99 tinggi = endpoint penerima lambat, bukan masalah kita |
+| `notification_webhook_exhausted_total` | counter | Callback webhook yang habis seluruh percobaan retry | Non-zero = cek `GET /api/v1/ops/queues` → `recentNotificationFailures` |
 
 Contoh query: `histogram_quantile(0.99, rate(scheduler_tick_duration_seconds_bucket[5m]))`,
 `rate(reminders_sent_total[5m])`,

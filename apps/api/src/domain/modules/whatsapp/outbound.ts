@@ -2,6 +2,7 @@ import type { AnyMessageContent, WAMessage } from '@whiskeysockets/baileys';
 import { env } from '../../config/env';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
+import { classifySendFailure, extractSendFailureStatusCode, isRetryableSendFailure } from './send-failure';
 import { waState } from './state';
 import { outboundJitterMs, phoneToJid, sleep } from './util';
 
@@ -88,6 +89,19 @@ export async function sendMessage(
         return await waState.sock.sendMessage(jid, payload, options);
       } catch (error) {
         lastError = error;
+        // Ack-based 463 restriction is handled asynchronously in session.ts
+        // (messages.update); this classifies the synchronous throw from
+        // sock.sendMessage itself, which is a separate signal.
+        const statusCode = extractSendFailureStatusCode(error);
+        const failureClass = classifySendFailure(statusCode);
+        if (!isRetryableSendFailure(failureClass)) {
+          logger.error(
+            { jid, statusCode, failureClass },
+            '[WhatsApp] sendMessage failed with a non-retryable error; stopping early',
+          );
+          metrics.messagesFailed.inc({ stage: `send_${failureClass}` });
+          return null;
+        }
         if (attempt < max) {
           metrics.sendRetries.inc({ stage: 'send' });
           await sleep(base * attempt);
