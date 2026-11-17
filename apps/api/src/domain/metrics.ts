@@ -40,6 +40,13 @@ const reconnectSuccess = new Counter({
   registers: [register],
 });
 
+const zombieConnections = new Counter({
+  name: 'wa_zombie_connections_total',
+  help: 'Observed WhatsApp connections that are ready but appear unresponsive',
+  labelNames: ['reason'],
+  registers: [register],
+});
+
 const sendRetries = new Counter({
   name: 'wa_send_retries_total',
   help: 'Total retries attempted for outgoing messages',
@@ -56,6 +63,12 @@ const rateLimitDenied = new Counter({
 const outboundQueueDepth = new Gauge({
   name: 'wa_outbound_queue_depth',
   help: 'Current outbound queue depth',
+  registers: [register],
+});
+
+const waSessionUp = new Gauge({
+  name: 'wa_session_up',
+  help: 'Whether the WhatsApp session is ready',
   registers: [register],
 });
 
@@ -114,6 +127,12 @@ const notificationWebhook = new Counter({
   registers: [register],
 });
 
+const notificationWebhookExhausted = new Counter({
+  name: 'notification_webhook_exhausted_total',
+  help: 'Notification webhook callbacks exhausted all retry attempts',
+  registers: [register],
+});
+
 const blastTotal = new Counter({
   name: 'blast_total',
   help: 'Broadcast (#broadcast) recipients by outcome',
@@ -129,9 +148,11 @@ export const metrics = {
   reconnectAttempts,
   reconnectFailures,
   reconnectSuccess,
+  zombieConnections,
   sendRetries,
   rateLimitDenied,
   outboundQueueDepth,
+  waSessionUp,
   schedulerTickDuration,
   holidaySyncTotal,
   holidaySyncDuration,
@@ -140,5 +161,6 @@ export const metrics = {
   webHttpRequests,
   notificationsSent,
   notificationWebhook,
+  notificationWebhookExhausted,
   blastTotal,
 } as const;

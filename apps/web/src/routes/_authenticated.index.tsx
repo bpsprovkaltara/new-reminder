@@ -28,6 +28,7 @@ import {
   useOverview,
   useReachOutBlocks,
   useWaQr,
+  useWaSessionStatus,
 } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -74,6 +75,7 @@ type OverviewData = {
     reachoutBlockedCount: number
     reachoutRestrictedToday: number
     outboundQueueDepth: number
+    queueRead?: 'ok' | 'unknown'
     queueCounts: {
       waiting: number
       active: number
@@ -218,11 +220,13 @@ export function OverviewPage({
         />
         <KpiCard
           title="Antrian Outbound"
-          value={String(ops?.outboundQueueDepth ?? 0)}
+          value={ops?.queueRead === 'unknown' ? 'unknown' : String(ops?.outboundQueueDepth ?? 0)}
           helper={
-            ops
-              ? `waiting ${ops.queueCounts.waiting} · active ${ops.queueCounts.active} · delayed ${ops.queueCounts.delayed}`
-              : 'Memuat…'
+            ops?.queueRead === 'unknown'
+              ? 'Antrean tidak terbaca'
+              : ops
+                ? `waiting ${ops.queueCounts.waiting} · active ${ops.queueCounts.active} · delayed ${ops.queueCounts.delayed}`
+                : 'Memuat…'
           }
           icon={<Layers className="h-4 w-4" />}
         />
@@ -482,6 +486,8 @@ function activeReminderColumns(
 
 export function WaConnectionCard() {
   const qrQuery = useWaQr()
+  const sessionQuery = useWaSessionStatus()
+  const sessionState = sessionQuery.data?.state ?? 'unknown'
   const data = qrQuery.data
 
   if (!data)
@@ -494,7 +500,6 @@ export function WaConnectionCard() {
     )
 
   const connected = data.connected
-  const pairingCode = data.pairing?.code
 
   return (
     <Card>
@@ -507,6 +512,7 @@ export function WaConnectionCard() {
           )}
           Koneksi WhatsApp
         </CardTitle>
+        <p className="text-sm text-muted-foreground">{sessionState}</p>
       </CardHeader>
       <CardContent>
         {connected ? (
@@ -524,19 +530,6 @@ export function WaConnectionCard() {
             {data.generatedAt && (
               <p className="text-xs text-muted-foreground">
                 Dibuat: {new Date(data.generatedAt).toLocaleString('id-ID')}
-              </p>
-            )}
-          </div>
-        ) : pairingCode ? (
-          <div className="space-y-1">
-            <p className="text-sm text-muted-foreground">Kode pairing:</p>
-            <p className="font-mono text-2xl font-bold tracking-widest">
-              {pairingCode}
-            </p>
-            {data.pairing?.generatedAt && (
-              <p className="text-xs text-muted-foreground">
-                Dibuat:{' '}
-                {new Date(data.pairing.generatedAt).toLocaleString('id-ID')}
               </p>
             )}
           </div>
