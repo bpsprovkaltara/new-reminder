@@ -33,9 +33,24 @@ export async function tryAcquireFailureAlertCooldown(cooldownMs: number): Promis
   return result === 'OK';
 }
 
+/** Per-kind cooldown for the operator webhook. Kind is a closed token, never a phone. */
+export function operatorAlertCooldownKey(kind: string): string {
+  return `${REDIS_KEY_PREFIX}operator-alert:${kind}`;
+}
+
+export async function tryAcquireOperatorAlertCooldown(
+  kind: string,
+  cooldownMs: number,
+): Promise<boolean> {
+  if (!/^[a-z_]{1,40}$/.test(kind)) return false;
+  const result = await redis().set(operatorAlertCooldownKey(kind), '1', 'PX', cooldownMs, 'NX');
+  return result === 'OK';
+}
+
 /** Exported for unit tests. */
 export const _test = {
   COOLDOWN_KEY,
+  operatorAlertCooldownKey,
   setRedisOverride(client: FailureAlertRedis | null) {
     redisOverride = client;
   },

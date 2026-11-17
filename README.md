@@ -33,7 +33,7 @@ layanan multi-peran yang dapat diskalakan horizontal.
 |---|---|
 | `fastify` ^5.8.5 | Framework HTTP |
 | `@tanstack/react-start` | Dashboard (file routes + Vite), dibangun sebagai SPA statis |
-| `@whiskeysockets/baileys` ^7.0.0-rc.9 | Protokol WhatsApp Web |
+| `@whiskeysockets/baileys` 7.0.0-rc14 | Protokol WhatsApp Web (pin persis; ADR 0002) |
 | `prisma` / `@prisma/client` ^6.19.0 | ORM PostgreSQL |
 | `bullmq` ^5.34.5 | Antrean job berbasis Redis |
 | `ioredis` ^5.4.2 | Klien Redis |
@@ -279,7 +279,7 @@ upsert — nomor yang sudah ada akan diperbarui namanya.
 | `REDIS_URL` | **ya** | — | URL Redis untuk BullMQ dan throttle |
 | `REMINDER_ROLE` | | `all` | `all` \| `scheduler` \| `worker` \| `web` |
 | `PRIMARY_ADMIN` | **ya** | — | Nomor WhatsApp admin, format `62xxx` |
-| `ALERT_WEBHOOK_URL` | | — | Webhook untuk alert kritis saat WhatsApp terputus |
+| `ALERT_WEBHOOK_URL` | | — | Webhook operator di luar WhatsApp (`logged_out`, `reconnect_exhausted`, `pairing_wait`, `reachout_restricted`) |
 
 #### WhatsApp / Baileys
 

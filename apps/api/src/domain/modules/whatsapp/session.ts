@@ -32,14 +32,19 @@ import {
   type WaVersion,
 } from './state';
 import {
+  armPairingWaitAlert,
+  clearPairingWaitTimer,
+  exhaustedCooldownDelayMs,
   getPairingPhone,
   getSessionId,
   jidToPhone,
   phoneToJid,
+  postAlert,
   postLogoutAlert,
   reconnectDelayMs,
   shouldRequestPairingCode,
   sleep,
+  nextReconnectAction,
 } from './util';
 
 export async function clearFailedPairingCredentials(currentSock: WASocket): Promise<void> {
@@ -208,9 +213,16 @@ export async function connectSocket(): Promise<WASocket> {
 
       // Suppress further outreach to this phone until the user replies.
       const blockedPhone = jidToPhone(key.remoteJid ?? '');
-      void blockReachOut(blockedPhone, env.REACHOUT_BLOCK_TTL_MS).catch((e: unknown) => {
-        logger.warn({ e, phone: blockedPhone }, '[WhatsApp] blockReachOut failed');
-      });
+      void blockReachOut(blockedPhone, env.REACHOUT_BLOCK_TTL_MS)
+        .then(() =>
+          postAlert(
+            'reachout_restricted',
+            'WhatsApp ack 463: outreach suppression is active. Wait for an inbound reply. Do not restart, logout, or re-pair.',
+          ),
+        )
+        .catch((e: unknown) => {
+          logger.warn({ e }, '[WhatsApp] blockReachOut failed');
+        });
 
       // Reconcile the notification row and fire the failure webhook (if applicable).
       if (key.id) {
@@ -248,6 +260,7 @@ export async function connectSocket(): Promise<WASocket> {
     if (qr) {
       waState.lastQr = qr;
       waState.lastQrGeneratedAt = new Date().toISOString();
+      armPairingWaitAlert();
       if (shouldRequestPairingCode()) {
         void requestPairingCodeForSocket(generation);
       } else if (env.BAILEYS_PRINT_QR_IN_TERMINAL) {
@@ -265,6 +278,8 @@ export async function connectSocket(): Promise<WASocket> {
       waState.pairingRequestGeneration = 0;
       waState.reconnectAttempts = 0;
       waState.reconnectBusy = false;
+      waState.reconnectCooldown = false;
+      clearPairingWaitTimer();
       metrics.reconnectSuccess.inc();
       const userJid = waState.sock?.user?.id;
       waState.adminPhone = userJid ? jidToPhone(userJid) : null;
@@ -343,6 +358,7 @@ export async function connectSocket(): Promise<WASocket> {
         logger.error({ statusCode }, '[WhatsApp] Logged out (401); queue worker paused; alerting');
         waState.lastQr = null;
         waState.lastQrGeneratedAt = null;
+        clearPairingWaitTimer();
         try {
           await waAuthRepo.waAuthClear(getSessionId());
         } catch (clearError) {
@@ -378,16 +394,22 @@ export async function connectSocket(): Promise<WASocket> {
 }
 
 export function scheduleReconnect(): void {
-  if (waState.reconnectBusy) return;
+  const action = nextReconnectAction({
+    attempts: waState.reconnectAttempts,
+    busy: waState.reconnectBusy,
+    cooldown: waState.reconnectCooldown,
+  });
+  if (action === 'skip') return;
   if (waState.reconnectTimer) {
     clearTimeout(waState.reconnectTimer);
     waState.reconnectTimer = null;
   }
-  if (waState.reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-    metrics.messagesFailed.inc({ stage: 'reconnect_exhausted' });
+  if (action === 'cooldown') {
+    scheduleExhaustedCooldown();
     return;
   }
 
+  waState.reconnectCooldown = false;
   waState.reconnectBusy = true;
   waState.reconnectAttempts += 1;
   metrics.reconnectAttempts.inc();
@@ -397,6 +419,33 @@ export function scheduleReconnect(): void {
     waState.reconnectBusy = false;
     void connectSocket().catch((error: unknown) => {
       logger.error({ error }, '[WhatsApp] Reconnect failed');
+      metrics.reconnectFailures.inc();
+      scheduleReconnect();
+    });
+  }, delay);
+}
+
+function scheduleExhaustedCooldown(): void {
+  metrics.messagesFailed.inc({ stage: 'reconnect_exhausted' });
+  const delay = exhaustedCooldownDelayMs();
+  // Do not process.exit. Role `all` would take web and scheduler down with the socket.
+  logger.error(
+    { delayMs: delay, attempts: waState.reconnectAttempts },
+    '[WhatsApp] Reconnect exhausted; cooldown retry scheduled',
+  );
+  void postAlert(
+    'reconnect_exhausted',
+    `WhatsApp reconnect exhausted after ${MAX_RECONNECT_ATTEMPTS} attempts at ${getCurrentTime()}. A cooldown retry is scheduled. Do not restart or re-pair while ack 463/475 is active.`,
+  );
+  waState.reconnectCooldown = true;
+  waState.reconnectBusy = true;
+  waState.reconnectTimer = setTimeout(() => {
+    waState.reconnectTimer = null;
+    waState.reconnectBusy = false;
+    waState.reconnectCooldown = false;
+    waState.reconnectAttempts = 0;
+    void connectSocket().catch((error: unknown) => {
+      logger.error({ error }, '[WhatsApp] Cooldown reconnect failed');
       metrics.reconnectFailures.inc();
       scheduleReconnect();
     });
