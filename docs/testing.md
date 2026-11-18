@@ -89,6 +89,10 @@ Chromium headless. Trace, screenshot, dan video hanya disimpan saat gagal (`test
 
 New-reminder adalah API Fastify dengan SPA React terpisah (`TESTING.md` §9). Bobot utama test ada di tier unit dan integration untuk API (Postgres dan Redis uji, termasuk job BullMQ). Lane browser hanya untuk smoke peran dan satu E2E tipis; komponen kritis SPA yang butuh browser sungguhan masuk ke Browser Mode, bukan ke E2E. Test baru untuk logika atau otorisasi masuk ke tier integration.
 
+## Skill verifikasi
+
+[verify-new-reminder](../.claude/skills/verify-new-reminder/SKILL.md) dan [peta fitur](../.claude/skills/verify-new-reminder/features/README.md) menjalankan role web terisolasi. Helper membuktikan login serta pembuatan pengguna fiktif dan membaca efeknya dari PostgreSQL uji tanpa menjalankan worker WhatsApp.
+
 ## Seed dev
 
 ```bash

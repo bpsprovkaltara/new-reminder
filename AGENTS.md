@@ -141,8 +141,8 @@ Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. Suite API 
 <!-- SKILL-ROUTING:START -->
 ## Skills
 
-Skill stack repo ini ada di `.claude/skills/` (tidak ikut clone; pakai hanya
-jika terpasang), kecuali `api-design` dan `backend-patterns` yang global.
+Skill repo ada di `.claude/skills/`; skill stack yang tidak dilacak dipakai hanya
+jika terpasang. `api-design` dan `backend-patterns` tersedia global.
 Tabel berikut trigger khusus repo.
 
 | Skill | Kondisi Pemicu (Trigger) |
@@ -153,6 +153,7 @@ Tabel berikut trigger khusus repo.
 | `fastify-best-practices` | Buka saat membuat/mengubah plugin Fastify, hook siklus request, schema validation, atau error handler |
 | `prisma-cli` | Buka sebelum menjalankan command migrasi, seeding, db push, atau generate Prisma |
 | `prisma-client-api` | Buka sebelum menulis query Prisma apa pun yang menyentuh relasi, `$transaction`, atau tipe hasil — jangan menjawab dari ingatan |
+| `verify-new-reminder` | Buktikan dashboard dan efek DB uji melalui browser headless tanpa mengirim WhatsApp |
 | `vercel-react-best-practices` | Buka saat mengoptimalkan performa komponen React di `apps/web/`: re-render, waterfall data fetching, atau bundle size |
 | `vercel-composition-patterns` | Buka saat merancang API komponen React di `apps/web/` yang mulai penuh prop boolean, atau memecah komponen menjadi compound component |
 
