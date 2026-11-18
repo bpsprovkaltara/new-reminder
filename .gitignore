@@ -2,7 +2,7 @@
 .DS_Store
 .idea/
 .vscode/
-.claude/
+/.claude/*
 .trae/
 .windsurf/
 .factory/
@@ -56,3 +56,8 @@ docs/audits/
 /e2e/.auth/
 /test-results/
 /playwright-report/
+
+# Hanya skill verifikasi ini yang dibagikan ke worktree lain.
+!/.claude/skills/
+/.claude/skills/*
+!/.claude/skills/verify-new-reminder/
