@@ -37,8 +37,8 @@ jobs:
     steps:
       - name: Configure isolated service ports
         env:
-          PG_PORT: ${{ job.services.postgres.ports[5432] }}
-          REDIS_PORT: ${{ job.services.redis.ports[6379] }}
+          PG_PORT: ${{ job.services.postgres.ports['5432'] }}
+          REDIS_PORT: ${{ job.services.redis.ports['6379'] }}
         run: |
           echo "DATABASE_URL=postgresql://ci:ci@127.0.0.1:${PG_PORT}/new_reminder_test" >> "$GITHUB_ENV"
           echo "TEST_DATABASE_URL=postgresql://ci:ci@127.0.0.1:${PG_PORT}/" >> "$GITHUB_ENV"
@@ -178,8 +178,18 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: bun install --frozen-lockfile
+      - name: Install locked dependencies in the browser container
+        run: |
+          cache_dir="$(mktemp -d /tmp/bun-install.XXXXXX)"
+          trap 'rm -rf "$cache_dir"' EXIT
+          BUN_INSTALL_CACHE_DIR="$cache_dir" bun install --frozen-lockfile --network-concurrency 8
+      - name: Build and verify the dashboard shell
+        run: |
+          bun run build:web
+          test -s apps/web/.output/public/_shell.html
       - name: E2E
+        env:
+          E2E_SKIP_BUILD: '1'
         run: bun run test:e2e
       - name: Upload failure trace
         if: failure()
