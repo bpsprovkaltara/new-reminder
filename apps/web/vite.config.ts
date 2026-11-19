@@ -12,6 +12,8 @@ const apiPort = process.env.API_PORT ?? rootEnv.PORT ?? '3000'
 const webPort = Number(process.env.WEB_PORT ?? '5173')
 
 const config = defineConfig({
+  // TanStack Start memakai URL preview ini untuk prerender shell SPA.
+  preview: { host: '127.0.0.1' },
   server: {
     port: webPort,
     proxy: {
