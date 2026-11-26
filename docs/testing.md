@@ -23,17 +23,9 @@ Satu file: `bun --bun vitest run --project unit test/unit/<file>.test.ts`.
 
 ## Coverage
 
-Istanbul (`@vitest/coverage-v8` butuh `node:inspector`, yang tidak ada di Bun). `include` mencakup `apps/api/src/**` dan `packages/shared/src/**`; file khusus tipe dan barrel re-export tidak punya statement sehingga tidak muncul di laporan. Threshold global = floor baseline, hanya boleh naik, target 80.
-
-| Metrik | Baseline | Threshold | Diukur | Tindak lanjut |
-|---|---|---|---|---|
-| lines | 39.29% | 39 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
-| functions | 44.24% | 44 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
-| branches | 34.62% | 34 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
-| statements | 38.86% | 38 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
+Istanbul (`@vitest/coverage-v8` butuh `node:inspector`, yang tidak ada di Bun). `include` mencakup `apps/api/src/**` dan `packages/shared/src/**`; file khusus tipe dan barrel re-export tidak punya statement sehingga tidak muncul di laporan. Floor global di `vitest.config.ts` adalah 80 untuk lines, functions, branches, dan statements.
 
 ## Database dan Redis uji
-
 | Sumber daya | Nama |
 |---|---|
 | Templat Postgres | `new_reminder_<slug>_tmpl_test` |

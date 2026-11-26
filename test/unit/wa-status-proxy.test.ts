@@ -6,4 +6,8 @@ describe('waStatusProxyCode', () => {
   it('maps a non-ok upstream status to 502', () => {
     assert.equal(waStatusProxyCode(false), 502);
   });
+
+  it('maps an ok upstream status to 200', () => {
+    assert.equal(waStatusProxyCode(true), 200);
+  });
 });
