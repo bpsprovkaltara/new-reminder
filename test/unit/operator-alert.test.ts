@@ -104,7 +104,7 @@ describe('postAlert', () => {
       cooldownMs: 60_000,
       fetchImpl: (async (_url: string, init?: RequestInit) => {
         bodies.push(String(init?.body));
-        return new Response('ok', { status: 204 });
+        return new Response(null, { status: 204 });
       }) as unknown as typeof fetch,
     });
     const fakeSocket = {
@@ -164,7 +164,7 @@ describe('postAlert', () => {
         assert.equal(init?.signal instanceof AbortSignal, true);
         bodies.push(String(init?.body));
         if (calls === 1) throw new Error('temporary');
-        return new Response('ok', { status: 204 });
+        return new Response(null, { status: 204 });
       }) as unknown as typeof fetch,
     });
 

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// API suite (apps/api + packages/shared), run under `bun --bun` (TESTING.md §2a/§2b).
+// API suite (apps/api + packages/shared), run directly with Bun (TESTING.md §2a/§2b).
 // The web workspace keeps its own config: apps/web/vitest.config.ts.
 export default defineConfig({
   test: {
