@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// API suite (apps/api + packages/shared), run under `bun --bun` (TESTING.md §2a/§2b).
+// API suite (apps/api + packages/shared), run directly with Bun (TESTING.md §2a/§2b).
 // The web workspace keeps its own config: apps/web/vitest.config.ts.
 export default defineConfig({
   test: {
@@ -39,11 +39,11 @@ export default defineConfig({
         '**/*.d.ts', // type declarations only
       ],
       thresholds: {
-        // Global floors = measured baseline (docs/testing.md); they only go up, target 80.
-        lines: 39,
-        functions: 44,
-        branches: 34,
-        statements: 38,
+        // Global floors: all four istanbul metrics ≥80 (#24).
+        lines: 80,
+        functions: 80,
+        branches: 80,
+        statements: 80,
       },
     },
   },

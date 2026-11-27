@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { DisconnectReason } from '@whiskeysockets/baileys';
 import * as baileys from '@whiskeysockets/baileys';
 import * as redisModule from '../../src/infra/redis';
-import { resolveWaVersion, shouldCountPairingCloseFailure, isZombieConnection } from '../../src/modules/whatsapp/session';
+import { Boom } from '@hapi/boom';
+import { resolveWaVersion, shouldCountPairingCloseFailure, isZombieConnection, getDisconnectStatusCode } from '../../src/modules/whatsapp/session';
 import * as waModule from '../../src/modules/whatsapp';
 import { reserveOutboundSlot } from '../../src/modules/whatsapp/outbound';
 
@@ -14,6 +15,14 @@ test('zombie connection detection is observational and requires a ready socket',
   assert.equal(isZombieConnection(true, false, now, now), 'socket_not_open');
   assert.equal(isZombieConnection(true, true, now - 120_001, now), 'stale_event');
   assert.equal(isZombieConnection(true, true, now, now), null);
+  assert.equal(isZombieConnection(true, true, null, now), 'stale_event');
+});
+
+test('getDisconnectStatusCode reads Boom and plain output.statusCode', () => {
+  assert.equal(getDisconnectStatusCode(new Boom('gone', { statusCode: 401 })), 401);
+  assert.equal(getDisconnectStatusCode({ output: { statusCode: 428 } }), 428);
+  assert.equal(getDisconnectStatusCode('nope'), undefined);
+  assert.equal(getDisconnectStatusCode(undefined), undefined);
 });
 
 test('restartRequired does not count as a pairing-code failure', () => {

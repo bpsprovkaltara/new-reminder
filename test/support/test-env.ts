@@ -30,3 +30,7 @@ process.env.REDIS_URL = process.env.REDIS_URL_TEST;
 process.env.REDIS_KEY_PREFIX = redisKeyPrefix(slug);
 // Placeholder khusus test: validasi env.ts butuh secret 32+ karakter saat import.
 process.env.WEB_JWT_ACCESS_SECRET ??= 'integration-only-test-secret-not-for-production';
+// Tests must exercise the SSRF guard; do not inherit operator .env bypass.
+process.env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS = 'false';
+// In-process WA snapshot (`REMINDER_ROLE=all`); do not inherit operator .env `web`.
+process.env.REMINDER_ROLE = 'all';

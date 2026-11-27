@@ -4,7 +4,7 @@ Standar workspace ada di `TESTING.md` (§2–§5). Dokumen ini mencatat penerapa
 
 ## Lane dan perintah
 
-Suite API memakai Vitest 4 di Bun (`bun --bun`, ADR 0001 workspace) dengan satu config di root, `vitest.config.ts`, dan dua project. Web punya config sendiri (`apps/web/vitest.config.ts`, jsdom).
+Suite API menjalankan file CLI Vitest 4 langsung dengan Bun (`bun ./node_modules/.bin/vitest`) agar runtime tidak ditentukan oleh shebang Node. Konfigurasi `vitest.config.ts` di root memuat dua project API. Web punya config sendiri (`apps/web/vitest.config.ts`, jsdom).
 
 | Script | Isi |
 |---|---|
@@ -13,7 +13,7 @@ Suite API memakai Vitest 4 di Bun (`bun --bun`, ADR 0001 workspace) dengan satu 
 | `bun run test` | Kedua project API, lalu `test` web |
 | `bun run test:coverage` | Kedua project API dengan coverage istanbul, lalu `test:coverage` web |
 
-Satu file: `bun --bun vitest run --project unit test/unit/<file>.test.ts`.
+Untuk satu file, jalankan `bun run test:unit test/unit/<file>.test.ts`.
 
 - **Unit.** setupFiles `test/support/unit-env.ts` mengarahkan `DATABASE_URL` dan `REDIS_URL` ke port tertutup, sehingga test DB/Redis yang salah taruh di `unit` gagal, bukan hijau. File berjalan paralel.
 - **Integration.** globalSetup `test/support/global-setup.ts` menyiapkan DB sekali per run dan gagal tanpa `TEST_DATABASE_URL` (tidak di-skip). setupFiles `test/support/test-env.ts` mengisi env DB dan Redis di setiap worker. `fileParallelism: false`, karena semua file berbagi satu DB run dan satu prefix Redis (setara `--test-concurrency=1` lama). Timeout test dan hook 30 s, karena node:test dulu tanpa batas waktu.
@@ -23,17 +23,9 @@ Satu file: `bun --bun vitest run --project unit test/unit/<file>.test.ts`.
 
 ## Coverage
 
-Istanbul (`@vitest/coverage-v8` butuh `node:inspector`, yang tidak ada di Bun). `include` mencakup `apps/api/src/**` dan `packages/shared/src/**`; file khusus tipe dan barrel re-export tidak punya statement sehingga tidak muncul di laporan. Threshold global = floor baseline, hanya boleh naik, target 80.
-
-| Metrik | Baseline | Threshold | Diukur | Tindak lanjut |
-|---|---|---|---|---|
-| lines | 39.29% | 39 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
-| functions | 44.24% | 44 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
-| branches | 34.62% | 34 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
-| statements | 38.86% | 38 | 2026-11-03 | [#24](https://github.com/bpsprovkaltara/new-reminder/issues/24) |
+Istanbul (`@vitest/coverage-v8` butuh `node:inspector`, yang tidak ada di Bun). `include` mencakup `apps/api/src/**` dan `packages/shared/src/**`; file khusus tipe dan barrel re-export tidak punya statement sehingga tidak muncul di laporan. Floor global di `vitest.config.ts` adalah 80 untuk lines, functions, branches, dan statements.
 
 ## Database dan Redis uji
-
 | Sumber daya | Nama |
 |---|---|
 | Templat Postgres | `new_reminder_<slug>_tmpl_test` |

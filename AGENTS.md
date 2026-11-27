@@ -123,7 +123,7 @@ konfliknya. Jangan melemahkan invariant, keamanan, atau verifikasi.
 | Dokumentasi saja | periksa link/path/perintah yang disentuh dan `git diff --check` |
 | Sebelum PR | `bun run check` (CI menjalankan yang sama dengan Postgres/Redis) |
 
-Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. Suite API memakai Vitest di Bun (`bun --bun`, `vitest.config.ts` root) dengan project `unit` (`test/unit/`) dan `integration` (`test/integration/`); test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom (`apps/web/vitest.config.ts`). Coverage API memakai istanbul dengan threshold ratchet global (baseline di [testing](docs/testing.md)); threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana. Jangan mengklaim coverage lulus jika tidak benar-benar diukur.
+Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. Suite API memakai Vitest di Bun (`bun --bun`, `vitest.config.ts` root) dengan project `unit` (`test/unit/`) dan `integration` (`test/integration/`); test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom (`apps/web/vitest.config.ts`). Coverage API memakai istanbul dengan threshold global 80% (`vitest.config.ts`; [testing](docs/testing.md)); threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana. Jangan mengklaim coverage lulus jika tidak benar-benar diukur.
 
 ## Definition of Done
 

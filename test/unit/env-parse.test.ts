@@ -6,11 +6,13 @@ describe('WEB_TRUST_PROXY', () => {
   it('kosong/true → hanya proxy di jaringan privat', () => {
     assert.equal(_test.toTrustProxy(undefined), 'loopback,uniquelocal');
     assert.equal(_test.toTrustProxy('true'), 'loopback,uniquelocal');
+    assert.equal(_test.toTrustProxy('yes'), 'loopback,uniquelocal');
   });
 
   it('false/0 → tidak percaya proxy', () => {
     assert.equal(_test.toTrustProxy('false'), false);
     assert.equal(_test.toTrustProxy('0'), false);
+    assert.equal(_test.toTrustProxy('no'), false);
   });
 
   it('daftar IP/CIDR diteruskan apa adanya', () => {
