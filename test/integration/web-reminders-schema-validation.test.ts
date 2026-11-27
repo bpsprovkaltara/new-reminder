@@ -123,6 +123,19 @@ test('an unrecognized extra field does not get the request rejected', async () =
   assert.equal(res.statusCode, 200, `expected 200, got ${res.statusCode} (body: ${res.body})`);
 });
 
+test('the retired Teams endpoint returns 404', async () => {
+  const res = await app.inject({ method: 'GET', url: '/api/v1/teams' });
+  assert.equal(res.statusCode, 404);
+});
+
+test('the removed "team" target is rejected, never silently stored as all_active', async () => {
+  const before = upsertCalls.length;
+  const res = await post({ ...basePayload, id: 'r-schema-team-target', time: '11:30', days: [1], target: 'team' });
+  assert.equal(res.statusCode, 400, `expected 400, got ${res.statusCode} (body: ${res.body})`);
+  assert.equal(res.json().error, 'validation_error');
+  assert.equal(upsertCalls.length, before, 'a rejected request must not reach the upsert');
+});
+
 test('an unauthenticated request with no body at all still gets 401, not 400 from the schema', async () => {
   const res = await app.inject({ method: 'POST', url: '/api/v1/reminders' });
   assert.equal(res.statusCode, 401, `expected 401, got ${res.statusCode} (body: ${res.body})`);

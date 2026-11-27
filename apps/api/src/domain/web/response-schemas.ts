@@ -24,28 +24,6 @@ export const userResponseSchema = {
   additionalProperties: false,
 } as const;
 
-export const teamResponseSchema = {
-  type: 'object',
-  properties: {
-    id: { type: 'string' },
-    name: { type: 'string' },
-    memberCount: { type: 'integer', minimum: 0 },
-    createdAt: { type: 'string' },
-    updatedAt: { type: 'string' },
-  },
-  additionalProperties: false,
-} as const;
-
-export const teamMemberResponseSchema = {
-  type: 'object',
-  properties: {
-    teamId: { type: 'string' },
-    phone: { type: 'string' },
-    name: { type: 'string' },
-  },
-  additionalProperties: false,
-} as const;
-
 export const reminderResponseSchema = {
   type: 'object',
   properties: {
@@ -54,8 +32,7 @@ export const reminderResponseSchema = {
     time: { type: 'string' },
     days: { type: 'array', items: { type: 'integer', minimum: 0, maximum: 6 } },
     messageTemplate: { type: 'string' },
-    target: { type: 'string', enum: ['all_active', 'team', 'custom'] },
-    teamId: nullableString,
+    target: { type: 'string', enum: ['all_active', 'custom'] },
     maxFollowups: { type: 'integer', minimum: 0 },
     isActive: { type: 'boolean' },
     participantCount: { type: 'integer', minimum: 0 },

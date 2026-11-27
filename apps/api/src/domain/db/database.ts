@@ -14,8 +14,6 @@ export type {
   LeaveRecord,
   DefaultReminderResult,
   UserStats,
-  TeamRecord,
-  TeamMemberRecord,
 } from './types';
 
 export type {
@@ -39,5 +37,4 @@ export * from './facades/settings';
 export * from './facades/reminder';
 export * from './facades/delivery';
 export * from './facades/admin';
-export * from './facades/team';
 export * from './facades/notification';

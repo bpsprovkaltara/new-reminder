@@ -71,7 +71,7 @@ Data tables have sticky headers, hover and focus-within row states, normal and d
 - Cards use a border, a semantic surface token, and `shadow-sm`. Badges show status labels.
 - `apps/web/src/components/data-table.tsx` and the `dt-*` classes share list layout and pagination.
 - Route files and query hooks separate navigation, server state, and mutations. Preserve the cookie, CSRF, and API key contracts.
-- Reminders and teams are small catalogs with client-side pagination. Users and deliveries use server-side pagination as their datasets grow.
+- Reminders are a small catalog with client-side pagination. Users and deliveries use server-side pagination as their datasets grow.
 
 ## Motion
 

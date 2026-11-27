@@ -34,9 +34,9 @@ beforeAll(async () => {
   ];
 
   prisma.reminderDefinition.findMany = async () => [
-    { id: 'r-all', title: 'All active', time: '08:00', days: [1, 2, 3], messageTemplate: 'hi', target: 'all_active', teamId: null, maxFollowups: 1, isActive: true },
-    { id: 'r-custom-1', title: 'Custom with participants', time: '08:00', days: [1], messageTemplate: 'hi', target: 'custom', teamId: null, maxFollowups: 1, isActive: true },
-    { id: 'r-custom-2', title: 'Custom without participants', time: '09:00', days: [1], messageTemplate: 'hi', target: 'custom', teamId: null, maxFollowups: 1, isActive: true },
+    { id: 'r-all', title: 'All active', time: '08:00', days: [1, 2, 3], messageTemplate: 'hi', target: 'all_active', maxFollowups: 1, isActive: true },
+    { id: 'r-custom-1', title: 'Custom with participants', time: '08:00', days: [1], messageTemplate: 'hi', target: 'custom', maxFollowups: 1, isActive: true },
+    { id: 'r-custom-2', title: 'Custom without participants', time: '09:00', days: [1], messageTemplate: 'hi', target: 'custom', maxFollowups: 1, isActive: true },
   ];
 
   // Single aggregate call for the whole batch of custom-target ids — this is what

@@ -43,7 +43,6 @@ model User {
 
   reminderDeliveries   ReminderDelivery[]
   reminderParticipants ReminderParticipant[]
-  teamMemberships      TeamMember[]
   notifications        Notification[]
   attendanceLogs       AttendanceLog[]
   autoResendStates     AutoResendState[]
@@ -112,7 +111,6 @@ model ReminderDefinition {
   days             Json     @default("[1, 2, 3, 4, 5]") @map("days")
   messageTemplate  String   @map("message_template")
   target           String   @default("all_active") @map("target")
-  teamId           String?  @map("team_id")
   maxFollowups     Int      @default(1) @map("max_followups")
   isActive         Boolean  @default(true) @map("is_active")
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -120,35 +118,8 @@ model ReminderDefinition {
 
   participants ReminderParticipant[]
   completions  ReminderCompletion[]
-  team         Team? @relation(fields: [teamId], references: [id], onDelete: SetNull)
 
-  @@index([teamId], map: "idx_reminder_definitions_team")
   @@map("reminder_definitions")
-}
-
-model Team {
-  id        String   @id @map("id")
-  name      String   @map("name")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-
-  members   TeamMember[]
-  reminders ReminderDefinition[]
-
-  @@map("teams")
-}
-
-model TeamMember {
-  teamId    String   @map("team_id")
-  phone     String   @map("phone")
-  createdAt DateTime @default(now()) @map("created_at")
-
-  team Team @relation(fields: [teamId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [phone],  references: [phone], onDelete: Cascade)
-
-  @@id([teamId, phone])
-  @@index([phone], map: "idx_team_members_phone")
-  @@map("team_members")
 }
 
 model ReminderParticipant {

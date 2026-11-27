@@ -14,7 +14,6 @@ import {
   LogOut,
   ShieldCheck,
   Users,
-  UsersRound,
 } from 'lucide-react'
 import {
   Outlet,
@@ -116,12 +115,6 @@ const OPERATIONAL_ITEMS: NavItem[] = [
     href: '/users',
     label: 'Pengguna',
     icon: <Users className="size-4" />,
-  },
-  {
-    key: 'teams',
-    href: '/teams',
-    label: 'Tim Kerja',
-    icon: <UsersRound className="size-4" />,
   },
   {
     key: 'holidays',

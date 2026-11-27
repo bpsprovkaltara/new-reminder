@@ -6,7 +6,7 @@ The `/api/v1/*` endpoints default to `http://localhost:3000` in the `web` and `a
 
 Every role exposes health endpoints on its own port.
 
-Request and response fields use `camelCase`. Reminder payloads use `messageTemplate`, `teamId`, `maxFollowups`, and `isActive`. User payloads use `reminderPagi`, `reminderSore`, `hariKerja`, `maxFollowups`, and `isActive`. `hariKerja` is an array of weekdays from `0` (Sunday) to `6` (Saturday). Internal database column names can use `snake_case`.
+Request and response fields use `camelCase`. Reminder payloads use `messageTemplate`, `maxFollowups`, and `isActive`. User payloads use `reminderPagi`, `reminderSore`, `hariKerja`, `maxFollowups`, and `isActive`. `hariKerja` is an array of weekdays from `0` (Sunday) to `6` (Saturday). Internal database column names can use `snake_case`.
 
 ## Authentication
 
@@ -230,7 +230,6 @@ Requires a cookie session or an API key with `read` scope.
     "target": "all_active",
     "maxFollowups": 1,
     "isActive": true,
-    "teamId": null
   }
 ]
 ```
@@ -1029,25 +1028,6 @@ curl -H "Authorization: Bearer nrk_<key>" \
 ```
 
 ---
-
-<a id="tim"></a>
-## Teams
-
-Routes use `/api/v1`. GET requests accept an API key with `read` scope or a cookie session. Mutations accept an API key with `write` scope or a cookie session with CSRF protection.
-
-| Method | Path | Request body and response |
-|---|---|---|
-| GET | `/api/v1/teams` | `{teams:[...]}` |
-| GET | `/api/v1/teams/:id` | `{team,members}` or 404 if the team does not exist |
-| GET | `/api/v1/teams/:id/members` | `{members:[...]}` |
-| POST | `/api/v1/teams` | id/name; `{ok:true,team}` |
-| PATCH | `/api/v1/teams/:id` | name; `{ok:true,team}` |
-| DELETE | `/api/v1/teams/:id` | `{ok:true}` |
-| POST | `/api/v1/teams/:id/members` | Add members with `phones`. Returns `{ok:true,...result}` |
-| PUT | `/api/v1/teams/:id/members` | Replace members with `phones`. Returns `{ok:true,...result}` |
-| DELETE | `/api/v1/teams/:id/members/:phone` | `{ok:true}` |
-
-An ID contains 1–64 characters. Start with a lowercase letter or digit, then use lowercase letters, digits, underscores, or hyphens. Missing required fields produce `missing_fields`, `name_required`, or `phones_required`. The API normalizes phone numbers and reports invalid, unknown, or duplicate numbers in bulk results. See `routes/teams.ts` for the response details.
 
 <a id="impor-pengguna-dan-status-operasi"></a>
 ## User import and operational status

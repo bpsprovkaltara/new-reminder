@@ -14,7 +14,7 @@ describe('design-system adoption regressions', () => {
         groups={[
           {
             title: 'Operasional',
-            items: [{ id: 'teams', label: 'Tim', href: '/teams' }],
+            items: [{ id: 'users', label: 'Pengguna', href: '/users' }],
           },
         ]}
         renderLink={renderDashboardLink}
@@ -24,9 +24,9 @@ describe('design-system adoption regressions', () => {
       </AppShell>,
     )
     expect(
-      fireEvent.click(screen.getAllByRole('link', { name: 'Tim' })[0]),
+      fireEvent.click(screen.getAllByRole('link', { name: 'Pengguna' })[0]),
     ).toBe(false)
-    expect(window.location.pathname).toBe('/teams')
+    expect(window.location.pathname).toBe('/users')
   })
 
   it('keeps a failed confirmation open and renders its error', async () => {

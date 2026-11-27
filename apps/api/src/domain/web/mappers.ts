@@ -1,13 +1,11 @@
 import type { NotificationStatus } from '@prisma/client';
-import type { ReminderDefinition, TeamRecord, TeamMemberRecord, UserRow } from '../db/types';
+import type { ReminderDefinition, UserRow } from '../db/types';
 import type {
   AuditLog,
   Delivery,
   DeliveryFailure,
   Notification,
   Reminder,
-  Team,
-  TeamMember,
   User,
 } from '@new-reminder/shared';
 
@@ -19,7 +17,6 @@ export function mapReminderOut(d: ReminderDefinition): Reminder {
     days: parseDays(d.days),
     messageTemplate: d.messageTemplate,
     target: normalizeTarget(d.target) ?? 'all_active',
-    teamId: d.teamId ?? null,
     maxFollowups: d.maxFollowups,
     isActive: d.isActive,
   };
@@ -45,14 +42,6 @@ export function mapUserOut(user: UserRow): User {
     hariKerja: parseDays(user.hariKerja ?? '[]'),
     maxFollowups: user.maxFollowups ?? 1,
   };
-}
-
-export function mapTeamOut(team: TeamRecord): Team {
-  return { ...team };
-}
-
-export function mapTeamMemberOut(member: TeamMemberRecord): TeamMember {
-  return { ...member, name: member.name ?? '' };
 }
 
 export function mapDeliveryOut(row: {
@@ -92,8 +81,8 @@ export function mapDeliveryFailureOut(row: {
   return { ...row, updatedAt: row.updatedAt.toISOString() };
 }
 
-export function normalizeTarget(t: unknown): 'all_active' | 'team' | 'custom' | null {
-  if (t === 'all_active' || t === 'team' || t === 'custom') return t;
+export function normalizeTarget(t: unknown): 'all_active' | 'custom' | null {
+  if (t === 'all_active' || t === 'custom') return t;
   return null;
 }
 

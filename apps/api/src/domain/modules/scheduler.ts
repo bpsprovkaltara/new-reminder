@@ -111,7 +111,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   };
 
   for (const reminder of definitions) {
-    if (reminder.target !== 'custom' && reminder.target !== 'team') continue;
+    if (reminder.target !== 'custom') continue;
     if (reminder.time !== minuteLabel) continue;
     let days: number[];
     try {
@@ -120,17 +120,8 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
     } catch {
       continue;
     }
-    if (reminder.target === 'custom') {
-      const phones = await db.listReminderParticipantPhones(reminder.id);
-      pushPhonesForReminder(reminder, phones);
-    } else {
-      if (!reminder.teamId) {
-        logger.warn({ reminderId: reminder.id }, '[Scheduler] Skip team reminder without team_id');
-        continue;
-      }
-      const phones = await db.listTeamMemberPhones(reminder.teamId);
-      pushPhonesForReminder(reminder, phones);
-    }
+    const phones = await db.listReminderParticipantPhones(reminder.id);
+    pushPhonesForReminder(reminder, phones);
   }
 
   for (const reminder of reminders) {

@@ -39,8 +39,7 @@ const ReminderBodySchema = {
     time: { type: 'string', pattern: TIME_PATTERN },
     days: DAYS_SCHEMA,
     messageTemplate: { type: 'string' },
-    target: { type: 'string', enum: ['all_active', 'team', 'custom'] },
-    teamId: { type: ['string', 'null'] },
+    target: { type: 'string', enum: ['all_active', 'custom'] },
     maxFollowups: { type: 'integer', minimum: 0, maximum: 100 },
     isActive: { type: 'boolean' },
   },
@@ -85,7 +84,7 @@ export async function registerRemindersRoutes(
         reply.send({ reminders: out });
       });
 
-      scope.get('/reminders/:id', { schema: { response: { 200: { type: 'object', properties: { reminder: reminderResponseSchema, participants: { type: 'array', items: { type: 'string' } }, team: { type: ['object', 'null'] } }, additionalProperties: false }, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
+      scope.get('/reminders/:id', { schema: { response: { 200: { type: 'object', properties: { reminder: reminderResponseSchema, participants: { type: 'array', items: { type: 'string' } } }, additionalProperties: false }, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
         const { id } = req.params as { id: string };
         const d = await db.getReminderDefinitionById(id);
         if (!d) {
@@ -96,9 +95,7 @@ export async function registerRemindersRoutes(
           d.target === 'custom'
             ? await db.listReminderParticipantPhones(id)
             : [];
-        const team =
-          d.target === 'team' && d.teamId ? await db.getTeam(d.teamId) : null;
-        reply.send({ reminder: mapReminderOut(d), participants, team });
+        reply.send({ reminder: mapReminderOut(d), participants });
       });
 
       scope.get('/reminders/:id/participants', { schema: { response: { 200: reminderParticipantsResponseSchema, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
@@ -125,7 +122,6 @@ export async function registerRemindersRoutes(
           const r = req as WebRequest;
           const body = req.body as Partial<ReminderDefinition> & {
             id?: string;
-            teamId?: string | null;
           };
           if (
             !body?.id ||
@@ -138,18 +134,6 @@ export async function registerRemindersRoutes(
             return;
           }
           const target = normalizeTarget(body.target) ?? 'all_active';
-          const teamId = body.teamId ?? null;
-          if (target === 'team') {
-            if (!teamId) {
-              reply.code(400).send({ error: 'team_id_required' });
-              return;
-            }
-            const team = await db.getTeam(teamId);
-            if (!team) {
-              reply.code(400).send({ error: 'unknown_team' });
-              return;
-            }
-          }
           const rem: ReminderDefinition = {
             id: body.id,
             title: body.title,
@@ -160,7 +144,6 @@ export async function registerRemindersRoutes(
                 : JSON.stringify(body.days),
             messageTemplate: body.messageTemplate,
             target,
-            teamId: target === 'team' ? teamId : null,
             maxFollowups: body.maxFollowups ?? 1,
             isActive: body.isActive !== false,
           };
@@ -190,25 +173,8 @@ export async function registerRemindersRoutes(
             reply.code(404).send({ error: 'not_found' });
             return;
           }
-          const body = req.body as Partial<ReminderDefinition> & {
-            teamId?: string | null;
-          };
+          const body = req.body as Partial<ReminderDefinition>;
           const nextTarget = normalizeTarget(body.target) ?? existing.target;
-          const nextTeamIdRaw =
-            body.teamId !== undefined ? body.teamId : (existing.teamId ?? null);
-          const nextTeamId =
-            nextTarget === 'team' ? (nextTeamIdRaw ?? null) : null;
-          if (nextTarget === 'team') {
-            if (!nextTeamId) {
-              reply.code(400).send({ error: 'team_id_required' });
-              return;
-            }
-            const team = await db.getTeam(nextTeamId);
-            if (!team) {
-              reply.code(400).send({ error: 'unknown_team' });
-              return;
-            }
-          }
           const merged: ReminderDefinition = {
             ...existing,
             title: body.title ?? existing.title,
@@ -221,7 +187,6 @@ export async function registerRemindersRoutes(
                 : existing.days,
             messageTemplate: body.messageTemplate ?? existing.messageTemplate,
             target: nextTarget,
-            teamId: nextTeamId,
             maxFollowups: body.maxFollowups ?? existing.maxFollowups,
             isActive: body.isActive ?? existing.isActive,
           };

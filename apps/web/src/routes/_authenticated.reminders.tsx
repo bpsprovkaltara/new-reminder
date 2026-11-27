@@ -40,7 +40,6 @@ import {
   useCreateReminder,
   useDeleteReminder,
   useReminders,
-  useTeams,
 } from '../queries'
 
 const PAGE_SIZE = 10
@@ -63,7 +62,6 @@ export function RemindersPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const { toast } = useToast()
   const remindersQuery = useReminders()
-  const teamsQuery = useTeams()
   const createReminder = useCreateReminder()
   const deleteReminder = useDeleteReminder(deleteTarget?.id ?? '')
 
@@ -73,14 +71,12 @@ export function RemindersPage() {
   const [newTemplate, setNewTemplate] = useState(
     '🔔 *Reminder: {title}*\n─────────────────────\nHalo *{name}*, ini pengingat untukmu.\n\nBalas *1* jika sudah selesai ✅\n_Maks pengingat susulan: {maxpengingat}×_',
   )
-  const [newTarget, setNewTarget] = useState<'all_active' | 'team' | 'custom'>(
+  const [newTarget, setNewTarget] = useState<'all_active' | 'custom'>(
     'all_active',
   )
-  const [newTeamId, setNewTeamId] = useState<string>('')
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5])
 
   const rows = remindersQuery.data ?? []
-  const teams = teamsQuery.data ?? []
   const busy = remindersQuery.isFetching || createReminder.isPending
   const error =
     formError ?? remindersQuery.error?.message ?? createReminder.error?.message ?? null
@@ -88,10 +84,6 @@ export function RemindersPage() {
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     const createdId = newId.trim()
-    if (newTarget === 'team' && !newTeamId) {
-      setFormError('Pilih tim terlebih dahulu')
-      return
-    }
     setFormError(null)
     try {
       await createReminder.mutateAsync({
@@ -101,7 +93,6 @@ export function RemindersPage() {
         days: dayBits,
         messageTemplate: newTemplate,
         target: newTarget,
-        teamId: newTarget === 'team' ? newTeamId : null,
         maxFollowups: 1,
         isActive: true,
       })
@@ -259,7 +250,7 @@ export function RemindersPage() {
                     <Select
                       value={newTarget}
                       onValueChange={(v) =>
-                        setNewTarget(v as 'all_active' | 'team' | 'custom')
+                        setNewTarget(v as 'all_active' | 'custom')
                       }
                     >
                       <SelectTrigger>
@@ -269,35 +260,11 @@ export function RemindersPage() {
                         <SelectItem value="all_active">
                           Semua user aktif
                         </SelectItem>
-                        <SelectItem value="team">Tim kerja</SelectItem>
                         <SelectItem value="custom">Kustom (peserta)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
-                {newTarget === 'team' ? (
-                  <div className="space-y-2">
-                    <Label>Tim kerja</Label>
-                    <Select value={newTeamId} onValueChange={setNewTeamId}>
-                      <SelectTrigger>
-                        <SelectValue
-                          placeholder={
-                            teams.length === 0
-                              ? 'Belum ada tim — buat di menu Tim Kerja'
-                              : 'Pilih tim'
-                          }
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {teams.map((t) => (
-                          <SelectItem key={t.id} value={t.id}>
-                            {t.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
                 <div className="space-y-2">
                   <Label>Hari (timezone Asia/Makassar)</Label>
                   <DayOfWeekPicker value={dayBits} onChange={setDayBits} />

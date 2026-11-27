@@ -119,7 +119,7 @@ describe('dispatchRemindersForMinute deep branches', () => {
     assert.equal(dispatchCalls.length, 0);
   });
 
-  test('custom target: JSON hari rusak dan peserta tidak eligible diabaikan', async () => {
+  test('custom target: jadwal lain, JSON rusak, dan peserta tidak eligible diabaikan', async () => {
     vi.spyOn(db, 'getAllUsers').mockResolvedValue([
       { phone: '628111', name: 'Ok', isActive: true, hariKerja: '[2]', maxFollowups: 1, role: 'user' },
       { phone: '628222', name: 'Off', isActive: true, hariKerja: '[3]', maxFollowups: 1, role: 'user' },
@@ -127,6 +127,9 @@ describe('dispatchRemindersForMinute deep branches', () => {
     ] as never);
     const defsSpy = vi.spyOn(db, 'listReminderDefinitions').mockResolvedValue([
       { id: 'bad', target: 'custom', time: '07:27', days: '{', maxFollowups: 1, enabled: true },
+      { id: 'wrong_time', target: 'custom', time: '07:28', days: '[2]', maxFollowups: 1, enabled: true },
+      { id: 'wrong_day', target: 'custom', time: '07:27', days: '[3]', maxFollowups: 1, enabled: true },
+      { id: 'wrong_all_active_day', target: 'all_active', time: '07:27', days: '[3]', maxFollowups: 1, enabled: true },
       { id: 'ok', target: 'custom', time: '07:27', days: '[2]', maxFollowups: 1, enabled: true },
     ] as never);
     const partSpy = vi.spyOn(db, 'listReminderParticipantPhones').mockImplementation(async (id: string) => {
@@ -139,6 +142,7 @@ describe('dispatchRemindersForMinute deep branches', () => {
       vi.restoreAllMocks();
     });
     await schedulerTest.dispatchRemindersForMinute('07:27');
+    assert.deepEqual(partSpy.mock.calls, [['ok']]);
     const phones = dispatchCalls.map((c) => c.phone);
     assert.deepEqual(phones, ['628111']);
   });

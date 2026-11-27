@@ -16,6 +16,17 @@ test.describe('admin@test.local', () => {
     await page.goto('/users');
     await expect(page).toHaveURL((url) => url.pathname === '/users');
   });
+
+  test('dashboard menawarkan target reminder yang masih didukung', async ({ page }) => {
+    await page.goto('/reminders');
+    await expect(page.getByRole('link', { name: 'Tim Kerja' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Buat Reminder' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Buat reminder baru' });
+    await dialog.getByRole('combobox').click();
+    await expect(page.getByRole('option')).toHaveText(['Semua user aktif', 'Kustom (peserta)']);
+    await page.getByRole('option', { name: 'Kustom (peserta)' }).click();
+    await expect(dialog.getByRole('combobox')).toHaveText('Kustom (peserta)');
+  });
 });
 
 test('tanpa sesi: halaman dashboard dikembalikan ke /login', async ({ page }) => {

@@ -67,16 +67,6 @@ const GUARDED_ENDPOINTS: Array<{ method: HttpMethod; path: string; guard: Guard 
   { method: 'POST', path: '/api/v1/reminders/r1/participants', guard: 'write' },
   { method: 'DELETE', path: '/api/v1/reminders/r1/participants/62800000000', guard: 'write' },
   { method: 'POST', path: '/api/v1/reminders/r1/test', guard: 'write' },
-  // teams.ts
-  { method: 'GET', path: '/api/v1/teams', guard: 'read' },
-  { method: 'GET', path: '/api/v1/teams/t1', guard: 'read' },
-  { method: 'POST', path: '/api/v1/teams', guard: 'write' },
-  { method: 'PATCH', path: '/api/v1/teams/t1', guard: 'write' },
-  { method: 'DELETE', path: '/api/v1/teams/t1', guard: 'write' },
-  { method: 'GET', path: '/api/v1/teams/t1/members', guard: 'read' },
-  { method: 'POST', path: '/api/v1/teams/t1/members', guard: 'write' },
-  { method: 'PUT', path: '/api/v1/teams/t1/members', guard: 'write' },
-  { method: 'DELETE', path: '/api/v1/teams/t1/members/62800000000', guard: 'write' },
   // users.ts
   { method: 'GET', path: '/api/v1/users', guard: 'read' },
   { method: 'POST', path: '/api/v1/users', guard: 'write' },

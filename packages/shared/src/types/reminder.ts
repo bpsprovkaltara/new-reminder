@@ -1,4 +1,4 @@
-export type ReminderTarget = 'all_active' | 'team' | 'custom';
+export type ReminderTarget = 'all_active' | 'custom';
 
 export type Reminder = {
   id: string;
@@ -7,7 +7,6 @@ export type Reminder = {
   days: number[];
   messageTemplate: string;
   target: ReminderTarget;
-  teamId: string | null;
   maxFollowups: number;
   isActive: boolean;
   participantCount?: number;
@@ -20,7 +19,6 @@ export type ReminderCreateInput = {
   days: number[];
   messageTemplate: string;
   target: ReminderTarget;
-  teamId?: string | null;
   maxFollowups?: number;
   isActive?: boolean;
 };

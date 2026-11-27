@@ -15,8 +15,8 @@ service that can scale horizontally.
 - **Fibonacci follow-up sequence** — 5, 8, 13, 21, 34 … minutes after the first
   send.
 - **REST API** (Fastify) and TanStack Start dashboard.
-- **Teams** — group employees M:N; reminders can target `all_active`, one team,
-  or a custom number list.
+- **Reminder targets** — reminders target all active employees (`all_active`) or
+  a custom participant list (`custom`).
 - **Ad-hoc notification API** for other applications, with idempotency, SLA, and
   HMAC-signed webhook callbacks.
 - **463 ack reconciliation** — numbers that reject messages are temporarily

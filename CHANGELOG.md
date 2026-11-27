@@ -4,6 +4,8 @@
 
 ### Changed (perilaku)
 
+- **Fitur Teams dihapus.** Endpoint `/api/v1/teams` dihentikan dan respons reminder tidak lagi memuat data tim. Migrasi mengubah reminder dengan target `team` menjadi `custom` nonaktif. Tinjau peserta sebelum mengaktifkan kembali reminder tersebut.
+
 - **Error kirim WhatsApp dengan status code yang jelas tidak-bisa-di-retry berhenti lebih cepat.** `sendMessage` kini mengklasifikasi error sinkron (401 → `auth`, 463 → `restriction`, 475 terbukti capping → `capping`) dan berhenti tanpa menghabiskan sisa percobaan retry; error tanpa status code (timeout, socket putus) tetap retry seperti sebelumnya — ini tidak mengubah rekonsiliasi ack 463 asinkron di `session.ts`. Metrik `messages_failed_total{stage="send_<class>"}` baru untuk kasus ini.
 - **`GET /api/v1/ops/queues` baru.** Mengembalikan kesehatan tiga antrean (`reminder-outbound`, `notification-outbound`, `notification-webhook`: jumlah waiting/active/delayed/failed/paused, usia job waiting tertua), ringkasan status notifikasi hari ini, dan 20 kegagalan notifikasi terbaru. Baca Redis yang gagal dilaporkan `status: 'unknown'`, tidak pernah nol diam-diam.
 - **`notification_webhook_latency_seconds` (histogram, label `result`) baru** untuk waktu tempuh satu percobaan callback webhook.

@@ -67,7 +67,7 @@ The project has no separate branch or commit conventions. Preserve work in progr
 
 Command handlers live in `apps/api/src/domain/interfaces/whatsapp/message.controller.ts`. Add the relevant handler, service, repository, help response and tests.
 
-Reminders and teams use client-side slices for small catalogs (`PAGE_SIZE` 10); users use `take`/`skip` 50 and deliveries use `take`/cursor 50. Do not unify paging without accounting for volume.
+Reminders use client-side slices for small catalogs (`PAGE_SIZE` 10); users use `take`/`skip` 50 and deliveries use `take`/cursor 50. Do not unify paging without accounting for volume.
 
 ## Code conventions
 
