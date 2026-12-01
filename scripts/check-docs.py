@@ -124,6 +124,14 @@ def repo_docs_check(repo: Path, home: Path) -> dict:
             target = target.strip("<>").split("#")[0].split("?")[0]
             if not target or re.match(r"^[a-z][a-z0-9+.-]*:", target, re.I) or target.startswith("/"):
                 continue
+            resolved = ((repo / rel).parent / target).resolve()
+            try:
+                resolved.relative_to(repo.resolve())
+            except ValueError:
+                fail.append(
+                    f"link: {rel} -> {target} (leaves repository; use https:// URL for other repos)"
+                )
+                continue
             if not _exists_exact(repo, (repo / rel).parent / target):
                 fail.append(f"link: {rel} -> {target}")
     return {"status": "FAIL" if fail else "PASS", "fail": fail, "warn": warn}

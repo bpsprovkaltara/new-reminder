@@ -532,4 +532,4 @@ as a public issue.
 
 ### Related projects
 
-- [Suaraku](../suaraku) — consumer of the WhatsApp notification API.
+- [Suaraku](https://github.com/bpsprovkaltara/suaraku) — consumer of the WhatsApp notification API.
