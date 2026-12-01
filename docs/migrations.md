@@ -1,95 +1,59 @@
-# Migrasi Data
+# Database migrations
 
-Dokumen ini mencakup cara mengelola migrasi skema database dengan Prisma di proyek `new-reminder`.
+Prisma schema changes are recorded in `prisma/migrations/`. Verify the target `DATABASE_URL` before running any migration.
 
----
+## Current migration history
 
-## Skema saat ini
+| Migration | Purpose |
+|---|---|
+| `20250430100000_baseline` | Maps existing operational tables, including users, definitions, completions and flow state. |
+| `20250430110000_reminder_deliveries` | Adds the outbound delivery audit table. |
+| `20260502120000_reminder_operations_dashboard` | Adds admin users, refresh tokens, API keys, audit log and custom-target participants. |
+| `20260515120000_work_teams` | Adds teams and their phone-based members. |
+| `20260515130000_pending_multi_row` | Supports multiple pending reminder contexts per phone. |
+| `20260620120000_notifications` | Adds ad-hoc notification status, idempotency and callbacks. |
+| `20260623100000_notif_idem_actor_scope` | Scopes idempotency keys to the creating API key. |
+| `20260623110000_whatsapp_auth_state` | Stores Baileys session state in PostgreSQL. |
+| `20260822120000_reminder_delivery_unique_scheduled` | Adds scheduled delivery uniqueness. |
+| `20261022090000_reminder_delivery_unique_scheduled_excl_failed` | Excludes failed deliveries from the scheduled unique index to permit retries. |
 
+The baseline did not backfill old delivery logs into `reminder_deliveries`; preserve any existing history.
 
-| Migrasi                                        | Keterangan                                                                                                                                 |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `20250430100000_baseline`                      | Baseline — memetakan seluruh tabel operasional yang sudah ada (`users`, `reminder_definitions`, `reminder_completion`, `flow_state`, dll.) |
-| `20250430110000_reminder_deliveries`           | Tabel baru `reminder_deliveries` untuk audit status pengiriman outbound                                                                    |
-| `20260502120000_reminder_operations_dashboard` | Admin users, refresh tokens, API keys, audit log, `reminder_participants` (target `custom`)                                                |
-| `20260515120000_work_teams`                    | Tabel `teams` + `team_members` — tim kerja dengan anggota per phone                                                                        |
-| `20260515130000_pending_multi_row`             | `pending_reminder_context` multi-baris per telepon                                                                                         |
-| `20260620120000_notifications`                 | Tabel `notifications` untuk layanan notifikasi WhatsApp ad-hoc (status, idempotency, webhook callback)                                     |
-| `20260623100000_notif_idem_actor_scope`        | Idempotency per-principal: ganti unique global `idempotency_key` → composite unique `(created_by_api_key_id, idempotency_key)` (hardening IDOR) |
-| `20260623110000_whatsapp_auth_state`           | Tabel `whatsapp_auth_state` — sesi Baileys dipindah dari auth-dir file ke Postgres                                                         |
-| `20260822120000_reminder_delivery_unique_scheduled` | Unique constraint pengiriman `scheduled` (remediasi audit 2026-08-22)                                                                 |
-| `20261022090000_reminder_delivery_unique_scheduled_excl_failed` | Unique index pengiriman `scheduled` tidak lagi mencakup row `FAILED`, agar dispatch awal yang di-rollback bisa dicoba lagi (#11) |
+## Apply migrations
 
-
-Secara historis reminder_deliveries diperkenalkan sebagai tabel baru; data delivery lama tidak di-backfill oleh baseline. Pada instalasi existing, pertahankan riwayat yang sudah tersimpan.
-
----
-
-## Menjalankan migrasi di lingkungan baru
-
-Pastikan `DATABASE_URL` menunjuk ke database target, lalu:
+After verifying `DATABASE_URL`, apply pending migrations in order:
 
 ```bash
 bunx prisma migrate deploy
 ```
 
-Perintah ini menerapkan semua migrasi yang belum diterapkan secara berurutan. Aman dijalankan ulang — Prisma melacak migrasi yang sudah diterapkan di tabel `_prisma_migrations`.
-
-Di Docker, jalankan dari dalam container scheduler:
+Prisma records applied migrations in `_prisma_migrations`. In Docker, the scheduler container may run the same command:
 
 ```bash
 docker compose exec reminder-scheduler bunx prisma migrate deploy
 ```
 
----
+## Create a migration
 
-## Membuat migrasi baru
-
-Setelah mengubah `prisma/schema.prisma`:
+After changing `prisma/schema.prisma`, create and review a development migration:
 
 ```bash
-# Buat file migrasi baru (development)
-bunx prisma migrate dev --name <nama_deskriptif>
-
-# Contoh:
 bunx prisma migrate dev --name add_user_timezone
+bun run prisma:generate
 ```
 
-Setelah membuat migrasi, jalankan bun run prisma:generate agar client yang dipakai aplikasi sesuai schema.
+Use `migrate deploy`, not `migrate dev`, for staging and production. Never edit an already-applied migration.
 
-Untuk menerapkan ke staging/produksi, gunakan `migrate deploy` (bukan `migrate dev`).
+## Regenerate the client
 
----
+Run `bunx prisma generate` after schema changes when the client has not already been regenerated by the migration workflow.
 
-## Regenerasi Prisma Client
+## Local reset
 
-Diperlukan setelah mengubah `prisma/schema.prisma` tanpa menjalankan `migrate dev`:
+`bunx prisma migrate reset` **deletes all data** in the target database and reapplies migrations. Never run it against production; verify the target and obtain explicit authorization before resetting any database.
 
-```bash
-bunx prisma generate
-```
+## References
 
----
-
-## Hal yang tidak perlu di-ETL
-
-- Tidak ada "skema Prisma baru" terpisah yang mengganti tabel lama: satu sumber kebenaran Postgres + Prisma.
-- Log pengiriman lama (jika pernah ada di versi aplikasi sebelumnya) tidak dimigrasikan ke `reminder_deliveries`.
-
----
-
-## Reset database lokal
-
-```bash
-bunx prisma migrate reset
-```
-
-Perintah ini **menghapus seluruh data** dan menerapkan ulang semua migrasi dari awal. **Jangan jalankan di produksi.**
-
----
-
-## Referensi
-
-- Skema Prisma: [schema.prisma](../prisma/schema.prisma)
-- File migrasi: [migrations](../prisma/migrations/)
-- Dokumentasi Prisma Migrate: [https://www.prisma.io/docs/orm/prisma-migrate](https://www.prisma.io/docs/orm/prisma-migrate)
+- [Prisma schema](../prisma/schema.prisma)
+- [Migration files](../prisma/migrations/)
+- [Prisma Migrate documentation](https://www.prisma.io/docs/orm/prisma-migrate)

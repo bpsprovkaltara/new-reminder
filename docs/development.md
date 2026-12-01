@@ -1,81 +1,81 @@
-# Pengembangan new-reminder
+# Developing new-reminder
 
-## Prasyarat
+## Prerequisites
 
-| Tool | Sumber versi / kebutuhan |
+| Tool | Version source or requirement |
 |---|---|
-| Bun | packageManager root: 1.3.14; runtime API dan image Docker |
-| Node.js | 22 (`.nvmrc`, engines); tooling E2E saja. Test API memakai Vitest di Bun |
-| TypeScript/framework | bun.lock |
-| PostgreSQL/Redis | Layanan lokal/test terpisah; jangan memakai produksi |
+| Bun | Root `packageManager`: 1.3.14; API and Docker runtime |
+| Node.js | 22 (`.nvmrc`, engines); E2E tooling only. API tests run Vitest in Bun |
+| TypeScript/frameworks | `bun.lock` |
+| PostgreSQL/Redis | Separate local/test services; never use production |
 
-Periksa bun --version dan node --version. Install tidak butuh token GitHub; komponen design system sudah ada di repo sebagai salinan registry (lihat [AGENTS](../AGENTS.md)).
+Check `bun --version` and `node --version`. Installation requires no GitHub token; design-system components are registry copies already in the repo. See [AGENTS](../AGENTS.md).
 
-## Setup lokal
+## Local setup
 
-Dari root checkout, siapkan PostgreSQL/Redis lokal dahulu: compose repo ini tidak menyediakan service postgres/redis.
+Prepare local PostgreSQL and Redis first: this repository's Compose configuration does not provide them.
 
 ```bash
 bun install
 cp .env.example .env
-# Isi DATABASE_URL, REDIS_URL, PRIMARY_ADMIN dan WEB_JWT_ACCESS_SECRET
+# Set DATABASE_URL, REDIS_URL, PRIMARY_ADMIN and WEB_JWT_ACCESS_SECRET
 bun run prisma:migrate
 bun run prisma:generate
 bun run web:bootstrap-admin -- <email> '<password>'
 bun run dev
 ```
 
-Role all membuka WhatsApp untuk pairing awal. Untuk mengembangkan dashboard tanpa koneksi bot, jalankan bun run dev:api dan bun run dev:web di dua terminal, atau bun run dev:stack.
+The `all` role starts WhatsApp for initial pairing. To develop the dashboard without a bot connection, run `bun run dev:api` and `bun run dev:web` in separate terminals, or use `bun run dev:stack`.
 
 ## Environment
 
-Config authoritative apps/api/src/domain/config/env.ts; template .env.example. Semua role berbagi DB/Redis yang sama. JWT hanya WEB_JWT_ACCESS_SECRET (>=32 karakter); refresh adalah token acak/hash berotasi. WEB_JWT_REFRESH_SECRET pada template Docker lama diabaikan implementasi, bukan secret kedua yang harus dibuat.
+`apps/api/src/domain/config/env.ts` is authoritative; `.env.example` is the template. All roles share the same DB and Redis. JWT uses only `WEB_JWT_ACCESS_SECRET` (at least 32 characters); refresh tokens are random, rotating and hashed. `WEB_JWT_REFRESH_SECRET` in an older Docker template is ignored by the implementation.
 
-Baca bunfig.toml dan package.json sebelum mengubah dependency: `linker = "hoisted"`, `trustedDependencies` dan `patchedDependencies` adalah konfigurasi nyata. Versi resolved ada di bun.lock.
+Review `bunfig.toml` and `package.json` before changing dependencies: `linker = "hoisted"`, `trustedDependencies` and `patchedDependencies` are active configuration. Resolved versions are in `bun.lock`.
 
 ## Scripts
 
-| Perintah root | Fungsi |
+| Root command | Purpose |
 |---|---|
-| bun run dev / dev:api / dev:web / dev:stack | All, API role web, Vite atau keduanya |
-| bun run build / build:api / build:web | Build dua paket atau salah satu |
-| bun run start / start:scheduler / start:worker / start:web | Proses dari build API |
-| bun run lint | tsc --noEmit pada API |
-| bun run test / test:unit / test:integration / test:coverage | Vitest di Bun (project `unit`, `integration`); `test` dan `test:coverage` juga menjalankan web |
-| bun run prisma:generate / prisma:migrate | Client/schema existing |
-| bun run users:import -- path.csv | CSV pegawai lokal |
-| bun run web:bootstrap-admin -- email password | Bootstrap admin produksi (email dan sandi wajib) |
-| bun run db:seed | Akun uji `admin@test.local` / `Test1234!` ke DB lokal |
-| bun run test:e2e | Playwright: smoke dashboard headless ([testing](testing.md#e2e)) |
+| `bun run dev` / `dev:api` / `dev:web` / `dev:stack` | All roles, web API role, Vite, or both |
+| `bun run build` / `build:api` / `build:web` | Build both packages or one package |
+| `bun run start` / `start:scheduler` / `start:worker` / `start:web` | Run roles from the API build |
+| `bun run lint` | Run API `tsc --noEmit` |
+| `bun run test` / `test:unit` / `test:integration` / `test:coverage` | Vitest in Bun; `test` and `test:coverage` also run web checks |
+| `bun run prisma:generate` / `prisma:migrate` | Generate the client or apply the existing schema workflow |
+| `bun run users:import -- path.csv` | Import local employee CSV |
+| `bun run web:bootstrap-admin -- email password` | Bootstrap a production admin with explicit credentials |
+| `bun run db:seed` | Seed test account `admin@test.local` / `Test1234!` in a local DB |
+| `bun run test:e2e` | Headless Playwright dashboard smoke test; see [testing](testing.md#end-to-end-tests) |
 
-Frontend: bun run --cwd apps/web typecheck/lint/test/test:coverage/build. API: bun run --cwd apps/api build/lint/start:dev. postinstall menjalankan Prisma generate; package shared tidak mempunyai build/test script sendiri.
+Web supports `bun run --cwd apps/web typecheck`, `lint`, `test`, `test:coverage` and `build`. API supports `bun run --cwd apps/api build`, `lint` and `start:dev`. Postinstall generates the Prisma client; the shared package has no separate build/test script.
 
-## Branching dan commit
+## Branching and commits
 
-Konvensi branch/commit khusus: diisi operator — belum ditetapkan. Agent menjaga WIP dan tidak commit/push/merge tanpa permintaan eksplisit; workflow workspace tetap berlaku.
+Project-specific branch/commit conventions are not set; the operator maintains them. Preserve work in progress and do not commit, push or merge without an explicit request. Workspace workflow rules apply.
 
-## Alur menambah fitur
+## Adding a feature
 
-1. Baca AGENTS/source/caller dan tentukan kontrak/test.
-2. Perubahan data melalui schema+SQL migration/repository/facade; jangan menambah implementasi pada root src.
-3. Business logic di domain services/modules, route Fastify tipis pada web/routes.
-4. Gunakan guard read/write, CSRF untuk mutasi cookie, schema body/response dan mapper camelCase.
-5. Tambahkan query hooks/UI bila perlu; route tree dihasilkan Vite/TanStack.
-6. Perbarui API/config/domain docs dan jalankan checks terkait.
+1. Read AGENTS, source and callers; establish the contract and tests.
+2. Route data changes through schema, SQL migration, repository and facade. Do not create a second implementation under the root `src` symlink.
+3. Put business logic in domain services/modules and keep Fastify web routes thin.
+4. Apply read/write guards, CSRF on cookie mutations, body/response schemas and camelCase mappers.
+5. Add query hooks/UI when needed; Vite/TanStack generates the route tree.
+6. Update API/config/domain documentation and run relevant checks.
 
-### Commands WhatsApp dan pagination
+### WhatsApp commands and pagination
 
-Handler commands berada di apps/api/src/domain/interfaces/whatsapp/message.controller.ts. Tambahkan handler/service/repository dan help response serta test yang relevan.
+Command handlers live in `apps/api/src/domain/interfaces/whatsapp/message.controller.ts`. Add the relevant handler, service, repository, help response and tests.
 
-Reminder/tim memakai client slice untuk katalog kecil (PAGE_SIZE 10); pengguna memakai take/skip 50, delivery memakai take/cursor 50. Jangan menyeragamkan paging tanpa mempertimbangkan volume.
+Reminders and teams use client-side slices for small catalogs (`PAGE_SIZE` 10); users use `take`/`skip` 50 and deliveries use `take`/cursor 50. Do not unify paging without accounting for volume.
 
-## Konvensi kode
+## Code conventions
 
-TypeScript bertipe, routes berschema, parameter database melalui Prisma. Jangan log PII, body WhatsApp, credential atau pairing. Frontend memakai [DESIGN](../DESIGN.md), komponen design-system dan server state TanStack Query.
+Use typed TypeScript, route schemas and Prisma database parameters. Do not log PII, WhatsApp bodies, credentials or pairing codes. The frontend follows [DESIGN](../DESIGN.md), design-system components and TanStack Query server state.
 
 ## Testing
 
-Unit di test/unit tanpa DB dan Redis (URL keduanya menunjuk port tertutup); test yang butuh Postgres atau Redis ada di test/integration. Jangan menjalankan suite terhadap produksi.
+Unit tests in `test/unit` need no DB or Redis; their URLs point to closed ports. Tests needing PostgreSQL or Redis belong in `test/integration`. Never run suites against production.
 
 ```bash
 bun --bun vitest run --project unit test/unit/<file>.test.ts
@@ -90,18 +90,18 @@ bun run --cwd apps/web test
 bun run --cwd apps/web test:coverage
 ```
 
-Project `integration` menyiapkan DB `new_reminder_<slug>_test` dari `TEST_DATABASE_URL` di globalSetup, lalu setupFiles `test/support/test-env.ts` mengisi `DATABASE_URL_TEST`, Redis uji (DB 1–15) dan prefix antrean per worktree. Tanpa `TEST_DATABASE_URL` project integration gagal, tidak di-skip. Mode lama `RUN_INTEGRATION_TESTS=1` (memakai `DATABASE_URL` dev) dihapus. Rincian dan akun uji di [testing](testing.md).
+Integration global setup creates `new_reminder_<slug>_test` from `TEST_DATABASE_URL`; `test/support/test-env.ts` sets `DATABASE_URL_TEST`, test Redis (DB 1–15) and a per-worktree queue prefix. Missing `TEST_DATABASE_URL` fails integration setup instead of skipping tests. The legacy `RUN_INTEGRATION_TESTS=1` mode using the development database was removed. See [testing](testing.md) for isolation and accounts.
 
-Vitest/jsdom frontend memakai config sendiri (`apps/web/vitest.config.ts`). Threshold 80% hanya untuk file yang terdaftar di vitest.config.ts; bukan gate coverage global seluruh repo.
+Root `vitest.config.ts` enforces a global 80% API/shared threshold for lines, functions, branches and statements. Frontend Vitest/jsdom uses separate thresholds for files listed in `apps/web/vitest.config.ts`; API coverage does not include the frontend.
 
 ## Debugging
 
-- Pino JSON dapat dipipe ke pino-pretty; filter nama child logger tanpa mencetak body sensitif.
-- WhatsApp terputus: periksa readiness/worker/sessionId dan [playbook](operations.md). Re-link menghapus state database sesi tertentu hanya sebagai tindakan operator; jangan hapus auth-dir/volume pada rebuild.
-- Queue menumpuk: cek worker/Redis/throttle/SLA dan status persisten, bukan menghapus antrean secara membabi buta.
-- Simulasi waktu tersedia di apps/api/src/domain/config/time.ts; contoh bun run dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60. Percepatan tick hanya untuk lingkungan uji.
-- Login gagal: periksa satu access secret, cookie secure/proxy, CSRF dan admin bootstrap.
+- Pino JSON can be piped through pino-pretty. Filter child logger names without printing sensitive bodies.
+- WhatsApp disconnected: inspect readiness, worker, session ID and the [playbook](operations.md). Re-linking can delete a particular database session only as an operator action; do not delete auth directories or volumes on rebuild.
+- Backlogged queue: inspect worker, Redis, throttling, SLA and persistent status rather than blindly deleting queues.
+- `apps/api/src/domain/config/time.ts` supports test-time simulation, for example `bun run dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60`. Accelerated ticks are for test environments only.
+- Login failure: check the access secret, secure cookies/proxy, CSRF and admin bootstrap.
 
-## Kontribusi
+## Contributing
 
-Diff fokus, test sesuai kontrak, source/schema/env/docs selaras, secret/artefak tidak ikut, git diff --check bersih. Review wajib menilai HMAC/SSRF/CSRF/throttle/idempotensi/SLA/rekonsiliasi serta WIP. Laporkan check yang tidak dijalankan.
+Keep diffs focused, test the contract, keep source/schema/environment/docs aligned, exclude secrets and artifacts, and run `git diff --check`. Review HMAC, SSRF, CSRF, throttling, idempotency, SLA and reconciliation where affected. Report checks not run.
