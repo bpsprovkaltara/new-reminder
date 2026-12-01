@@ -1,26 +1,26 @@
-# Pedoman Integrasi Notifikasi WhatsApp
+# WhatsApp Notification Integration Guide
 
-Dokumen ini ditujukan untuk **tim pengembang aplikasi lain** yang ingin mengirim pesan WhatsApp ad-hoc melalui layanan `new-reminder`, tanpa perlu memiliki sesi WhatsApp sendiri.
+This document is for **teams building other applications** that need to send ad-hoc WhatsApp messages through the `new-reminder` service, without running their own WhatsApp session.
 
-Aplikasi Anda cukup memanggil REST API; pengiriman aktual dilakukan oleh worker `new-reminder` yang sudah terhubung ke WhatsApp.
+Your application only calls the REST API; actual delivery is handled by the `new-reminder` worker that is already connected to WhatsApp.
 
 ---
 
-## Ringkasan
+## Summary
 
-| Aspek | Keterangan |
+| Aspect | Details |
 | --- | --- |
-| Tujuan | Kirim pesan teks sekali jalan ke pegawai/user terdaftar |
-| Protokol | HTTPS REST (`REMINDER_ROLE=web`) |
-| Autentikasi | API key dengan scope `write` (kirim) dan `read` (cek status) |
-| Pengiriman | Async via antrian Redis/BullMQ → worker Baileys |
-| Penerima | Hanya nomor yang **sudah ada** di tabel `users` |
-| Konten | Teks saja (maks. `NOTIFY_MESSAGE_MAX_LENGTH`, default 4096 karakter) |
-| Konfirmasi hasil | Poll `GET /api/v1/notifications/:id` dan/atau webhook callback |
+| Purpose | Send one-off text messages to registered employees/users |
+| Protocol | HTTPS REST (`REMINDER_ROLE=web`) |
+| Authentication | API key with `write` scope (send) and `read` scope (check status) |
+| Delivery | Async via Redis/BullMQ queue → Baileys worker |
+| Recipients | Phone numbers that **already exist** in the `users` table only |
+| Content | Text only (max `NOTIFY_MESSAGE_MAX_LENGTH`, default 4096 characters) |
+| Outcome confirmation | Poll `GET /api/v1/notifications/:id` and/or webhook callback |
 
 ---
 
-## Arsitektur singkat
+## Architecture overview
 
 ```
 Aplikasi Anda
@@ -33,56 +33,56 @@ new-reminder (web) ──► PostgreSQL (status QUEUED)
                               └──► POST callbackUrl (webhook, opsional)
 ```
 
-**Penting:** proses `web` hanya menerima permintaan dan mengantrekan job. Proses `worker` (atau `all` di development) yang benar-benar mengirim pesan. Pastikan worker berjalan dan WhatsApp dalam status **connected**.
+**Important:** the `web` process only accepts requests and enqueues jobs. The `worker` process (or `all` in development) is what actually sends messages. Ensure the worker is running and WhatsApp is **connected**.
 
 ---
 
-## Prasyarat
+## Prerequisites
 
-### Di sisi server `new-reminder`
+### On the `new-reminder` server
 
-1. **`REMINDER_ROLE=web`** berjalan dan dapat diakses aplikasi Anda (mis. `https://reminder.example.com`).
-2. **`REMINDER_ROLE=worker`** (atau `all`) berjalan dengan sesi WhatsApp aktif.
-3. **Redis** dan **PostgreSQL** tersedia (sama seperti reminder terjadwal).
-4. Variabel env terkait notifikasi sudah di-set, terutama:
-   - `NOTIFY_WEBHOOK_SECRET` — wajib jika Anda memakai webhook (untuk verifikasi tanda tangan).
-   - `NOTIFY_DEFAULT_CALLBACK_URL` — opsional; dipakai bila request tidak menyertakan `callbackUrl`.
-   - `NOTIFY_SLA_MINUTES` — default `15`; job yang tidak terkirim dalam window ini menjadi `EXPIRED`.
+1. **`REMINDER_ROLE=web`** is running and reachable from your application (e.g. `https://reminder.example.com`).
+2. **`REMINDER_ROLE=worker`** (or `all`) is running with an active WhatsApp session.
+3. **Redis** and **PostgreSQL** are available (same as for scheduled reminders).
+4. Notification-related env vars are set, especially:
+   - `NOTIFY_WEBHOOK_SECRET` — required if you use webhooks (for signature verification).
+   - `NOTIFY_DEFAULT_CALLBACK_URL` — optional; used when the request does not include `callbackUrl`.
+   - `NOTIFY_SLA_MINUTES` — default `15`; jobs not delivered within this window become `EXPIRED`.
 
-### Di sisi aplikasi Anda
+### On your application side
 
-1. **API key** dengan scope minimal `write` (untuk kirim) dan `read` (untuk cek status).
-2. **Nomor penerima** sudah terdaftar sebagai user di `new-reminder` (admin dapat menambah via dashboard atau `POST /api/v1/users`).
-3. **Endpoint webhook** (HTTPS direkomendasikan) jika ingin menerima callback otomatis.
+1. An **API key** with at least `write` scope (send) and `read` scope (check status).
+2. **Recipient numbers** are already registered as users in `new-reminder` (admins can add them via the dashboard or `POST /api/v1/users`).
+3. A **webhook endpoint** (HTTPS recommended) if you want automatic callbacks.
 
 ---
 
-## Langkah 1 — Dapatkan API key
+## Step 1 — Obtain an API key
 
-1. Login ke dashboard `new-reminder` sebagai admin.
-2. Buka **Settings → API keys**.
-3. Buat key baru dengan scope **`read`** dan **`write`**.
-4. Simpan string key (`nrk_...`) — **hanya ditampilkan sekali**.
+1. Log in to the `new-reminder` dashboard as an admin.
+2. Open **Settings → API keys**.
+3. Create a new key with **`read`** and **`write`** scopes.
+4. Save the key string (`nrk_...`) — **it is shown only once**.
 
-Contoh header autentikasi:
+Example authentication header:
 
 ```http
 Authorization: Bearer nrk_<base64url>
 ```
 
-Alternatif:
+Alternative:
 
 ```http
 X-Api-Key: nrk_<base64url>
 ```
 
-API key **tidak** memerlukan header CSRF (berbeda dengan session cookie admin).
+API keys do **not** require a CSRF header (unlike admin session cookies).
 
 ---
 
-## Langkah 2 — Kirim notifikasi
+## Step 2 — Send a notification
 
-### Permintaan
+### Request
 
 ```http
 POST /api/v1/notifications
@@ -99,27 +99,27 @@ Authorization: Bearer nrk_<key>
 }
 ```
 
-| Field | Wajib | Keterangan |
+| Field | Required | Description |
 | --- | --- | --- |
-| `phone` | ya | Nomor penerima (format di bawah) |
-| `message` | ya | Isi pesan teks |
-| `idempotencyKey` | tidak | Kunci unik **per API key Anda** (bukan global); permintaan ulang dengan key sama mengembalikan notifikasi yang sudah ada. Key milik aplikasi lain tidak pernah terlihat/bertabrakan dengan milik Anda |
-| `callbackUrl` | tidak | URL webhook (`http`/`https`, tanpa kredensial di URL); jika kosong, dipakai `NOTIFY_DEFAULT_CALLBACK_URL` server (jika di-set). Host yang resolve ke alamat privat/loopback/link-local (mis. `127.0.0.1`, `169.254.169.254`, `10.x`, `192.168.x`) **ditolak** demi proteksi SSRF |
+| `phone` | yes | Recipient number (format below) |
+| `message` | yes | Text message body |
+| `idempotencyKey` | no | Unique key **per your API key** (not global); a repeat request with the same key returns the existing notification. Keys from other applications never collide with or expose yours |
+| `callbackUrl` | no | Webhook URL (`http`/`https`, no credentials in the URL); if empty, the server’s `NOTIFY_DEFAULT_CALLBACK_URL` is used (when set). Hosts that resolve to private/loopback/link-local addresses (e.g. `127.0.0.1`, `169.254.169.254`, `10.x`, `192.168.x`) are **rejected** for SSRF protection |
 
-### Format nomor telepon
+### Phone number format
 
-Nomor dinormalisasi ke format Indonesia `62xxxxxxxxxx`:
+Numbers are normalized to Indonesian `62xxxxxxxxxx` format:
 
-| Input | Hasil |
+| Input | Result |
 | --- | --- |
 | `081234567890` | `6281234567890` |
 | `6281234567890` | `6281234567890` |
 | `+6281234567890` | `6281234567890` |
 
-Nomor invalid → `400 invalid_phone`.  
-Nomor valid tapi tidak terdaftar → `400 unknown_user`.
+Invalid number → `400 invalid_phone`.
+Valid number but not registered → `400 unknown_user`.
 
-### Respons sukses (HTTP 200 setelah enqueue)
+### Success response (HTTP 200 after enqueue)
 
 ```json
 {
@@ -142,11 +142,11 @@ Nomor valid tapi tidak terdaftar → `400 unknown_user`.
 }
 ```
 
-Simpan `notification.id` di database aplikasi Anda untuk pelacakan.
+Store `notification.id` in your application database for tracking.
 
-### Respons idempotensi (permintaan duplikat)
+### Idempotency response (duplicate request)
 
-Jika `idempotencyKey` sudah pernah dipakai:
+If `idempotencyKey` was already used:
 
 ```json
 {
@@ -156,13 +156,13 @@ Jika `idempotencyKey` sudah pernah dipakai:
 }
 ```
 
-Tidak ada pesan WhatsApp baru yang dibuat.
+No new WhatsApp message is created.
 
 ---
 
-## Langkah 3 — Pantau status
+## Step 3 — Monitor status
 
-### Poll per ID
+### Poll by ID
 
 ```http
 GET /api/v1/notifications/{id}
@@ -183,23 +183,23 @@ Scope: **`read`**
 }
 ```
 
-### List dengan filter
+### List with filters
 
 ```http
 GET /api/v1/notifications?phone=6281234567890&status=FAILED&take=50
 Authorization: Bearer nrk_<key>
 ```
 
-| Query | Keterangan |
+| Query | Description |
 | --- | --- |
-| `phone` | Filter nomor |
+| `phone` | Filter by number |
 | `status` | `QUEUED`, `SENT`, `FAILED`, `EXPIRED` |
 | `take` | 1–200, default 50 |
-| `cursor` | Pagination (dari `nextCursor` response sebelumnya) |
+| `cursor` | Pagination (from previous response’s `nextCursor`) |
 
-> **Isolasi data:** dengan API key, endpoint `GET /api/v1/notifications` dan `GET /api/v1/notifications/:id` hanya mengembalikan notifikasi yang **dibuat oleh API key Anda sendiri**. Notifikasi milik aplikasi/admin lain mengembalikan `404 not_found`.
+> **Data isolation:** with an API key, `GET /api/v1/notifications` and `GET /api/v1/notifications/:id` only return notifications **created by your API key**. Notifications owned by other applications or admins return `404 not_found`.
 
-### Siklus status
+### Status lifecycle
 
 ```
 QUEUED ──► SENT          (pesan terkirim ke WhatsApp)
@@ -209,15 +209,15 @@ QUEUED ──► SENT          (pesan terkirim ke WhatsApp)
    └──► EXPIRED           (melewati NOTIFY_SLA_MINUTES tanpa terkirim)
 ```
 
-**Rekomendasi polling:** cek setiap 2–5 detik sampai status terminal (`SENT`, `FAILED`, `EXPIRED`), atau andalkan webhook saja.
+**Polling recommendation:** poll every 2–5 seconds until a terminal status (`SENT`, `FAILED`, `EXPIRED`), or rely on webhooks only.
 
 ---
 
-## Langkah 4 — Terima webhook callback
+## Step 4 — Receive webhook callbacks
 
-Jika `callbackUrl` di-set (atau default server), worker `new-reminder` akan **POST** ke URL tersebut saat status terminal.
+If `callbackUrl` is set (or the server default), the `new-reminder` worker will **POST** to that URL when the status becomes terminal.
 
-### Permintaan server ke aplikasi Anda
+### Request from server to your application
 
 ```http
 POST https://app.example.com/webhooks/new-reminder
@@ -226,7 +226,7 @@ X-Signature: sha256=<hmac_hex>
 X-Notification-Id: clxyz123
 ```
 
-Body (contoh sukses):
+Body (success example):
 
 ```json
 {
@@ -240,7 +240,7 @@ Body (contoh sukses):
 }
 ```
 
-Body (contoh gagal):
+Body (failure example):
 
 ```json
 {
@@ -254,21 +254,21 @@ Body (contoh gagal):
 }
 ```
 
-| Field `event` | Arti |
+| `event` field | Meaning |
 | --- | --- |
-| `notification.sent` | Pesan berhasil dikirim |
-| `notification.failed` | Pengiriman gagal |
-| `notification.expired` | Job melewati SLA |
+| `notification.sent` | Message delivered successfully |
+| `notification.failed` | Delivery failed |
+| `notification.expired` | Job exceeded SLA |
 
-### Verifikasi tanda tangan (wajib)
+### Signature verification (required)
 
-Secret: nilai `NOTIFY_WEBHOOK_SECRET` yang sama di server `new-reminder` dan di aplikasi Anda (simpan sebagai env var, jangan hardcode).
+Secret: the same `NOTIFY_WEBHOOK_SECRET` value on the `new-reminder` server and in your application (store as an env var; do not hardcode).
 
-Algoritma:
+Algorithm:
 
-1. Baca **raw body** request (string UTF-8 persis seperti diterima).
-2. Hitung `HMAC-SHA256(secret, rawBody)` → hex lowercase.
-3. Bandingkan dengan header `X-Signature` format `sha256=<hex>`.
+1. Read the request **raw body** (UTF-8 string exactly as received).
+2. Compute `HMAC-SHA256(secret, rawBody)` → lowercase hex.
+3. Compare with the `X-Signature` header in the form `sha256=<hex>`.
 
 **Node.js (Express):**
 
@@ -314,45 +314,45 @@ def webhook():
     return {"ok": True}, 200
 ```
 
-### Retry webhook
+### Webhook retries
 
-Server mencoba ulang webhook hingga `NOTIFY_WEBHOOK_MAX_ATTEMPTS` (default 5) dengan backoff eksponensial. Endpoint Anda harus:
+The server retries webhooks up to `NOTIFY_WEBHOOK_MAX_ATTEMPTS` (default 5) with exponential backoff. Your endpoint must:
 
-- Merespons **HTTP 2xx** jika payload diterima dan diproses (atau di-queue internal).
-- **Idempotent** — callback yang sama bisa datang lebih dari sekali; gunakan `id` notifikasi sebagai kunci deduplikasi.
+- Respond with **HTTP 2xx** when the payload is accepted and processed (or queued internally).
+- Be **idempotent** — the same callback may arrive more than once; use the notification `id` as the deduplication key.
 
 ---
 
-## Kode error API
+## API error codes
 
-| HTTP | `error` | Penyebab |
+| HTTP | `error` | Cause |
 | --- | --- | --- |
-| 400 | `phone_message_required` | `phone` atau `message` kosong |
-| 400 | `message_too_long` | Melebihi `NOTIFY_MESSAGE_MAX_LENGTH` |
-| 400 | `invalid_phone` | Format nomor tidak valid |
-| 400 | `unknown_user` | Nomor belum terdaftar di `users` |
-| 400 | `invalid_callback_url` | `callbackUrl` bukan http(s) valid, memuat kredensial, atau host resolve ke alamat privat/internal (proteksi SSRF) |
-| 401 | `invalid_api_key` | API key salah atau dicabut |
-| 403 | `forbidden` | Scope API key tidak cukup |
-| 404 | `not_found` | ID notifikasi tidak ada |
-| 503 | `enqueue_failed` | Gagal menulis ke antrian Redis (cek koneksi Redis) |
-| 503 | `callback_dns_unavailable` | DNS host `callbackUrl` timeout (3 detik) atau gagal sementara; notifikasi tidak disimpan, ulangi request |
+| 400 | `phone_message_required` | `phone` or `message` is empty |
+| 400 | `message_too_long` | Exceeds `NOTIFY_MESSAGE_MAX_LENGTH` |
+| 400 | `invalid_phone` | Invalid number format |
+| 400 | `unknown_user` | Number not registered in `users` |
+| 400 | `invalid_callback_url` | `callbackUrl` is not a valid http(s) URL, contains credentials, or host resolves to a private/internal address (SSRF protection) |
+| 401 | `invalid_api_key` | API key incorrect or revoked |
+| 403 | `forbidden` | API key scope insufficient |
+| 404 | `not_found` | Notification ID does not exist |
+| 503 | `enqueue_failed` | Failed to write to Redis queue (check Redis connectivity) |
+| 503 | `callback_dns_unavailable` | DNS for `callbackUrl` host timed out (3 seconds) or failed temporarily; notification is not stored, retry the request |
 
 ---
 
-## Praktik terbaik
+## Best practices
 
-1. **Selalu kirim `idempotencyKey`** — format disarankan: `{app}:{entity-id}:{action}` agar retry HTTP aman.
-2. **Jangan kirim ke nomor sembarangan** — hanya user yang sudah didaftarkan admin; sinkronkan daftar user jika aplikasi Anda punya master data pegawai.
-3. **Verifikasi webhook sebelum memproses** — tolak request tanpa signature valid.
-4. **Tangani status terminal** — jangan anggap `QUEUED` = terkirim; tunggu `SENT` atau webhook.
-5. **Batasi panjang pesan** — WhatsApp praktis ~4096 karakter; hindari HTML/markdown kecuali penerima memahami format teks biasa.
-6. **Throttle di sisi Anda** — worker sudah membatasi interval antar pesan ke nomor yang sama; hindari burst ribuan request sekaligus.
-7. **Simpan mapping `idempotencyKey` ↔ `notification.id`** di aplikasi Anda untuk audit dan support.
+1. **Always send `idempotencyKey`** — suggested format: `{app}:{entity-id}:{action}` so HTTP retries are safe.
+2. **Do not send to arbitrary numbers** — only users registered by an admin; sync the user list if your application is the source of truth for employee data.
+3. **Verify the webhook before processing** — reject requests without a valid signature.
+4. **Handle terminal statuses** — do not treat `QUEUED` as delivered; wait for `SENT` or the webhook.
+5. **Limit message length** — WhatsApp practically supports ~4096 characters; avoid HTML/markdown unless recipients expect plain text.
+6. **Throttle on your side** — the worker already limits spacing between messages to the same number; avoid bursting thousands of requests at once.
+7. **Store the mapping `idempotencyKey` ↔ `notification.id`** in your application for audit and support.
 
 ---
 
-## Contoh alur lengkap (curl)
+## Full flow example (curl)
 
 ```bash
 BASE=https://reminder.example.com
@@ -378,21 +378,21 @@ curl -sS "$BASE/api/v1/notifications/clxyz123" \
 
 ## Troubleshooting
 
-| Gejala | Kemungkinan penyebab | Tindakan |
+| Symptom | Likely cause | Action |
 | --- | --- | --- |
-| Status tetap `QUEUED` lama | Worker mati atau WhatsApp disconnect | Cek `GET /api/v1/status` di dashboard; pastikan worker hidup |
-| `FAILED` + `WhatsApp not ready` | Sesi WhatsApp putus | Re-pair worker; lihat runbook deployment |
-| `EXPIRED` | Antrian penuh / worker down > SLA | Perbaiki worker; kirim ulang dengan `idempotencyKey` baru |
-| `unknown_user` | Pegawai belum di-import | `POST /api/v1/users` atau bulk CSV via admin |
-| Webhook tidak sampai | URL salah / firewall / TLS | Test endpoint manual; cek log worker |
-| Webhook gagal verifikasi | Secret tidak sama / body ter-parse ulang | Gunakan raw body; samakan `NOTIFY_WEBHOOK_SECRET` |
-| `enqueue_failed` | Redis down | Perbaiki `REDIS_URL` / layanan Redis |
+| Status stays `QUEUED` for a long time | Worker down or WhatsApp disconnected | Check `GET /api/v1/status` in the dashboard; ensure the worker is running |
+| `FAILED` + `WhatsApp not ready` | WhatsApp session disconnected | Re-pair the worker; see the deployment runbook |
+| `EXPIRED` | Queue backlog / worker down beyond SLA | Fix the worker; resend with a new `idempotencyKey` |
+| `unknown_user` | Employee not imported yet | `POST /api/v1/users` or bulk CSV via admin |
+| Webhook never arrives | Wrong URL / firewall / TLS | Test the endpoint manually; check worker logs |
+| Webhook verification fails | Secret mismatch / body re-parsed | Use raw body; align `NOTIFY_WEBHOOK_SECRET` |
+| `enqueue_failed` | Redis down | Fix `REDIS_URL` / Redis service |
 
 ---
 
-## Referensi terkait
+## Related references
 
-- [API reference — Notifications](api.md#notifikasi) — detail endpoint
-- [Operations](operations.md) — menjalankan role `web`/`worker`, insiden WhatsApp disconnect
+- [API reference — Notifications](api.md#notifikasi) — endpoint details
+- [Operations](operations.md) — running `web`/`worker` roles, WhatsApp disconnect incidents
 
-Untuk pertanyaan operasional (menambah user, status WhatsApp), hubungi admin `new-reminder` di organisasi Anda.
+For operational questions (adding users, WhatsApp status), contact the `new-reminder` admin in your organization.

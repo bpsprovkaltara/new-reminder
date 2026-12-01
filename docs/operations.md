@@ -38,7 +38,7 @@ sumber state sesi** — lihat bagian berikutnya.
 
 Template utama .env.example dan config authoritative apps/api/src/domain/config/env.ts. WEB_JWT_REFRESH_SECRET pada .env.docker.example lama tidak dibaca source. WEB_COOKIE_SECURE/WEB_TRUST_PROXY harus sesuai HTTPS dan reverse proxy; callback private IP hanya diizinkan melalui keputusan operator eksplisit.
 
-## Build dan image
+## Build and image
 
 Dockerfile membangun API dan SPA dengan frozen lock. Install tidak butuh token: komponen design system ada di repo sebagai salinan registry. Runtime membawa build API dan apps/web/.output/public; entrypoint melakukan Prisma migration/client setup sesuai source.
 
@@ -262,7 +262,7 @@ Jalankan tiap bulan, atau sebelum deployment besar / perubahan skema:
 - Tinjau Sentry (bila dikonfigurasi) untuk error yang belum ditangani.
 - Pastikan aturan alert Prometheus masih memicing dengan benar (uji insiden).
 
-## Health check dan monitoring
+## Health check and monitoring
 
 ```bash
 # Liveness (semua role)
@@ -348,7 +348,7 @@ Contoh query: `histogram_quantile(0.99, rate(scheduler_tick_duration_seconds_buc
     severity: critical
 ```
 
-## Backup dan restore
+## Backup and restore
 
 PostgreSQL menyimpan bisnis, admin/token hash, audit dan whatsapp_auth_state; backup DB juga menjaga sesi Baileys. Redis mengandung antrean/throttle/idempotency sementara: pertahankan persistensi/backup resource operator dan cegah replay ganda saat pemulihan.
 
@@ -386,7 +386,7 @@ SQL rollback per migrasi (bila ada) tercatat di [`migrations.md`](migrations.md)
 
 Pastikan image lama kompatibel schema terbaru; migrasi destructive tidak dibalik otomatis. Bila perlu pemulihan data, gunakan backup terverifikasi pada target terpisah dan keputusan operator.
 
-## Playbook insiden
+## Incident playbook
 
 ### WhatsApp terputus
 

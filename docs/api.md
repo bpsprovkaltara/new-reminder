@@ -1,6 +1,6 @@
 # API new-reminder
 
-## Ringkasan
+## Summary
 
 Base URL endpoint `/api/v1/*`: `http://localhost:3000` pada role web atau all. Port mengikuti konfigurasi PORT.
 
@@ -13,7 +13,7 @@ dan `isActive`. `hariKerja` adalah array angka hari (`0` Minggu sampai `6`
 Sabtu). Nama kolom database boleh snake_case di internal; nama itu bukan
 bagian kontrak API.
 
-## Autentikasi
+## Authentication
 
 Endpoint API menerima dua mekanisme autentikasi:
 
@@ -51,7 +51,7 @@ API key berscope `read` untuk GET dan `write` untuk mutasi. Autentikasi API key 
 
 ---
 
-## Health dan observability
+## Health and observability
 
 ### GET /livez
 
@@ -1100,6 +1100,6 @@ X-Notification-Id: <notification id>
 
 Verifikasi X-Signature dengan NOTIFY_WEBHOOK_SECRET: HMAC-SHA256 atas raw JSON body. Contoh lengkap ada di [panduan integrasi](notification-integration-guide.md).
 
-## Referensi
+## References
 
 [Database](database.md), [arsitektur](architecture.md), [operasional](operations.md), dan [integrasi notifikasi](notification-integration-guide.md). Source routes kanonik ada di `apps/api/src/domain/web/routes/`; auth/schema/mappers serta test menentukan kontrak.

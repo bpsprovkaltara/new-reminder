@@ -1,20 +1,19 @@
-# Panduan Agent — new-reminder
+# Agent guide — new-reminder
 
-## Identitas proyek
+## Project identity
 
-Panduan ini berlaku untuk semua agent yang bekerja di repositori ini. Kerjakan perubahan sekecil mungkin, jaga perilaku yang tidak diminta, dan buktikan hasil dengan pemeriksaan yang relevan.
+A WhatsApp reminder and notification service with a web administration dashboard. The monorepo contains a Fastify API, React/Vite web app, shared package, PostgreSQL, Redis, and BullMQ workers.
 
 ## Stack
 
-Stack dan versi resolved: [arsitektur](docs/architecture.md).
+See [architecture](docs/architecture.md) for dependencies and process roles. Bun and `bun.lock` are the package-manager sources of truth.
 
-## Perintah
+## Commands
 
-Jalankan dari root repositori: `bun install`. Install tidak butuh token. Komponen design system BPS adalah salinan shadcn registry (`@bps`, `https://design.kaltarastats.id/r`, ADR 0003 repo design system) di `apps/web/src/components/ui/`, `apps/web/src/components/patterns/`, `apps/web/src/hooks/use-toast.ts`, `apps/web/src/lib/utils.ts`, dan `apps/web/src/styles/bps-tokens.css`. Jangan edit salinan itu di sini: perbaiki di repo design system, lalu tarik ulang dengan `cd apps/web && bunx shadcn@4.22.1 add @bps/<item> --overwrite` dan tinjau diff `src/styles.css`. Salinan dikecualikan dari ESLint dan Prettier. Gotcha install lain ada di `bunfig.toml` (`linker = "hoisted"`) dan `package.json` (`trustedDependencies`, `patchedDependencies`) — baca sebelum mengubah dependency.
+Run from the repository root. See `package.json` and [development](docs/development.md) for all scripts.
 
 ```bash
 bun install
-
 bun run dev
 bun run dev:api
 bun run dev:web
@@ -30,136 +29,69 @@ bun run prisma:generate
 bun run prisma:migrate
 bun run users:import
 bun run web:bootstrap-admin -- <email> '<password>'
+bun run check
+bun run test:unit
+bun run test:integration
+bun run test:coverage
 ```
 
-`bun run dev`/`start` memakai role `all`; `dev:api` memakai role `web`. `dev:web` menjalankan Vite di port 5173 dan mem-proxy `/api` serta endpoint health ke API lokal.
+## Source of truth
 
-## Sumber kebenaran
+Source and tests define behavior; manifests, executable configuration, Prisma schema and migrations define implementation and commands. Compare `.env.example` to `apps/api/src/domain/config/env.ts`; documentation provides context. Do not invent paths, scripts, endpoints or contracts.
 
-Urutan rujukan ketika sumber berbeda:
-1. Perilaku yang sedang berjalan dan kontrak di source serta test.
-2. `package.json`, package workspace, config TypeScript/Vite/Vitest, `prisma/schema.prisma`, dan migrasi.
-3. `.env.example` dicocokkan ke `apps/api/src/domain/config/env.ts` untuk default dan validasi.
-4. `README.md` dan `docs/` untuk konteks, arsitektur, API, dan keputusan.
+## Structure / Layers
 
-Jangan mengarang script, path, endpoint, model, atau fungsi.
+See [architecture](docs/architecture.md). Root `src` is a symlink to `apps/api/src/domain`; put new domain implementation at its canonical path. File-based UI routes live in `apps/web/src/routes`; do not edit generated `routeTree.gen.ts`.
 
-## Struktur / Lapisan
+## Invariants and flows
 
-Lapisan, role proses, dan lifecycle: [arsitektur](docs/architecture.md). **`src` di root adalah symlink ke `apps/api/src/domain`** — jangan buat pohon implementasi kedua; path kanonik file baru: `apps/api/src/domain/...`. Role `web` tidak menjalankan Baileys/scheduler; satu akun WhatsApp jangan dimiliki beberapa worker sekaligus.
+- The scheduler checks schedule, holidays, leave, active users and reminder definitions, creates a `QUEUED` delivery, and enqueues it in Redis. The worker checks SLA, WhatsApp availability, completion, leave and suppression before sending; PostgreSQL records terminal status.
+- Fibonacci follow-ups use `defaults.FIBONACCI_INTERVALS`. Jobs past their reminder or notification SLA expire without sending. Preserve Redis per-number throttling and the global outbound gate.
+- `/api/v1/notifications` queues asynchronous delivery. WhatsApp ack error 463 blocks outreach, consumes the message mapping once, reconciles `SENT` to `FAILED`, and schedules a failure callback when configured. An inbound message lifts the block. Preserve idempotency, suppression, terminal states and reconciliation.
+- Persist business state in PostgreSQL. Preserve idempotency keys, queue job IDs, role separation and external-I/O timeout, bounded retry and redacted logging. The `web` role must not start Baileys or the scheduler; `scheduler` must not own a WhatsApp session. Never let multiple workers own the same account.
+- Access the database through the existing Prisma/repository/facade boundaries; add migrations instead of changing applied migrations. Follow `/api/v1` routing, authorization, schemas, rate limits and administrative audit patterns.
+- BPS UI primitives are registry copies; change them in the design-system repo and sync them here with `cd apps/web && bunx shadcn@4.22.1 add @bps/<item> --overwrite`, then review `src/styles.css`. Inspect `bunfig.toml` and trusted/patched dependencies before dependency changes.
 
-## Invariant dan alur
+## Security
 
-### Reminder
+- Admin uses JWT access/refresh cookies; mutations require double-submit CSRF. Refresh tokens rotate and are stored hashed. Server integrations use scoped API keys through bearer or `X-Api-Key`.
+- Webhooks sign the raw JSON body with HMAC-SHA256 and `NOTIFY_WEBHOOK_SECRET` in `X-Signature`; changing the body or header changes the contract.
+- Enforce callback SSRF guards both on intake and delivery: reject userinfo, non-HTTP(S), automatic redirects, loopback, private/link-local/metadata IPs and blocked DNS. Private-IP override is an explicit operator decision.
+- Enforce rate limits and throttles in Redis. Validate trust-boundary input and use Prisma queries rather than constructing SQL from user input. Do not log message bodies, credentials, pairing codes or unnecessary PII. Never commit secrets, `.env`, credentials or sessions. JWT access secrets require at least 32 characters.
 
-1. Scheduler memeriksa slot waktu, hari kerja, libur, cuti, user aktif, dan definisi reminder.
-2. Scheduler membuat `ReminderDelivery` berstatus `QUEUED`, memasukkan job ke antrean BullMQ `reminder-outbound` di Redis.
-3. Worker memeriksa batas SLA, status WhatsApp, completion/cuti, dan suppression ack 463 sebelum mengirim.
-4. Throttle Redis memberi jarak per nomor; gate outbound Baileys mengatur laju global.
-5. Baileys mengirim pesan; PostgreSQL diperbarui ke `SENT`, `FAILED`, `SKIPPED`, atau `EXPIRED`.
-6. Balasan masuk diproses controller WhatsApp, dicatat via Prisma, menghentikan follow-up terkait, dan dapat membuka suppression reach-out.
+## How to work
 
-Follow-up memakai interval Fibonacci dari `defaults.FIBONACCI_INTERVALS` (`[5,8,13,21,34,55,89,144,233,377]`), bukan interval linear. Job yang melewati `REMINDER_SLA_MINUTES`/`NOTIFY_SLA_MINUTES` harus berakhir `EXPIRED` tanpa dikirim telat.
+Inspect the affected source and tests before editing. Keep changes focused, preserve other work, validate framework behavior against the installed version, and never run services, migrations or integration tests against production data.
 
-### Notifikasi dan rekonsiliasi ack 463
+If `../../WORKFLOW.md` exists, this repo lives in the owner's workspace: read and follow the relevant workspace rules as an addition. If it does not exist, the instructions in this repo are enough; the absence of workspace docs or tools is not a blocker to developing the project.
 
-`POST /api/v1/notifications` menyimpan notifikasi; worker mengirimnya asinkron via antrean `notification-outbound`. Mapping sementara message ID WhatsApp ke notification ID disimpan di Redis. Saat Baileys menerima ack error 463: blokir outreach ke nomor itu selama `REACHOUT_BLOCK_TTL_MS`; mapping message ID dikonsumsi sekali pakai; notifikasi `SENT` direkonsiliasi jadi `FAILED`; callback kegagalan dijadwalkan bila `callbackUrl` tersedia. Pesan masuk dari nomor tersebut membuka blokir. Jangan hapus mapping, suppression, idempotensi, status terminal, SLA, atau langkah rekonsiliasi demi menyederhanakan flow.
+## Verification
 
-### Implementasi
+| Change | Minimum check |
+|---|---|
+| Documentation | Check touched links, paths and commands against source; run `git diff --check` |
+| API/domain | `bun run --cwd apps/api lint` and relevant tests |
+| Unit / integration | `bun run test:unit`; `bun run test:integration` with isolated test PostgreSQL, Redis and queue prefix |
+| Web | `bun run --cwd apps/web typecheck`, `lint` and `test`; use `test:e2e` for browser flows |
+| Coverage / broad changes | `bun run test:coverage`; `bun run check` for workspace CI checks |
 
-- Akses database melalui Prisma/repository/facade yang sudah ada; perubahan skema butuh migrasi baru, jangan edit migrasi yang sudah diterapkan.
-- State bisnis penting di PostgreSQL, bukan `Map`/timer proses.
-- Pertahankan idempotency key, BullMQ job ID, dan transisi status untuk mencegah pengiriman ganda.
-- Pertahankan pemisahan role: `web` tidak boleh diam-diam memulai Baileys/scheduler; `scheduler` tidak boleh memiliki sesi WhatsApp.
-- Semua I/O eksternal wajib error handling, timeout/retry terbatas, dan logging teredaksi.
-- Gunakan objek baru dan update immutable; hindari mutasi lintas modul serta singleton state baru tanpa kebutuhan terverifikasi.
-- Route baru mengikuti prefix `/api/v1`, auth hook, schema validation, rate limit, dan audit untuk mutasi administratif.
-- Route UI file-based di `apps/web/src/routes`; `routeTree.gen.ts` adalah hasil generator, bukan tempat edit manual.
-
-## Keamanan
-
-- REST aplikasi di bawah `/api/v1`; health/observability di `/livez`, `/readyz`, `/health`, `/metrics`.
-- Dashboard admin memakai cookie JWT access/refresh; mutasi wajib CSRF double-submit; refresh token berotasi disimpan sebagai hash.
-- Integrasi server-to-server memakai API key via bearer atau `X-Api-Key`, hormati scope `read`/`write`.
-- Webhook status ditandatangani HMAC-SHA256 atas raw JSON body dengan `NOTIFY_WEBHOOK_SECRET`; ubah serialisasi body atau header `X-Signature` = perubahan kontrak.
-- Callback URL wajib lewat SSRF guard di dua titik: saat request diterima dan saat worker mengirim. Larang userinfo, protokol non-HTTP(S), redirect otomatis, loopback, IP private/link-local/metadata, dan DNS yang diblokir. `NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS=true` hanya keputusan operator eksplisit.
-- Rate limit dan throttle di Redis, bukan state proses lokal.
-- Validasi semua input di trust boundary; query Prisma, jangan rangkai SQL dari input.
-- Jangan log body WhatsApp, token, password, cookie, API key, pairing code, atau PII yang tidak perlu.
-- Jangan hardcode atau commit secret/`.env`/credential/session; secret JWT access >=32 karakter. Refresh memakai token acak berotasi yang disimpan sebagai hash, bukan JWT secret kedua.
-
-## Cara kerja
-
-- Cari sempit dulu (grep/search) sebelum membaca file utuh.
-- Untuk tugas kompleks, nyatakan rencana singkat dan kriteria verifikasi sebelum mengedit.
-- Edit terarah; jaga perubahan user/agent lain; jangan cleanup atau refactor di luar permintaan.
-- Jangan mengandalkan ingatan model untuk API framework — cocokkan ke versi di manifest/lockfile, rujuk dokumentasi resmi Fastify, Prisma, BullMQ, Baileys, TanStack Start/Router, Vite, Vitest, dan React.
-- Dokumentasi repo menjelaskan intent, tetapi source dan test yang membuktikan implementasi; kutip path/fungsi nyata dan tandai inferensi.
-- Jangan menjalankan layanan, migrasi, atau test integrasi terhadap data produksi.
-- Tinjau diff file yang disentuh sebelum selesai.
-
-### Workflow lintas-agent
-
-Jika `../../WORKFLOW.md` ada, repo ini berada di workspace pemilik: baca dan ikuti aturan workspace yang relevan sebagai tambahan. Jika tidak ada, instruksi dalam repo ini sudah cukup; ketiadaan dokumen atau tool workspace bukan penghalang untuk mengembangkan proyek.
-
-Invariant, keamanan, dan verifikasi di file ini tetap berlaku di kedua
-lingkungan. Jika aturan tambahan bertentangan dengan aturan repo, jelaskan
-konfliknya. Jangan melemahkan invariant, keamanan, atau verifikasi.
-
-## Verifikasi
-
-| Perubahan | Pemeriksaan minimum |
-| --- | --- |
-| Domain/API umum | `bun run --cwd apps/api lint` lalu test terkait |
-| Unit root/API | `bun run test:unit` (satu file: `bun --bun vitest run --project unit test/unit/<file>.test.ts`) |
-| Seluruh suite | `bun run test` (API unit + integration, lalu web) |
-| Coverage | `bun run test:coverage` |
-| Integrasi Prisma/Fastify | `bun run test:integration` dengan `TEST_DATABASE_URL`; DB, Redis, dan prefix antrean per worktree ([testing](docs/testing.md)) |
-| Dashboard SPA/auth | `bun run test:e2e` (smoke Playwright headless) |
-| Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
-| Coverage web | `bun run --cwd apps/web test:coverage` |
-| Build API saja | `bun run --cwd apps/api build` |
-| Build dashboard saja | `bun run --cwd apps/web build` |
-| Dokumentasi saja | periksa link/path/perintah yang disentuh dan `git diff --check` |
-| Sebelum PR | `bun run check` (CI menjalankan yang sama dengan Postgres/Redis) |
-
-Script `lint` di `apps/api` menjalankan `tsc --noEmit`, bukan eslint. Suite API memakai Vitest di Bun (`bun --bun`, `vitest.config.ts` root) dengan project `unit` (`test/unit/`) dan `integration` (`test/integration/`); test di `apps/web/src/**/*.test.{ts,tsx}` jalan lewat Vitest/jsdom (`apps/web/vitest.config.ts`). Coverage API memakai istanbul dengan threshold global 80% (`vitest.config.ts`; [testing](docs/testing.md)); threshold 80% di `apps/web/vitest.config.ts` hanya berlaku pada file yang terdaftar di sana. Jangan mengklaim coverage lulus jika tidak benar-benar diukur.
+API coverage uses a global 80% threshold; web coverage thresholds apply to the files listed in `apps/web/vitest.config.ts`. See [testing](docs/testing.md); do not claim a check passed without running it.
 
 ## Definition of Done
 
-1. Requirement dapat dipetakan ke diff yang fokus; tidak ada refactor/reformat di luar scope.
-2. Source, schema/migrasi, `.env.example`, API docs, dan changelog diselaraskan **jika** kontraknya berubah.
-3. Auth, CSRF, HMAC, SSRF guard, rate limit, throttle, SLA, idempotensi, dan rekonsiliasi tetap utuh atau memiliki test untuk perubahan yang disengaja.
-4. Test terfokus lulus, lalu typecheck/lint/build/test workspace relevan dijalankan sesuai matriks; check yang tidak dapat dijalankan dilaporkan apa adanya.
-5. Kode baru/berubah menargetkan coverage >=80% tanpa mengklaim gate yang tidak ada.
-6. Diff sudah ditinjau, `git diff --check` bersih, tidak ada secret atau artefak tak sengaja, dan dokumentasi/perintah tetap akurat.
+Requirements and relevant tests are satisfied; security, queue semantics and contracts remain intact; changed code targets 80% coverage; source, schema and documentation agree; skipped checks are disclosed; the reviewed diff is free of secrets and whitespace errors.
 
-## Rujukan
+## References
 
 `PRODUCT.md`, `DESIGN.md`, `docs/architecture.md`, `docs/api.md`, `docs/database.md`, `docs/development.md`, `docs/migrations.md`, `docs/operations.md`, `docs/notification-integration-guide.md`, `docs/testing.md`, `docs/adr/`.
 
 <!-- SKILL-ROUTING:START -->
 ## Skills
 
-Skill repo ada di `.claude/skills/`; skill stack yang tidak dilacak dipakai hanya
-jika terpasang. `api-design` dan `backend-patterns` tersedia global.
-Tabel berikut trigger khusus repo.
-
-| Skill | Kondisi Pemicu (Trigger) |
+| Skill | When to use |
 |---|---|
-| `tanstack-query` | Buka saat memakai server state TanStack Query di `apps/web/` |
-| `api-design` | Buka saat merancang atau memperbarui kontrak REST endpoint `/api/v1/` baru |
-| `backend-patterns` | Buka sebelum merancang queue/worker BullMQ, flow rekonsiliasi, caching Redis, atau arsitektur modular backend |
-| `fastify-best-practices` | Buka saat membuat/mengubah plugin Fastify, hook siklus request, schema validation, atau error handler |
-| `prisma-cli` | Buka sebelum menjalankan command migrasi, seeding, db push, atau generate Prisma |
-| `prisma-client-api` | Buka sebelum menulis query Prisma apa pun yang menyentuh relasi, `$transaction`, atau tipe hasil — jangan menjawab dari ingatan |
-| `verify-new-reminder` | Buktikan dashboard dan efek DB uji melalui browser headless tanpa mengirim WhatsApp |
-| `vercel-react-best-practices` | Buka saat mengoptimalkan performa komponen React di `apps/web/`: re-render, waterfall data fetching, atau bundle size |
-| `vercel-composition-patterns` | Buka saat merancang API komponen React di `apps/web/` yang mulai penuh prop boolean, atau memecah komponen menjadi compound component |
+| `verify-new-reminder` | Verify dashboard behavior and isolated test database effects in a headless browser, without sending WhatsApp messages. |
+| `api-design` | Design or update REST contracts. |
+| `backend-patterns` | Design queue, worker or backend architecture. |
 
-Skill `apps/web/` UI SPA Vite/TanStack Start: `tanstack-query`,
-`vercel-composition-patterns`, `vercel-react-best-practices`.
-
-
-Impeccable `init`/`document` tersedia sebagai skill global untuk PRODUCT/DESIGN; tidak dipasang sebagai skill lokal repo.
 <!-- SKILL-ROUTING:END -->
