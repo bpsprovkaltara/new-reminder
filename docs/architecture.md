@@ -8,7 +8,7 @@ Business state and WhatsApp sessions persist in PostgreSQL; Redis provides queue
 
 | Layer | Resolved technology | Source |
 |---|---|---|
-| Package manager | Bun 1.3.14 | `packageManager` |
+| Package manager | Bun 1.4.5 | `packageManager` |
 | Backend | Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | `bun.lock` |
 | Dashboard | React 19.2.8, Vite 8.2.0, TanStack Start | Runtime lock and `apps/web/package.json` |
 | Infrastructure | External PostgreSQL and Redis | `DATABASE_URL`, `REDIS_URL` and Compose |
