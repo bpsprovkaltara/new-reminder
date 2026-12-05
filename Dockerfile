@@ -1,4 +1,4 @@
-FROM oven/bun:1.3.14-slim AS builder
+FROM oven/bun:1.4.5-slim AS builder
 
 WORKDIR /app
 
@@ -24,7 +24,7 @@ RUN bun run --cwd apps/api build
 RUN bun run --cwd apps/web build
 RUN bun install --frozen-lockfile --production
 
-FROM oven/bun:1.3.14-slim AS runner
+FROM oven/bun:1.4.5-slim AS runner
 
 WORKDIR /app
 

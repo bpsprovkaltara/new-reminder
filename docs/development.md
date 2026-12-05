@@ -4,7 +4,7 @@
 
 | Tool | Version source or requirement |
 |---|---|
-| Bun | Root `packageManager`: 1.3.14; API and Docker runtime |
+| Bun | Root `packageManager`: 1.4.5; API and Docker runtime |
 | Node.js | 22 (`.nvmrc`, engines); E2E tooling only. API tests run Vitest in Bun |
 | TypeScript/frameworks | `bun.lock` |
 | PostgreSQL/Redis | Separate local/test services; never use production |

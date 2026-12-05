@@ -44,7 +44,7 @@ service that can scale horizontally.
 | `@sentry/node` ^10.50.0 | Error tracking (optional) |
 | `typescript` ^5.8.3 | Compilation |
 
-**Runtime:** Bun 1.3.14 · Bun workspaces monorepo (`workspaces` in `package.json`) · Node.js 22 for the test runner.
+**Runtime:** Bun 1.4.5 · Bun workspaces monorepo (`workspaces` in `package.json`) · Node.js 22 for the test runner.
 
 ### Workspace layout
 
@@ -100,7 +100,7 @@ Resolved versions are sourced from `bun.lock`. Fastify 5.11.0, Prisma 6.19.3, Bu
 
 ### Prerequisites
 
-- Bun 1.3.14 (`packageManager`; pnpm/npm rejected by `preinstall`)
+- Bun 1.4.5 (`packageManager`; pnpm/npm rejected by `preinstall`)
 - Node.js 22 (`.nvmrc`) for tests
 - PostgreSQL 16+
 - Redis 7+
