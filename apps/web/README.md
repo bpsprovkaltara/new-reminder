@@ -1,23 +1,25 @@
-# Dashboard new-reminder
+# new-reminder dashboard
 
-SPA TanStack Start/React yang dilayani proses API Fastify. Routes file-based berada di src/routes; routeTree.gen.ts adalah hasil generator, bukan tempat edit manual.
+The Fastify API serves this TanStack Start and React SPA. File-based routes live in `src/routes`. Let the generator update `routeTree.gen.ts`.
 
 ## Setup
 
-Ikuti [pengembangan root](../../docs/development.md): dependency private GitHub Packages, konfigurasi .env, PostgreSQL/Redis dan API role web. Dari root:
+Follow the [development guide](../../docs/development.md) to configure dependencies, `.env`, PostgreSQL, Redis, and the API's `web` role. Run these commands from the root in separate terminals.
 
 ```bash
 bun run dev:api
-# Terminal kedua
+# Second terminal
 bun run dev:web
 ```
 
-Vite port 5173 mem-proxy /api dan health ke 127.0.0.1 pada API_PORT atau PORT (default 3000). WEB_PORT mengubah port Vite. Konfigurasi spa enabled berada di vite.config.ts; build statis .output/public dilayani Fastify atau lokasi WEB_DASHBOARD_STATIC_DIR.
+Vite listens on port 5173 and proxies `/api` and health endpoints to `127.0.0.1` on `API_PORT` or `PORT` (default 3000). Set `WEB_PORT` to change the Vite port. The SPA is enabled in `vite.config.ts`. Fastify serves the static build from `.output/public` or the directory set by `WEB_DASHBOARD_STATIC_DIR`.
 
-## Perintah
+## Commands
 
-Dari root: `bun run --cwd apps/web <script>` untuk `typecheck`, `lint`, `test`, `test:coverage`, dan `build`. Vitest/jsdom menjalankan test frontend; test Node root merupakan suite terpisah. Vite/TanStack meregenerasi route tree saat dev/build.
+Use `bun run --cwd apps/web <script>` from the root for `typecheck`, `lint`, `test`, `test:coverage`, and `build`. Vitest and jsdom run the frontend tests. The root Node.js test suite runs separately. Vite and TanStack regenerate the route tree during development and builds.
 
-## Rujukan
+## References
 
-[README root](../../README.md), [PRODUCT](../../PRODUCT.md), [DESIGN](../../DESIGN.md), [API](../../docs/api.md), dan [AGENTS](../../AGENTS.md). Primitif UI adalah salinan shadcn registry design system BPS (`components.json`, `src/components/ui/`); jangan diedit di sini.
+The UI primitives are copies from the BPS design system's shadcn registry (see `components.json` and `src/components/ui/`). Make changes in the design-system repository and sync them here.
+
+[Root README](../../README.md), [product](../../PRODUCT.md), [design](../../DESIGN.md), [API](../../docs/api.md), and [agent guide](../../AGENTS.md).

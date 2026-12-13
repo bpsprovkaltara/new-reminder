@@ -1,6 +1,6 @@
 ---
 name: new-reminder
-description: Sistem visual dashboard operasi reminder WhatsApp
+description: Visual system for the WhatsApp reminder operations dashboard
 colors:
   primary: "hsl(214 52% 20%)"
   primary-foreground: "hsl(210 40% 98%)"
@@ -41,50 +41,50 @@ components:
     padding: "0.125rem 0.5rem"
 ---
 
-# Sistem visual new-reminder
+# new-reminder visual system
 
-## Identitas dan karakter
+## Identity and character
 
-Dashboard operasi memakai identitas BPS Provinsi Kalimantan Utara yang sudah diimpor. Antarmuka membantu admin membaca pengiriman/status dan menjalankan tindakan, dengan tabel, filter, kartu dan feedback. Arah visual existing dipertahankan; metafora atau positioning baru tidak ditetapkan dalam dokumentasi ini.
+The operations dashboard uses the established BPS Provinsi Kalimantan Utara identity. Tables, filters, cards, and feedback help admins read delivery status and take action.
 
-## Stack visual
+## Visual stack
 
-React/TanStack Start SPA, Tailwind v4, lucide-react dan salinan shadcn registry design system BPS (`apps/web/components.json`, item di `apps/web/src/components/ui/` dan sejenisnya; jangan diedit lokal). `apps/web/src/styles.css` mengimpor `./styles/bps-tokens.css` dan font Google Fraunces/IBM Plex Sans/Mono; root route menerapkan lang=id serta providers Query/Tooltip/Toaster.
+The React and TanStack Start SPA uses Tailwind v4, lucide-react, and components copied from the BPS design system's shadcn registry. See `apps/web/components.json` and `apps/web/src/components/ui/`. Change registry components upstream and sync them here. The stylesheet `apps/web/src/styles.css` imports `./styles/bps-tokens.css` and the Google fonts Fraunces, IBM Plex Sans, and IBM Plex Mono. The root route sets `lang=id` and includes the Query, Tooltip, and Toaster providers.
 
-## Token warna
+## Color tokens
 
-Frontmatter mencatat semantic token yang di-resolve dari paket tokens.css: navy untuk aksi, warm surface untuk background/card, dan crimson untuk destructive. CSS runtime tetap memilih token terang/dark; jangan hardcode warna terang dalam komponen.
+The frontmatter records values resolved from the package's `tokens.css`. Navy marks actions, warm surfaces color backgrounds and cards, and crimson marks destructive actions. Use semantic tokens in components so CSS can select light and dark values at runtime.
 
-Nilai berasal dari alias semantic paket, termasuk brand-primary/surface-canvas/content-primary/border-subtle. Saat paket di-upgrade, ekstrak ulang melalui impeccable document; jangan mengubah CSS supaya cocok dengan snapshot dokumen.
+The values come from aliases such as `brand-primary`, `surface-canvas`, `content-primary`, and `border-subtle`. Refresh this snapshot from the CSS after package upgrades. The existing Impeccable document workflow can extract the values.
 
-## Tipografi
+## Typography
 
-Font display tersedia untuk peran heading paket; body memakai IBM Plex Sans, data teknis dapat memakai mono. Import font tidak berarti semua peran dipakai pada setiap halaman. Gunakan hierarchy/utility komponen yang ada; angka/status harus mudah dipindai.
+Display type is available for headings. Body text uses IBM Plex Sans, and technical data can use the monospace face. Follow the existing component hierarchy and utilities to keep numbers and statuses easy to scan.
 
 ## Layout
 
-Data table mempunyai header sticky, row hover/focus-within, cell normal/dense, footer dan pager. `dt-card` memakai grid label/nilai untuk presentasi kartu; `dt-pager` dapat wrap. Login screen menggunakan flex dan min-height viewport di luar layer agar utility build tidak menghilangkan centering.
+Data tables have sticky headers, hover and focus-within row states, normal and dense cells, footers, and pagination. `dt-card` uses a label-value grid and `dt-pager` can wrap. The login screen uses flex and a viewport minimum height outside the CSS layers so utility builds preserve centering.
 
-## Komponen
+## Components
 
-- Primitif Button/Input/Badge/Card berasal dari paket design system; variant dan focus state tidak diimplementasikan ulang.
-- Card memakai border, semantic surface dan shadow-sm; badge menampilkan label status.
-- `apps/web/src/components/data-table.tsx` dan kelas dt-* menyatukan struktur daftar/pagination.
-- Route file dan query hooks memisahkan navigasi, server state dan mutasi; UI tidak mengganti mekanisme cookie/CSRF/API key.
-- Reminder/tim merupakan katalog kecil dengan client paging; pengguna/delivery memakai paging server karena data tumbuh.
+- Reuse variants and focus states from the design system's Button, Input, Badge, and Card primitives.
+- Cards use a border, a semantic surface token, and `shadow-sm`. Badges show status labels.
+- `apps/web/src/components/data-table.tsx` and the `dt-*` classes share list layout and pagination.
+- Route files and query hooks separate navigation, server state, and mutations. Preserve the cookie, CSRF, and API key contracts.
+- Reminders and teams are small catalogs with client-side pagination. Users and deliveries use server-side pagination as their datasets grow.
 
 ## Motion
 
-styles.css menurunkan animation/transition duration saat prefers-reduced-motion. Transisi row menandai interaksi; jangan mengubah feedback operasional menjadi animasi dekoratif yang menghalangi pembacaan.
+`styles.css` shortens animations and transitions for `prefers-reduced-motion`. Row transitions indicate interaction. Keep operational feedback readable.
 
-## Aksesibilitas
+## Accessibility
 
-Root document berbahasa Indonesia. Pertahankan focus-visible/focus-within, label field, semantic table dan feedback teks. Audit keyboard/nama aksesibel/kontras diperlukan ketika UI berubah; belum ada klaim sertifikasi WCAG.
+The UI is in Indonesian. Preserve focus-visible and focus-within states, field labels, semantic tables, and text feedback. Check keyboard interaction, accessible names, and contrast when the UI changes. WCAG certification has yet to be established.
 
-## Anti-referensi
+## Anti-references
 
-Anti-referensi visual tambahan: diisi operator — belum ditetapkan. Guardrail yang sudah terbukti adalah memakai komponen/token incumbent dan menjaga privasi: jangan menampilkan token, pairing credentials atau PII sebagai elemen dekoratif/contoh.
+Use the existing components and tokens. Exclude credentials, pairing codes, and personal data from decorative elements and examples.
 
-## Catatan pemakaian
+## Usage notes
 
-PRODUCT memegang konteks bisnis. DESIGN adalah satu dokumen normatif visual di root; README paket menautkannya. Sidecar lokal .impeccable/design.json menyimpan extensions dan snippets, bukan salinan color/type/radius/spacing primitives.
+The [product guide](PRODUCT.md) records business context. This document is the visual reference linked from the package README. The local Impeccable sidecar `.impeccable/design.json`, when present, holds extensions and snippets. This document holds the color, type, radius, and spacing primitives.

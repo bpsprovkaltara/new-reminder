@@ -63,7 +63,7 @@ See [architecture](docs/architecture.md). Root `src` is a symlink to `apps/api/s
 
 Inspect the affected source and tests before editing. Keep changes focused, preserve other work, validate framework behavior against the installed version, and never run services, migrations or integration tests against production data.
 
-If `../../WORKFLOW.md` exists, this repo lives in the owner's workspace: read and follow the relevant workspace rules as an addition. If it does not exist, the instructions in this repo are enough; the absence of workspace docs or tools is not a blocker to developing the project.
+Follow the workspace rules in `../../WORKFLOW.md` when available. For linked worktrees, resolve the workspace from the main checkout using `git rev-parse --path-format=absolute --git-common-dir`. A standalone clone needs only this repository.
 
 ## Verification
 

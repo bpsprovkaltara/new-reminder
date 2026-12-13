@@ -1,11 +1,11 @@
 # @new-reminder/shared
 
-Paket konstanta bersama untuk workspace. Entry dan tipe berasal dari src/index.ts sebagaimana package.json; perubahan harus menjaga pemakai API/web.
+Shared constants for the monorepo. The entry point and types come from `src/index.ts`, as declared in `package.json`. Keep changes compatible with the API and web packages.
 
-## Penggunaan
+## Usage
 
-Pasang dependency melalui bun install dari root repo; impor package @new-reminder/shared di workspace pemakai. Paket ini tidak mempunyai scripts build/test sendiri.
+Run `bun install` from the repository root and import `@new-reminder/shared` in the consuming package. The shared package has no build or test scripts of its own.
 
-## Rujukan
+## References
 
-[README root](../../README.md), [pengembangan](../../docs/development.md), dan [AGENTS](../../AGENTS.md).
+[Root README](../../README.md), [development](../../docs/development.md), and [agent guide](../../AGENTS.md).
