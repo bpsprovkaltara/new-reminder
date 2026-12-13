@@ -52,7 +52,7 @@ Web supports `bun run --cwd apps/web typecheck`, `lint`, `test`, `test:coverage`
 
 ## Branching and commits
 
-Project-specific branch/commit conventions are not set; the operator maintains them. Preserve work in progress and do not commit, push or merge without an explicit request. Workspace workflow rules apply.
+The project has no separate branch or commit conventions. Preserve work in progress and get explicit approval before committing, pushing, or merging.
 
 ## Adding a feature
 

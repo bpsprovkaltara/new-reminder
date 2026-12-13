@@ -1,80 +1,74 @@
-# Operasional new-reminder
+# new-reminder operations
 
 ## Environment
 
-| Lingkungan | Infrastruktur | Catatan |
+| Environment | Infrastructure | Notes |
 | --- | --- | --- |
-| Local | Satu mesin, `bun run dev` (role `all`) | Pakai `.env`, QR Baileys di terminal |
-| Coolify (deploy pemilik) | Satu aplikasi, buildpack Dockerfile, role `all`; Postgres/Redis resource terpisah | Lihat [§ Coolify](#coolify-buildpack-dockerfile-satu-aplikasi) |
-| Self-host | `docker-compose.yml` di VPS, tiga role terpisah | Alternatif untuk mereplikasi aplikasi; TLS via reverse proxy; `WEB_COOKIE_SECURE=true` |
+| Local | One machine, `bun run dev` (`all` role) | Use `.env`. Baileys shows the QR code in the terminal |
+| Coolify | One Dockerfile application in the `all` role, with separate PostgreSQL and Redis resources | See [Coolify](#coolify-buildpack-dockerfile-satu-aplikasi) |
+| Self-hosted | `docker-compose.yml` on a VPS, with three separate roles | Terminate TLS at the reverse proxy and set `WEB_COOKIE_SECURE=true` |
 
-`docker-compose.yml` hanya mendefinisikan tiga service aplikasi —
-`reminder-scheduler` (host 3000), `reminder-worker` (host 3001), dan
-`reminder-web` (host 3002), semuanya mengarah ke container port `3000`.
-**PostgreSQL dan Redis tidak dijalankan compose ini.** File tersebut mengasumsikan
-DB/Redis eksternal yang terjangkau dari jaringan Docker `storage_internal`
-(pola repo `infrastructure`, kini diarsipkan di `04-archived/infrastructure` —
-jika stack storage itu masih berjalan, cukup pastikan network-nya ada).
+`docker-compose.yml` defines three app services. `reminder-scheduler` (host port 3000), `reminder-worker` (host port 3001), and `reminder-web` (host port 3002) each listen on container port 3000. Provision PostgreSQL and Redis separately and make them reachable from the external Docker network `storage_internal`. Existing installations using the legacy storage stack can reuse that network.
 
-URL produksi, branch deploy dan kontak operator spesifik: diisi operator — belum ditetapkan dalam konfigurasi repo.
+Set the production URL, deployment branch, and operator contact for your installation.
 
 ## Environment variables
 
-DATABASE_URL dan REDIS_URL menunjuk layanan eksternal. PRIMARY_ADMIN mengatur admin WhatsApp; WEB_JWT_ACCESS_SECRET diperlukan dashboard dan minimum 32 karakter. Refresh bukan JWT kedua, melainkan token acak/hash. NOTIFY_WEBHOOK_SECRET menandatangani raw body callback; tanpa secret callback tidak aktif. Pilih secret melalui openssl rand -base64 48 dan simpan di environment operator, bukan repo/log.
+`DATABASE_URL` and `REDIS_URL` point to external services. `PRIMARY_ADMIN` sets the WhatsApp admin. The dashboard requires `WEB_JWT_ACCESS_SECRET` with at least 32 characters. Refresh tokens are random and stored as hashes. `NOTIFY_WEBHOOK_SECRET` signs the raw callback body and is required for callbacks. Generate secrets using `openssl rand -base64 48` and keep them in the operator's environment, outside the repository and logs.
 
-### Variabel per role
+<a id="variabel-per-role"></a>
+### Variables by role
 
-Semua role (wajib): `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, `LOG_LEVEL=info`.
-`REMINDER_ROLE` sudah diset per service di compose — jangan duplikasi di `.env`.
+Set `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, and `LOG_LEVEL=info` for all roles. Compose sets `REMINDER_ROLE` per service. Leave it out of the shared `.env`.
 
-| Role | Variabel khas |
+| Role | Role-specific variables |
 | --- | --- |
 | `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED=true`, `REMINDER_SLA_MINUTES` |
-| `worker` | `PRIMARY_ADMIN`, `BAILEYS_SESSION_ID` (multi-instance), `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run), `THROTTLE_PROFILE`/`THROTTLE_MIN_MS`/`THROTTLE_JITTER_MS`, `OUTBOUND_CONCURRENCY`, `ALERT_WEBHOOK_URL` (opsional) |
-| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 karakter), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (IP/CIDR proxy; default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (sarankan 5–10 di produksi), `SENTRY_DSN_WEB` (opsional) |
+| `worker` | `PRIMARY_ADMIN`, `BAILEYS_SESSION_ID` (multiple instances), `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run), `THROTTLE_PROFILE`/`THROTTLE_MIN_MS`/`THROTTLE_JITTER_MS`, `OUTBOUND_CONCURRENCY`, `ALERT_WEBHOOK_URL` (optional) |
+| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 characters), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (proxy IP or CIDR, default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (5–10 recommended in production), `SENTRY_DSN_WEB` (optional) |
 
-`BAILEYS_AUTH_DIR` masih ada sebagai kompatibilitas lama, tetapi **bukan lagi
-sumber state sesi** — lihat bagian berikutnya.
+`BAILEYS_AUTH_DIR` remains for legacy compatibility. PostgreSQL holds the active session state.
 
-Template utama .env.example dan config authoritative apps/api/src/domain/config/env.ts. WEB_JWT_REFRESH_SECRET pada .env.docker.example lama tidak dibaca source. WEB_COOKIE_SECURE/WEB_TRUST_PROXY harus sesuai HTTPS dan reverse proxy; callback private IP hanya diizinkan melalui keputusan operator eksplisit.
+Use `.env.example` as the template and `apps/api/src/domain/config/env.ts` as the source of truth. The older Docker template includes the unused `WEB_JWT_REFRESH_SECRET`. Configure `WEB_COOKIE_SECURE` and `WEB_TRUST_PROXY` for your HTTPS and reverse proxy setup. Only permit private IP callbacks with explicit operator approval.
 
 ## Build and image
 
-Dockerfile membangun API dan SPA dengan frozen lock. Install tidak butuh token: komponen design system ada di repo sebagai salinan registry. Runtime membawa build API dan apps/web/.output/public; entrypoint melakukan Prisma migration/client setup sesuai source.
+The Dockerfile builds the API and SPA using the frozen lockfile. Installation needs no token because the design system's registry components are checked in. The runtime includes the API build and `apps/web/.output/public`. The entrypoint sets up the Prisma client and applies migrations.
 
-Compose hanya scheduler, worker dan web. PostgreSQL/Redis diprovisikan terpisah, bukan service postgres/redis pada file ini.
+Compose runs the scheduler, worker, and web services. Provision PostgreSQL and Redis separately.
 
 ## Deploy procedure
 
 ```mermaid
 flowchart LR
-  DB[Siapkan DB dan Redis] --> Env[Environment dan build secret]
-  Env --> Backup[Cadangkan state]
+  DB[Provision PostgreSQL and Redis] --> Env[Configure the environment and secrets]
+  Env --> Backup[Back up state]
   Backup --> Build[Build image]
-  Build --> Deploy[Deploy web scheduler worker]
-  Deploy --> Health[Periksa readiness dan pairing]
+  Build --> Deploy[Deploy web, scheduler, and worker]
+  Deploy --> Health[Check readiness and pairing]
 ```
 
-### Prasyarat server
+<a id="prasyarat-server"></a>
+### Server prerequisites
 
-- Docker Engine 24+ dan Docker Compose v2.
-- Minimal 1 GB RAM bebas.
-- Port host 3000, 3001, 3002 dapat diakses (atau dipetakan di belakang reverse proxy).
-- PostgreSQL dan Redis yang sudah berjalan dan terjangkau dari container
-  (stack storage terpisah atau Coolify).
+- Docker Engine 24+ and Docker Compose v2.
+- At least 1 GB of available RAM.
+- Access to host ports 3000, 3001, and 3002, optionally through a reverse proxy.
+- Running PostgreSQL and Redis services reachable from the containers, such as a separate storage stack or Coolify resources.
 
-### Langkah
+<a id="langkah"></a>
+### Steps
 
 ```bash
-# 1. Clone repositori
+# 1. Clone the repository
 git clone https://github.com/<org>/new-reminder.git
 cd new-reminder
 
-# 2. Siapkan environment
+# 2. Prepare the environment
 cp .env.docker.example .env
 ```
 
-Isi minimal:
+Set the following values in `.env`.
 
 ```env
 NODE_ENV=production
@@ -88,61 +82,54 @@ HEALTH_TOKEN=<output of: openssl rand -hex 32>
 ```
 
 ```bash
-# 3. Build image dan jalankan semua service
+# 3. Build the image and start all services
 docker compose up -d --build
 
-# 4. Verifikasi semua container jalan
+# 4. Verify that all containers are running
 docker compose ps
 
-# 5. Ikuti log awal (QR muncul di sini saat first run)
+# 5. Follow startup logs for the QR code on the first run
 docker compose logs -f reminder-worker
 ```
 
-Migrasi Prisma dijalankan otomatis oleh entrypoint: `scripts/docker-entrypoint.sh`
-memanggil `bunx prisma migrate deploy` di **setiap role** sebelum boot (advisory
-lock Prisma membuat start paralel terserialisasi, bukan balapan). Konfirmasi saja:
+`scripts/docker-entrypoint.sh` runs `bun node_modules/prisma/build/index.js migrate deploy` before boot in every role. Prisma's advisory lock serializes migrations during parallel starts. Confirm deployment with the following command.
 
 ```bash
 docker compose exec reminder-worker bunx prisma migrate deploy
 ```
 
-Buat admin web pertama:
+Create the first web admin.
 
 ```bash
 docker compose exec reminder-web \
-  node apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
+  bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
 ```
 
-### Coolify (buildpack Dockerfile, satu aplikasi)
+<a id="coolify-buildpack-dockerfile-satu-aplikasi"></a>
+### Coolify (single application using the Dockerfile build pack)
 
-Deploy pemilik memakai **satu** aplikasi Coolify dengan buildpack Dockerfile
-dan role `all` (default `REMINDER_ROLE`): satu proses menjalankan dashboard,
-scheduler, dan Baileys. Untuk satu nomor WhatsApp, worker dan scheduler memang
-harus tunggal, jadi memecah role tidak menambah kapasitas. PostgreSQL dan Redis
-adalah resource Coolify terpisah dalam project yang sama.
+The existing deployment uses one Coolify application with the Dockerfile build pack and the default `REMINDER_ROLE=all`. One process runs the dashboard, scheduler, and Baileys. A single WhatsApp number needs one worker and one scheduler, so separating roles adds no capacity. PostgreSQL and Redis are separate Coolify resources within the same project.
 
-#### Resource di Coolify
+<a id="resource-di-coolify"></a>
+#### Coolify resources
 
-1. Dalam satu project, buat **PostgreSQL** dan **Redis** (resource bawaan Coolify).
-2. Buat aplikasi dari repo ini, branch `main`, **Build Pack: Dockerfile**,
-   port `3000`, replika 1. Domain publik diarahkan ke aplikasi ini.
+1. Create built-in **PostgreSQL** and **Redis** resources in the same project.
+2. Create an application from this repository's `main` branch using **Build Pack: Dockerfile**, port `3000`, and one replica. Point the public domain to this application.
 
 #### Environment
 
-- **DATABASE_URL** dan **REDIS_URL**: connection string **internal** dari
-  dashboard Coolify.
-- `REMINDER_ROLE` tidak perlu diisi (default `all`).
-- `WEB_TRUST_PROXY=true` (di belakang proxy Coolify), `WEB_COOKIE_SECURE=true`.
-- `WORKER_HEALTH_URL=http://127.0.0.1:3000`: di role `all`, worker ada di proses
-  yang sama.
-- Variabel lain mengikuti `.env.example` (`PRIMARY_ADMIN`, `WEB_JWT_ACCESS_SECRET`,
-  `HEALTH_TOKEN`, dll.).
+- Set `DATABASE_URL` and `REDIS_URL` to the internal connection strings from the Coolify dashboard.
+- `REMINDER_ROLE` defaults to `all`.
+- Set `WEB_TRUST_PROXY=true` behind the Coolify proxy and use `WEB_COOKIE_SECURE=true`.
+- Set `WORKER_HEALTH_URL=http://127.0.0.1:3000`. In the `all` role, the worker runs in the same process.
+- See `.env.example` for other variables such as `PRIMARY_ADMIN`, `WEB_JWT_ACCESS_SECRET`, and `HEALTH_TOKEN`.
 
-#### Health, migrasi, dan admin web
+<a id="health-migrasi-dan-admin-web"></a>
+#### Health, migrations, and web admin
 
-- Coolify memakai `HEALTHCHECK` di `Dockerfile` (`/readyz`: DB dan Redis).
-- Entrypoint menjalankan `prisma migrate deploy` sebelum aplikasi start.
-- Admin web pertama dari terminal container Coolify:
+- Coolify uses the Dockerfile's `HEALTHCHECK`, which probes PostgreSQL and Redis through `/readyz`.
+- The entrypoint runs `prisma migrate deploy` before the application starts.
+- Create the first web admin from the Coolify container terminal.
 
 ```bash
 bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
@@ -150,18 +137,15 @@ bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'Stron
 
 #### Volume & backup
 
-- Tidak ada volume yang perlu dijaga. Sesi WhatsApp ada di Postgres
-  (`whatsapp_auth_state`), jadi ikut ter-backup bersama database.
-- Data Postgres/Redis dikelola Coolify — backup lewat fitur backup resource
-  Coolify. Data hari libur, setting, dan audit log juga di Postgres.
+- PostgreSQL backups include WhatsApp sessions in `whatsapp_auth_state`. No application volume is needed to retain them.
+- Use Coolify's resource backup feature for PostgreSQL and Redis. Holidays, settings, and audit logs are also stored in PostgreSQL.
 
-Memecah role menjadi beberapa aplikasi hanya perlu bila ada kebutuhan terbukti
-(mis. dashboard publik yang diskalakan terpisah). Contoh tiga role tersedia di
-`docker-compose.yml`.
+Separate roles when deployment needs differ, such as when the public dashboard must scale independently. See `docker-compose.yml` for a three-role example.
 
-### Reverse proxy nginx untuk role web
+<a id="reverse-proxy-nginx-untuk-role-web"></a>
+### nginx reverse proxy for the web role
 
-Simpan sebagai `/etc/nginx/sites-available/reminder-web`:
+Save the configuration as `/etc/nginx/sites-available/reminder-web`.
 
 ```nginx
 server {
@@ -198,74 +182,68 @@ ln -s /etc/nginx/sites-available/reminder-web /etc/nginx/sites-enabled/
 nginx -t && systemctl reload nginx
 ```
 
-`.env` role web: `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY=true` (proxy di jaringan privat; tambahkan CIDR CDN bila ada).
+In the web role's `.env`, set `WEB_COOKIE_SECURE=true` and `WEB_TRUST_PROXY=true` for the proxy on a private network. Include the CDN's CIDR when applicable.
 
 ### Rolling update
 
 ```bash
-# 1. Tarik kode terbaru
+# 1. Pull the latest code
 git pull --ff-only
 
-# 2. Build image tanpa menghentikan container lama
+# 2. Build without stopping the running containers
 docker compose build
 
-# 3. Restart satu per satu: web (stateless) → scheduler → worker terakhir
+# 3. Restart in order: stateless web, scheduler, then worker
 docker compose up -d --no-deps reminder-web
 docker compose up -d --no-deps reminder-scheduler
 docker compose up -d --no-deps reminder-worker
 
-# 4. Migrasi sudah dijalankan entrypoint tiap role; konfirmasi:
+# 4. Confirm migrations after each role's entrypoint has run
 docker compose exec reminder-worker bunx prisma migrate deploy
 
-# 5. Cek kesehatan (lihat bagian berikutnya)
+# 5. Check health as described in the next section
 ```
 
-Tunggu `/readyz` worker mengembalikan `"whatsapp":"ok"` sebelum dianggap selesai.
+Wait for the worker's `/readyz` to pass, then verify the WhatsApp connection in the dashboard or worker logs.
 
 ## Scheduled tasks
 
 ### Scheduler leader lock
 
-Sejak remediasi 2026-08-22, tiap tick scheduler mengambil/me-renew lock Redis
-`reminder:scheduler:leader:*` (TTL 90 s, direnew tiap tick, dirilis saat
-shutdown). Replika kedua role `scheduler` idle alih-alih double-dispatch. Bila
-scheduler terlihat "tidak jalan" padahal proses hidup:
+Each scheduler tick acquires or renews the Redis lock `reminder:scheduler:leader:*`. The lock expires after 90 seconds and is released on shutdown. This guard was added on 2026-08-22 and keeps a second scheduler replica idle to prevent duplicate dispatch. If a running scheduler appears idle, check the leader lock.
 
-1. Cek pemegang lock: `redis-cli GET reminder:scheduler:leader:default`
-   (nilai = owner id proses), `PTTL` untuk sisa TTL.
-2. Lock basi dari proses mati kedaluwarsa otomatis dalam ≤90 detik — tunggu
-   sebelum restart manual.
-3. Jangan hapus lock manual kecuali yakin tidak ada scheduler lain yang hidup.
+1. Run `redis-cli GET reminder:scheduler:leader:default` to find the owner's process ID and `PTTL` to check the remaining TTL.
+2. Wait up to 90 seconds for a dead process's lock to expire before restarting manually.
+3. Remove a lock manually only after confirming that no other scheduler is running.
 
-### Maintenance bulanan
+<a id="maintenance-bulanan"></a>
+### Monthly maintenance
 
-Jalankan tiap bulan, atau sebelum deployment besar / perubahan skema:
+Perform these checks monthly and before large deployments or schema changes.
 
-- Tinjau ukuran tabel `reminder_deliveries` — arsipkan baris > 90 hari bila
-  tabel membengkak.
-- Tinjau `admin_audit_logs` untuk aksi admin/API key yang tidak wajar.
-- Rotasi `WEB_JWT_ACCESS_SECRET` — perbarui `.env`, restart role web (semua
-  sesi admin aktif gugur).
-- Rotasi `HEALTH_TOKEN` — perbarui `.env` dan konfigurasi scrape monitoring.
-- Cabut API key tak terpakai via `POST /api/v1/api-keys/:id/revoke`.
-- Verifikasi data hari libur terkini:
+- Check the size of `reminder_deliveries`. Archive rows older than 90 days if the table grows too large.
+- Review `admin_audit_logs` for unusual admin or API key activity.
+- Rotate `WEB_JWT_ACCESS_SECRET` in `.env` and restart the web role. This invalidates active admin sessions.
+- Rotate `HEALTH_TOKEN` in `.env` and update the monitoring scrape configuration.
+- Revoke unused API keys using `POST /api/v1/api-keys/:id/revoke`.
+- Verify upcoming holidays.
   ```sql
   SELECT date, name FROM holidays
   WHERE date >= CURRENT_DATE
   ORDER BY date
   LIMIT 10;
   ```
-- `bun outdated` — rencanakan pembaruan dependency per [development.md](development.md).
-- Tarik image base terbaru untuk patch keamanan (di Dockerfile), lalu rebuild.
-- Cek disk host: `df -h`.
-- Pastikan `/readyz` lulus di ketiga role.
-- Tinjau Sentry (bila dikonfigurasi) untuk error yang belum ditangani.
-- Pastikan aturan alert Prometheus masih memicing dengan benar (uji insiden).
+- Use `bun outdated` to plan dependency updates. See [development](development.md).
+- Pull the latest base image for security patches and rebuild.
+- Check host disk space with `df -h`.
+- Verify `/readyz` in all three roles.
+- Review unhandled errors in Sentry if configured.
+- Simulate an incident to verify that Prometheus alerts fire as expected.
 
 ## Health check and monitoring
 
 ```bash
-# Liveness (semua role)
+# Liveness for all roles
 curl http://localhost:3000/livez   # {"status":"live","role":"scheduler"}
 curl http://localhost:3001/livez   # {"status":"live","role":"worker"}
 curl http://localhost:3002/livez   # {"status":"live","role":"web"}
@@ -275,72 +253,70 @@ curl http://localhost:3000/readyz
 curl http://localhost:3001/readyz
 curl http://localhost:3002/readyz
 
-# Health lengkap (DB + Redis; tidak memakai HEALTH_TOKEN)
+# PostgreSQL and Redis health without HEALTH_TOKEN
 curl http://localhost:3000/health
 
-# Sampel metrik (fail-closed: tanpa bearer selalu 401, termasuk bila HEALTH_TOKEN kosong)
+# Sample metrics. Missing bearer or unset HEALTH_TOKEN returns 401.
 curl -H "Authorization: Bearer $HEALTH_TOKEN" http://localhost:3000/metrics | grep scheduler
 ```
 
-`/readyz` memeriksa DB dan Redis saja, bukan koneksi WhatsApp; status WhatsApp
-dilihat di dashboard atau log worker. `HEALTHCHECK` di `Dockerfile` memanggil
-`/readyz` dengan `bun -e` dari dalam container, dan dipakai Coolify maupun
-compose.
+`/readyz` checks PostgreSQL and Redis. See the dashboard or worker logs for WhatsApp status. The Dockerfile's `HEALTHCHECK` calls `/readyz` via `bun -e` inside the container, in both Coolify and Compose.
 
-Uji cepat tanpa worker (hanya web + DB + Redis, tanpa scan QR):
+To smoke-test the web role with PostgreSQL and Redis, start it without the worker. This requires no QR scan.
 
 ```bash
-cp .env.docker.example .env   # isi DATABASE_URL/REDIS_URL
+cp .env.docker.example .env   # Set DATABASE_URL and REDIS_URL
 docker compose up -d --build reminder-web
 curl -sS http://127.0.0.1:3002/livez
-curl -sS http://localhost:3002/readyz   # DB + Redis saja
+curl -sS http://localhost:3002/readyz   # PostgreSQL and Redis only
 ```
 
 ### Monitoring
 
-Semua role mengekspos `/metrics` (format teks Prometheus; interval scrape
-15–30 s disarankan).
+All roles expose Prometheus text at `/metrics`. The recommended scrape interval is 15–30 seconds.
 
-#### Metrik utama
+<a id="metrik-utama"></a>
+#### Key metrics
 
-| Metrik | Tipe | Arti | Ambang |
+| Metric | Type | Meaning | Threshold |
 | --- | --- | --- | --- |
-| `scheduler_tick_duration_seconds` | histogram | Durasi satu tick scheduler | Normal p99 < 2 s; waspada bila p99 > 10 s konsisten (DB lambat / user banyak) |
-| `reminders_sent_total` | counter | Pesan reminder terkirim (label `kind` saja; tidak ada `reminder_id`) | Non-zero di jam kirim hari kerja; nol di luar jadwal bukan bukti insiden |
-| `handler_errors_total` | counter | Error handler pesan masuk (tanpa label) | Normal mendekati nol |
-| `web_http_requests_total` | counter | Request HTTP role web (label `method`, `route`, `status`) | Lonjakan 5xx di `/api/v1/auth/login` = indikasi brute force |
-| `wa_reconnect_attempts_total` / `wa_reconnect_failures_total` / `wa_reconnect_success_total` | counter | Siklus reconnect Baileys | Failure terus naik = koneksi/akun bermasalah |
-| `messages_failed_total` | counter | Gagalan kirim (label `stage`: `send` dan sejak P1-4 `send_<class>` untuk kelas tak-retryable — `send_restriction`, `send_auth`, `send_capping`, dst.) | Korelasikan dengan `reminder_deliveries.last_error` |
-| `wa_outbound_queue_depth` | gauge | Antrean outbound internal | Membengkak = throttle terlalu ketat / worker lambat |
-| `wa_session_up` | gauge | 1 saat sesi WhatsApp ready, 0 selainnya | 0 berkepanjangan di luar maintenance = sesi mati |
-| `wa_zombie_connections_total` | counter | Observasi soket terlihat ready tapi tidak ada event (read-only, tidak memicu reconnect) | Naik terus = indikasi perlu reconnect manual, bukan error otomatis |
-| `notification_webhook_total` | counter | Percobaan callback webhook notifikasi (label `result`: `delivered`/`http_error`/`failed`/`blocked`) | `http_error` juga menaikkan `failed` — ini disengaja |
-| `notification_webhook_latency_seconds` | histogram | Durasi satu percobaan callback webhook (label `result`) | p99 tinggi = endpoint penerima lambat, bukan masalah kita |
-| `notification_webhook_exhausted_total` | counter | Callback webhook yang habis seluruh percobaan retry | Non-zero = cek `GET /api/v1/ops/queues` → `recentNotificationFailures` |
+| `scheduler_tick_duration_seconds` | histogram | Duration of one scheduler tick | Normal p99 is below 2 s. Sustained p99 over 10 s can indicate slow database queries or a large user population |
+| `reminders_sent_total` | counter | Reminders sent, labeled only by `kind` | Expect activity during scheduled workday sends. Zero outside the schedule is normal |
+| `handler_errors_total` | counter | Inbound message handler errors, without labels | Normally close to zero |
+| `web_http_requests_total` | counter | Web-role HTTP requests by `method`, `route`, and `status` | A spike in 5xx responses at `/api/v1/auth/login` can indicate brute-force attempts |
+| `wa_reconnect_attempts_total` / `wa_reconnect_failures_total` / `wa_reconnect_success_total` | counter | Baileys reconnect cycles | Rising failures can indicate a connection or account issue |
+| `messages_failed_total` | counter | Failed sends by `stage`, including `send` and, since P1-4, `send_<class>` for non-retryable failures such as `send_restriction`, `send_auth`, and `send_capping` | Compare with `reminder_deliveries.last_error` |
+| `wa_outbound_queue_depth` | gauge | Internal outbound queue | Sustained growth can indicate strict throttling or a slow worker |
+| `wa_session_up` | gauge | 1 when the WhatsApp session is ready, 0 otherwise | Persistent zero outside maintenance indicates a down session |
+| `wa_zombie_connections_total` | counter | Observations of a socket that appears ready but emits no events. Observation does not trigger reconnection | Continued increases can indicate a manual reconnect is needed |
+| `notification_webhook_total` | counter | Callback attempts by `result` (`delivered`, `http_error`, `failed`, or `blocked`) | `http_error` intentionally increments `failed` too |
+| `notification_webhook_latency_seconds` | histogram | Duration of a callback attempt by `result` | High p99 can indicate a slow receiver |
+| `notification_webhook_exhausted_total` | counter | Callbacks that exhausted retries | If nonzero, check `recentNotificationFailures` in `GET /api/v1/ops/queues` |
 
-Contoh query: `histogram_quantile(0.99, rate(scheduler_tick_duration_seconds_bucket[5m]))`,
+Example queries include `histogram_quantile(0.99, rate(scheduler_tick_duration_seconds_bucket[5m]))`,
 `rate(reminders_sent_total[5m])`,
 `rate(web_http_requests_total{status=~"5.."}[5m])`.
 
-#### Aturan alert yang disarankan
+<a id="aturan-alert-yang-disarankan"></a>
+#### Suggested alerts
 
 ```yaml
-# Nol di luar jam kerja dan hari libur adalah normal. Jangan pakai expr ini
-# mentah: batasi ke jam kirim, atau terima noise di luar jadwal.
+# Zero is normal outside work hours and on holidays.
+# Restrict the expression to sending windows to avoid off-schedule alerts.
 - alert: NoRemindersSent
   expr: rate(reminders_sent_total[30m]) == 0
   for: 5m
   labels:
     severity: warning
 
-# Tick scheduler p99 > 10 s
+# Scheduler tick p99 exceeds 10 s
 - alert: SlowSchedulerTick
   expr: histogram_quantile(0.99, rate(scheduler_tick_duration_seconds_bucket[5m])) > 10
   for: 3m
   labels:
     severity: warning
 
-# Readiness worker gagal
+# Worker readiness probe failed
 - alert: WorkerNotReady
   expr: probe_success{job="reminder-worker-readyz"} == 0
   for: 2m
@@ -350,17 +326,17 @@ Contoh query: `histogram_quantile(0.99, rate(scheduler_tick_duration_seconds_buc
 
 ## Backup and restore
 
-PostgreSQL menyimpan bisnis, admin/token hash, audit dan whatsapp_auth_state; backup DB juga menjaga sesi Baileys. Redis mengandung antrean/throttle/idempotency sementara: pertahankan persistensi/backup resource operator dan cegah replay ganda saat pemulihan.
+PostgreSQL stores business state, admins, token hashes, audit logs, and `whatsapp_auth_state`. Its backups retain Baileys sessions. Redis holds queues, throttling state, and temporary idempotency keys. Maintain Redis persistence and backups, and prevent duplicate replay during recovery.
 
-Contoh PostgreSQL (jalankan hanya di lingkungan operator yang dituju):
+Run these PostgreSQL examples only against the intended operator environment.
 
 ```bash
 pg_dump "$DATABASE_URL" -Fc -f reminder-backup.dump
-# Pulihkan ke database kosong terpisah, bukan menimpa produksi
+# Restore into a separate empty database.
 pg_restore --dbname="$RESTORE_DATABASE_URL" --no-owner reminder-backup.dump
 ```
 
-RESTORE_DATABASE_URL harus ditetapkan operator untuk target pemulihan. Uji restore tanpa menjalankan scheduler/worker yang dapat mengirim pesan. Verifikasi schema, auth sessionId, counts dan health sebelum cutover. Jadwal/retensi/offsite backup: diisi operator — belum ditetapkan di repo.
+Set `RESTORE_DATABASE_URL` to the intended recovery target. Keep the scheduler and worker stopped during the restore test to prevent messages from sending. Verify the schema, auth `sessionId`, row counts, and health before cutover. Set the backup schedule, retention, and offsite storage for your installation.
 
 ## Rollback
 
@@ -371,85 +347,71 @@ docker compose build
 docker compose up -d --no-deps reminder-web reminder-scheduler reminder-worker
 ```
 
-Jika migrasi bersifat destruktif, restore dari backup yang diambil sebelum
-migrasi:
+For a destructive migration, use a backup from before the migration.
 
 ```bash
-# Backup sebelum migrasi destruktif (jalankan di host DB)
+# Back up on the database host before a destructive migration.
 pg_dump -U reminder reminder > backup_$(date +%Y%m%d_%H%M%S).sql
 
 # Restore
 psql -U reminder reminder < backup_20260502_120000.sql
 ```
 
-SQL rollback per migrasi (bila ada) tercatat di [`migrations.md`](migrations.md).
+See [migrations](migrations.md) for any migration-specific rollback SQL.
 
-Pastikan image lama kompatibel schema terbaru; migrasi destructive tidak dibalik otomatis. Bila perlu pemulihan data, gunakan backup terverifikasi pada target terpisah dan keputusan operator.
+Verify that the old image supports the new schema. Destructive migrations require manual recovery. Restore a verified backup to a separate target with operator approval.
 
 ## Incident playbook
 
-### WhatsApp terputus
+<a id="whatsapp-terputus"></a>
+### WhatsApp disconnected
 
-**Gejala**: reminder berhenti, log worker memuat `connection`/`close`/`logout`,
-atau `ALERT_WEBHOOK_URL` menerima `logged_out` / `reconnect_exhausted` /
-`pairing_wait`. `/readyz` **tidak** melaporkan status WhatsApp: ketiga role
-mengembalikan `checks.whatsapp: "skipped_web"` selama DB dan Redis sehat.
-Status soket ada di log worker dan dashboard, bukan di readiness.
+**Symptoms** include stopped reminders, `connection`, `close`, or `logout` in worker logs, or `logged_out`, `reconnect_exhausted`, or `pairing_wait` sent to `ALERT_WEBHOOK_URL`. All three roles return `checks.whatsapp: "skipped_web"` when PostgreSQL and Redis are healthy. Check the worker logs or dashboard for socket status.
 
-**Langkah**:
+**Steps**
 
-1. Periksa alasan disconnect di log worker:
+1. Check the worker logs for the disconnect reason.
    ```bash
    docker compose logs --tail=100 reminder-worker | grep -i "connection\|close\|logout\|exhausted"
    ```
-2. Jika `loggedOut` (401) — sesi diputus dari ponsel. Periksa **Linked Devices**
-   di ponsel bot; link ulang dengan memindai QR baru (log worker atau dashboard).
-   Tidak ada volume yang perlu dihapus — state sesi ada di database. Logout 401
-   tidak di-retry otomatis.
-3. Jika error jaringan sementara — worker reconnect otomatis (maks. 8 percobaan,
-   lalu jeda ~15 menit). Jangan restart berulang.
-4. Jika worker crash-loop — periksa OOM atau fatal error startup, lalu
-   `docker compose restart reminder-worker`.
-5. Job BullMQ yang aktif saat koneksi putus di-retry otomatis. Job yang melewati
-   SLA berakhir `EXPIRED` — kehilangan kirim seperti ini memang diharapkan
-   selama downtime.
+2. For `loggedOut` (401), check **Linked Devices** on the bot's phone and scan a new QR code from the worker logs or dashboard. The session is stored in PostgreSQL, so leave volumes in place. A 401 logout requires manual re-linking.
+3. For a temporary network error, the worker reconnects automatically up to eight times, then pauses about 15 minutes. Avoid repeated restarts.
+4. If the worker is crash-looping, investigate out-of-memory errors or fatal startup errors, then run `docker compose restart reminder-worker`.
+5. BullMQ retries jobs interrupted by the disconnect. Jobs past their SLA become `EXPIRED`, so expect missed sends during downtime.
 
-### Decision tree insiden pengiriman
+<a id="decision-tree-insiden-pengiriman"></a>
+### Delivery incident decision tree
 
-Pilih satu cabang dari bukti, jangan dari dugaan. Saat ack 463 atau indikasi
-pembatasan akun: **tunggu**. Jangan restart, logout, atau re-pair. Suppression
-hanya dibuka oleh pesan masuk, atau oleh keputusan operator yang diaudit.
+Use observed evidence to choose a response. If you see acknowledgement 463 or another sign of account restriction, do not restart, log out, or re-pair; wait and leave the session connected. An inbound message or an audited operator decision lifts suppression.
 
-| Bukti | Artinya | Tindakan |
+| Evidence | Meaning | Action |
 | --- | --- | --- |
-| `/readyz` 503, `db`/`redis` gagal | Dependency, bukan WhatsApp | Playbook DB atau Redis |
-| Log `Reconnect exhausted` + alert `reconnect_exhausted` | Anggaran reconnect habis; jeda panjang sudah dijadwalkan | Tunggu jeda. Jangan `restart` berulang |
-| Alert `logged_out` atau log status 401 | Sesi dicabut | Re-link sekali (QR). Pairing code hanya bila QR gagal |
-| Alert `pairing_wait` > 5 menit | QR/pairing belum dipindai | Pindai dari dashboard. Satu percobaan per interval |
-| Log ack `463` atau alert `reachout_restricted` | Akun dibatasi untuk nomor itu | Tunggu balasan masuk. Jangan clear suppression diam-diam |
-| `FAILED` naik, soket `open`, tanpa 463 | Isi/throttle/penerima | Playbook tingkat kegagalan delivery |
-| Callback `failed` / secret kosong | Integrator, bukan kirim WA | Cek `NOTIFY_WEBHOOK_SECRET` dan antrean webhook |
+| `/readyz` returns 503 due to a failing `db` or `redis` check | Dependency unavailable | Follow the database or Redis playbook |
+| `Reconnect exhausted` log and `reconnect_exhausted` alert | Reconnect attempts are exhausted and a long retry delay is scheduled | Wait for the retry window and avoid repeated restarts |
+| `logged_out` alert or 401 in logs | Session revoked | Re-link once over QR. Use a pairing code only if QR fails |
+| `pairing_wait` alert for more than 5 minutes | Pairing still pending | Scan the dashboard QR, one attempt per interval |
+| Acknowledgement `463` in logs or `reachout_restricted` alert | Outreach to the number is restricted | Wait for an inbound reply. Do not clear suppression silently; audit any operator decision to clear suppression |
+| `FAILED` rises with an `open` socket and no 463 | Message content, throttling, or recipient issue | Follow the high delivery failure rate playbook |
+| `failed` callback or unset secret | Integration callback issue | Check `NOTIFY_WEBHOOK_SECRET` and the webhook queue |
 
-### Antrean menumpuk
+<a id="antrean-menumpuk"></a>
+### Queue backlog
 
-**Gejala**: `LLEN bull:reminder-outbound:wait` tumbuh. Delivery mentok di
-`QUEUED`. Reminder molor melewati `REMINDER_SLA_MINUTES`.
+**Symptoms** include growth in `LLEN bull:reminder-outbound:wait`, deliveries stuck in `QUEUED`, or reminders delayed past `REMINDER_SLA_MINUTES`.
 
-**Langkah**:
+**Steps**
 
-1. Pastikan worker hidup dan sehat:
+1. Verify that the worker is running and healthy.
    ```bash
    curl http://localhost:3001/readyz
    docker compose ps reminder-worker
    ```
-2. Periksa error pemrosesan:
+2. Check for processing errors.
    ```bash
    docker compose logs --tail=200 reminder-worker | grep -i "error\|fail"
    ```
-3. Cek throttle — `THROTTLE_MIN_MS` tinggi + `OUTBOUND_CONCURRENCY` rendah
-   menciptakan backlog wajar pada volume besar. Sesuaikan bila antrean tidak
-   habis sebelum SLA.
-4. Rekap alasan gagal tersering:
+3. Check throttling. High `THROTTLE_MIN_MS` and low `OUTBOUND_CONCURRENCY` can produce a backlog at high volume. Adjust if the queue cannot drain before the SLA.
+4. Summarize the most common failure reasons.
    ```sql
    SELECT last_error, COUNT(*)
    FROM reminder_deliveries
@@ -458,64 +420,56 @@ hanya dibuka oleh pesan masuk, atau oleh keputusan operator yang diaudit.
    GROUP BY last_error
    ORDER BY COUNT(*) DESC;
    ```
-5. Baris `EXPIRED` untuk hari berjalan sudah tidak tertolong — tidak ada aksi
-   manual. Bereskan akar masalah sebelum jendela kirim berikutnya.
+5. Treat today's `EXPIRED` deliveries as final. Resolve the root cause before the next send window.
 
-### DB tidak terjangkau
+<a id="db-tidak-terjangkau"></a>
+### Database unavailable
 
-**Gejala**: `/readyz` menunjukkan `"db":"error"`. Semua role log error koneksi
-Prisma. Delivery baru tidak tertulis.
+**Symptoms** include a 503 from `/readyz`, Prisma connection errors in every role, and missing new delivery records.
 
-**Langkah**:
+**Steps**
 
-1. Postgres **tidak dikelola compose repo ini** — periksa stack storage
-   (`infrastructure`) atau resource Coolify tempat Postgres berjalan.
-2. Jika berhenti, nyalakan; jika volume penuh, bereskan disk:
+1. Check the external storage stack or Coolify resource that runs PostgreSQL.
+2. Start PostgreSQL if it is stopped. If the volume is full, investigate disk usage.
    ```bash
    df -h
    docker system df
    ```
-3. Bila berjalan tapi koneksi ditolak, cek jumlah koneksi aktif:
+3. If PostgreSQL is running but refuses connections, check the number of active connections.
    ```bash
    psql "$DATABASE_URL" -c "SELECT count(*) FROM pg_stat_activity;"
    ```
-4. Setelah DB terjangkau, seluruh role reconnect otomatis via connection pool
-   Prisma. Verifikasi:
+4. All roles reconnect through Prisma's connection pool when PostgreSQL is available again. Verify readiness.
    ```bash
    curl http://localhost:3000/readyz
    curl http://localhost:3001/readyz
    ```
-5. Untuk jendela reminder yang terlewat selama outage, gunakan
-   `POST /api/v1/reminders/:id/test` untuk mengantre ulang user kritikal.
+5. For critical recipients who missed a reminder window, enqueue an ad hoc test via `POST /api/v1/reminders/:id/test`.
 
-### Redis tidak terjangkau
+<a id="redis-tidak-terjangkau"></a>
+### Redis unavailable
 
-**Gejala**: `/readyz` menunjukkan `"redis":"error"`. Worker BullMQ pause. Job
-baru tidak bisa di-enqueue. Throttle gagal.
+**Symptoms** include a 503 from `/readyz`, paused BullMQ workers, enqueue failures, and failing throttling.
 
-**Langkah**:
+**Steps**
 
-1. Redis juga di luar compose ini — periksa stack storage / Coolify.
-2. Redis memakai persistensi AOF (jika dari stack storage) — tunggu
-   `Ready to accept connections` di log Redis sebelum lanjut.
-3. Setelah Redis hidup, BullMQ reconnect otomatis; scheduler melanjutkan pada
-   tick berikutnya (maks. 60 s). Verifikasi:
+1. Check the external storage stack or Coolify resource that runs Redis.
+2. If the storage stack uses append-only file (AOF) persistence, wait for `Ready to accept connections` in the Redis logs.
+3. When Redis is back, BullMQ reconnects automatically and the scheduler resumes at the next tick (within 60 seconds). Verify connectivity and readiness.
    ```bash
-   redis-cli -u "$REDIS_URL" ping   # harus PONG
+   redis-cli -u "$REDIS_URL" ping   # Expect PONG
    curl http://localhost:3000/readyz
    ```
-4. Job in-flight saat Redis mati bisa muncul lagi sebagai duplikat. Dedup
-   job ID BullMQ (`initial|{phone}|{reminderId}|{date}`) + partial unique index
-   `(phone, date, reminder_id)` untuk kirim awal (selain row `FAILED`) mencegah pesan ganda.
+4. In-flight jobs can reappear after a Redis outage. BullMQ job ID deduplication (`initial|{phone}|{reminderId}|{date}`) and the initial-delivery partial unique index on `(phone, date, reminder_id)`, excluding `FAILED` rows, prevent duplicate sends.
 
-### Tingkat kegagalan delivery tinggi
+<a id="tingkat-kegagalan-delivery-tinggi"></a>
+### High delivery failure rate
 
-**Gejala**: jumlah `FAILED` di `/api/v1/overview` > 5% dari `SENT`;
-`handler_errors_total` naik.
+**Symptoms** include `FAILED` greater than 5% of `SENT` in `/api/v1/overview` and a rising `handler_errors_total`.
 
-**Langkah**:
+**Steps**
 
-1. Rekap alasan gagal:
+1. Summarize failure reasons.
    ```sql
    SELECT last_error, COUNT(*)
    FROM reminder_deliveries
@@ -525,44 +479,41 @@ baru tidak bisa di-enqueue. Throttle gagal.
    ORDER BY COUNT(*) DESC
    LIMIT 10;
    ```
-2. `WhatsApp not connected` → playbook **WhatsApp terputus**.
-3. Error kirim Baileys (`not-authorized`, `rate-limit`) → akun bisa kena
-   pembatasan. Turunkan `THROTTLE_MIN_MS`/`OUTBOUND_CONCURRENCY`, atau pause
-   pengiriman untuk cooldown.
-4. Error tulis DB → playbook **DB tidak terjangkau**.
-5. Baris `FAILED` tidak di-retry otomatis. Untuk reminder kritikal, gunakan
-   `POST /api/v1/reminders/:id/test` setelah akar masalah beres.
+2. For `WhatsApp not connected`, follow the WhatsApp disconnected playbook.
+3. For Baileys send errors such as `not-authorized` or `rate-limit`, check for account restrictions. Increase `THROTTLE_MIN_MS`, reduce `OUTBOUND_CONCURRENCY`, or pause sends for a cooldown.
+4. For write failures, follow the database unavailable playbook.
+5. `FAILED` deliveries need manual follow-up. For critical reminders, use `POST /api/v1/reminders/:id/test` after resolving the cause.
 
-### Troubleshooting ringkas
+<a id="troubleshooting-ringkas"></a>
+### Troubleshooting
 
-| Gejala | Sebab umum | Penanganan |
+| Symptom | Common cause | Action |
 | --- | --- | --- |
-| Worker terus restart / tidak ready | QR belum dipindai, atau DB/Redis belum sehat | Cek `docker compose logs -f reminder-worker`; cek `/readyz` |
-| QR tidak muncul di log | `BAILEYS_PRINT_QR_IN_TERMINAL` mati, atau sesi masih valid | Set `true`; atau buka QR dari dashboard (`GET /api/v1/wa/qr`) |
-| Sesi hilang tiap deploy | `DATABASE_URL` berpindah antar deployment | Pastikan ketiga role (dan antar-deploy) memakai Postgres yang sama |
-| Migrasi gagal saat startup | DB tidak terjangkau / skema bentrok | Jalankan manual: `docker compose exec reminder-scheduler bunx prisma migrate deploy`; dari luar container: `DATABASE_URL=... bunx prisma migrate deploy` |
-| Port bentrok | Port host dipakai proses lain | Ubah mapping host di compose, mis. `"13000:3000"` |
+| Worker keeps restarting or is unready | QR code pending or PostgreSQL or Redis is unhealthy | Check `docker compose logs -f reminder-worker` and `/readyz` |
+| No QR code in logs | `BAILEYS_PRINT_QR_IN_TERMINAL` is disabled or the session is still valid | Set it to `true` or open the QR code in the dashboard (`GET /api/v1/wa/qr`) |
+| Session disappears on each deploy | `DATABASE_URL` changes between deployments | Use the same PostgreSQL database across the three roles and deployments |
+| Migrations fail at startup | Database unavailable or schema conflict | Run `docker compose exec reminder-scheduler bunx prisma migrate deploy`, or run `DATABASE_URL=... bunx prisma migrate deploy` outside the container |
+| Port conflict | Another process uses the host port | Change the Compose port mapping, for example to `"13000:3000"` |
 
-### Eskalasi
+<a id="eskalasi"></a>
+### Escalation
 
-| Severity | Kondisi | Responder pertama | Eskalasi ke |
+| Severity | Condition | First responder | Escalate to |
 | --- | --- | --- | --- |
-| P1 — Critical | WhatsApp tak bisa link ulang; DB down > 15 menit | On-call operator | Team lead + pemilik akun bot |
-| P2 — High | Antrean menumpuk > 30 menit; failure rate > 20% | On-call operator | Team lead |
-| P3 — Medium | Tick scheduler lambat; kegagalan delivery isolat | On-call operator | — |
-| P4 — Low | Satu user tidak menerima reminder | Anggota tim | — |
+| P1 — Critical | WhatsApp cannot re-link or the database is down for over 15 minutes | On-call operator | Team lead and bot account owner |
+| P2 — High | Queue backlog exceeds 30 minutes or failure rate exceeds 20% | On-call operator | Team lead |
+| P3 — Medium | Slow scheduler ticks or isolated delivery failure | On-call operator | — |
+| P4 — Low | One user does not receive a reminder | Team member | — |
 
-Kontak: **[izzudin609@gmail.com](mailto:izzudin609@gmail.com)**
+Contact the [operator](mailto:izzudin609@gmail.com).
 
-### Pemulihan privasi CSV di git history
+<a id="pemulihan-privasi-csv-di-git-history"></a>
+### Removing employee CSV data from Git history
 
-File `database_pegawai*.csv` (nama + nomor HP) pernah ter-commit dan kini
-di-untrack. Karena clone lama tetap memuat datanya, riwayat harus ditulis
-ulang. **Destruktif**: membatalkan semua clone existing; koordinasikan dengan
-seluruh kolaborator dan jalankan saat window tenang.
+Employee names and phone numbers in `database_pegawai*.csv` were previously committed. The files are currently untracked, but older clones can retain the data. A history rewrite is destructive and invalidates existing clones. Coordinate downtime with all collaborators.
 
-1. Backup: `git clone --mirror . ../new-reminder-backup.git`
-2. Pastikan working tree bersih; jalankan:
+1. Back up the repository with `git clone --mirror . ../new-reminder-backup.git`.
+2. Confirm the working tree is clean, then filter the affected paths.
    ```bash
    pip install git-filter-repo
    git filter-repo --invert-paths \
@@ -572,65 +523,51 @@ seluruh kolaborator dan jalankan saat window tenang.
      --path scratch --force
    ```
 3. `git push --force --all && git push --force --tags`
-4. Umumkan ke kolaborator: re-clone, atau `git fetch && git reset --hard origin/main`.
-5. Import data pegawai berikutnya tetap bisa dari file lokal:
-   `bun run users:import -- /path/lokal/database_pegawai.csv` (path tidak boleh
-   di-commit lagi; sudah ter-ignore).
+4. Tell collaborators to clone again or run `git fetch && git reset --hard origin/main`.
+5. Import new employee data from a local file with `bun run users:import -- /path/lokal/database_pegawai.csv`. Keep the file ignored and out of Git.
 
-Prosedur rewrite history di atas memerlukan keputusan operator eksplisit dan koordinasi seluruh clone; dokumentasi ini tidak mengizinkan agent menjalankannya.
+Only an explicit operator decision and coordination across all clones can authorize this history rewrite.
 
 ## Recovery
 
-### Pairing pertama kali
+<a id="pairing-pertama-kali"></a>
+### First-time pairing
 
-1. Pantau log worker: `docker compose logs -f reminder-worker` — QR tercetak
-   saat `BAILEYS_PRINT_QR_IN_TERMINAL=true`.
-2. WhatsApp di ponsel bot → **Linked Devices → Link a Device** → pindai.
-   Log menampilkan `WhatsApp connection open` saat sukses.
-3. Link pertama dari jaringan kantor atau residensial. IP datacenter/VPS sering
-   ditolak; jangan jadikan VPS sebagai tempat scan pertama.
-4. QR adalah jalur default. Pairing code (`BAILEYS_PAIRING_CODE=true` dan
-   `BAILEYS_PAIRING_PHONE=628xxxxxxxxxx`) bersifat eksperimental: bila gagal,
-   berhenti dan kembali ke QR. Jangan ulang pairing berkali-kali dalam interval
-   pendek.
-5. Alternatif ketiga: login sebagai admin di dashboard dan buka status WhatsApp
-   — dashboard mengambil QR dari worker lewat `GET /api/v1/wa/qr` (admin-only;
-   API key scope `read` sengaja tidak bisa mengambilnya).
+1. Follow the worker logs with `docker compose logs -f reminder-worker`. The QR code appears when `BAILEYS_PRINT_QR_IN_TERMINAL=true`.
+2. On the bot's phone, open **Linked Devices → Link a Device** in WhatsApp and scan the QR code. Look for `WhatsApp connection open` in the logs.
+3. Link from an office or residential network on the first attempt. WhatsApp can reject data center or VPS IP addresses.
+4. Prefer the QR code. Pairing codes (`BAILEYS_PAIRING_CODE=true` and `BAILEYS_PAIRING_PHONE=628xxxxxxxxxx`) are experimental. If a code fails, switch back to QR and avoid repeated attempts in quick succession.
+5. A dashboard admin can open WhatsApp status to retrieve the worker QR code through `GET /api/v1/wa/qr`. This requires an admin session.
 
-QR kedaluwarsa → satu `docker compose restart reminder-worker`, lalu pindai.
-Jangan restart berulang bila log memuat ack 463.
+If the QR code expires, run `docker compose restart reminder-worker` once and scan again.
+If the logs show acknowledgement 463, wait without restarting.
 
-### Di mana sesi disimpan
+<a id="di-mana-sesi-disimpan"></a>
+### Session storage
 
-State auth Baileys tersimpan di **PostgreSQL**, tabel `whatsapp_auth_state`,
-dibedakan oleh `BAILEYS_SESSION_ID` (default `default`). Konsekuensi praktis:
+Baileys stores auth state in the PostgreSQL table `whatsapp_auth_state` under `BAILEYS_SESSION_ID` (default `default`).
 
-- Sesi bertahan melewati restart, rebuild, dan recreate container selama
-  database-nya sama. Tidak ada volume yang harus dijaga untuk sesi.
-- Volume compose `baileys_auth` (mount `/app/.baileys_auth`) adalah warisan
-  versi lama; isinya tidak lagi dipakai. Aman dibiarkan; tidak perlu backup.
-- `docker compose down -v` **tidak** lagi menghapus sesi WhatsApp.
-- Satu akun WhatsApp hanya boleh dimiliki satu proses worker. Untuk setup
-  multi-instance, beri `BAILEYS_SESSION_ID` berbeda per worker.
+- Sessions survive restarts, rebuilds, and container recreation as long as the database stays the same. No application volume is required to preserve them.
+- The `baileys_auth` volume at `/app/.baileys_auth` is a legacy artifact and can be left in place without a backup.
+- `docker compose down -v` leaves WhatsApp sessions in PostgreSQL.
+- Keep one worker per WhatsApp account. Assign distinct `BAILEYS_SESSION_ID` values to workers in multi-instance setups.
 
-### Paksa login ulang (re-link)
+<a id="paksa-login-ulang-re-link"></a>
+### Force a new login (re-link)
 
-Jalankan hanya saat sesi rusak, akun ganti, atau memang ingin logout —
-prosedur ini menghapus sesi WhatsApp aktif:
+Run this only to recover a broken session, change accounts, or log out intentionally. It deletes the active WhatsApp session.
 
 ```bash
 docker compose stop reminder-worker
-# Jangan `exec` ke container yang baru di-stop — perintah itu gagal.
+# Use a new container because exec requires a running container.
 docker compose run --rm --no-deps reminder-worker sh -c \
   'bunx prisma db execute --stdin' <<'SQL'
 DELETE FROM whatsapp_auth_state WHERE session_id = 'default';
 SQL
 docker compose start reminder-worker
-docker compose logs -f reminder-worker   # QR baru muncul
+docker compose logs -f reminder-worker   # Look for the new QR code
 ```
 
-Sesi juga berakhir jika akun di-logout dari sisi ponsel (**Linked Devices →
-Log out**); worker menerima event logout dan membersihkan state-nya sendiri,
-lalu menampilkan QR baru.
+Logging out from the phone under **Linked Devices → Log out** also ends the session. The worker receives the logout event, clears its own state, and displays a new QR code.
 
-Reset/re-link sesi merupakan tindakan operator; tidak dilakukan pada deploy normal. Bootstrap admin menggunakan script root. Setelah pemulihan, periksa auth/CSRF, role, readiness dan outbox/status sebelum mengaktifkan pengiriman.
+An operator resets or re-links sessions only when recovery requires it. Bootstrap the admin with the root script. After recovery, verify authentication and CSRF, the role, readiness, and outbox status before resuming sends.

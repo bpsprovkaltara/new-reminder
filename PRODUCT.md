@@ -1,4 +1,4 @@
-# Produk new-reminder
+# new-reminder product
 
 <!-- impeccable:product-schema 1 -->
 
@@ -8,36 +8,36 @@ web
 
 ## Users
 
-Pegawai yang menerima pengingat absensi WhatsApp serta admin yang mengoperasikan bot melalui dashboard. Audience dan alur mengikuti README/source existing yang dikonfirmasi untuk dokumentasi ini.
+Employees receive WhatsApp attendance reminders. Admins operate the bot through the dashboard.
 
 ## Product Purpose
 
-Mengirim reminder terjadwal, mencatat konfirmasi, memantau hasil delivery, dan menyediakan notifikasi WhatsApp ad-hoc kepada pengguna terdaftar. Keberhasilan dinilai dari status pengiriman/konfirmasi yang bisa ditelusuri, bukan hanya enqueue sukses.
+Send scheduled reminders, record confirmations, track delivery outcomes, and send ad hoc WhatsApp notifications to registered users. Success requires traceable delivery and confirmation statuses beyond queue acceptance.
 
 ## Operating Context
 
-Role all, scheduler, worker dan web berbagi PostgreSQL/Redis. Scheduler mengantrekan; satu worker memiliki sesi WhatsApp per akun/sessionId; web melayani REST dan SPA. Infrastruktur DB/Redis berada di luar compose aplikasi. Admin menggunakan sesi cookie/CSRF; aplikasi eksternal memakai API key berscope.
+The `all`, `scheduler`, `worker`, and `web` roles share PostgreSQL and Redis, which run outside the application's Compose stack. The scheduler queues work. One worker owns the WhatsApp session per account and `sessionId`. The web role serves the REST API and SPA. Admins use cookie sessions with CSRF protection, and external applications use scoped API keys.
 
 ## Capabilities and Constraints
 
-- Dashboard mengelola reminder, pengguna, tim, peserta, jadwal, pengiriman, notifikasi dan administrasi.
-- Reminder memperhitungkan hari kerja/libur/cuti, follow-up, suppression, idempotensi dan SLA.
-- Notifikasi asinkron mempunyai status, idempotency per caller dan callback bertanda HMAC.
-- Ack WhatsApp 463 dapat merekonsiliasi SENT ke FAILED dan memblokir outreach; pesan masuk membuka blokir.
-- Sesi Baileys persisten di PostgreSQL; folder auth lama bukan sumber state aktif.
-- PII, isi WhatsApp, token dan pairing credentials tidak masuk log/dokumen publik.
+- The dashboard manages reminders, users, teams, participants, schedules, deliveries, notifications, and administrative settings.
+- Reminders account for working days, holidays, leave, follow-ups, suppression, idempotency, and SLAs.
+- Asynchronous notifications expose status, per-caller idempotency, and HMAC-signed callbacks.
+- WhatsApp acknowledgement 463 can reconcile `SENT` to `FAILED` and block outreach. An inbound message lifts the block.
+- PostgreSQL stores active Baileys sessions. The old auth directory is a legacy artifact.
+- Keep personal data, WhatsApp message bodies, tokens, and pairing credentials out of logs and public documentation.
 
 ## Brand Commitments
 
-Nama new-reminder dan dashboard operasi berbahasa Indonesia mengikuti implementasi. Komponen visual memakai design system BPS Provinsi Kalimantan Utara yang sudah diimpor; tidak mengganti identitas.
+Keep the new-reminder name, the Indonesian-language operations dashboard, and the existing BPS Provinsi Kalimantan Utara design system.
 
 ## Evidence on Hand
 
-[README](README.md), [API](docs/api.md), [integrasi notifikasi](docs/notification-integration-guide.md), schema/migrations, routes dan test adalah bukti kemampuan. Source root src adalah symlink domain API; struktur paket kanonik berada di apps/api dan apps/web.
+The schema, migrations, routes, and tests define the supported behavior. The packages live in `apps/api` and `apps/web`. The root `src` symlink points to the API domain. [README](README.md), [API](docs/api.md), and [notification integration](docs/notification-integration-guide.md).
 
 ## Product Principles
 
-1. State bisnis dan sesi yang penting bertahan melewati restart.
-2. Konfirmasi/status terminal/idempotensi tidak dilemahkan untuk menyederhanakan alur.
-3. Dashboard menjelaskan kondisi operasi; hak admin dan integrasi dibatasi mekanisme autentikasi yang sesuai.
-4. Privasi pegawai dan integritas callback menjadi batas setiap integrasi.
+1. Keep business state and essential sessions across restarts.
+2. Preserve confirmations, terminal statuses, and idempotency when simplifying flows.
+3. Show operational status in the dashboard and enforce the appropriate authentication for admin and integration access.
+4. Protect employee privacy and callback integrity in every integration.

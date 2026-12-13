@@ -1,13 +1,11 @@
 # Glossary
 
-Istilah domain new-reminder. Nama di kode yang berbeda dicatat sebagai alias.
+Domain terms for new-reminder, with code aliases where the implementation uses another name.
 
-**Follow-up**: pesan reminder lanjutan yang dikirim ulang ke pegawai yang belum merespons, dengan jeda Fibonacci (`defaults.FIBONACCI_INTERVALS`) sampai ada balasan, absensi tercatat, cuti, atau batas tercapai.
-_Alias di kode_: auto-resend (`AutoResendState`). Penghentian lewat `stopFollowups` di ReminderDelivery lifecycle module. Nama tabel/model Prisma tetap; jangan dimigrasi demi istilah.
+**Follow-up** is a reminder sent again to an employee who has yet to respond. Fibonacci delays (`defaults.FIBONACCI_INTERVALS`) apply until the employee replies, attendance is recorded, leave applies, or the limit is reached. The code calls this auto-resend (`AutoResendState`). The ReminderDelivery lifecycle module stops it with `stopFollowups`. Keep the existing Prisma table and model names.
 
-**Test ad-hoc**: reminder awal yang dikirim manual lewat `#remindertest` atau test di dashboard. Tidak memakai dedup reminder terjadwal (slot `test`), boleh diulang, tidak memblokir reminder terjadwal hari itu, dan tidak memulai Follow-up.
-_Alias di kode_: `mode: 'adhoc'` di `dispatchInitial`.
+**Test ad-hoc** is an initial reminder sent manually through `#remindertest` or the dashboard test action. It uses the `test` slot, bypasses scheduled reminder deduplication, can be repeated, and leaves the same day's scheduled reminder eligible to send. It never starts follow-ups. In code, use `mode: 'adhoc'` in `dispatchInitial`.
 
-**ReminderDelivery**: satu percobaan kirim reminder (awal atau follow-up) ke satu nomor, dengan status `QUEUED` → `SENT` | `FAILED` | `SKIPPED` | `EXPIRED`. Status selain `QUEUED` bersifat final: tidak boleh ditimpa lagi.
+**ReminderDelivery** records one initial or follow-up attempt to one number and transitions from `QUEUED` to `SENT`, `FAILED`, `SKIPPED`, or `EXPIRED`. Ordinary delivery processing treats those outcomes as final. WhatsApp acknowledgement 463 has a separate `SENT` to `FAILED` reconciliation path.
 
-**ReminderDelivery lifecycle module**: satu module (`apps/api/src/domain/modules/reminder-delivery/`) yang memiliki dispatch awal dan Follow-up: claim, pembuatan row, enqueue beserta rollback-nya, interval Fibonacci, transisi status, dan penghentian Follow-up.
+**ReminderDelivery lifecycle module** handles initial dispatch and follow-ups in `apps/api/src/domain/modules/reminder-delivery/`. It owns claims, row creation, enqueueing and rollback, Fibonacci delays, status transitions, and stopping follow-ups.

@@ -1,6 +1,6 @@
 # Testing
 
-Workspace rules are in `TESTING.md` (§2–§5). This document records their application in new-reminder.
+This guide covers the test commands, isolated fixtures, accounts, and scenarios for new-reminder.
 
 ## Test lanes and commands
 

@@ -202,11 +202,11 @@ Authorization: Bearer nrk_<key>
 ### Status lifecycle
 
 ```
-QUEUED ──► SENT          (pesan terkirim ke WhatsApp)
+QUEUED ──► SENT          (message sent to WhatsApp)
    │
-   ├──► FAILED           (gagal kirim / enqueue / retry habis)
+   ├──► FAILED           (send or enqueue failed, or retries exhausted)
    │
-   └──► EXPIRED           (melewati NOTIFY_SLA_MINUTES tanpa terkirim)
+   └──► EXPIRED           (NOTIFY_SLA_MINUTES elapsed before the send)
 ```
 
 **Polling recommendation:** poll every 2–5 seconds until a terminal status (`SENT`, `FAILED`, `EXPIRED`), or rely on webhooks only.
@@ -281,7 +281,7 @@ function verifyWebhook(rawBody, signatureHeader, secret) {
   return crypto.timingSafeEqual(Buffer.from(signatureHeader), Buffer.from(expected));
 }
 
-// Pastikan middleware membaca raw body untuk route webhook
+// Configure middleware to read the raw body for the webhook route.
 app.post('/webhooks/new-reminder', express.raw({ type: 'application/json' }), (req, res) => {
   const sig = req.headers['x-signature'];
   if (!verifyWebhook(req.body.toString('utf8'), sig, process.env.NEW_REMINDER_WEBHOOK_SECRET)) {
