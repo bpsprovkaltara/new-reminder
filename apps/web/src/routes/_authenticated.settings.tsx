@@ -10,13 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+import { FormSheet } from '@/components/form-sheet'
 import { TablePagination } from '@/components/ui/table-pagination'
 import { useToast } from '@/hooks/use-toast'
 import { Check, Copy, Plus } from 'lucide-react'
@@ -151,59 +145,51 @@ export function SettingsPage() {
         title="API Keys"
         description="Kelola akses API untuk integrasi eksternal"
         action={
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetTrigger asChild>
+          <FormSheet
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
                 Buat API Key
               </Button>
-            </SheetTrigger>
-            <SheetContent className="w-full sm:max-w-md">
-              <SheetHeader>
-                <SheetTitle>Buat API key baru</SheetTitle>
-              </SheetHeader>
-              <form
-                className="mt-4 space-y-4"
-                onSubmit={(e) => void onCreate(e)}
-              >
-                {error && sheetOpen ? (
-                  <p className="text-sm text-destructive">{error}</p>
-                ) : null}
-                <div className="space-y-2">
-                  <Label>Nama</Label>
-                  <Input
-                    value={newName}
-                    onChange={(ev) => setNewName(ev.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Scopes</Label>
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant={scopeRead ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => setScopeRead((v) => !v)}
-                    >
-                      read
-                    </Button>
-                    <Button
-                      type="button"
-                      variant={scopeWrite ? 'default' : 'outline'}
-                      size="sm"
-                      onClick={() => setScopeWrite((v) => !v)}
-                    >
-                      write
-                    </Button>
-                  </div>
-                </div>
-                <Button type="submit" disabled={busy}>
-                  Buat
+            }
+            title="Buat API key baru"
+            error={error && sheetOpen ? error : null}
+            busy={busy}
+            submitLabel="Buat"
+            onSubmit={(e) => void onCreate(e)}
+          >
+            <div className="space-y-2">
+              <Label>Nama</Label>
+              <Input
+                value={newName}
+                onChange={(ev) => setNewName(ev.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Scopes</Label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant={scopeRead ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setScopeRead((v) => !v)}
+                >
+                  read
                 </Button>
-              </form>
-            </SheetContent>
-          </Sheet>
+                <Button
+                  type="button"
+                  variant={scopeWrite ? 'default' : 'outline'}
+                  size="sm"
+                  onClick={() => setScopeWrite((v) => !v)}
+                >
+                  write
+                </Button>
+              </div>
+            </div>
+          </FormSheet>
         }
       />
 
