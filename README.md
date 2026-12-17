@@ -325,9 +325,9 @@ is an upsert — existing numbers get their names updated.
 | Variable | Default | Notes |
 |---|---|---|
 | `HEALTH_REPORT_HOUR` / `HEALTH_REPORT_MINUTE` | `6` / `0` | Daily health report time via WhatsApp |
-| `HOLIDAY_SYNC_ENABLED` | `true` | Enable automatic holiday sync |
+| `HOLIDAY_SYNC_ENABLED` | `false` | Enable automatic holiday sync (needs a working `HOLIDAY_API_URL`; otherwise load holidays with `bun run holidays:seed`) |
 | `HOLIDAY_SYNC_HOUR` / `HOLIDAY_SYNC_MINUTE` | `3` / `0` | When to run sync |
-| `HOLIDAY_API_URL` | `https://libur.deno.dev/api` | National holiday API base URL |
+| `HOLIDAY_API_URL` | `https://libur.deno.dev/api` | National holiday API base URL (the default host is dead; set your own when enabling sync) |
 | `HOLIDAY_API_TIMEOUT_MS` | `10000` | Per-request timeout (ms) |
 | `HOLIDAY_API_RETRY_MAX` | `3` | Maximum retries on 5xx/429/network failure |
 | `HOLIDAY_API_RETRY_BASE_MS` | `500` | Exponential backoff base (ms) |

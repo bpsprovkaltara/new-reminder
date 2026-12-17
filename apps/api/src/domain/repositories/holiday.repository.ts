@@ -24,6 +24,15 @@ export async function upsertHoliday(
   });
 }
 
+/** Insert only missing dates; existing rows (admin edits) are never touched. Returns inserted count. */
+export async function insertMissing(
+  prisma: PrismaClient,
+  rows: Array<{ date: string; name: string; isNational: boolean }>,
+): Promise<number> {
+  const res = await prisma.holiday.createMany({ data: rows, skipDuplicates: true });
+  return res.count;
+}
+
 export async function replaceNational(prisma: PrismaClient, rows: Array<{ date: string; name: string }>): Promise<void> {
   const seen = new Set<string>();
   const deduped = rows.filter((r) => {

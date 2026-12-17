@@ -46,6 +46,7 @@ Review `bunfig.toml` and `package.json` before changing dependencies: `linker = 
 | `bun run users:import -- path.csv` | Import local employee CSV |
 | `bun run web:bootstrap-admin -- email password` | Bootstrap a production admin with explicit credentials |
 | `bun run db:seed` | Seed test account `admin@test.local` / `Test1234!` in a local DB |
+| `bun run holidays:seed` | Idempotently insert national holidays and cuti bersama (SKB 3 Menteri, 2026-2027); existing dates are left untouched |
 | `bun run test:e2e` | Headless Playwright dashboard smoke test; see [testing](testing.md#end-to-end-tests) |
 
 Web supports `bun run --cwd apps/web typecheck`, `lint`, `test`, `test:coverage` and `build`. API supports `bun run --cwd apps/api build`, `lint` and `start:dev`. Postinstall generates the Prisma client; the shared package has no separate build/test script.

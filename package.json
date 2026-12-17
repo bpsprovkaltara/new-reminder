@@ -32,6 +32,7 @@
     "users:import": "bun apps/api/src/domain/scripts/import-users.ts",
     "web:bootstrap-admin": "bun apps/api/src/domain/scripts/bootstrap-web-admin.ts",
     "db:seed": "bun prisma/seed.ts",
+    "holidays:seed": "bun apps/api/src/domain/scripts/seed-holidays.ts",
     "preinstall": "bunx only-allow bun"
   },
   "dependencies": {
