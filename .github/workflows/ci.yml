@@ -29,7 +29,9 @@ jobs:
 
   ci:
     runs-on: [self-hosted, bps6500]
-    timeout-minutes: 20
+    # Clean runs take ~17 min (check ~5, image build ~10) and the runner's job
+    # teardown counts too; 20 cancelled green runs. Raise only with evidence.
+    timeout-minutes: 40
     services:
       postgres:
         image: postgres:16
@@ -133,7 +135,8 @@ jobs:
 
   e2e:
     runs-on: [self-hosted, bps6500]
-    timeout-minutes: 20
+    # Browser-container install alone can take ~5 min on a busy runner.
+    timeout-minutes: 30
     container:
       image: mcr.microsoft.com/playwright:v1.64.1-noble
     services:

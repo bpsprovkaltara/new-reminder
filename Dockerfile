@@ -1,4 +1,4 @@
-FROM oven/bun:1.4.5-slim AS builder
+FROM oven/bun:1.4.5-slim AS base
 
 WORKDIR /app
 
@@ -13,6 +13,13 @@ COPY packages/shared/package.json ./packages/shared/
 COPY prisma ./prisma
 COPY patches ./patches
 
+# Production deps depend only on manifests, so this layer stays cached until
+# bun.lock changes; pruning after the source build re-snapshotted node_modules
+# on every commit (minutes on the CI runner).
+FROM base AS prod-deps
+RUN bun install --frozen-lockfile --production
+
+FROM base AS builder
 RUN bun install --frozen-lockfile
 
 COPY apps ./apps
@@ -22,7 +29,6 @@ COPY scripts ./scripts
 RUN bun node_modules/prisma/build/index.js generate
 RUN bun run --cwd apps/api build
 RUN bun run --cwd apps/web build
-RUN bun install --frozen-lockfile --production
 
 FROM oven/bun:1.4.5-slim AS runner
 
@@ -36,7 +42,7 @@ RUN apt-get update -y \
 
 COPY package.json ./
 COPY prisma ./prisma
-COPY --from=builder /app/node_modules ./node_modules
+COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
 # Fastify serves this directory as the static SPA (registerStaticRoutes) —
