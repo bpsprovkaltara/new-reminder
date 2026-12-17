@@ -27,6 +27,8 @@ bun run dev
 
 The `all` role starts WhatsApp for initial pairing. To develop the dashboard without a bot connection, run `bun run dev:api` and `bun run dev:web` in separate terminals, or use `bun run dev:stack`.
 
+The default development ports are API `3005` and frontend `5175`. Run `bun run dev:stack` for both. For another worktree, set distinct `API_PORT` and `WEB_PORT` in the shell before starting the stack; the frontend proxy uses the same `API_PORT`. Vite fails if its port is occupied. These development settings do not change production ports. The Vite proxy is Nitro's `devProxy` in `apps/web/vite.config.ts`, because Nitro answers requests before Vite's `server.proxy`. After `bun run build:web`, the API on port 3005 also serves the built dashboard, which is the simplest way to test WhatsApp pairing with role `all`.
+
 ## Environment
 
 `apps/api/src/domain/config/env.ts` is authoritative; `.env.example` is the template. All roles share the same DB and Redis. JWT uses only `WEB_JWT_ACCESS_SECRET` (at least 32 characters); refresh tokens are random, rotating and hashed. `WEB_JWT_REFRESH_SECRET` in an older Docker template is ignored by the implementation.

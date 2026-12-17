@@ -150,9 +150,9 @@ bun run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 # Build API + dashboard
 bun run build
 
-# Dev: Fastify API (port 3000) + TanStack Start UI (port 5173, proxies /api)
+# Dev: Fastify API (port 3005, `API_PORT`) + TanStack Start UI (port 5175, `WEB_PORT`, proxies /api)
 bun run dev:stack
-# Open http://localhost:5173
+# Open http://localhost:5175
 ```
 
 ### Docker Compose
