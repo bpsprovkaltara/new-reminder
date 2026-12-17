@@ -61,7 +61,7 @@ type OverviewData = {
   }>
   inactiveReminderCount: number
   totalReminders: number
-  deliveryCounts: Record<string, number>
+  deliveryCounts: Partial<Record<string, number>>
   recentFailures: Array<{
     id: string
     phone: string
@@ -177,7 +177,7 @@ export function OverviewPage({
     (acc, row) => acc + row.count,
     0,
   )
-  const sentToday = data.deliveryCounts.SENT
+  const sentToday = data.deliveryCounts.SENT ?? 0
   const completionRatePct =
     sentToday > 0 ? Math.round((completedToday / sentToday) * 1000) / 10 : null
 
@@ -422,7 +422,7 @@ function ReachOutOpsCard({
 }
 
 function statusColumns(
-  counts: Record<string, number>,
+  counts: Partial<Record<string, number>>,
 ): DataTableColumn<string>[] {
   return [
     {

@@ -119,4 +119,14 @@ describe('authenticated shell', () => {
       await findByRole('button', { name: 'Status WhatsApp: Tersambung' }),
     ).toBeTruthy()
   })
+
+  it('renders 0 for SENT when deliveryCounts has no SENT key', async () => {
+    stubRoutes({ ...SHELL_ROUTES })
+    const { findByText, queryByText } = renderWithRouter({
+      initialEntries: ['/'],
+    })
+
+    expect(await findByText('0 konfirmasi / 0 terkirim')).toBeTruthy()
+    expect(queryByText(/undefined/)).toBeNull()
+  })
 })

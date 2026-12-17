@@ -803,6 +803,8 @@ Requires a cookie session or an API key with `read` scope.
 }
 ```
 
+`deliveryCounts` lists only the statuses that have at least one delivery today; treat a missing status as `0`.
+
 ```bash
 curl -b cookies.txt http://localhost:3000/api/v1/overview
 ```
