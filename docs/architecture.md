@@ -17,20 +17,25 @@ Business state and WhatsApp sessions persist in PostgreSQL; Redis provides queue
 
 ```mermaid
 flowchart LR
-  Employee --> WhatsApp
-  Admin --> Web[Dashboard SPA]
-  Web --> API[Fastify web role]
-  Scheduler[Scheduler leader] --> Redis[Redis BullMQ and throttle]
-  Redis --> Worker[Baileys worker]
-  Worker --> WhatsApp
-  WhatsApp --> Worker
-  API --> PostgreSQL
-  Scheduler --> PostgreSQL
-  Worker --> PostgreSQL
-  Worker --> Callback[Validated HTTP callback]
+  Admin[Administrator] --> Dashboard[React dashboard]
+  Dashboard -->|REST with session cookies and CSRF| Web[Fastify web role]
+  Integration[External application] -->|REST with scoped API key| Web
+  Web -->|Notifications and reminder tests| Redis[(Redis and BullMQ)]
+  Web -.->|Status and QR via worker HTTP in split mode| Worker[Worker with Baileys]
+  HolidayAPI[National holiday API] -->|Holiday calendar| Scheduler[Scheduler leader]
+  Scheduler -->|Leader lock and scheduled jobs| Redis
+  Redis <-->|Jobs, throttling, suppression and message ID mapping| Worker
+  Employee[Employee] <--> WhatsApp
+  WhatsApp <-->|Outbound messages, inbound replies and ACKs| Worker
+  Worker -->|Signed status callback when configured| Integration
+  Web <-->|Configuration, admin actions and delivery status| PG[(PostgreSQL)]
+  Scheduler <-->|Eligibility, dispatch and due follow-ups| PG
+  Worker <-->|Results, inbound activity and WhatsApp session| PG
 ```
 
 Employees receive reminders and reply through WhatsApp. Administrators use the dashboard and commands. External integrations can send notifications to registered users and receive HMAC-signed callbacks.
+
+`REMINDER_ROLE` selects `web`, `scheduler`, `worker`, or `all`. In split mode, the web role proxies WhatsApp status and pairing QR requests to the worker. The worker starts the three BullMQ consumers when WhatsApp becomes ready.
 
 ## Structure and layers
 
@@ -56,6 +61,93 @@ Fastify serves the static dashboard build in `apps/web/.output/public`, or the c
 6. Ad-hoc notifications use `notification-outbound`, persistent status and a temporary message-ID mapping in Redis.
 7. Ack 463 consumes the mapping once, blocks outreach, reconciles `SENT` to `FAILED` and schedules a callback. An incoming message removes the block.
 8. The web app reads state and initiates mutations through REST, with cookie/CSRF or API-key scope as appropriate for each route.
+
+### Scheduled reminder and follow-up
+
+```mermaid
+sequenceDiagram
+  participant S as Scheduler leader
+  participant P as PostgreSQL
+  participant Q as BullMQ reminder-outbound
+  participant W as WhatsApp worker
+  actor U as Employee on WhatsApp
+
+  S->>P: Read schedule, holiday, target, workday, leave and completion
+  S->>P: Claim dispatch and create QUEUED delivery
+  S->>Q: Enqueue with a deterministic job ID
+  Q->>W: Deliver job
+  W->>P: Check existing outcome, leave and completion
+  Note over Q,W: Worker checks SLA, WhatsApp readiness and suppression, then applies outbound throttling
+  alt Eligible at send time
+    W->>U: Send WhatsApp reminder
+    W->>P: Record SENT and schedule next follow-up if below the limit
+    Note over W,P: Initial send also triggers creation of pending reply context
+  else Expired, skipped or failed
+    W->>P: Record EXPIRED, SKIPPED or FAILED
+  end
+  opt Quick reply completes the pending reminder
+    U->>W: Reply 1
+    W->>P: Save completion, remove pending context and stop follow-ups
+  end
+  opt Follow-up is due and still eligible
+    S->>P: Claim due follow-up and create QUEUED delivery
+    S->>Q: Enqueue follow-up through the same worker
+  end
+```
+
+The next follow-up time comes from the Fibonacci intervals and is persisted in `AutoResendState`. An ad-hoc reminder test uses the same outbound queue and produces its own delivery record. It leaves scheduled dispatch and follow-up state independent.
+
+### API notification and status callback
+
+```mermaid
+sequenceDiagram
+  participant A as External application
+  participant F as Fastify web role
+  participant P as PostgreSQL
+  participant R as Redis and BullMQ
+  participant W as WhatsApp worker
+  participant WA as WhatsApp
+
+  A->>F: POST /api/v1/notifications
+  Note over A,F: Scoped key, registered phone, optional idempotency key and callback URL
+  F->>P: Look up the caller's idempotency key when supplied
+  alt Duplicate request
+    F-->>A: Return existing notification
+  else New request
+    F->>P: Create QUEUED notification
+    F->>R: Enqueue in notification-outbound
+    F-->>A: Return notification ID and status
+  end
+  R->>W: Deliver notification job
+  alt Eligible at send time
+    W->>WA: Send WhatsApp message
+    W->>R: Store temporary WhatsApp message ID mapping when available
+    W->>P: Record SENT
+  else SLA expired, suppressed or delivery failed
+    W->>P: Record EXPIRED or FAILED
+  end
+  opt Callback configured
+    W->>R: Enqueue status in notification-webhook
+    R->>W: Deliver callback job
+    W->>A: POST signed status callback
+    W->>P: Record callback result
+  end
+  opt Later ACK 463
+    WA-->>W: Outreach restricted
+    W->>R: Suppress future outreach and consume notification mapping
+    W->>P: Reconcile matched SENT notification to FAILED
+    W->>R: Enqueue failure callback when configured
+  end
+  opt Status polling
+    A->>F: GET /api/v1/notifications/{id}
+    F->>P: Read latest status
+    F-->>A: Return status
+  end
+```
+
+`SENT` records a successful call to send the message. A later ACK 463 can revise that status. Suppression affects both outbound queues and is cleared by an eligible inbound message from the number. The callback worker validates the URL again, signs the raw JSON body, and retries transient failures within BullMQ limits.
+
+See the [database ERD](database.md#entity-relationship-diagram) for the relationships among users, reminder definitions, deliveries, completions, follow-up state, and notifications.
 
 ### ReminderDelivery lifecycle module
 

@@ -4,13 +4,16 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import staticFiles from '@fastify/static';
 import { env } from '../../config/env';
 
-function dashboardDir(): string {
+export function dashboardDir(): string {
   const d = env.WEB_DASHBOARD_STATIC_DIR.trim();
   if (d) return path.resolve(d);
-  // Matches both local (`npm run build -w web` from repo root) and the
-  // container runner layout (`WORKDIR /app`, `apps/web/.output` copied in by
-  // Dockerfile) — both have this path relative to process.cwd().
-  return path.join(process.cwd(), 'apps', 'web', '.output', 'public');
+  // cwd is the repo root locally and `WORKDIR /app` in the container; root
+  // `bun run dev` runs from `apps/api`, so also try the sibling `apps/web`.
+  const candidates = [
+    path.join(process.cwd(), 'apps', 'web', '.output', 'public'),
+    path.join(process.cwd(), '..', 'web', '.output', 'public'),
+  ];
+  return candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
 }
 
 /** Avoid stale SPA shell after deploy; hashed `/assets/*` can stay long-cache. */

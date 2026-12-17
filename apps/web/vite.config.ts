@@ -8,29 +8,31 @@ import { fileURLToPath } from 'node:url'
 
 const rootDir = fileURLToPath(new URL('../..', import.meta.url))
 const rootEnv = loadEnv('', rootDir, '') as Partial<Record<string, string>>
-const apiPort = process.env.API_PORT ?? rootEnv.PORT ?? '3000'
-const webPort = Number(process.env.WEB_PORT ?? '5173')
+const apiPort = process.env.API_PORT ?? rootEnv.API_PORT ?? '3005'
+const apiOrigin = `http://127.0.0.1:${apiPort}`
+const webPort = Number(process.env.WEB_PORT ?? rootEnv.WEB_PORT ?? '5175')
 
 const config = defineConfig({
   // TanStack Start memakai URL preview ini untuk prerender shell SPA.
   preview: { host: '127.0.0.1' },
   server: {
     port: webPort,
-    proxy: {
-      '/api': {
-        target: `http://127.0.0.1:${apiPort}`,
-        changeOrigin: true,
-      },
-      '/livez': { target: `http://127.0.0.1:${apiPort}` },
-      '/readyz': { target: `http://127.0.0.1:${apiPort}` },
-      '/health': { target: `http://127.0.0.1:${apiPort}` },
-      '/metrics': { target: `http://127.0.0.1:${apiPort}` },
-    },
+    strictPort: true,
   },
   resolve: { tsconfigPaths: true },
   plugins: [
     devtools(),
-    nitro({ rollupConfig: { external: [/^@sentry\//] } }),
+    nitro({
+      rollupConfig: { external: [/^@sentry\//] },
+      // Nitro's dev handler answers every request before Vite's server.proxy, so proxy here (dev only).
+      devProxy: {
+        '/api/**': { target: apiOrigin, changeOrigin: true },
+        '/livez': apiOrigin,
+        '/readyz': apiOrigin,
+        '/health': apiOrigin,
+        '/metrics': apiOrigin,
+      },
+    }),
     tailwindcss(),
     tanstackStart({ spa: { enabled: true } }),
     viteReact(),

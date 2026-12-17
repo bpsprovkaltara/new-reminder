@@ -61,3 +61,6 @@ docs/audits/
 !/.claude/skills/
 /.claude/skills/*
 !/.claude/skills/verify-new-reminder/
+
+# Local diagram exports (archify); Mermaid in docs/ is the source of truth
+.archify/
