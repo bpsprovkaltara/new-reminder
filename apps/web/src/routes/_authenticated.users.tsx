@@ -22,13 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+import { FormSheet } from '@/components/form-sheet'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
@@ -153,48 +147,40 @@ export function UsersPage() {
               <Upload className="mr-2 h-4 w-4" />
               Bulk Add (CSV)
             </Button>
-            <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-              <SheetTrigger asChild>
+            <FormSheet
+              open={sheetOpen}
+              onOpenChange={setSheetOpen}
+              trigger={
                 <Button type="button">
                   <Plus className="mr-2 h-4 w-4" />
                   Tambah User
                 </Button>
-              </SheetTrigger>
-              <SheetContent className="w-full sm:max-w-md">
-                <SheetHeader>
-                  <SheetTitle>Tambah user baru</SheetTitle>
-                </SheetHeader>
-                <form
-                  className="mt-4 space-y-4"
-                  onSubmit={(e) => void onCreate(e)}
-                >
-                  {error && sheetOpen ? (
-                    <p className="text-sm text-destructive">{error}</p>
-                  ) : null}
-                  <div className="space-y-2">
-                    <Label>Nomor (tanpa +)</Label>
-                    <Input
-                      type="tel"
-                      inputMode="numeric"
-                      value={newPhone}
-                      onChange={(ev) => setNewPhone(ev.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Nama</Label>
-                    <Input
-                      value={newName}
-                      onChange={(ev) => setNewName(ev.target.value)}
-                      required
-                    />
-                  </div>
-                  <Button type="submit" disabled={busy}>
-                    Simpan
-                  </Button>
-                </form>
-              </SheetContent>
-            </Sheet>
+              }
+              title="Tambah user baru"
+              error={error && sheetOpen ? error : null}
+              busy={busy}
+              submitLabel="Simpan"
+              onSubmit={(e) => void onCreate(e)}
+            >
+              <div className="space-y-2">
+                <Label>Nomor (tanpa +)</Label>
+                <Input
+                  type="tel"
+                  inputMode="numeric"
+                  value={newPhone}
+                  onChange={(ev) => setNewPhone(ev.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <Label>Nama</Label>
+                <Input
+                  value={newName}
+                  onChange={(ev) => setNewName(ev.target.value)}
+                  required
+                />
+              </div>
+            </FormSheet>
           </div>
         }
       />

@@ -35,7 +35,6 @@ import {
   useReminderDetail,
   useReminderParticipants,
   useRemoveReminderParticipant,
-  useTeams,
   useTestReminder,
   useToggleReminderActive,
   useUpdateReminderDetail,
@@ -57,12 +56,9 @@ type ReminderDetail = {
   days: string
   messageTemplate: string
   target: string
-  teamId?: string | null
   maxFollowups: number
   isActive: boolean
 }
-
-type TeamOption = { id: string; name: string }
 
 type ConfirmKind =
   | { kind: 'active'; isActive: boolean }
@@ -89,12 +85,7 @@ export function ReminderDetailPage() {
   const [title, setTitle] = useState('')
   const [time, setTime] = useState('')
   const [messageTemplate, setMessageTemplate] = useState('')
-  const [target, setTarget] = useState<'all_active' | 'team' | 'custom'>(
-    'all_active',
-  )
-  const [teamId, setTeamId] = useState<string>('')
-  const [teams, setTeams] = useState<TeamOption[]>([])
-  const [teamInfo, setTeamInfo] = useState<TeamOption | null>(null)
+  const [target, setTarget] = useState<'all_active' | 'custom'>('all_active')
   const [maxFollowups, setMaxFollowups] = useState(1)
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5])
   const [phonesToAdd, setPhonesToAdd] = useState('')
@@ -106,16 +97,14 @@ export function ReminderDetailPage() {
   const detailQuery = useReminderDetail<{
     reminder?: ReminderDetail
     participants?: string[]
-    team?: TeamOption | null
   }>(id)
-  const teamsQuery = useTeams()
   const updateReminder = useUpdateReminderDetail(id)
   const addParticipantMutation = useReminderParticipants(id)
   const removeParticipantMutation = useRemoveReminderParticipant(id)
   const testReminder = useTestReminder(id)
   const toggleActive = useToggleReminderActive(id)
   const deleteReminder = useDeleteReminderDetail(id)
-  const queryBusy = detailQuery.isFetching || teamsQuery.isFetching
+  const queryBusy = detailQuery.isFetching
 
   useEffect(() => {
     const res = detailQuery.data
@@ -127,30 +116,14 @@ export function ReminderDetailPage() {
       setTitle(r.title)
       setTime(r.time)
       setMessageTemplate(r.messageTemplate)
-      const t: 'all_active' | 'team' | 'custom' =
-        r.target === 'team'
-          ? 'team'
-          : r.target === 'custom'
-            ? 'custom'
-            : 'all_active'
-      setTarget(t)
-      setTeamId(r.teamId ?? '')
-      setTeamInfo(res.team ?? null)
+      setTarget(r.target === 'custom' ? 'custom' : 'all_active')
       setMaxFollowups(r.maxFollowups)
       setDayBits(parseDaysJson(r.days))
   }, [detailQuery.data])
 
-  useEffect(() => {
-    setTeams(teamsQuery.data ?? [])
-  }, [teamsQuery.data])
-
   async function onSave(e: FormEvent) {
     e.preventDefault()
     if (!reminder) return
-    if (target === 'team' && !teamId) {
-      setError('Pilih tim terlebih dahulu')
-      return
-    }
     setBusy(true)
     setError(null)
     try {
@@ -160,7 +133,6 @@ export function ReminderDetailPage() {
           days: dayBits,
           messageTemplate,
           target,
-          teamId: target === 'team' ? teamId : null,
           maxFollowups,
       })
       showToast({ title: 'Perubahan disimpan.' })
@@ -388,7 +360,7 @@ export function ReminderDetailPage() {
                     <Select
                       value={target}
                       onValueChange={(v) =>
-                        setTarget(v as 'all_active' | 'team' | 'custom')
+                        setTarget(v as 'all_active' | 'custom')
                       }
                     >
                       <SelectTrigger>
@@ -398,7 +370,6 @@ export function ReminderDetailPage() {
                         <SelectItem value="all_active">
                           Semua user aktif
                         </SelectItem>
-                        <SelectItem value="team">Tim kerja</SelectItem>
                         <SelectItem value="custom">Kustom (peserta)</SelectItem>
                       </SelectContent>
                     </Select>
@@ -416,34 +387,7 @@ export function ReminderDetailPage() {
                       }
                     />
                   </div>
-                </div>
-                {target === 'team' ? (
-                  <div className="space-y-2">
-                    <Label>Tim kerja</Label>
-                    <Select value={teamId} onValueChange={setTeamId}>
-                      <SelectTrigger>
-                        <SelectValue
-                          placeholder={
-                            teams.length === 0 ? 'Belum ada tim' : 'Pilih tim'
-                          }
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {teams.map((t) => (
-                          <SelectItem key={t.id} value={t.id}>
-                            {t.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {teamInfo ? (
-                      <p className="text-xs text-muted-foreground">
-                        Tim aktif: {teamInfo.name}
-                      </p>
-                    ) : null}
-                  </div>
-                ) : null}
-                <div className="space-y-2">
+                </div>                <div className="space-y-2">
                   <Label>Hari (Asia/Makassar)</Label>
                   <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
                 </div>

@@ -9,13 +9,14 @@ Prisma schema changes are recorded in `prisma/migrations/`. Verify the target `D
 | `20250430100000_baseline` | Maps existing operational tables, including users, definitions, completions and flow state. |
 | `20250430110000_reminder_deliveries` | Adds the outbound delivery audit table. |
 | `20260502120000_reminder_operations_dashboard` | Adds admin users, refresh tokens, API keys, audit log and custom-target participants. |
-| `20260515120000_work_teams` | Adds teams and their phone-based members. |
+| `20260515120000_work_teams` | Adds teams and their phone-based members (later removed). |
 | `20260515130000_pending_multi_row` | Supports multiple pending reminder contexts per phone. |
 | `20260620120000_notifications` | Adds ad-hoc notification status, idempotency and callbacks. |
 | `20260623100000_notif_idem_actor_scope` | Scopes idempotency keys to the creating API key. |
 | `20260623110000_whatsapp_auth_state` | Stores Baileys session state in PostgreSQL. |
 | `20260822120000_reminder_delivery_unique_scheduled` | Adds scheduled delivery uniqueness. |
 | `20261022090000_reminder_delivery_unique_scheduled_excl_failed` | Excludes failed deliveries from the scheduled unique index to permit retries. |
+| `20261124090000_remove_teams` | Drops teams, team members and `reminder_definitions.team_id`; reminders with target `team` become `custom` and inactive. |
 
 The baseline did not backfill old delivery logs into `reminder_deliveries`; preserve any existing history.
 

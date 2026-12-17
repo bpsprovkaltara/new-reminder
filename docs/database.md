@@ -205,7 +205,7 @@ erDiagram
 | Table | Model | Purpose |
 |---|---|---|
 | `users` | `User` | Registered employees: phone PK, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. |
-| `reminder_definitions` | `ReminderDefinition` | Schedule, days and all-active/custom/team target; `teamId` links the team. |
+| `reminder_definitions` | `ReminderDefinition` | Schedule, days and all-active/custom target. |
 | `reminder_participants` | `ReminderParticipant` | Custom participants; composite reminder/phone PK. |
 | `reminder_deliveries` | `ReminderDelivery` | INITIAL/FOLLOWUP delivery audit and QUEUED/SENT/FAILED/SKIPPED/EXPIRED status. |
 | `sent_message_log` | `SentMessageLog` | Send deduplication by deterministic idempotency key. |
@@ -222,8 +222,6 @@ erDiagram
 | `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. |
 | `api_keys` | `ApiKey` | Key hashes, prefixes, scopes and revocation. |
 | `admin_audit_logs` | `AdminAuditLog` | Actor/action/target/metadata audit. |
-| `teams` | `Team` | Teams with ID PK and name. |
-| `team_members` | `TeamMember` | Team members; team/phone PK, phone index. |
 | `notifications` | `Notification` | Ad-hoc notifications, status, queue ID, callback attempts/errors and actor-scoped idempotency. |
 | `whatsapp_auth_state` | `WhatsappAuthState` | Sensitive Baileys sessions; session ID/key PK and TEXT data. |
 

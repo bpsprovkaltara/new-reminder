@@ -10,7 +10,6 @@ import { assertWebSecrets } from './auth';
 import { registerHealthRoutes } from './routes/health';
 import { registerAuthRoutes } from './routes/auth';
 import { registerRemindersRoutes } from './routes/reminders';
-import { registerTeamsRoutes } from './routes/teams';
 import { registerUsersRoutes } from './routes/users';
 import { registerDeliveriesRoutes } from './routes/deliveries';
 import { registerNotificationsRoutes } from './routes/notifications';
@@ -125,7 +124,6 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
   await registerHealthRoutes(app);
   await registerAuthRoutes(app, bunPasswordHasher);
   await registerRemindersRoutes(app);
-  await registerTeamsRoutes(app);
   await registerUsersRoutes(app);
   await registerDeliveriesRoutes(app);
   await registerNotificationsRoutes(app);

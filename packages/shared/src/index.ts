@@ -3,7 +3,6 @@ export const APP_NAME = 'new-reminder';
 
 export type * from './types/common';
 export type * from './types/user';
-export type * from './types/team';
 export type * from './types/reminder';
 export type * from './types/delivery';
 export type * from './types/notification';

@@ -8,13 +8,9 @@ import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+import { FormSheet } from '@/components/form-sheet'
+import { DatePicker } from '@/components/ui/date-picker'
+import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useToast } from '@/hooks/use-toast'
 import { Plus } from 'lucide-react'
@@ -113,49 +109,48 @@ export function HolidaysPage() {
             : 'Kelola hari libur yang men-override reminder'
         }
         action={
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetTrigger asChild>
+          <FormSheet
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
                 Tambah libur
               </Button>
-            </SheetTrigger>
-            <SheetContent className="w-full sm:max-w-md">
-              <SheetHeader>
-                <SheetTitle>Tambah hari libur</SheetTitle>
-              </SheetHeader>
-              <form
-                className="mt-4 space-y-4"
-                onSubmit={(e) => void onCreate(e)}
-              >
-                {(error ?? queryError) && sheetOpen ? (
-                  <p className="text-sm text-destructive">
-                    {error ?? queryError}
-                  </p>
-                ) : null}
-                <div className="space-y-2">
-                  <Label>Tanggal (YYYY-MM-DD)</Label>
-                  <Input
-                    value={date}
-                    onChange={(ev) => setDate(ev.target.value)}
-                    required
-                    pattern="\d{4}-\d{2}-\d{2}"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label>Nama</Label>
-                  <Input
-                    value={name}
-                    onChange={(ev) => setName(ev.target.value)}
-                    required
-                  />
-                </div>
-                <Button type="submit" disabled={busy}>
-                  Simpan
-                </Button>
-              </form>
-            </SheetContent>
-          </Sheet>
+            }
+            title="Tambah hari libur"
+            error={
+              (error ?? queryError) && sheetOpen ? (error ?? queryError) : null
+            }
+            busy={busy}
+            submitLabel="Simpan"
+            onSubmit={(e) => void onCreate(e)}
+          >
+            <div className="space-y-2">
+              <Label>Tanggal</Label>
+              <DatePicker
+                date={isoDateToDate(date)}
+                onChange={(value) => setDate(value ? dateToIsoDate(value) : '')}
+                placeholder="Pilih tanggal"
+              />
+              <input
+                className="sr-only"
+                tabIndex={-1}
+                value={date}
+                required
+                pattern="\d{4}-\d{2}-\d{2}"
+                onChange={() => undefined}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Nama</Label>
+              <Input
+                value={name}
+                onChange={(ev) => setName(ev.target.value)}
+                required
+              />
+            </div>
+          </FormSheet>
         }
       />
 

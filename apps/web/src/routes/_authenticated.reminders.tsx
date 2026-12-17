@@ -16,13 +16,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from '@/components/ui/sheet'
+import { FormSheet } from '@/components/form-sheet'
+import { normalizeTime } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
 import { TablePagination } from '@/components/ui/table-pagination'
@@ -40,7 +35,6 @@ import {
   useCreateReminder,
   useDeleteReminder,
   useReminders,
-  useTeams,
 } from '../queries'
 
 const PAGE_SIZE = 10
@@ -63,7 +57,6 @@ export function RemindersPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const { toast } = useToast()
   const remindersQuery = useReminders()
-  const teamsQuery = useTeams()
   const createReminder = useCreateReminder()
   const deleteReminder = useDeleteReminder(deleteTarget?.id ?? '')
 
@@ -73,14 +66,12 @@ export function RemindersPage() {
   const [newTemplate, setNewTemplate] = useState(
     '🔔 *Reminder: {title}*\n─────────────────────\nHalo *{name}*, ini pengingat untukmu.\n\nBalas *1* jika sudah selesai ✅\n_Maks pengingat susulan: {maxpengingat}×_',
   )
-  const [newTarget, setNewTarget] = useState<'all_active' | 'team' | 'custom'>(
+  const [newTarget, setNewTarget] = useState<'all_active' | 'custom'>(
     'all_active',
   )
-  const [newTeamId, setNewTeamId] = useState<string>('')
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5])
 
   const rows = remindersQuery.data ?? []
-  const teams = teamsQuery.data ?? []
   const busy = remindersQuery.isFetching || createReminder.isPending
   const error =
     formError ?? remindersQuery.error?.message ?? createReminder.error?.message ?? null
@@ -88,20 +79,15 @@ export function RemindersPage() {
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     const createdId = newId.trim()
-    if (newTarget === 'team' && !newTeamId) {
-      setFormError('Pilih tim terlebih dahulu')
-      return
-    }
     setFormError(null)
     try {
       await createReminder.mutateAsync({
         id: createdId,
         title: newTitle.trim(),
-        time: newTime,
+        time: normalizeTime(newTime) || newTime,
         days: dayBits,
         messageTemplate: newTemplate,
         target: newTarget,
-        teamId: newTarget === 'team' ? newTeamId : null,
         maxFollowups: 1,
         isActive: true,
       })
@@ -207,24 +193,22 @@ export function RemindersPage() {
         title="Reminder"
         description="Kelola definisi reminder"
         action={
-          <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-            <SheetTrigger asChild>
+          <FormSheet
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
+            size="lg"
+            trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
                 Buat Reminder
               </Button>
-            </SheetTrigger>
-            <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
-              <SheetHeader>
-                <SheetTitle>Buat reminder baru</SheetTitle>
-              </SheetHeader>
-              <form
-                className="mt-4 space-y-4"
-                onSubmit={(e) => void onCreate(e)}
-              >
-                {error ? (
-                  <p className="text-sm text-destructive">{error}</p>
-                ) : null}
+            }
+            title="Buat reminder baru"
+            error={error}
+            busy={busy || dayBits.length === 0}
+            submitLabel="Simpan reminder"
+            onSubmit={(e) => void onCreate(e)}
+          >
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
                     <Label>ID (unik, tanpa spasi)</Label>
@@ -246,12 +230,13 @@ export function RemindersPage() {
                 </div>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <Label>Jam (HH:MM)</Label>
+                    <Label>Jam</Label>
                     <Input
+                      type="time"
+                      step={60}
                       value={newTime}
                       onChange={(ev) => setNewTime(ev.target.value)}
                       required
-                      pattern="\d{2}:\d{2}"
                     />
                   </div>
                   <div className="space-y-2">
@@ -259,7 +244,7 @@ export function RemindersPage() {
                     <Select
                       value={newTarget}
                       onValueChange={(v) =>
-                        setNewTarget(v as 'all_active' | 'team' | 'custom')
+                        setNewTarget(v as 'all_active' | 'custom')
                       }
                     >
                       <SelectTrigger>
@@ -269,35 +254,11 @@ export function RemindersPage() {
                         <SelectItem value="all_active">
                           Semua user aktif
                         </SelectItem>
-                        <SelectItem value="team">Tim kerja</SelectItem>
                         <SelectItem value="custom">Kustom (peserta)</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
-                {newTarget === 'team' ? (
-                  <div className="space-y-2">
-                    <Label>Tim kerja</Label>
-                    <Select value={newTeamId} onValueChange={setNewTeamId}>
-                      <SelectTrigger>
-                        <SelectValue
-                          placeholder={
-                            teams.length === 0
-                              ? 'Belum ada tim — buat di menu Tim Kerja'
-                              : 'Pilih tim'
-                          }
-                        />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {teams.map((t) => (
-                          <SelectItem key={t.id} value={t.id}>
-                            {t.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                ) : null}
                 <div className="space-y-2">
                   <Label>Hari (timezone Asia/Makassar)</Label>
                   <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
@@ -315,12 +276,7 @@ export function RemindersPage() {
                     <code>{'{maxpengingat}'}</code>
                   </p>
                 </div>
-                <Button type="submit" disabled={busy || dayBits.length === 0}>
-                  Simpan reminder
-                </Button>
-              </form>
-            </SheetContent>
-          </Sheet>
+          </FormSheet>
         }
       />
 

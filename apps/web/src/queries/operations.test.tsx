@@ -64,7 +64,6 @@ describe('mutation hooks', () => {
         days: [1, 2],
         messageTemplate: 'hi',
         target: 'all_active',
-        teamId: null,
       })
     })
 

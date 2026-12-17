@@ -20,7 +20,7 @@ The `all`, `scheduler`, `worker`, and `web` roles share PostgreSQL and Redis, wh
 
 ## Capabilities and Constraints
 
-- The dashboard manages reminders, users, teams, participants, schedules, deliveries, notifications, and administrative settings.
+- The dashboard manages reminders, users, participants, schedules, deliveries, notifications, and administrative settings.
 - Reminders account for working days, holidays, leave, follow-ups, suppression, idempotency, and SLAs.
 - Asynchronous notifications expose status, per-caller idempotency, and HMAC-signed callbacks.
 - WhatsApp acknowledgement 463 can reconcile `SENT` to `FAILED` and block outreach. An inbound message lifts the block.

@@ -399,21 +399,58 @@ describe('/api/v1/reminders routes (integration)', () => {
     assert.equal(row?.target, 'custom');
   });
 
-  test('POST /reminders/:id/test -> 200 dispatches and writes reminder_test audit', async () => {
+  test.each(['apiKey', 'admin'] as const)('POST /reminders/:id/test attributes reminder_test to %s', async (actor) => {
     const id = await createReminder(remId('test_ok'));
     const phone = await seedUser();
-    const res = await app.inject({
-      method: 'POST',
-      url: `/api/v1/reminders/${id}/test`,
-      headers: { 'x-api-key': KEY_WRITE },
-      payload: { phone },
-    });
+    const url = `/api/v1/reminders/${id}/test`;
+    const payload = { phone };
+    const res = actor === 'admin'
+      ? await adminWrite('POST', url, payload)
+      : await app.inject({ method: 'POST', url, headers: { 'x-api-key': KEY_WRITE }, payload });
     assert.equal(res.statusCode, 200, res.body);
     const deliveryId = res.json().deliveryId as string;
     assert.ok(deliveryId);
     deliveryIds.push(deliveryId);
     const audit = await getPrisma().adminAuditLog.findFirst({ where: { targetId: id, action: 'reminder_test' } });
     assert.equal((audit?.metadata as { phone: string }).phone, phone);
+    assert.equal(audit?.actorAdminId, actor === 'admin' ? ADMIN_ID : null);
+    assert.equal(audit?.actorApiKeyId, actor === 'apiKey' ? keyWriteId : null);
+  });
+
+  test('an admin can create, deactivate, and delete a custom reminder with audit attribution', async () => {
+    const id = remId('admin_custom');
+    const url = `/api/v1/reminders/${id}`;
+    const created = await adminWrite('POST', '/api/v1/reminders', { ...baseBody(id), target: 'custom' });
+    assert.equal(created.statusCode, 200, created.body);
+    const deactivated = await adminWrite('PATCH', `${url}/active`, { isActive: false });
+    assert.equal(deactivated.statusCode, 200, deactivated.body);
+    const deleted = await adminWrite('DELETE', url);
+    assert.equal(deleted.statusCode, 200, deleted.body);
+
+    const audit = await getPrisma().adminAuditLog.findMany({ where: { targetId: id } });
+    assert.deepEqual(audit.map(({ action }) => action).sort(), [
+      'reminder_active', 'reminder_delete', 'reminder_upsert',
+    ]);
+    assert.ok(audit.every(({ actorAdminId, actorApiKeyId }) => actorAdminId === ADMIN_ID && actorApiKeyId === null));
+  });
+
+  test('a write key can edit a custom reminder and manage its participants with audit attribution', async () => {
+    const id = await createReminder(remId('key_custom'), 'custom');
+    const phone = await seedUser();
+    const url = `/api/v1/reminders/${id}`;
+    const headers = { 'x-api-key': KEY_WRITE };
+    const patched = await app.inject({ method: 'PATCH', url, headers, payload: { days: [4, 6] } });
+    assert.equal(patched.statusCode, 200, patched.body);
+    const added = await app.inject({ method: 'POST', url: `${url}/participants`, headers, payload: { phones: [phone] } });
+    assert.equal(added.statusCode, 200, added.body);
+    const removed = await app.inject({ method: 'DELETE', url: `${url}/participants/${encodeURIComponent(phone)}`, headers });
+    assert.equal(removed.statusCode, 200, removed.body);
+
+    const audit = await getPrisma().adminAuditLog.findMany({ where: { targetId: id, action: { not: 'reminder_upsert' } } });
+    assert.deepEqual(audit.map(({ action }) => action).sort(), [
+      'participants_add', 'participants_remove', 'reminder_patch',
+    ]);
+    assert.ok(audit.every(({ actorAdminId, actorApiKeyId }) => actorApiKeyId === keyWriteId && actorAdminId === null));
   });
 
   test('POST /reminders accepts days as a JSON string, isActive false, and maxFollowups', async () => {
@@ -431,27 +468,7 @@ describe('/api/v1/reminders routes (integration)', () => {
     assert.equal(row?.maxFollowups, 5);
   });
 
-  test('POST /reminders target team without teamId -> 400 team_id_required', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/reminders',
-      headers: { 'x-api-key': KEY_WRITE },
-      payload: { ...baseBody(remId('team_req')), target: 'team' },
-    });
-    assert.equal(res.statusCode, 400);
-    assert.equal(res.json().error, 'team_id_required');
-  });
 
-  test('POST /reminders target team with unknown teamId -> 400 unknown_team', async () => {
-    const res = await app.inject({
-      method: 'POST',
-      url: '/api/v1/reminders',
-      headers: { 'x-api-key': KEY_WRITE },
-      payload: { ...baseBody(remId('team_unk')), target: 'team', teamId: 'no-such-team' },
-    });
-    assert.equal(res.statusCode, 400);
-    assert.equal(res.json().error, 'unknown_team');
-  });
 
   test('GET /reminders/:id returns participants for a custom target', async () => {
     const id = await createReminder(remId('get_custom'), 'custom');
@@ -464,10 +481,11 @@ describe('/api/v1/reminders routes (integration)', () => {
       headers: { 'x-api-key': KEY_READ },
     });
     assert.equal(res.statusCode, 200);
-    const body = res.json() as { reminder: { target: string }; participants: string[]; team: unknown };
+    const body = res.json() as { reminder: { target: string }; participants: string[] };
     assert.equal(body.reminder.target, 'custom');
     assert.deepEqual(body.participants, [phone]);
-    assert.equal(body.team, null);
+    assert.equal(Object.hasOwn(body, 'team'), false);
+    assert.equal(Object.hasOwn(body.reminder, 'teamId'), false);
   });
 
   test('GET /reminders/:id maps invalid days JSON to an empty array', async () => {
@@ -490,12 +508,6 @@ describe('/api/v1/reminders routes (integration)', () => {
     assert.deepEqual(row?.days, [5, 6]);
   });
 
-  test('PATCH /reminders/:id target team without teamId -> 400 team_id_required', async () => {
-    const id = await createReminder(remId('patch_team'));
-    const res = await adminWrite('PATCH', `/api/v1/reminders/${id}`, { target: 'team' });
-    assert.equal(res.statusCode, 400);
-    assert.equal(res.json().error, 'team_id_required');
-  });
 
   test('DELETE /reminders/:id -> 404 when missing', async () => {
     const res = await adminWrite('DELETE', '/api/v1/reminders/no-such-reminder');
@@ -509,79 +521,7 @@ describe('/api/v1/reminders routes (integration)', () => {
     assert.equal(res.statusCode, 404);
   });
 
-  test('POST /reminders target team with known teamId succeeds', async () => {
-    const teamId = `wrt${String(RUN).slice(-8)}tok`;
-    await getPrisma().team.create({ data: { id: teamId, name: 'Tim Reminder' } });
-    const id = remId('team_ok');
-    try {
-      const res = await app.inject({
-        method: 'POST',
-        url: '/api/v1/reminders',
-        headers: { 'x-api-key': KEY_WRITE },
-        payload: { ...baseBody(id), target: 'team', teamId },
-      });
-      assert.equal(res.statusCode, 200, res.body);
-      const row = await getPrisma().reminderDefinition.findUnique({ where: { id } });
-      assert.equal(row?.target, 'team');
-      assert.equal(row?.teamId, teamId);
-    } finally {
-      await getPrisma().reminderDefinition.deleteMany({ where: { id } });
-      reminderIds.splice(reminderIds.indexOf(id), 1);
-      await getPrisma().team.deleteMany({ where: { id: teamId } });
-    }
-  });
 
-  test('GET /reminders/:id returns team object for a team target', async () => {
-    const teamId = `wrt${String(RUN).slice(-8)}tget`;
-    await getPrisma().team.create({ data: { id: teamId, name: 'Tim Get' } });
-    const id = remId('team_get');
-    try {
-      const created = await app.inject({
-        method: 'POST',
-        url: '/api/v1/reminders',
-        headers: { 'x-api-key': KEY_WRITE },
-        payload: { ...baseBody(id), target: 'team', teamId },
-      });
-      assert.equal(created.statusCode, 200, created.body);
-      const res = await app.inject({
-        method: 'GET',
-        url: `/api/v1/reminders/${id}`,
-        headers: { 'x-api-key': KEY_READ },
-      });
-      assert.equal(res.statusCode, 200);
-      const body = res.json() as { reminder: { target: string; teamId: string }; participants: string[]; team: { id: string; name: string } | null };
-      assert.equal(body.reminder.target, 'team');
-      assert.equal(body.reminder.teamId, teamId);
-      assert.deepEqual(body.participants, []);
-      assert.ok(body.team && typeof body.team === 'object');
-    } finally {
-      await getPrisma().reminderDefinition.deleteMany({ where: { id } });
-      reminderIds.splice(reminderIds.indexOf(id), 1);
-      await getPrisma().team.deleteMany({ where: { id: teamId } });
-    }
-  });
 
-  test('PATCH /reminders/:id target team with unknown teamId -> 400 unknown_team', async () => {
-    const id = await createReminder(remId('patch_unk'));
-    const res = await adminWrite('PATCH', `/api/v1/reminders/${id}`, { target: 'team', teamId: 'no-such-team' });
-    assert.equal(res.statusCode, 400);
-    assert.equal(res.json().error, 'unknown_team');
-  });
 
-  test('PATCH /reminders/:id target team with known teamId succeeds', async () => {
-    const teamId = `wrt${String(RUN).slice(-8)}tpat`;
-    await getPrisma().team.create({ data: { id: teamId, name: 'Tim Patch' } });
-    const id = await createReminder(remId('patch_team_ok'));
-    try {
-      const res = await adminWrite('PATCH', `/api/v1/reminders/${id}`, { target: 'team', teamId });
-      assert.equal(res.statusCode, 200, res.body);
-      const row = await getPrisma().reminderDefinition.findUnique({ where: { id } });
-      assert.equal(row?.target, 'team');
-      assert.equal(row?.teamId, teamId);
-    } finally {
-      await getPrisma().reminderDefinition.deleteMany({ where: { id } });
-      reminderIds.splice(reminderIds.indexOf(id), 1);
-      await getPrisma().team.deleteMany({ where: { id: teamId } });
-    }
-  });
 });

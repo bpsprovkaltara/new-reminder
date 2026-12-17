@@ -6,8 +6,6 @@ import {
   mapDeliveryOut,
   mapNotificationOut,
   mapReminderOut,
-  mapTeamMemberOut,
-  mapTeamOut,
   mapUserOut,
   normalizeTarget,
 } from '../../src/web/mappers';
@@ -44,14 +42,12 @@ test('mapReminderOut returns numeric days and camelCase reminder fields', () => 
     days: '[1,2,3]',
     messageTemplate: 'Halo {name}',
     target: 'all_active',
-    teamId: null,
     maxFollowups: 1,
     isActive: true,
   });
 
   assert.equal(result.messageTemplate, 'Halo {name}');
   assert.deepEqual(result.days, [1, 2, 3]);
-  assert.equal(result.teamId, null);
 });
 
 test('mapDeliveryOut serializes date fields without exposing Prisma Date objects', () => {
@@ -120,9 +116,9 @@ test('mapAuditLogOut coerces non-object metadata to {}', () => {
     id: 'audit-2',
     actorAdminId: null,
     actorApiKeyId: 'key-1',
-    action: 'team_upsert',
-    targetType: 'team',
-    targetId: 't1',
+    action: 'api_key_create',
+    targetType: 'api_key',
+    targetId: 'key-1',
     metadata: null,
     createdAt: new Date('2026-08-14T00:00:00.000Z'),
   });
@@ -165,12 +161,10 @@ test('mapReminderOut falls back to all_active and empty days for invalid JSON', 
     days: 'not-json',
     messageTemplate: 'hi',
     target: 'nope',
-    teamId: undefined,
     maxFollowups: 1,
     isActive: true,
   });
   assert.equal(result.target, 'all_active');
-  assert.equal(result.teamId, null);
   assert.deepEqual(result.days, []);
 });
 
@@ -182,7 +176,6 @@ test('mapReminderOut maps non-array JSON days to empty', () => {
     days: '{"a":1}',
     messageTemplate: 'hi',
     target: 'custom',
-    teamId: 't1',
     maxFollowups: 2,
     isActive: false,
   });
@@ -190,23 +183,14 @@ test('mapReminderOut maps non-array JSON days to empty', () => {
   assert.equal(result.target, 'custom');
 });
 
-test('normalizeTarget accepts the three targets and rejects others', () => {
+test('normalizeTarget accepts supported targets and rejects legacy and unknown values', () => {
   assert.equal(normalizeTarget('all_active'), 'all_active');
-  assert.equal(normalizeTarget('team'), 'team');
+  assert.equal(normalizeTarget('team'), null);
   assert.equal(normalizeTarget('custom'), 'custom');
   assert.equal(normalizeTarget('other'), null);
   assert.equal(normalizeTarget(undefined), null);
 });
 
-test('mapTeamOut and mapTeamMemberOut preserve fields and default name', () => {
-  assert.deepEqual(mapTeamOut({ id: 't1', name: 'Tim', memberCount: 2 }), {
-    id: 't1',
-    name: 'Tim',
-    memberCount: 2,
-  });
-  assert.equal(mapTeamMemberOut({ teamId: 't1', phone: '6281', name: 'A' }).name, 'A');
-  assert.equal(mapTeamMemberOut({ teamId: 't1', phone: '6281' }).name, '');
-});
 
 test('mapDeliveryOut serializes null sentAt', () => {
   const result = mapDeliveryOut({

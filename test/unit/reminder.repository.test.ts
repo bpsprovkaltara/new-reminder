@@ -72,7 +72,7 @@ test('deleteDefinition returns false when reminder definition does not exist', a
   assert.equal(transactionCalled, false);
 });
 
-test('mapReminderDefinition stringifies array days and defaults teamId', () => {
+test('mapReminderDefinition stringifies array days', () => {
   const mapped = mapReminderDefinition({
     id: 'r1',
     title: 'T',
@@ -84,7 +84,6 @@ test('mapReminderDefinition stringifies array days and defaults teamId', () => {
     isActive: true,
   });
   assert.equal(mapped.days, '[1,2]');
-  assert.equal(mapped.teamId, null);
 });
 
 test('mapReminderDefinition keeps string days', () => {
@@ -95,12 +94,10 @@ test('mapReminderDefinition keeps string days', () => {
     days: '[0,6]',
     messageTemplate: 'hi',
     target: 'custom',
-    teamId: 't1',
     maxFollowups: 2,
     isActive: false,
   });
   assert.equal(mapped.days, '[0,6]');
-  assert.equal(mapped.teamId, 't1');
 });
 
 test('listDefinitions omits inactive unless asked', async () => {
@@ -125,7 +122,7 @@ test('findDefinitionById returns null when missing', async () => {
   assert.equal(await findDefinitionById(prisma, 'x'), null);
 });
 
-test('upsertDefinition falls back to default days when JSON is invalid and clears teamId unless target is team', async () => {
+test('upsertDefinition falls back to default days when JSON is invalid', async () => {
   const writes: unknown[] = [];
   const prisma = {
     reminderDefinition: {
@@ -141,13 +138,11 @@ test('upsertDefinition falls back to default days when JSON is invalid and clear
     days: 'not-json',
     messageTemplate: 'hi',
     target: 'all_active',
-    teamId: 't1',
     maxFollowups: 1,
     isActive: true,
   });
-  const first = writes[0] as { create: { days: unknown; teamId: unknown } };
+  const first = writes[0] as { create: { days: unknown } };
   assert.deepEqual(first.create.days, [1, 2, 3, 4, 5]);
-  assert.equal(first.create.teamId, null);
 
   await upsertDefinition(prisma, {
     id: 'r2',
@@ -155,14 +150,12 @@ test('upsertDefinition falls back to default days when JSON is invalid and clear
     time: '08:00',
     days: '[6]',
     messageTemplate: 'hi',
-    target: 'team',
-    teamId: 't2',
+    target: 'custom',
     maxFollowups: 1,
     isActive: true,
   });
-  const second = writes[1] as { create: { days: unknown; teamId: unknown } };
+  const second = writes[1] as { create: { days: unknown } };
   assert.deepEqual(second.create.days, [6]);
-  assert.equal(second.create.teamId, 't2');
 });
 
 test('setDefinitionActive reports whether a row was updated', async () => {

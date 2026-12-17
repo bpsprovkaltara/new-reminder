@@ -7,14 +7,12 @@ export type NavigationSource = {
 
 export function activeNavigationId(view: string): string {
   if (view === 'reminder') return 'reminders'
-  if (view === 'team') return 'teams'
   return view
 }
 
 export function activeNavigationIdFromPath(pathname: string): string {
   const seg = pathname.replace(/^\/+/, '').split('/')[0] || 'overview'
   if (seg === 'reminder') return 'reminders'
-  if (seg === 'team') return 'teams'
   return seg
 }
 

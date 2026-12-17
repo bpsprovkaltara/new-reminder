@@ -10,20 +10,19 @@ import {
 describe('dashboard adapters', () => {
   it('maps detail routes to their active parent', () => {
     expect(activeNavigationId('reminder')).toBe('reminders')
-    expect(activeNavigationId('team')).toBe('teams')
     expect(activeNavigationId('users')).toBe('users')
   })
 
   it('forms monitoring and operational groups', () => {
     const groups = toNavigationGroups(
       [{ key: 'overview', href: '/', label: 'Ringkasan' }],
-      [{ key: 'teams', href: '/teams', label: 'Tim Kerja' }],
+      [{ key: 'users', href: '/users', label: 'Pengguna' }],
     )
     expect(groups.map(({ label }) => label)).toEqual([
       'Pemantauan',
       'Operasional',
     ])
-    expect(groups[1]?.items[0]).toMatchObject({ id: 'teams', href: '/teams' })
+    expect(groups[1]?.items[0]).toMatchObject({ id: 'users', href: '/users' })
   })
 
   it('converts offset pagination to a 1-based DS contract', () => {

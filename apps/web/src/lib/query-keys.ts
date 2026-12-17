@@ -8,10 +8,6 @@ export const queryKeys = {
     all: ['reminders'] as const,
     detail: (id: string) => ['reminders', id] as const,
   },
-  teams: {
-    all: ['teams'] as const,
-    detail: (id: string) => ['teams', id] as const,
-  },
   users: {
     all: ['users'] as const,
     search: (search: string) => ['users', search] as const,

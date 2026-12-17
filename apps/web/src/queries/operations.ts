@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import type { Delivery, Leave, Team, User } from '@new-reminder/shared'
+import type { Delivery, Leave, User } from '@new-reminder/shared'
 import { api } from '../api'
 import { queryKeys } from '../lib/query-keys'
 
@@ -103,73 +103,6 @@ export function useBulkUsers() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
-    },
-  })
-}
-
-export function useTeams() {
-  return useQuery({
-    queryKey: queryKeys.teams.all,
-    queryFn: async () =>
-      (await api<{ teams?: Team[] }>('/api/v1/teams')).teams ?? [],
-  })
-}
-
-export function useTeamDetail<T = unknown>(id: string) {
-  return useQuery({
-    queryKey: queryKeys.teams.detail(id),
-    queryFn: () => api<T>(`/api/v1/teams/${encodeURIComponent(id)}`),
-  })
-}
-
-export function useCreateTeam() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: { id: string; name: string }) =>
-      api('/api/v1/teams', { method: 'POST', body: JSON.stringify(input) }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
-    },
-  })
-}
-
-export function useDeleteTeam(id: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api(`/api/v1/teams/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
-    },
-  })
-}
-
-export function useUpdateTeam(id: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: { name: string }) =>
-      api(`/api/v1/teams/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify(input),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.detail(id) })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
-    },
-  })
-}
-
-export function useSaveTeamMembers(id: string) {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (phones: string[]) =>
-      api(`/api/v1/teams/${encodeURIComponent(id)}/members`, {
-        method: 'PUT',
-        body: JSON.stringify({ phones }),
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.detail(id) })
-      void queryClient.invalidateQueries({ queryKey: queryKeys.teams.all })
     },
   })
 }
