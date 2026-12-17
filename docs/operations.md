@@ -23,7 +23,7 @@ Set `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, and `LOG_LEVEL=info` for
 
 | Role | Role-specific variables |
 | --- | --- |
-| `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED=true`, `REMINDER_SLA_MINUTES` |
+| `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED` (default `false`), `REMINDER_SLA_MINUTES` |
 | `worker` | `PRIMARY_ADMIN`, `BAILEYS_SESSION_ID` (multiple instances), `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run), `THROTTLE_PROFILE`/`THROTTLE_MIN_MS`/`THROTTLE_JITTER_MS`, `OUTBOUND_CONCURRENCY`, `ALERT_WEBHOOK_URL` (optional) |
 | `web` | `WEB_JWT_ACCESS_SECRET` (≥32 characters), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (proxy IP or CIDR, default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (5–10 recommended in production), `SENTRY_DSN_WEB` (optional) |
 
@@ -233,6 +233,11 @@ Perform these checks monthly and before large deployments or schema changes.
   ORDER BY date
   LIMIT 10;
   ```
+- Holiday playbook. Automatic sync is off by default because the old API host (`libur.deno.dev`) no longer resolves; an empty `holidays` table means reminders go out on national holidays.
+  - Load the yearly SKB 3 Menteri data with `bun run holidays:seed` (sources and years in `apps/api/src/domain/data/holiday-seed.ts`; currently 2026 and 2027). It is idempotent and only inserts missing dates, so admin edits on the "Hari Libur" page are never overwritten. Run it once per deployment database and again after the data file gains a new year.
+  - Each year after the SKB is published (usually September), add the new block to the data file in a PR, deploy, and re-run the seed.
+  - Cuti bersama rows are stored with `is_national = false` and a "Cuti Bersama" name prefix, so a sync never deletes them.
+  - To use HTTP sync again, set `HOLIDAY_SYNC_ENABLED=true` and a working `HOLIDAY_API_URL`. Readiness and health do not depend on sync state, so a disabled sync is not a failure; `HOLIDAY_SYNC_MAX_AGE_HOURS` and `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` apply only when sync is enabled.
 - Use `bun outdated` to plan dependency updates. See [development](development.md).
 - Pull the latest base image for security patches and rebuild.
 - Check host disk space with `df -h`.
