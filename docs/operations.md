@@ -547,6 +547,19 @@ Only an explicit operator decision and coordination across all clones can author
 If the QR code expires, run `docker compose restart reminder-worker` once and scan again.
 If the logs show acknowledgement 463, wait without restarting.
 
+<a id="pairing-passkey-browser-import"></a>
+### Pairing when WhatsApp demands a passkey
+
+Some accounts, including ones that ever created a passkey or reserved a username, answer every QR or pairing-code link with "Continue on WhatsApp Web… you may need to scan another QR code to use your passkey". Baileys cannot complete that step ([WhiskeySockets/Baileys#2672](https://github.com/WhiskeySockets/Baileys/issues/2672)): the logs show `failed to ack notification` after the scan and the link never finishes. Use a separate bot number without a passkey when you can. Otherwise, log in through real WhatsApp Web and import that linked device:
+
+1. Pick a computer whose Chrome can complete the passkey. The passkey usually lives on the phone, so the computer needs Bluetooth (a Mac works; a desktop PC without Bluetooth only offers a USB security key). It needs Node.js 22 or newer and no repository checkout.
+2. Copy `scripts/wa-browser-capture.cjs` to it and run `umask 077; node wa-browser-capture.cjs ~/wa-capture.json`. Chrome opens with a throwaway profile on WhatsApp Web. Scan the QR and finish the passkey. Do not log out. The script reads the linked-device keys inside the page, closes Chrome, and deletes the profile.
+3. Copy the file to the host that can reach the database, then delete the local copy.
+4. Stop every process that owns the session (roles `all` or `worker`), then run `bun run wa:import-browser -- /path/to/wa-capture.json`. It replaces all `whatsapp_auth_state` rows of `BAILEYS_SESSION_ID`.
+5. Delete the capture file (`shred -u`), start the worker, and look for `opened connection to WA`. Restart once more to confirm the session survives reconnects.
+
+The capture file is a live session: never commit, paste, or upload it. The import keeps the browser's linked device, so it appears as Chrome under Linked Devices; removing that device logs the bot out. Some accounts are asked for the passkey again on every connection (status 428); the import cannot help them. The extraction is ported from the unmerged Baileys PR #2676 and breaks if WhatsApp Web changes its storage. Contact and chat-state sync keys are not imported, so logs show `regular blocked on missing key`; sending is unaffected.
+
 <a id="di-mana-sesi-disimpan"></a>
 ### Session storage
 

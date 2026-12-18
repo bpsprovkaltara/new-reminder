@@ -4,6 +4,8 @@
 
 ### Changed (perilaku)
 
+- **Pairing lewat impor sesi WhatsApp Web untuk akun yang dipaksa passkey.** `scripts/wa-browser-capture.cjs` (Node ≥ 22, tanpa dependensi) membuka Chrome dengan profil sementara, menunggu operator login manual (QR + passkey), lalu membaca kunci linked device dari halaman WhatsApp Web. `bun run wa:import-browser -- <capture.json>` menulisnya ke `whatsapp_auth_state` untuk `BAILEYS_SESSION_ID`, menggantikan semua baris sesi tersebut. Logika ekstraksi diporting dari PR Baileys #2676 yang belum di-merge. Lihat `docs/operations.md`.
+
 - **QR WhatsApp kedaluwarsa tidak lagi ditampilkan.** QR dihapus saat socket penerbitnya tertutup, sehingga dashboard menampilkan "Menunggu QR" alih-alih QR yang sudah tidak berlaku. Saat bot belum dipasangkan dan satu putaran QR habis (`timedOut`), reconnect berikutnya memakai jeda dasar 15 detik, tidak lagi backoff yang terus memanjang hingga 5 menit atau cooldown 15 menit.
 
 - **Fitur Teams dihapus.** Endpoint `/api/v1/teams` dihentikan dan respons reminder tidak lagi memuat data tim. Migrasi mengubah reminder dengan target `team` menjadi `custom` nonaktif. Tinjau peserta sebelum mengaktifkan kembali reminder tersebut.
