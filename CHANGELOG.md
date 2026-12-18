@@ -4,6 +4,8 @@
 
 ### Changed (perilaku)
 
+- **QR WhatsApp kedaluwarsa tidak lagi ditampilkan.** QR dihapus saat socket penerbitnya tertutup, sehingga dashboard menampilkan "Menunggu QR" alih-alih QR yang sudah tidak berlaku. Saat bot belum dipasangkan dan satu putaran QR habis (`timedOut`), reconnect berikutnya memakai jeda dasar 15 detik, tidak lagi backoff yang terus memanjang hingga 5 menit atau cooldown 15 menit.
+
 - **Fitur Teams dihapus.** Endpoint `/api/v1/teams` dihentikan dan respons reminder tidak lagi memuat data tim. Migrasi mengubah reminder dengan target `team` menjadi `custom` nonaktif. Tinjau peserta sebelum mengaktifkan kembali reminder tersebut.
 
 - **Error kirim WhatsApp dengan status code yang jelas tidak-bisa-di-retry berhenti lebih cepat.** `sendMessage` kini mengklasifikasi error sinkron (401 → `auth`, 463 → `restriction`, 475 terbukti capping → `capping`) dan berhenti tanpa menghabiskan sisa percobaan retry; error tanpa status code (timeout, socket putus) tetap retry seperti sebelumnya — ini tidak mengubah rekonsiliasi ack 463 asinkron di `session.ts`. Metrik `messages_failed_total{stage="send_<class>"}` baru untuk kasus ini.
