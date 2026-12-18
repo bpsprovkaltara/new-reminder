@@ -38,6 +38,9 @@ model User {
   usesDefaultSore   Boolean  @default(true) @map("uses_default_sore")
   hariKerja         Json     @default("[1,2,3,4,5]") @map("hari_kerja")
   maxFollowups      Int      @default(1) @map("max_followups")
+  /// Menara pegawai id; null for users added locally (dashboard, CSV, WhatsApp).
+  menaraPegawaiId   String?  @unique @map("menara_pegawai_id")
+  menaraPegawai     MenaraPegawai? @relation(fields: [menaraPegawaiId], references: [id], onDelete: SetNull, onUpdate: NoAction)
   createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt         DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -51,6 +54,26 @@ model User {
   reminderCompletions  ReminderCompletion[]
 
   @@map("users")
+}
+
+/// Roster of every Menara pegawai, phone or not; `users` rows link here once Menara has a valid nomorHp.
+model MenaraPegawai {
+  id              String    @id @map("id")
+  nip             String    @map("nip")
+  namaLengkap     String    @map("nama_lengkap")
+  jabatan         String?   @map("jabatan")
+  unitKerja       String?   @map("unit_kerja")
+  status          String    @map("status")
+  deleted         Boolean   @default(false) @map("deleted")
+  /// Raw value from Menara; normalized only when linking a user.
+  nomorHp         String?   @map("nomor_hp")
+  menaraUpdatedAt DateTime? @map("menara_updated_at") @db.Timestamptz(6)
+  syncedAt        DateTime  @default(now()) @updatedAt @map("synced_at") @db.Timestamptz(6)
+
+  user User?
+
+  @@index([nip])
+  @@map("menara_pegawai")
 }
 
 model ReminderDelivery {

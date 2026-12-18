@@ -1,0 +1,91 @@
+import { afterAll, beforeAll, describe, test, vi } from 'vitest';
+import assert from 'node:assert/strict';
+
+vi.hoisted(() => {
+  process.env.MENARA_BASE_URL = 'http://menara.test';
+  process.env.MENARA_API_KEY = 'test-key';
+});
+
+import { disconnectPrisma, getPrisma } from '../../src/infra/prisma';
+import { runMenaraIncremental, runMenaraSnapshot } from '../../src/services/menara-sync.service';
+
+const stamp = String(Date.now()).slice(-8);
+const id = (n: number) => `menara-it-${stamp}-${n}`;
+const phone = (n: number) => `62899${stamp}${n}`;
+const pegawai = (n: number, over: Record<string, unknown> = {}) => ({
+  id: id(n), nip: `19900101201503${String(n).padStart(4, '0')}`, namaLengkap: `Pegawai ${n}`, jabatan: 'Statistisi',
+  unitKerja: { id: 'u1', code: '6500', kodeBps: '6500', name: 'BPS Provinsi' }, nomorHp: null,
+  status: 'AKTIF', deleted: false, updatedAt: new Date().toISOString(), ...over,
+});
+
+let snapshot: unknown[] = [];
+let changes: Array<{ cursor: string; action: string; pegawai: unknown }> = [];
+const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
+const originalFetch = globalThis.fetch;
+
+describe('Menara sync against PostgreSQL', () => {
+  beforeAll(async () => {
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const url = new URL(String(input));
+      if (url.pathname.endsWith('/snapshot')) {
+        return json({ success: true, data: snapshot, snapshotCursor: '100', nextAfterId: null, hasMore: false });
+      }
+      const since = BigInt(url.searchParams.get('since') ?? '0');
+      const page = changes.filter((c) => BigInt(c.cursor) > since);
+      return json({ success: true, data: page, nextCursor: page.at(-1)?.cursor ?? String(since), hasMore: false });
+    }) as typeof fetch;
+    const prisma = getPrisma();
+    await prisma.$connect();
+    await prisma.setting.deleteMany({ where: { key: 'menara_sync_cursor' } });
+  });
+
+  afterAll(async () => {
+    globalThis.fetch = originalFetch;
+    const prisma = getPrisma();
+    await prisma.user.deleteMany({ where: { phone: { startsWith: `62899${stamp}` } } });
+    await prisma.menaraPegawai.deleteMany({ where: { id: { startsWith: `menara-it-${stamp}` } } });
+    await prisma.setting.deleteMany({ where: { key: 'menara_sync_cursor' } });
+    await disconnectPrisma();
+  });
+
+  test('incremental refuses to run before a snapshot', async () => {
+    await assert.rejects(() => runMenaraIncremental(), /snapshot/);
+  });
+
+  test('snapshot fills the roster for every pegawai and links only those with a phone', async () => {
+    const prisma = getPrisma();
+    await prisma.user.create({ data: { phone: phone(2), name: 'Lokal', role: 'admin', isActive: false } });
+    snapshot = [pegawai(1), pegawai(2, { nomorHp: `0899${stamp}2` }), pegawai(3, { status: 'PENSIUN' })];
+
+    const dry = await runMenaraSnapshot({ dryRun: true });
+    assert.equal(dry.roster, 3);
+    assert.equal(await prisma.menaraPegawai.count({ where: { id: { startsWith: `menara-it-${stamp}` } } }), 0);
+
+    const summary = await runMenaraSnapshot({ dryRun: false });
+    assert.deepEqual(
+      { roster: summary.roster, missingPhone: summary.counts.missingPhone, adopted: summary.counts.adopted, ignored: summary.counts.ignored },
+      { roster: 3, missingPhone: 1, adopted: 1, ignored: 1 },
+    );
+    assert.equal(summary.toCursor, '100');
+    const roster = await prisma.menaraPegawai.findUniqueOrThrow({ where: { id: id(1) } });
+    assert.deepEqual([roster.nomorHp, roster.unitKerja], [null, 'BPS Provinsi']);
+    const adopted = await prisma.user.findUniqueOrThrow({ where: { phone: phone(2) } });
+    assert.deepEqual([adopted.menaraPegawaiId, adopted.name, adopted.role, adopted.isActive], [id(2), 'Pegawai 2', 'admin', false]);
+  });
+
+  test('incremental links a user once Menara gets a phone, and snapshot deactivates missing pegawai', async () => {
+    const prisma = getPrisma();
+    changes = [{ cursor: '101', action: 'UPSERT', pegawai: pegawai(1, { nomorHp: `0899${stamp}1` }) }];
+    const summary = await runMenaraIncremental();
+    assert.equal(summary.counts.created, 1);
+    assert.equal(summary.toCursor, '101');
+    const created = await prisma.user.findUniqueOrThrow({ where: { phone: phone(1) } });
+    assert.deepEqual([created.menaraPegawaiId, created.isActive], [id(1), true]);
+    assert.equal((await prisma.setting.findUniqueOrThrow({ where: { key: 'menara_sync_cursor' } })).value, '101');
+
+    snapshot = [pegawai(2, { nomorHp: `0899${stamp}2` }), pegawai(3, { status: 'PENSIUN' })];
+    await runMenaraSnapshot({ dryRun: false });
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { phone: phone(1) } })).isActive, false);
+    assert.equal((await prisma.menaraPegawai.findUniqueOrThrow({ where: { id: id(1) } })).deleted, true);
+  });
+});

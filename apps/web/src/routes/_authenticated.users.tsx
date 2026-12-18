@@ -10,6 +10,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
@@ -23,6 +25,8 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FormSheet } from '@/components/form-sheet'
+import { Checkbox } from '@/components/ui/checkbox'
+import { FormField } from '@/components/ui/form-field'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
@@ -99,8 +103,13 @@ export function UsersPage() {
   const createUser = useCreateUser()
   const deleteUser = useDeleteUser(deleteTarget?.phone ?? '')
   const users = usersQuery.data ?? []
-  const busy = usersQuery.isFetching || createUser.isPending
+  const listBusy = usersQuery.isFetching
   const loadError = error ?? usersQuery.error?.message ?? null
+
+  function handleSheetOpenChange(open: boolean) {
+    setSheetOpen(open)
+    if (!open) setError(null)
+  }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
@@ -149,7 +158,7 @@ export function UsersPage() {
             </Button>
             <FormSheet
               open={sheetOpen}
-              onOpenChange={setSheetOpen}
+              onOpenChange={handleSheetOpenChange}
               trigger={
                 <Button type="button">
                   <Plus className="mr-2 h-4 w-4" />
@@ -157,29 +166,32 @@ export function UsersPage() {
                 </Button>
               }
               title="Tambah user baru"
+              description="Nomor WhatsApp tanpa tanda +. Role default: user."
               error={error && sheetOpen ? error : null}
-              busy={busy}
+              busy={createUser.isPending}
               submitLabel="Simpan"
               onSubmit={(e) => void onCreate(e)}
             >
-              <div className="space-y-2">
-                <Label>Nomor (tanpa +)</Label>
+              <FormField id="user-new-phone" label="Nomor (tanpa +)">
                 <Input
+                  id="user-new-phone"
                   type="tel"
                   inputMode="numeric"
                   value={newPhone}
                   onChange={(ev) => setNewPhone(ev.target.value)}
                   required
+                  autoComplete="tel"
                 />
-              </div>
-              <div className="space-y-2">
-                <Label>Nama</Label>
+              </FormField>
+              <FormField id="user-new-name" label="Nama">
                 <Input
+                  id="user-new-name"
                   value={newName}
                   onChange={(ev) => setNewName(ev.target.value)}
                   required
+                  autoComplete="name"
                 />
-              </div>
+              </FormField>
             </FormSheet>
           </div>
         }
@@ -191,37 +203,35 @@ export function UsersPage() {
           setQ('')
           setSkip(0)
         }}
+        submitLabel="Cari"
+        submitDisabled={listBusy}
         aria-label="Filter pengguna"
       >
-        <div className="space-y-2">
-          <Label htmlFor="users-search">Cari nama / nomor</Label>
+        <FormField id="users-search" label="Cari nama / nomor">
           <Input
             id="users-search"
             value={q}
             onChange={(ev) => setQ(ev.target.value)}
             placeholder="Opsional"
           />
-        </div>
-        <div className="flex items-end pb-0.5">
-          <Button type="submit" disabled={busy}>
-            Cari
-          </Button>
-        </div>
+        </FormField>
       </FilterBar>
-      {loadError && !sheetOpen ? (
-        <p className="text-sm text-destructive">{loadError}</p>
+      {loadError && !sheetOpen && !edit ? (
+        <p className="text-sm text-destructive" role="alert">
+          {loadError}
+        </p>
       ) : null}
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           <DataStatePanel
-            state={busy && users.length === 0 ? 'loading' : 'ready'}
+            state={listBusy && users.length === 0 ? 'loading' : 'ready'}
             title=""
           >
             <DataTable<UserRow>
               columns={USER_COLUMNS}
               rows={users}
-              loading={busy}
+              loading={listBusy}
               getRowKey={(u) => u.phone}
               rowActions={(u) => (
                 <>
@@ -232,7 +242,7 @@ export function UsersPage() {
               footer={
                 <IncrementalTablePager
                   mode="incremental"
-                  busy={busy}
+                  busy={listBusy}
                   skip={skip}
                   take={take}
                   currentCount={users.length}
@@ -311,111 +321,109 @@ function UserEditModal({
     parseDaysJson(user.hariKerja),
   )
   const updateUser = useUpdateUser(user.phone)
-  const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const busy = updateUser.isPending
 
-  async function save() {
-    setBusy(true)
+  async function save(e: FormEvent) {
+    e.preventDefault()
     setErr(null)
     try {
       await updateUser.mutateAsync({
-          name,
-          role,
-          isActive,
-          hariKerja: dayBits,
-          maxFollowups,
-        })
+        name,
+        role,
+        isActive,
+        hariKerja: dayBits,
+        maxFollowups,
+      })
       await onSaved()
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy(false)
+    } catch (error) {
+      setErr(error instanceof Error ? error.message : String(error))
     }
   }
 
   return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : null)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Edit {user.phone}</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          {err ? <p className="text-sm text-destructive">{err}</p> : null}
-          <div className="space-y-2">
-            <Label>Nama</Label>
-            <Input value={name} onChange={(ev) => setName(ev.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>Role</Label>
-            <Select value={role} onValueChange={(value) => setRole(value as UserRow['role'])}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="user">user</SelectItem>
-                <SelectItem value="admin">admin</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-sm text-muted-foreground">Status:</span>
-            <Button
-              type="button"
-              variant={isActive ? 'outline' : 'default'}
-              size="sm"
-              onClick={() => setIsActive((prev) => !prev)}
-            >
-              {isActive ? 'Nonaktifkan' : 'Aktifkan'}
-            </Button>
-            <span className="text-sm">
-              {isActive ? '(sekarang: Aktif)' : '(sekarang: Nonaktif)'}
-            </span>
-          </div>
-          <div className="space-y-2">
-            <Label>Max follow-up</Label>
-            <Input
-              type="number"
-              min={0}
-              value={maxFollowups}
-              onChange={(ev) =>
-                setMaxFollowups(Number.parseInt(ev.target.value, 10) || 0)
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <Label>Hari kerja</Label>
-            <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
-            <p className="text-xs text-muted-foreground">
-              Catatan: reminder otomatis tetap tidak dikirim pada hari libur
-              nasional, meskipun hari tersebut termasuk hari kerja.
-            </p>
-          </div>
-          <div className="flex flex-wrap justify-between gap-2 pt-2">
-            <div className="flex gap-2">
-              <Button type="button" disabled={busy} onClick={() => void save()}>
-                Simpan
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={onClose}
-              >
-                Batal
-              </Button>
-            </div>
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy}
-              onClick={() => onRequestDelete(user)}
-            >
-              Hapus pengguna
-            </Button>
-          </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+    <FormSheet
+      open
+      onOpenChange={(open) => {
+        if (!open && !busy) onClose()
+      }}
+      size="lg"
+      title={`Edit ${user.phone}`}
+      description="Perbarui profil, hari kerja, dan status pengguna."
+      error={err}
+      busy={busy}
+      submitLabel="Simpan"
+      onSubmit={(e) => void save(e)}
+    >
+      <FormField id="user-edit-name" label="Nama">
+        <Input
+          id="user-edit-name"
+          value={name}
+          onChange={(ev) => setName(ev.target.value)}
+          required
+        />
+      </FormField>
+      <FormField id="user-edit-role" label="Role">
+        <Select
+          value={role}
+          onValueChange={(value) => setRole(value as UserRow['role'])}
+        >
+          <SelectTrigger id="user-edit-role">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="user">user</SelectItem>
+            <SelectItem value="admin">admin</SelectItem>
+          </SelectContent>
+        </Select>
+      </FormField>
+      <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+        <Checkbox
+          id="user-edit-active"
+          checked={isActive}
+          onCheckedChange={(checked) => setIsActive(checked === true)}
+          disabled={busy}
+        />
+        <Label htmlFor="user-edit-active" className="cursor-pointer font-normal">
+          Pengguna aktif (menerima reminder)
+        </Label>
+      </div>
+      <FormField
+        id="user-edit-max-followups"
+        label="Max follow-up"
+        hint="Jumlah pengingat susulan setelah pesan utama."
+      >
+        <Input
+          id="user-edit-max-followups"
+          type="number"
+          min={0}
+          value={maxFollowups}
+          onChange={(ev) =>
+            setMaxFollowups(Number.parseInt(ev.target.value, 10) || 0)
+          }
+        />
+      </FormField>
+      <FormField
+        label="Hari kerja"
+        hint="Reminder otomatis tetap tidak dikirim pada hari libur nasional."
+      >
+        <DayOfWeekPicker
+          value={dayBits}
+          onChange={setDayBits}
+          disabled={busy}
+        />
+      </FormField>
+      <div className="border-t border-border pt-4">
+        <Button
+          type="button"
+          variant="destructive"
+          disabled={busy}
+          onClick={() => onRequestDelete(user)}
+        >
+          Hapus pengguna
+        </Button>
+      </div>
+    </FormSheet>
   )
 }
 
@@ -459,27 +467,34 @@ function BulkAddModal({
   }
 
   return (
-    <Dialog open onOpenChange={(open) => (!open ? onClose() : null)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
+    <Dialog open onOpenChange={(open) => (!open && !busy ? onClose() : null)}>
+      <DialogContent className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl">
+        <DialogHeader className="shrink-0 space-y-1 border-b border-border px-6 py-4 text-left">
           <DialogTitle>Bulk Add Pengguna (CSV)</DialogTitle>
-        </DialogHeader>
-        <div className="space-y-4">
-          <p className="text-sm text-muted-foreground">
+          <DialogDescription>
             Format per baris: <code>nomor,nama</code>. Nomor diawali{' '}
             <code>0</code> atau <code>62</code>. Pengguna yang sudah ada akan
             diperbarui namanya.
-          </p>
-          <Textarea
-            className="min-h-[160px] font-mono text-sm"
-            placeholder={'08123456789,Andi\n628987654321,Budi'}
-            value={csv}
-            onChange={(ev) => setCsv(ev.target.value)}
-            disabled={busy}
-          />
-          {err ? <p className="text-sm text-destructive">{err}</p> : null}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 py-4">
+          <FormField id="users-bulk-csv" label="Data CSV">
+            <Textarea
+              id="users-bulk-csv"
+              className="min-h-[160px] font-mono text-sm"
+              placeholder={'08123456789,Andi\n628987654321,Budi'}
+              value={csv}
+              onChange={(ev) => setCsv(ev.target.value)}
+              disabled={busy}
+            />
+          </FormField>
+          {err ? (
+            <p role="alert" className="text-sm text-destructive">
+              {err}
+            </p>
+          ) : null}
           {summary ? (
-            <div className="space-y-2 rounded border border-border bg-muted/40 p-3 text-sm">
+            <div className="space-y-2 rounded-md border border-border bg-muted/40 p-3 text-sm">
               <div>
                 Total baris valid: <strong>{summary.total}</strong> · Unik:{' '}
                 <strong>{summary.unique}</strong>
@@ -520,24 +535,25 @@ function BulkAddModal({
               ) : null}
             </div>
           ) : null}
-          <div className="flex gap-2">
-            <Button
-              type="button"
-              disabled={busy || !csv.trim()}
-              onClick={() => void submit()}
-            >
-              Proses
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy}
-              onClick={onClose}
-            >
-              Tutup
-            </Button>
-          </div>
         </div>
+        <DialogFooter className="shrink-0 border-t border-border px-6 py-3">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={busy}
+            onClick={onClose}
+          >
+            Tutup
+          </Button>
+          <Button
+            type="button"
+            loading={busy}
+            disabled={busy || !csv.trim()}
+            onClick={() => void submit()}
+          >
+            Proses
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

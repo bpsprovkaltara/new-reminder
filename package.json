@@ -30,6 +30,7 @@
     "prisma:migrate": "prisma migrate deploy",
     "postinstall": "prisma generate",
     "users:import": "bun apps/api/src/domain/scripts/import-users.ts",
+    "users:sync-menara": "bun apps/api/src/domain/scripts/sync-menara.ts",
     "web:bootstrap-admin": "bun apps/api/src/domain/scripts/bootstrap-web-admin.ts",
     "db:seed": "bun prisma/seed.ts",
     "holidays:seed": "bun apps/api/src/domain/scripts/seed-holidays.ts",

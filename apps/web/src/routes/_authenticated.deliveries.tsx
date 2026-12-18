@@ -3,11 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { FilterBar } from '@/components/ui/filter-bar'
+import { FormField } from '@/components/ui/form-field'
 import { PageHeader } from '@/components/ui/page-header'
-import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -15,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
-import { Separator } from '@/components/ui/separator'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { DashboardDatePicker } from '../components/DashboardDatePicker'
 import { DataTable } from '../components/data-table'
@@ -165,24 +163,26 @@ export function DeliveriesPage() {
       <FilterBar
         onSubmit={submitFilters}
         onReset={resetFilters}
+        resetLabel="Reset filter"
+        submitLabel="Terapkan"
+        submitDisabled={busy}
         aria-label="Filter pengiriman"
       >
-        <div className="grid gap-3 md:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <DashboardDatePicker
             label="Tanggal"
             value={date ?? ''}
             onChange={(v) => setSearch({ date: v || undefined })}
             disabled={busy}
           />
-          <div className="space-y-2">
-            <Label>Status</Label>
+          <FormField id="deliveries-status" label="Status">
             <Select
               value={status || '__all'}
               onValueChange={(v) =>
                 setSearch({ status: v === '__all' ? undefined : v })
               }
             >
-              <SelectTrigger aria-label="Status">
+              <SelectTrigger id="deliveries-status">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -194,16 +194,15 @@ export function DeliveriesPage() {
                 <SelectItem value="EXPIRED">Kadaluarsa</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Reminder</Label>
+          </FormField>
+          <FormField id="deliveries-reminder" label="Reminder">
             <Select
               value={reminderId || '__all'}
               onValueChange={(v) =>
                 setSearch({ reminderId: v === '__all' ? undefined : v })
               }
             >
-              <SelectTrigger>
+              <SelectTrigger id="deliveries-reminder">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -215,27 +214,20 @@ export function DeliveriesPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-        </div>
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]">
-          <div className="space-y-2">
-            <Label>Nomor</Label>
+          </FormField>
+          <FormField id="deliveries-phone" label="Nomor">
             <Input
+              id="deliveries-phone"
               type="tel"
               inputMode="numeric"
               value={phone}
               onChange={(ev) => setPhone(ev.target.value)}
-              aria-label="Nomor"
+              placeholder="Opsional"
+              autoComplete="tel"
             />
-          </div>
-          <div className="flex items-end">
-            <Button type="submit" disabled={busy}>
-              Terapkan
-            </Button>
-          </div>
+          </FormField>
         </div>
       </FilterBar>
-      <Separator />
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           <DataStatePanel

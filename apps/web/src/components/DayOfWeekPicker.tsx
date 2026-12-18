@@ -1,4 +1,5 @@
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 
 export const DAY_LABELS = [
   'Min',
@@ -14,10 +15,12 @@ export function DayOfWeekPicker({
   value,
   onChange,
   disabled = false,
+  className,
 }: {
   value: number[]
   onChange: (next: number[]) => void
   disabled?: boolean
+  className?: string
 }) {
   function toggleDay(d: number) {
     onChange(
@@ -28,19 +31,27 @@ export function DayOfWeekPicker({
   }
 
   return (
-    <div className="flex flex-wrap gap-2">
-      {[0, 1, 2, 3, 4, 5, 6].map((d) => (
-        <Button
-          key={d}
-          type="button"
-          size="sm"
-          variant={value.includes(d) ? 'default' : 'outline'}
-          disabled={disabled}
-          onClick={() => toggleDay(d)}
-        >
-          {DAY_LABELS[d]}
-        </Button>
-      ))}
+    <div
+      role="group"
+      aria-label="Hari dalam seminggu"
+      className={cn('flex flex-wrap gap-2', className)}
+    >
+      {[0, 1, 2, 3, 4, 5, 6].map((d) => {
+        const selected = value.includes(d)
+        return (
+          <Button
+            key={d}
+            type="button"
+            size="sm"
+            variant={selected ? 'default' : 'outline'}
+            disabled={disabled}
+            aria-pressed={selected}
+            onClick={() => toggleDay(d)}
+          >
+            {DAY_LABELS[d]}
+          </Button>
+        )
+      })}
     </div>
   )
 }

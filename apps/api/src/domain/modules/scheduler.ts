@@ -15,6 +15,7 @@ import { wa } from './whatsapp';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
+import { isMenaraSyncConfigured, runMenaraIncremental } from '../services/menara-sync.service';
 
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
@@ -26,6 +27,8 @@ let lastHealthReportDate: string | null = null;
 let lastHolidaySyncDate: string | null = null;
 let lastTickAt: string | null = null;
 let lastTickDurationMs = 0;
+let lastMenaraSyncAt = 0;
+let menaraSyncInFlight: Promise<void> | null = null;
 function parseMinuteLabel(label: string): number {
   const [h, m] = label.split(':').map(Number);
   return h * 60 + m;
@@ -216,6 +219,23 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
   }
 }
 
+/** Runs Menara incremental sync in the background so a slow Menara never delays reminder dispatch. */
+function maybeRunMenaraSync(): void {
+  if (!isMenaraSyncConfigured() || menaraSyncInFlight) return;
+  if (Date.now() - lastMenaraSyncAt < env.MENARA_SYNC_INTERVAL_MINUTES * 60_000) return;
+  lastMenaraSyncAt = Date.now();
+  menaraSyncInFlight = runMenaraIncremental()
+    .then(() => undefined)
+    .catch((error: unknown) => {
+      // Codes/messages only: Prisma errors can carry phone values.
+      const code = error instanceof Error && 'code' in error ? String(error.code) : 'MENARA_SYNC_FAILED';
+      logger.error({ code }, '[Scheduler] Menara sync failed');
+    })
+    .finally(() => {
+      menaraSyncInFlight = null;
+    });
+}
+
 async function tickScheduler(): Promise<void> {
   // Audit B2: follower replicas stay idle (only advancing minute bookkeeping)
   // so a second scheduler cannot double-dispatch deliveries or reports.
@@ -228,6 +248,7 @@ async function tickScheduler(): Promise<void> {
   const currentMinute = getCurrentTime();
   const minutesToCheck = getMinutesSinceLastCheck(currentMinute);
   await processDailyOperations(currentMinute);
+  maybeRunMenaraSync();
   for (const minuteLabel of minutesToCheck) {
     await dispatchRemindersForMinute(minuteLabel);
   }
@@ -271,6 +292,7 @@ export async function stopScheduler(): Promise<void> {
   if (timer) clearInterval(timer);
   timer = null;
   if (inFlightTick) await inFlightTick;
+  if (menaraSyncInFlight) await menaraSyncInFlight;
   await releaseSchedulerLock().catch((error: unknown) => {
     logger.warn({ error }, '[Scheduler] Failed to release leader lock');
   });

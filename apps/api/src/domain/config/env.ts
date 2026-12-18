@@ -72,6 +72,11 @@ export const env = {
     true,
   ),
   HOLIDAY_SYNC_MAX_AGE_HOURS: toInt(process.env.HOLIDAY_SYNC_MAX_AGE_HOURS, 26, 'HOLIDAY_SYNC_MAX_AGE_HOURS'),
+  /** Menara pegawai sync (scheduler role). Disabled unless both URL and key are set. */
+  MENARA_BASE_URL: process.env.MENARA_BASE_URL ?? '',
+  MENARA_API_KEY: process.env.MENARA_API_KEY ?? '',
+  MENARA_API_TIMEOUT_MS: toInt(process.env.MENARA_API_TIMEOUT_MS, 15_000, 'MENARA_API_TIMEOUT_MS'),
+  MENARA_SYNC_INTERVAL_MINUTES: toInt(process.env.MENARA_SYNC_INTERVAL_MINUTES, 15, 'MENARA_SYNC_INTERVAL_MINUTES'),
   PRIMARY_ADMIN: process.env.PRIMARY_ADMIN ?? '',
   BOT_PHONE: process.env.BOT_PHONE ?? '',
   DATABASE_URL: process.env.DATABASE_URL ?? '',

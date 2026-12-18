@@ -173,17 +173,32 @@ export function AuthenticatedShell() {
   }, [logout, navigate])
 
   const footer = (
-    <div className="flex items-center gap-2 px-2 py-1.5">
-      <div className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-bold text-white">
+    <div
+      className={
+        sidebarCollapsed
+          ? 'flex flex-col items-center gap-2 py-1'
+          : 'flex items-center gap-2 px-2 py-1.5'
+      }
+    >
+      <div
+        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-bold text-white"
+        title={userLabel}
+        aria-hidden={sidebarCollapsed ? undefined : true}
+      >
         {userInitial}
       </div>
-      <span className="min-w-0 flex-1 truncate text-xs text-sidebar-muted">
-        {userLabel}
-      </span>
+      {!sidebarCollapsed ? (
+        <span className="min-w-0 flex-1 truncate text-xs text-sidebar-muted">
+          {userLabel}
+        </span>
+      ) : (
+        <span className="sr-only">{userLabel}</span>
+      )}
       <Button
         type="button"
         variant="ghost"
         size="icon"
+        className="text-sidebar-muted hover:bg-white/[0.06] hover:text-sidebar-foreground"
         disabled={logout.isPending}
         onClick={onLogout}
         aria-label="Keluar"

@@ -28,8 +28,14 @@ export const Route = createFileRoute('/_authenticated')({
 function SessionPending() {
   return (
     <main className="login-screen w-full bg-gradient-to-br from-background via-background to-muted/30 p-4 sm:p-6">
-      <div className="flex items-center gap-3 rounded-xl border border-border bg-card px-5 py-4 text-sm text-muted-foreground shadow-sm">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div
+        role="status"
+        className="flex items-center gap-3 rounded-xl border border-border bg-card px-5 py-4 text-sm text-muted-foreground shadow-sm"
+      >
+        <div
+          className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent"
+          aria-hidden
+        />
         <span>Memuat sesi dashboard…</span>
       </div>
     </main>

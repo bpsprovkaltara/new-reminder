@@ -1,8 +1,8 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { KpiCard } from '@/components/ui/kpi-card'
 import { PageHeader } from '@/components/ui/page-header'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
@@ -148,7 +148,19 @@ export function OverviewPage({
   const error = overviewQuery.error?.message ?? null
   const busy = overviewQuery.isFetching
 
-  if (error) return <p className="text-sm text-destructive">{error}</p>
+  if (error) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Ringkasan"
+          description="Ikhtisar operasional hari ini"
+        />
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      </div>
+    )
+  }
   if (!data) {
     return (
       <div className="space-y-6">
@@ -156,16 +168,14 @@ export function OverviewPage({
           title="Ringkasan"
           description="Ikhtisar operasional hari ini"
         />
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <DataStatePanel state="loading" title="">
-            {null}
-          </DataStatePanel>
-          <DataStatePanel state="loading" title="">
-            {null}
-          </DataStatePanel>
-          <DataStatePanel state="loading" title="">
-            {null}
-          </DataStatePanel>
+        <div
+          className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"
+          aria-busy="true"
+          aria-label="Memuat ringkasan"
+        >
+          {Array.from({ length: 5 }, (_, i) => (
+            <Skeleton key={i} className="h-[116px] w-full rounded-lg" />
+          ))}
         </div>
       </div>
     )
@@ -193,34 +203,42 @@ export function OverviewPage({
           />
         }
       />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <KpiCard
-          title="Pengguna Aktif"
+          title="Pengguna aktif"
           value={String(data.stats.activeUsers)}
-          helper={`Total ${data.stats.totalUsers} • Cuti hari ini: ${data.stats.onLeaveToday}`}
-          icon={<Users className="h-4 w-4" />}
+          helper={`Total ${data.stats.totalUsers} · Cuti hari ini: ${data.stats.onLeaveToday}`}
+          icon={<Users />}
+          accent="brand"
         />
         <KpiCard
-          title="Reminder Aktif"
+          title="Reminder aktif"
           value={String(data.activeReminders.length)}
-          helper={`Nonaktif ${data.inactiveReminderCount} • Total ${data.totalReminders} definisi`}
-          icon={<Activity className="h-4 w-4" />}
+          helper={`Nonaktif ${data.inactiveReminderCount} · Total ${data.totalReminders} definisi`}
+          icon={<Activity />}
+          accent="info"
         />
         <KpiCard
-          title="Delivery SENT"
+          title="Terkirim hari ini"
           value={String(sentToday)}
-          helper="Pesan terkirim hari ini"
-          icon={<Send className="h-4 w-4" />}
+          helper="Pesan WhatsApp berstatus SENT"
+          icon={<Send />}
+          accent="success"
         />
         <KpiCard
-          title="Completion Rate"
+          title="Tingkat konfirmasi"
           value={completionRatePct == null ? '—' : `${completionRatePct}%`}
           helper={`${completedToday} konfirmasi / ${sentToday} terkirim`}
-          icon={<Percent className="h-4 w-4" />}
+          icon={<Percent />}
+          accent="accent"
         />
         <KpiCard
-          title="Antrian Outbound"
-          value={ops?.queueRead === 'unknown' ? 'unknown' : String(ops?.outboundQueueDepth ?? 0)}
+          title="Antrian outbound"
+          value={
+            ops?.queueRead === 'unknown'
+              ? '—'
+              : String(ops?.outboundQueueDepth ?? 0)
+          }
           helper={
             ops?.queueRead === 'unknown'
               ? 'Antrean tidak terbaca'
@@ -228,7 +246,8 @@ export function OverviewPage({
                 ? `waiting ${ops.queueCounts.waiting} · active ${ops.queueCounts.active} · delayed ${ops.queueCounts.delayed}`
                 : 'Memuat…'
           }
-          icon={<Layers className="h-4 w-4" />}
+          icon={<Layers />}
+          accent={ops?.queueRead === 'unknown' ? 'warning' : 'brand'}
         />
       </div>
 
@@ -261,7 +280,7 @@ export function OverviewPage({
             Konfirmasi Hadir Hari Ini
             {completionRatePct != null ? (
               <span className="ml-2 text-sm font-normal text-muted-foreground">
-                · rate {completionRatePct}%
+                · {completionRatePct}%
               </span>
             ) : null}
           </CardTitle>
@@ -323,16 +342,18 @@ function ReachOutOpsCard({
   const blocksQuery = useReachOutBlocks<ReachOutBlock>()
   const clearBlock = useClearReachOutBlock(clearTarget?.phone ?? '')
   const blocks = blocksQuery.data ?? []
-  const busy = blocksQuery.isFetching || clearBlock.isPending
+  const listBusy = blocksQuery.isFetching
   const error =
     clearBlock.error?.message ?? blocksQuery.error?.message ?? null
 
   async function confirmClear() {
     if (!clearTarget) return
-    await clearBlock.mutateAsync().catch(() => undefined)
-    if (clearBlock.isSuccess) {
+    try {
+      await clearBlock.mutateAsync()
       setClearTarget(null)
       onChanged()
+    } catch {
+      // Error surface via clearBlock.error / role=alert below.
     }
   }
 
@@ -364,12 +385,14 @@ function ReachOutOpsCard({
       </CardHeader>
       <CardContent className="space-y-3 p-0">
         {error ? (
-          <p className="px-4 pt-2 text-sm text-destructive">{error}</p>
+          <p role="alert" className="px-4 pt-2 text-sm text-destructive">
+            {error}
+          </p>
         ) : null}
         <div className="flex flex-wrap items-center gap-2 px-4 pt-2">
           <RefreshButton
             onClick={() => void blocksQuery.refetch()}
-            busy={busy}
+            busy={listBusy}
           />
           {onOpenDeliveries ? (
             <Button
@@ -386,13 +409,13 @@ function ReachOutOpsCard({
           dense
           columns={columns}
           rows={blocks}
-          loading={busy}
+          loading={listBusy}
           getRowKey={(b) => b.phone}
           empty={<EmptyState title="Belum ada nomor terblokir." />}
           rowActions={(b) => (
             <RowActionDelete
               onClick={() => setClearTarget(b)}
-              disabled={busy}
+              disabled={listBusy || clearBlock.isPending}
               label="Buka blokir"
             />
           )}
@@ -524,8 +547,8 @@ export function WaConnectionCard() {
             </p>
             <img
               src={data.dataUrl}
-              alt="WhatsApp QR Code"
-              className="w-48 h-48 rounded"
+              alt="Kode QR WhatsApp"
+              className="h-48 w-48 rounded-md border border-border bg-background p-2"
             />
             {data.generatedAt && (
               <p className="text-xs text-muted-foreground">

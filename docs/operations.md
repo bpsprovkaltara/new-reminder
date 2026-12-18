@@ -23,7 +23,7 @@ Set `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, and `LOG_LEVEL=info` for
 
 | Role | Role-specific variables |
 | --- | --- |
-| `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED` (default `false`), `REMINDER_SLA_MINUTES` |
+| `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED` (default `false`), `REMINDER_SLA_MINUTES`, `MENARA_BASE_URL`/`MENARA_API_KEY`/`MENARA_SYNC_INTERVAL_MINUTES` (optional) |
 | `worker` | `PRIMARY_ADMIN`, `BAILEYS_SESSION_ID` (multiple instances), `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run), `THROTTLE_PROFILE`/`THROTTLE_MIN_MS`/`THROTTLE_JITTER_MS`, `OUTBOUND_CONCURRENCY`, `ALERT_WEBHOOK_URL` (optional) |
 | `web` | `WEB_JWT_ACCESS_SECRET` (≥32 characters), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (proxy IP or CIDR, default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (5–10 recommended in production), `SENTRY_DSN_WEB` (optional) |
 
@@ -134,6 +134,22 @@ The existing deployment uses one Coolify application with the Dockerfile build p
 ```bash
 bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
 ```
+
+#### Menara pegawai sync
+
+The scheduler syncs employees from Menara (`/api/sync/v1/pegawai/{snapshot,changes}`, the contract Kinara uses) every `MENARA_SYNC_INTERVAL_MINUTES` when `MENARA_BASE_URL` and `MENARA_API_KEY` (scope `pegawai:read`) are set. Run the snapshot once before that; incremental sync refuses to start without its cursor (`settings.menara_sync_cursor`).
+
+```bash
+bun apps/api/dist/domain/scripts/sync-menara.js --snapshot --dry-run   # report only, rolled back
+bun apps/api/dist/domain/scripts/sync-menara.js --snapshot             # apply and store cursor
+```
+
+- Every pegawai is stored in `menara_pegawai` (NIP, name, unit, position, status, raw `nomorHp`), phone or not. Menara is the only place to enter or change phone numbers; a `users` row is created or linked once Menara has a valid `nomorHp`.
+- Users are matched by `menara_pegawai_id`, then adopted by normalized `nomorHp`. Role and reminder settings are never changed; the name follows Menara.
+- Only `AKTIF` pegawai with a valid phone are active. Other statuses, tombstones and pegawai missing from a snapshot set `is_active=false`. A user is reactivated only when Menara returns to `AKTIF`, so a local pause survives.
+- Pegawai without a valid phone (`missingPhone`) stay roster-only. A phone already linked to another pegawai (`phoneConflict`) is skipped and listed by Menara id in the summary.
+- When the phone changes, the old row is unlinked and deactivated (its history stays on the old number), and a row for the new number is created or adopted.
+- Users without `menara_pegawai_id` (dashboard, CSV, WhatsApp) are never touched.
 
 #### Volume & backup
 

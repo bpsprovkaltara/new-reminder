@@ -40,8 +40,12 @@ jobs:
           POSTGRES_PASSWORD: ci
           POSTGRES_DB: new_reminder_test
         ports: ['5432/tcp']
+        # TCP check: the image's init-time temp server is socket-only, so a socket check can pass
+        # before the real server is up (a slow runner once let init fail after "healthy").
+        # tmpfs keeps that init checkpoint off the busy runner disk; CI data is throwaway.
         options: >-
-          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci" --health-interval 5s --health-timeout 5s --health-retries 30
+          --tmpfs /var/lib/postgresql/data
       redis:
         image: redis:7
         ports: ['6379/tcp']
@@ -147,8 +151,12 @@ jobs:
           POSTGRES_PASSWORD: ci
           POSTGRES_DB: new_reminder_test
         ports: ['5432/tcp']
+        # TCP check: the image's init-time temp server is socket-only, so a socket check can pass
+        # before the real server is up (a slow runner once let init fail after "healthy").
+        # tmpfs keeps that init checkpoint off the busy runner disk; CI data is throwaway.
         options: >-
-          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+          --health-cmd "pg_isready -h 127.0.0.1 -U ci" --health-interval 5s --health-timeout 5s --health-retries 30
+          --tmpfs /var/lib/postgresql/data
       redis:
         image: redis:7
         ports: ['6379/tcp']
