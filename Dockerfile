@@ -50,6 +50,8 @@ COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
 # never runs in production, so it doesn't need to ship.
 COPY --from=builder /app/apps/web/.output/public ./apps/web/.output/public
 COPY scripts/docker-entrypoint.sh /docker-entrypoint.sh
+# wa-relink fetches the browser capture script from the image (see docs/operations.md).
+COPY scripts/wa-browser-capture.cjs ./scripts/wa-browser-capture.cjs
 RUN chmod +x /docker-entrypoint.sh
 
 RUN bun node_modules/prisma/build/index.js generate
