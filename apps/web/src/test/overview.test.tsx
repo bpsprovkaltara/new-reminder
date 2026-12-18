@@ -67,7 +67,7 @@ describe('overview route (/)', () => {
     })
 
     expect((await findAllByText('Ringkasan')).length).toBeGreaterThanOrEqual(1)
-    expect(await findByText('Pengguna Aktif')).toBeTruthy()
+    expect(await findByText('Pengguna aktif')).toBeTruthy()
     expect(
       await findByRole('button', { name: 'Lihat pengiriman' }),
     ).toBeTruthy()

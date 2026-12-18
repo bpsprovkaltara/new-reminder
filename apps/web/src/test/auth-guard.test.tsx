@@ -138,7 +138,7 @@ describe('auth guard', () => {
     fireEvent.change(await findByLabelText('Password'), {
       target: { value: 'secret' },
     })
-    fireEvent.click(await findByRole('button', { name: 'Login' }))
+    fireEvent.click(await findByRole('button', { name: 'Masuk' }))
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/schedule'),

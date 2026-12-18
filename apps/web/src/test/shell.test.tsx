@@ -76,7 +76,7 @@ describe('authenticated shell', () => {
       initialEntries: ['/'],
     })
 
-    await findByText('Pengguna Aktif')
+    await findByText('Pengguna aktif')
     const scheduleLink = (await findAllByRole('link', { name: 'Jadwal' }))[0]
     fireEvent.click(scheduleLink)
 
