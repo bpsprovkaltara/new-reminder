@@ -5,26 +5,67 @@
 # never written to disk on either side.
 #
 # Usage: wa-relink.sh <ssh-host> [repo-path-on-host]
-#   Stop the bot (roles all/worker) on the host first; start it again afterwards.
+#   Host checkout:  stop the bot (roles all/worker) on the host first; start it again afterwards.
+#
+#        WA_DOCKER_APP=<coolify-app-uuid> wa-relink.sh <ssh-host>
+#   Docker/Coolify: stop the application in Coolify first; start it again afterwards. The import
+#   runs in a throwaway container from the app's own image, network and env (nothing is
+#   exec'd into the production container, and no secret is written to disk).
 set -euo pipefail
 
 host=${1:?usage: wa-relink.sh <ssh-host> [repo-path-on-host]}
 repo=${2:-Projects/01-active/new-reminder} # relative paths resolve from the remote home
+app=${WA_DOCKER_APP:-}
 bun='$HOME/.bun/bin/bun'                   # non-interactive SSH shells skip ~/.bashrc PATH
 
 node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 22 ? 0 : 1)' 2>/dev/null ||
   { echo "Node.js 22 or newer is required (brew install node)." >&2; exit 1; }
 
+# Docker mode: run a command in a one-off container cloned from the app's newest container
+# (which may be stopped). stdin passes through to the container.
+run_docker() { # <ssh-opts> <entrypoint> <args...>
+  local opts=$1 entry=$2; shift 2
+  local script='set -euo pipefail
+app=$1; entry=$2; shift 2
+c=$(docker ps -aq -f "name=$app" -n 1)
+[ -n "$c" ] || { echo "No container found for app $app" >&2; exit 1; }
+net=$(docker inspect -f "{{range \$k,\$v := .NetworkSettings.Networks}}{{\$k}}{{end}}" "$c")
+exec docker run --rm -i --network "$net" \
+  --env-file <(docker inspect -f "{{range .Config.Env}}{{println .}}{{end}}" "$c") \
+  --entrypoint "$entry" "$(docker inspect -f "{{.Config.Image}}" "$c")" "$@"'
+  local cmd="bash -c $(printf %q "$script") _ $(printf %q "$app") $(printf %q "$entry")" a
+  for a in "$@"; do cmd+=" $(printf %q "$a")"; done
+  # shellcheck disable=SC2086
+  ssh $opts "$host" "$cmd"
+}
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 echo "1/3 Checking the bot host..." >&2
-ssh -n "$host" "cd \"$repo\" && $bun run --silent wa:import-browser -- --check"
+if [ -n "$app" ]; then
+  # The owner key expires 30 s after the app stops; wait for it instead of failing.
+  for i in 1 2 3 4 5 6 7 8; do
+    run_docker -n bun apps/api/dist/domain/scripts/wa-import-browser.js --check && break
+    [ "$i" = 8 ] && { echo "The session is still held; is the Coolify app stopped?" >&2; exit 1; }
+    sleep 8
+  done
+else
+  ssh -n "$host" "cd \"$repo\" && $bun run --silent wa:import-browser -- --check"
+fi
 
 echo "2/3 Opening Chrome: scan the QR, finish the passkey, do not log out." >&2
-ssh -n "$host" "cat \"$repo/scripts/wa-browser-capture.cjs\"" > "$tmp/capture.cjs"
+if [ -n "$app" ]; then
+  run_docker -n cat scripts/wa-browser-capture.cjs > "$tmp/capture.cjs"
+else
+  ssh -n "$host" "cat \"$repo/scripts/wa-browser-capture.cjs\"" > "$tmp/capture.cjs"
+fi
 
 # 3/3: the host validates, backs up, imports, and verifies (restoring on failure).
-node "$tmp/capture.cjs" --stdout | ssh "$host" "cd \"$repo\" && $bun run --silent wa:import-browser -- -"
+if [ -n "$app" ]; then
+  node "$tmp/capture.cjs" --stdout | run_docker "" bun apps/api/dist/domain/scripts/wa-import-browser.js -
+else
+  node "$tmp/capture.cjs" --stdout | ssh "$host" "cd \"$repo\" && $bun run --silent wa:import-browser -- -"
+fi
 
 echo "Done. Start the bot on $host." >&2

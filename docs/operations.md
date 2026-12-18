@@ -598,6 +598,14 @@ Then stop the bot (roles `all` or `worker`), run `wa-relink`, and start the bot 
 2. Opens Chrome with a throwaway profile on WhatsApp Web. Scan the QR and finish the passkey; do not log out. It re-reads the keys, with the window still open, until they pass the same checks the import makes, then closes Chrome and deletes the profile.
 3. Streams the capture through SSH into `bun run wa:import-browser -- -`. Nothing is written to disk on either side. The host moves the current rows to `<session>.bak-<timestamp>`, writes the new ones, opens a verification socket, and restores the backup if WhatsApp does not accept the session (for example status 401 or 428). Only the newest backup is kept.
 
+**Coolify / Docker deployment.** Keep the single application with role `all`; do not exec into the production container, because the check refuses while it holds the session. Instead:
+
+1. Stop the application in Coolify (the dashboard is down until step 3).
+2. Run `WA_DOCKER_APP=<application-uuid> wa-relink <ssh-host>`. The script waits up to about a minute for the owner key to expire, then runs `wa:import-browser` in a throwaway `docker run --rm` container built from the application's own image, network and environment, and reads the capture script from that image, so no checkout on the host is needed. Secrets never touch disk.
+3. Start the application in Coolify.
+
+Run `scripts/wa-relink.sh` from a local clone of the repository (the host has no checkout to `cat` it from). This needs an image built after `wa-browser-capture.cjs` was added to the `Dockerfile`.
+
 **Manual fallback.** Run `umask 077; node wa-browser-capture.cjs ~/wa-capture.json` on the computer, copy the file to the host, delete the local copy, then run `bun run wa:import-browser -- /path/to/wa-capture.json` with the bot stopped and `shred -u` the file. Add `--dry-run` to validate a capture without writing, `--no-verify` to skip the verification socket, and `--force` only when you are sure no process owns the session.
 
 The capture file is a live session: never commit, paste, or upload it. The import keeps the browser's linked device, so it appears as Chrome under Linked Devices; removing that device logs the bot out. Some accounts are asked for the passkey again on every connection (status 428); the import cannot help them. The extraction is ported from the unmerged Baileys PR #2676 and breaks if WhatsApp Web changes its storage. Contact and chat-state sync keys are not imported, so logs show `regular blocked on missing key`; sending is unaffected.
