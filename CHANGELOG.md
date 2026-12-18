@@ -4,6 +4,8 @@
 
 ### Changed (perilaku)
 
+- **Pairing lewat impor sesi WhatsApp Web untuk akun yang dipaksa passkey.** `scripts/wa-relink.sh` (dijalankan di komputer yang bisa menyelesaikan passkey, mis. Mac) memeriksa host, membuka Chrome dengan profil sementara untuk login manual, lalu mengalirkan kunci linked device lewat SSH ke `bun run wa:import-browser -- -` tanpa file di disk. Capture divalidasi selagi Chrome masih terbuka. Import menolak bila proses bot masih memegang sesi (owner key Redis `whatsapp:owner:<session>` yang kini ditulis worker), mencadangkan baris lama ke `<session>.bak-<timestamp>`, memverifikasi koneksi, dan memulihkan cadangan otomatis bila WhatsApp menolak. Ekstraksi diporting dari PR Baileys #2676 yang belum di-merge. Lihat `docs/operations.md`, termasuk alert operator via Telegram lewat `ALERT_WEBHOOK_URL`.
+
 - **QR WhatsApp kedaluwarsa tidak lagi ditampilkan.** QR dihapus saat socket penerbitnya tertutup, sehingga dashboard menampilkan "Menunggu QR" alih-alih QR yang sudah tidak berlaku. Saat bot belum dipasangkan dan satu putaran QR habis (`timedOut`), reconnect berikutnya memakai jeda dasar 15 detik, tidak lagi backoff yang terus memanjang hingga 5 menit atau cooldown 15 menit.
 
 - **Fitur Teams dihapus.** Endpoint `/api/v1/teams` dihentikan dan respons reminder tidak lagi memuat data tim. Migrasi mengubah reminder dengan target `team` menjadi `custom` nonaktif. Tinjau peserta sebelum mengaktifkan kembali reminder tersebut.

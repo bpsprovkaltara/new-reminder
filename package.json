@@ -33,6 +33,7 @@
     "web:bootstrap-admin": "bun apps/api/src/domain/scripts/bootstrap-web-admin.ts",
     "db:seed": "bun prisma/seed.ts",
     "holidays:seed": "bun apps/api/src/domain/scripts/seed-holidays.ts",
+    "wa:import-browser": "bun apps/api/src/domain/scripts/wa-import-browser.ts",
     "preinstall": "bunx only-allow bun"
   },
   "dependencies": {
