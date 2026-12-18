@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { FormSheet } from '@/components/form-sheet'
 import { DatePicker } from '@/components/ui/date-picker'
+import { FormField } from '@/components/ui/form-field'
 import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useToast } from '@/hooks/use-toast'
@@ -46,8 +46,14 @@ export function HolidaysPage() {
   const deleteHoliday = useDeleteHoliday(deleteTarget?.date ?? '')
   const rows = holidaysQuery.data?.holidays ?? []
   const counts = holidaysQuery.data?.counts ?? null
-  const busy = holidaysQuery.isFetching || createHoliday.isPending
+  const listBusy = holidaysQuery.isFetching
   const queryError = holidaysQuery.error?.message ?? null
+  const sheetError = error
+
+  function handleSheetOpenChange(open: boolean) {
+    setSheetOpen(open)
+    if (!open) setError(null)
+  }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
@@ -111,7 +117,7 @@ export function HolidaysPage() {
         action={
           <FormSheet
             open={sheetOpen}
-            onOpenChange={setSheetOpen}
+            onOpenChange={handleSheetOpenChange}
             trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
@@ -119,18 +125,18 @@ export function HolidaysPage() {
               </Button>
             }
             title="Tambah hari libur"
-            error={
-              (error ?? queryError) && sheetOpen ? (error ?? queryError) : null
-            }
-            busy={busy}
+            description="Libur manual men-override jadwal reminder pada tanggal tersebut."
+            error={sheetError}
+            busy={createHoliday.isPending}
             submitLabel="Simpan"
             onSubmit={(e) => void onCreate(e)}
           >
-            <div className="space-y-2">
-              <Label>Tanggal</Label>
+            <FormField label="Tanggal">
               <DatePicker
                 date={isoDateToDate(date)}
-                onChange={(value) => setDate(value ? dateToIsoDate(value) : '')}
+                onChange={(value) =>
+                  setDate(value ? dateToIsoDate(value) : '')
+                }
                 placeholder="Pilih tanggal"
               />
               <input
@@ -140,16 +146,17 @@ export function HolidaysPage() {
                 required
                 pattern="\d{4}-\d{2}-\d{2}"
                 onChange={() => undefined}
+                aria-hidden
               />
-            </div>
-            <div className="space-y-2">
-              <Label>Nama</Label>
+            </FormField>
+            <FormField id="holiday-name" label="Nama">
               <Input
+                id="holiday-name"
                 value={name}
                 onChange={(ev) => setName(ev.target.value)}
                 required
               />
-            </div>
+            </FormField>
           </FormSheet>
         }
       />
@@ -157,29 +164,31 @@ export function HolidaysPage() {
       <div className="flex justify-end">
         <RefreshButton
           onClick={() => void holidaysQuery.refetch()}
-          busy={busy}
+          busy={listBusy}
         />
       </div>
       {(error ?? queryError) && !sheetOpen ? (
-        <p className="text-sm text-destructive">{error ?? queryError}</p>
+        <p className="text-sm text-destructive" role="alert">
+          {error ?? queryError}
+        </p>
       ) : null}
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           <DataStatePanel
-            state={busy && rows.length === 0 ? 'loading' : 'ready'}
+            state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
             title=""
           >
             <DataTable
               columns={columns}
               rows={rows}
-              loading={busy}
+              loading={listBusy}
               getRowKey={(h) => h.date}
               rowActions={(h) =>
                 h.is_national ? null : (
                   <RowActionDelete
                     onClick={() => setDeleteTarget(h)}
-                    disabled={busy}
+                    disabled={listBusy}
                     label="Hapus libur"
                   />
                 )

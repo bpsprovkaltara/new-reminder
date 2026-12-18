@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { FormField } from '@/components/ui/form-field'
 import { FormSection } from '@/components/ui/form-section'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
@@ -8,7 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { EmptyState } from '@/components/patterns/empty-state'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -336,34 +336,31 @@ export function ReminderDetailPage() {
               description="Atur jadwal, target, dan template pesan"
             >
               <form className="space-y-4" onSubmit={(e) => void onSave(e)}>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Judul</Label>
+                <div className="grid gap-4 md:grid-cols-2">
+                  <FormField id="reminder-title" label="Judul">
                     <Input
+                      id="reminder-title"
                       value={title}
                       onChange={(ev) => setTitle(ev.target.value)}
                       required
                     />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Jam (HH:MM)</Label>
+                  </FormField>
+                  <FormField id="reminder-time" label="Jam (HH:MM)">
                     <Input
+                      id="reminder-time"
                       value={time}
                       onChange={(ev) => setTime(ev.target.value)}
                       required
                     />
-                  </div>
-                </div>
-                <div className="grid gap-3 md:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Target</Label>
+                  </FormField>
+                  <FormField id="reminder-target" label="Target">
                     <Select
                       value={target}
                       onValueChange={(v) =>
                         setTarget(v as 'all_active' | 'custom')
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="reminder-target">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -373,10 +370,10 @@ export function ReminderDetailPage() {
                         <SelectItem value="custom">Kustom (peserta)</SelectItem>
                       </SelectContent>
                     </Select>
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Max follow-up</Label>
+                  </FormField>
+                  <FormField id="reminder-max-followups" label="Max follow-up">
                     <Input
+                      id="reminder-max-followups"
                       type="number"
                       min={0}
                       value={maxFollowups}
@@ -386,25 +383,34 @@ export function ReminderDetailPage() {
                         )
                       }
                     />
-                  </div>
-                </div>                <div className="space-y-2">
-                  <Label>Hari (Asia/Makassar)</Label>
-                  <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
+                  </FormField>
                 </div>
-                <div className="space-y-2">
-                  <Label>Template pesan</Label>
+                <FormField label="Hari (Asia/Makassar)">
+                  <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
+                </FormField>
+                <FormField
+                  id="reminder-template"
+                  label="Template pesan"
+                  hint={
+                    <>
+                      Variabel: <code>{'{name}'}</code>,{' '}
+                      <code>{'{title}'}</code>, <code>{'{maxpengingat}'}</code>
+                    </>
+                  }
+                >
                   <Textarea
+                    id="reminder-template"
                     rows={4}
                     value={messageTemplate}
                     onChange={(ev) => setMessageTemplate(ev.target.value)}
                     required
                   />
-                  <p className="text-xs text-muted-foreground">
-                    Variabel: <code>{'{name}'}</code>, <code>{'{title}'}</code>,{' '}
-                    <code>{'{maxpengingat}'}</code>
-                  </p>
-                </div>
-                <Button type="submit" disabled={busy || dayBits.length === 0}>
+                </FormField>
+                <Button
+                  type="submit"
+                  loading={busy}
+                  disabled={busy || dayBits.length === 0}
+                >
                   Simpan perubahan
                 </Button>
               </form>
@@ -414,11 +420,13 @@ export function ReminderDetailPage() {
               title="Preview pesan"
               description="Tampilan pesan dengan nama contoh"
             >
-              <Label>Nama contoh</Label>
-              <Input
-                value={previewName}
-                onChange={(ev) => setPreviewName(ev.target.value)}
-              />
+              <FormField id="reminder-preview-name" label="Nama contoh">
+                <Input
+                  id="reminder-preview-name"
+                  value={previewName}
+                  onChange={(ev) => setPreviewName(ev.target.value)}
+                />
+              </FormField>
               <WhatsAppMessagePreview
                 text={previewTemplate(messageTemplate, {
                   name: previewName,
@@ -459,17 +467,21 @@ export function ReminderDetailPage() {
                     )}
                   />
                   <Separator />
-                  <div className="space-y-2">
-                    <Label>Tambah nomor (pisahkan koma/spasi)</Label>
+                  <FormField
+                    id="reminder-add-phones"
+                    label="Tambah nomor (pisahkan koma/spasi)"
+                  >
                     <Textarea
+                      id="reminder-add-phones"
                       rows={2}
                       value={phonesToAdd}
                       onChange={(ev) => setPhonesToAdd(ev.target.value)}
                     />
-                  </div>
+                  </FormField>
                   <Button
                     type="button"
                     variant="outline"
+                    loading={busy}
                     disabled={busy}
                     onClick={() => void addParticipants()}
                   >
@@ -491,19 +503,20 @@ export function ReminderDetailPage() {
                 Nomor harus sudah terdaftar sebagai user.
               </p>
               <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
-                <div className="space-y-2">
-                  <Label>Nomor WhatsApp</Label>
+                <FormField id="reminder-test-phone" label="Nomor WhatsApp">
                   <Input
+                    id="reminder-test-phone"
                     type="tel"
                     inputMode="numeric"
                     value={testPhone}
                     onChange={(ev) => setTestPhone(ev.target.value)}
                     placeholder="62812…"
                   />
-                </div>
+                </FormField>
                 <div className="flex items-end">
                   <Button
                     type="button"
+                    loading={busy}
                     disabled={busy}
                     onClick={() => void sendTest()}
                   >

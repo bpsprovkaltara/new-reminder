@@ -59,6 +59,9 @@ export interface FilterBarProps {
   onReset?: () => void
   onSubmit?: () => void
   resetLabel?: string
+  /** When set with `onSubmit`, renders a primary submit control in the footer. */
+  submitLabel?: string
+  submitDisabled?: boolean
   className?: string
   /**
    * Skin visual. `surface` = `rounded-2xl border-border-subtle shadow-elevation-1`
@@ -165,6 +168,8 @@ export function FilterBar({
   onReset,
   onSubmit,
   resetLabel = 'Reset filter',
+  submitLabel,
+  submitDisabled = false,
   className,
   variant = 'default',
   'aria-label': ariaLabel = 'Filter data',
@@ -239,13 +244,27 @@ export function FilterBar({
           ))}
         </div>
       ) : null}
-      {children && !resolvedFilters ? <div className="grid gap-4">{children}</div> : null}
+      {children && !resolvedFilters ? (
+        <div className="space-y-4">{children}</div>
+      ) : null}
       {children && resolvedFilters ? <div className="mt-4">{children}</div> : null}
-      {resetHandler ? (
-        <div className="mt-4 flex justify-end">
-          <Button type="button" variant="outline" onClick={resetHandler}>
-            {resetLabel}
-          </Button>
+      {resetHandler || submitLabel ? (
+        <div
+          className={cn(
+            'flex flex-wrap items-center justify-end gap-2',
+            (resolvedFilters || children) && 'mt-4 border-t border-border pt-4',
+          )}
+        >
+          {resetHandler ? (
+            <Button type="button" variant="outline" onClick={resetHandler}>
+              {resetLabel}
+            </Button>
+          ) : null}
+          {submitLabel ? (
+            <Button type="submit" disabled={submitDisabled}>
+              {submitLabel}
+            </Button>
+          ) : null}
         </div>
       ) : null}
       {!hasComposable && !isLegacy ? (

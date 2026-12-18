@@ -39,18 +39,34 @@ describe('FormSheet', () => {
     expect(body?.contains(submit)).toBe(false)
   })
 
-  it('does not submit when Tutup is pressed', () => {
+  it('does not submit when Batal is pressed', () => {
     const onSubmit = renderSheet()
-    const close = screen.getAllByRole('button', { name: 'Tutup' }).at(-1)
-    expect(close).toBeTruthy()
-    fireEvent.click(close!)
+    const cancel = screen.getByRole('button', { name: 'Batal' })
+    fireEvent.click(cancel)
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('renders the error inside the body', () => {
+  it('renders the error inside the body as an alert', () => {
     renderSheet()
-    const error = screen.getByText('Gagal menyimpan')
+    const error = screen.getByRole('alert')
+    expect(error.textContent).toBe('Gagal menyimpan')
     const body = screen.getByText('Alasan').parentElement
     expect(body?.contains(error)).toBe(true)
+  })
+
+  it('allows opening without a trigger for externally controlled sheets', () => {
+    render(
+      <FormSheet
+        open
+        onOpenChange={() => undefined}
+        title="Edit user"
+        submitLabel="Simpan"
+        onSubmit={vi.fn()}
+      >
+        <p>Isi form</p>
+      </FormSheet>,
+    )
+    expect(screen.getByRole('heading', { name: 'Edit user' })).toBeTruthy()
+    expect(screen.getByText('Isi form')).toBeTruthy()
   })
 })

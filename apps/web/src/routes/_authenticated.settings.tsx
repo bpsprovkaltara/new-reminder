@@ -7,6 +7,8 @@ import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
+import { Checkbox } from '@/components/ui/checkbox'
+import { FormField } from '@/components/ui/form-field'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
@@ -53,8 +55,14 @@ export function SettingsPage() {
   const createKey = useCreateApiKey()
   const revokeKey = useRevokeApiKey(revokeTarget?.id ?? '')
   const keys = keysQuery.data?.keys ?? []
-  const busy = keysQuery.isFetching || createKey.isPending
+  const listBusy = keysQuery.isFetching
   const loadError = error ?? keysQuery.error?.message ?? null
+  const sheetError = sheetOpen ? error : null
+
+  function handleSheetOpenChange(open: boolean) {
+    setSheetOpen(open)
+    if (!open) setError(null)
+  }
 
   useEffect(() => {
     setPage(0)
@@ -147,7 +155,7 @@ export function SettingsPage() {
         action={
           <FormSheet
             open={sheetOpen}
-            onOpenChange={setSheetOpen}
+            onOpenChange={handleSheetOpenChange}
             trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
@@ -155,46 +163,69 @@ export function SettingsPage() {
               </Button>
             }
             title="Buat API key baru"
-            error={error && sheetOpen ? error : null}
-            busy={busy}
+            description="Nilai penuh key hanya ditampilkan sekali setelah dibuat."
+            error={sheetError}
+            busy={createKey.isPending}
             submitLabel="Buat"
             onSubmit={(e) => void onCreate(e)}
           >
-            <div className="space-y-2">
-              <Label>Nama</Label>
+            <FormField id="api-key-name" label="Nama">
               <Input
+                id="api-key-name"
                 value={newName}
                 onChange={(ev) => setNewName(ev.target.value)}
                 required
               />
-            </div>
-            <div className="space-y-2">
-              <Label>Scopes</Label>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant={scopeRead ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setScopeRead((v) => !v)}
-                >
-                  read
-                </Button>
-                <Button
-                  type="button"
-                  variant={scopeWrite ? 'default' : 'outline'}
-                  size="sm"
-                  onClick={() => setScopeWrite((v) => !v)}
-                >
-                  write
-                </Button>
+            </FormField>
+            <FormField
+              label="Scopes"
+              hint="Pilih minimal satu scope untuk key ini."
+            >
+              <div
+                role="group"
+                aria-label="Scopes API key"
+                className="space-y-2"
+              >
+                <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                  <Checkbox
+                    id="api-key-scope-read"
+                    checked={scopeRead}
+                    onCheckedChange={(checked) =>
+                      setScopeRead(checked === true)
+                    }
+                  />
+                  <Label
+                    htmlFor="api-key-scope-read"
+                    className="cursor-pointer font-normal"
+                  >
+                    read — baca data lewat API
+                  </Label>
+                </div>
+                <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                  <Checkbox
+                    id="api-key-scope-write"
+                    checked={scopeWrite}
+                    onCheckedChange={(checked) =>
+                      setScopeWrite(checked === true)
+                    }
+                  />
+                  <Label
+                    htmlFor="api-key-scope-write"
+                    className="cursor-pointer font-normal"
+                  >
+                    write — kirim notifikasi / mutasi
+                  </Label>
+                </div>
               </div>
-            </div>
+            </FormField>
           </FormSheet>
         }
       />
 
       {loadError && !sheetOpen ? (
-        <p className="text-sm text-destructive">{loadError}</p>
+        <p className="text-sm text-destructive" role="alert">
+          {loadError}
+        </p>
       ) : null}
 
       {revealed ? (
@@ -248,25 +279,25 @@ export function SettingsPage() {
         </p>
         <RefreshButton
           onClick={() => void keysQuery.refetch()}
-          busy={busy}
+          busy={listBusy}
         />
       </div>
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           <DataStatePanel
-            state={busy && keys.length === 0 ? 'loading' : 'ready'}
+            state={listBusy && keys.length === 0 ? 'loading' : 'ready'}
             title=""
           >
             <DataTable<KeyRow>
               columns={columns}
               rows={pageRows}
-              loading={busy}
+              loading={listBusy}
               getRowKey={(k) => k.id}
               rowActions={(k) => (
                 <RowActionDelete
                   onClick={() => setRevokeTarget(k)}
-                  disabled={busy}
+                  disabled={listBusy}
                   label="Cabut"
                 />
               )}

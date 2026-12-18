@@ -16,13 +16,16 @@ import { cn } from '@/lib/utils'
 export type FormSheetProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
-  trigger: ReactNode
+  /** Omit when the sheet is opened from an external control (e.g. row edit). */
+  trigger?: ReactNode
   title: string
   description?: string
   size?: 'md' | 'lg'
   error?: string | null
+  /** True while the submit mutation is in flight — do not include list refetch. */
   busy?: boolean
   submitLabel: string
+  cancelLabel?: string
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
   children: ReactNode
 }
@@ -37,34 +40,50 @@ export function FormSheet({
   error,
   busy = false,
   submitLabel,
+  cancelLabel = 'Batal',
   onSubmit,
   children,
 }: FormSheetProps) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetTrigger asChild>{trigger}</SheetTrigger>
+      {trigger ? <SheetTrigger asChild>{trigger}</SheetTrigger> : null}
       <SheetContent
         className={cn(
-          'w-full gap-0 overflow-hidden sm:max-w-md',
+          'flex h-full w-full flex-col gap-0 overflow-hidden p-0 sm:max-w-md',
           size === 'lg' && 'sm:max-w-lg',
         )}
       >
-        <SheetHeader className="shrink-0 pr-10">
-          <SheetTitle>{title}</SheetTitle>
-          {description ? <SheetDescription>{description}</SheetDescription> : null}
+        <SheetHeader className="shrink-0 space-y-1 border-b border-border px-4 py-4 pr-12 text-left">
+          <SheetTitle className="text-base leading-snug">{title}</SheetTitle>
+          {description ? (
+            <SheetDescription className="text-sm leading-5">
+              {description}
+            </SheetDescription>
+          ) : null}
         </SheetHeader>
-        <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 pb-4">
-            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <form
+          onSubmit={onSubmit}
+          className="flex min-h-0 flex-1 flex-col"
+          aria-busy={busy || undefined}
+        >
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-4 py-4">
+            {error ? (
+              <p
+                role="alert"
+                className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+              >
+                {error}
+              </p>
+            ) : null}
             {children}
           </div>
-          <SheetFooter className="shrink-0">
+          <SheetFooter className="mt-0 shrink-0 flex-row justify-end gap-2 border-t border-border bg-background px-4 py-3 sm:space-x-0">
             <SheetClose asChild>
-              <Button type="button" variant="outline">
-                Tutup
+              <Button type="button" variant="outline" disabled={busy}>
+                {cancelLabel}
               </Button>
             </SheetClose>
-            <Button type="submit" disabled={busy}>
+            <Button type="submit" loading={busy} disabled={busy}>
               {submitLabel}
             </Button>
           </SheetFooter>

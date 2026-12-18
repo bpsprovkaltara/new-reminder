@@ -44,7 +44,7 @@ export function DashboardDatePicker({
   const selectedDate = parseDateValue(value)
 
   return (
-    <div className={cn('space-y-2', className)}>
+    <div className={cn('space-y-2', className)} role="group" aria-label={label}>
       {label ? <Label>{label}</Label> : null}
       <DatePicker
         date={selectedDate}
@@ -53,11 +53,12 @@ export function DashboardDatePicker({
         disabled={disabled}
         clearable={clearable}
       />
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-1.5">
         <Button
           type="button"
           size="sm"
           variant="ghost"
+          className="h-7 px-2 text-xs"
           disabled={disabled}
           onClick={() => onChange(getTodayValue())}
         >
@@ -68,6 +69,7 @@ export function DashboardDatePicker({
             type="button"
             size="sm"
             variant="ghost"
+            className="h-7 px-2 text-xs"
             disabled={disabled || !value}
             onClick={() => onChange('')}
           >

@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -17,6 +16,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FormSheet } from '@/components/form-sheet'
+import { FormField } from '@/components/ui/form-field'
 import { normalizeTime } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
@@ -72,12 +72,21 @@ export function RemindersPage() {
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5])
 
   const rows = remindersQuery.data ?? []
-  const busy = remindersQuery.isFetching || createReminder.isPending
-  const error =
-    formError ?? remindersQuery.error?.message ?? createReminder.error?.message ?? null
+  const listBusy = remindersQuery.isFetching
+  const listError = remindersQuery.error?.message ?? null
+  const sheetError = formError ?? createReminder.error?.message ?? null
+
+  function handleSheetOpenChange(open: boolean) {
+    setSheetOpen(open)
+    if (!open) setFormError(null)
+  }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
+    if (dayBits.length === 0) {
+      setFormError('Pilih minimal satu hari.')
+      return
+    }
     const createdId = newId.trim()
     setFormError(null)
     try {
@@ -195,7 +204,7 @@ export function RemindersPage() {
         action={
           <FormSheet
             open={sheetOpen}
-            onOpenChange={setSheetOpen}
+            onOpenChange={handleSheetOpenChange}
             size="lg"
             trigger={
               <Button type="button">
@@ -204,78 +213,81 @@ export function RemindersPage() {
               </Button>
             }
             title="Buat reminder baru"
-            error={error}
-            busy={busy || dayBits.length === 0}
+            description="Jadwal memakai timezone Asia/Makassar."
+            error={sheetError}
+            busy={createReminder.isPending}
             submitLabel="Simpan reminder"
             onSubmit={(e) => void onCreate(e)}
           >
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>ID (unik, tanpa spasi)</Label>
-                    <Input
-                      value={newId}
-                      onChange={(ev) => setNewId(ev.target.value)}
-                      required
-                      placeholder="contoh_custom"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Judul</Label>
-                    <Input
-                      value={newTitle}
-                      onChange={(ev) => setNewTitle(ev.target.value)}
-                      required
-                    />
-                  </div>
-                </div>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label>Jam</Label>
-                    <Input
-                      type="time"
-                      step={60}
-                      value={newTime}
-                      onChange={(ev) => setNewTime(ev.target.value)}
-                      required
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label>Target</Label>
-                    <Select
-                      value={newTarget}
-                      onValueChange={(v) =>
-                        setNewTarget(v as 'all_active' | 'custom')
-                      }
-                    >
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all_active">
-                          Semua user aktif
-                        </SelectItem>
-                        <SelectItem value="custom">Kustom (peserta)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label>Hari (timezone Asia/Makassar)</Label>
-                  <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
-                </div>
-                <div className="space-y-2">
-                  <Label>Template pesan</Label>
-                  <Textarea
-                    rows={6}
-                    value={newTemplate}
-                    onChange={(ev) => setNewTemplate(ev.target.value)}
-                    required
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    Variabel: <code>{'{name}'}</code>, <code>{'{title}'}</code>,{' '}
-                    <code>{'{maxpengingat}'}</code>
-                  </p>
-                </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField id="reminder-new-id" label="ID (unik, tanpa spasi)">
+                <Input
+                  id="reminder-new-id"
+                  value={newId}
+                  onChange={(ev) => setNewId(ev.target.value)}
+                  required
+                  placeholder="contoh_custom"
+                  autoComplete="off"
+                />
+              </FormField>
+              <FormField id="reminder-new-title" label="Judul">
+                <Input
+                  id="reminder-new-title"
+                  value={newTitle}
+                  onChange={(ev) => setNewTitle(ev.target.value)}
+                  required
+                />
+              </FormField>
+              <FormField id="reminder-new-time" label="Jam">
+                <Input
+                  id="reminder-new-time"
+                  type="time"
+                  step={60}
+                  value={newTime}
+                  onChange={(ev) => setNewTime(ev.target.value)}
+                  required
+                />
+              </FormField>
+              <FormField id="reminder-new-target" label="Target">
+                <Select
+                  value={newTarget}
+                  onValueChange={(v) =>
+                    setNewTarget(v as 'all_active' | 'custom')
+                  }
+                >
+                  <SelectTrigger id="reminder-new-target">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all_active">
+                      Semua user aktif
+                    </SelectItem>
+                    <SelectItem value="custom">Kustom (peserta)</SelectItem>
+                  </SelectContent>
+                </Select>
+              </FormField>
+            </div>
+            <FormField label="Hari">
+              <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
+            </FormField>
+            <FormField
+              id="reminder-new-template"
+              label="Template pesan"
+              hint={
+                <>
+                  Variabel: <code>{'{name}'}</code>, <code>{'{title}'}</code>,{' '}
+                  <code>{'{maxpengingat}'}</code>
+                </>
+              }
+            >
+              <Textarea
+                id="reminder-new-template"
+                rows={6}
+                value={newTemplate}
+                onChange={(ev) => setNewTemplate(ev.target.value)}
+                required
+              />
+            </FormField>
           </FormSheet>
         }
       />
@@ -289,49 +301,59 @@ export function RemindersPage() {
           setFilter('all')
           setPage(0)
         }}
+        submitLabel="Terapkan"
+        submitDisabled={listBusy}
         aria-label="Filter reminder"
       >
-        <div className="space-y-2">
-          <Label>Filter status</Label>
-          <Select
-            value={filter}
-            onValueChange={(v) => setFilter(v as typeof filter)}
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+          <FormField
+            id="reminders-filter-status"
+            label="Filter status"
+            className="min-w-0 flex-1"
           >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Semua</SelectItem>
-              <SelectItem value="active">Aktif</SelectItem>
-              <SelectItem value="inactive">Nonaktif</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="flex items-end">
-          <RefreshButton onClick={() => void remindersQuery.refetch()} busy={busy} />
+            <Select
+              value={filter}
+              onValueChange={(v) => setFilter(v as typeof filter)}
+            >
+              <SelectTrigger id="reminders-filter-status">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua</SelectItem>
+                <SelectItem value="active">Aktif</SelectItem>
+                <SelectItem value="inactive">Nonaktif</SelectItem>
+              </SelectContent>
+            </Select>
+          </FormField>
+          <RefreshButton
+            onClick={() => void remindersQuery.refetch()}
+            busy={listBusy}
+          />
         </div>
       </FilterBar>
-      {error && !sheetOpen ? (
-        <p className="text-sm text-destructive">{error}</p>
+      {listError && !sheetOpen ? (
+        <p className="text-sm text-destructive" role="alert">
+          {listError}
+        </p>
       ) : null}
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           <DataStatePanel
-            state={busy && rows.length === 0 ? 'loading' : 'ready'}
+            state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
             title=""
           >
             <DataTable<ReminderRow>
               columns={columns}
               rows={pageRows}
-              loading={busy}
+              loading={listBusy}
               getRowKey={(r) => r.id}
               rowActions={(r) => (
                 <>
                   <RowActionDetail onClick={() => openReminder(r.id)} />
                   <RowActionDelete
                     onClick={() => setDeleteTarget(r)}
-                    disabled={busy}
+                    disabled={listBusy}
                     label="Hapus reminder"
                   />
                 </>

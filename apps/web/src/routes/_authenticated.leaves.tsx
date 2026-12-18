@@ -7,9 +7,9 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { FormSheet } from '@/components/form-sheet'
 import { DatePicker } from '@/components/ui/date-picker'
+import { FormField } from '@/components/ui/form-field'
 import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useToast } from '@/hooks/use-toast'
@@ -47,8 +47,14 @@ export function LeavesPage() {
   const createLeave = useCreateLeave()
   const cancelLeave = useCancelLeave(cancelTarget?.id ?? '')
   const rows = leavesQuery.data ?? []
-  const busy = leavesQuery.isFetching || createLeave.isPending
-  const error = formError ?? leavesQuery.error?.message ?? createLeave.error?.message ?? null
+  const listBusy = leavesQuery.isFetching
+  const listError = leavesQuery.error?.message ?? null
+  const sheetError = formError ?? createLeave.error?.message ?? null
+
+  function handleSheetOpenChange(open: boolean) {
+    setSheetOpen(open)
+    if (!open) setFormError(null)
+  }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
@@ -116,7 +122,7 @@ export function LeavesPage() {
         action={
           <FormSheet
             open={sheetOpen}
-            onOpenChange={setSheetOpen}
+            onOpenChange={handleSheetOpenChange}
             trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
@@ -124,26 +130,29 @@ export function LeavesPage() {
               </Button>
             }
             title="Tambah cuti"
-            error={error && sheetOpen ? error : null}
-            busy={busy}
+            description="Selama periode cuti, reminder otomatis tidak dikirim ke nomor ini."
+            error={sheetError}
+            busy={createLeave.isPending}
             submitLabel="Simpan"
             onSubmit={(e) => void onCreate(e)}
           >
-            <div className="space-y-2">
-              <Label>Nomor WhatsApp</Label>
+            <FormField id="leave-phone" label="Nomor WhatsApp">
               <Input
+                id="leave-phone"
                 type="tel"
                 value={phone}
                 onChange={(ev) => setPhone(ev.target.value)}
                 required
+                autoComplete="tel"
               />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label>Mulai</Label>
+            </FormField>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField label="Mulai">
                 <DatePicker
                   date={isoDateToDate(startDate)}
-                  onChange={(value) => setStartDate(value ? dateToIsoDate(value) : '')}
+                  onChange={(value) =>
+                    setStartDate(value ? dateToIsoDate(value) : '')
+                  }
                   placeholder="Pilih tanggal"
                 />
                 <input
@@ -153,13 +162,15 @@ export function LeavesPage() {
                   required
                   pattern="\d{4}-\d{2}-\d{2}"
                   onChange={() => undefined}
+                  aria-hidden
                 />
-              </div>
-              <div className="space-y-2">
-                <Label>Selesai</Label>
+              </FormField>
+              <FormField label="Selesai">
                 <DatePicker
                   date={isoDateToDate(endDate)}
-                  onChange={(value) => setEndDate(value ? dateToIsoDate(value) : '')}
+                  onChange={(value) =>
+                    setEndDate(value ? dateToIsoDate(value) : '')
+                  }
                   placeholder="Pilih tanggal"
                 />
                 <input
@@ -169,46 +180,49 @@ export function LeavesPage() {
                   required
                   pattern="\d{4}-\d{2}-\d{2}"
                   onChange={() => undefined}
+                  aria-hidden
                 />
-              </div>
+              </FormField>
             </div>
-            <div className="space-y-2">
-              <Label>Alasan</Label>
+            <FormField id="leave-reason" label="Alasan">
               <Input
+                id="leave-reason"
                 value={reason}
                 onChange={(ev) => setReason(ev.target.value)}
               />
-            </div>
+            </FormField>
           </FormSheet>
         }
       />
 
       <div className="flex justify-end">
-          <RefreshButton
-            onClick={() => void leavesQuery.refetch()}
-            busy={busy}
-          />
+        <RefreshButton
+          onClick={() => void leavesQuery.refetch()}
+          busy={listBusy}
+        />
       </div>
-      {error && !sheetOpen ? (
-        <p className="text-sm text-destructive">{error}</p>
+      {listError && !sheetOpen ? (
+        <p className="text-sm text-destructive" role="alert">
+          {listError}
+        </p>
       ) : null}
 
       <Card className="overflow-hidden">
         <CardContent className="p-0">
           <DataStatePanel
-            state={busy && rows.length === 0 ? 'loading' : 'ready'}
+            state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
             title=""
           >
             <DataTable
               columns={columns}
               rows={rows}
-              loading={busy}
+              loading={listBusy}
               getRowKey={(l) => String(l.id)}
               rowActions={(l) =>
                 l.status === 'cancelled' ? null : (
                   <RowActionDelete
                     onClick={() => setCancelTarget(l)}
-                    disabled={busy}
+                    disabled={listBusy}
                     label="Batalkan cuti"
                   />
                 )
