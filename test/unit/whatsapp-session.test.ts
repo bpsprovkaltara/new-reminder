@@ -225,6 +225,30 @@ test('restartRequired schedules a quick reconnect', async () => {
   assert.equal(hoisted.makeWASocket.mock.calls.length, 2);
 });
 
+test('expired QR round on an unpaired socket clears the QR and reconnects at the base delay', async () => {
+  vi.useFakeTimers();
+  await connectSocket();
+  const sock = latestSocket();
+  sock.authState.creds.registered = false;
+  waState.reconnectAttempts = 5; // earlier rounds must not stretch the wait for a fresh QR
+  sock.ev.emit('connection.update', { connection: undefined, qr: 'qr-payload' });
+  sock.ev.emit('connection.update', { connection: 'close', lastDisconnect: boomDisconnect(DisconnectReason.timedOut) });
+  await vi.waitFor(() => assert.equal(waState.lastQr, null));
+  assert.equal(waState.lastQrGeneratedAt, null);
+  await vi.waitFor(() => assert.equal(waState.reconnectAttempts, 1));
+  await vi.advanceTimersByTimeAsync(15_000);
+  assert.equal(hoisted.makeWASocket.mock.calls.length, 2);
+});
+
+test('timeout on a paired socket keeps exponential backoff', async () => {
+  vi.useFakeTimers();
+  await connectSocket();
+  const sock = latestSocket();
+  waState.reconnectAttempts = 5;
+  sock.ev.emit('connection.update', { connection: 'close', lastDisconnect: boomDisconnect(DisconnectReason.timedOut) });
+  await vi.waitFor(() => assert.equal(waState.reconnectAttempts, 6));
+});
+
 test('connectionLost schedules exponential reconnect', async () => {
   vi.useFakeTimers();
   await connectSocket();

@@ -400,6 +400,9 @@ export async function connectSocket(): Promise<WASocket> {
     if (connection === 'close') {
       const wasReady = waState.isReady;
       waState.isReady = false;
+      // A QR belongs to the socket that issued it; never show it after that socket closes.
+      waState.lastQr = null;
+      waState.lastQrGeneratedAt = null;
       if (waState.zombieWatchdog) {
         clearInterval(waState.zombieWatchdog);
         waState.zombieWatchdog = null;
@@ -467,6 +470,11 @@ export async function connectSocket(): Promise<WASocket> {
       }
       if (env.BAILEYS_PAIRING_CODE && waState.sock && !waState.sock.authState.creds.registered) {
         await clearFailedPairingCredentials(waState.sock);
+      }
+      // An unpaired socket closes with timedOut when its QR refs run out. That is
+      // the operator not scanning yet, not an outage, so the next QR comes at the base delay.
+      if (statusCode === DisconnectReason.timedOut && waState.sock && !waState.sock.authState.creds.registered) {
+        waState.reconnectAttempts = 0;
       }
       scheduleReconnect();
     }
