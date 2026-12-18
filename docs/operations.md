@@ -600,9 +600,9 @@ Then stop the bot (roles `all` or `worker`), run `wa-relink`, and start the bot 
 
 **Coolify / Docker deployment.** Keep the single application with role `all`; do not exec into the production container, because the check refuses while it holds the session. Instead:
 
-1. Stop the application in Coolify (the dashboard is down until step 3).
-2. Run `WA_DOCKER_APP=<application-uuid> wa-relink <ssh-host>`. The script waits up to about a minute for the owner key to expire, then runs `wa:import-browser` in a throwaway `docker run --rm` container built from the application's own image, network and environment, and reads the capture script from that image, so no checkout on the host is needed. Secrets never touch disk.
-3. Start the application in Coolify.
+1. Run `WA_DOCKER_APP=<application-uuid> scripts/wa-relink.sh <ssh-host>` and confirm the prompt. The script stops the container itself (`docker update --restart=no` + `docker stop`); stopping from Coolify deletes the container, and with it the environment the import needs. The dashboard is down until step 3.
+2. The script waits up to about a minute for the owner key to expire, then runs `wa:import-browser` in a throwaway `docker run --rm` container built from the application's own image, network and environment, and reads the capture script from that image, so no checkout on the host is needed. Secrets never touch disk.
+3. Start the application from Coolify (it creates a fresh container).
 
 Run `scripts/wa-relink.sh` from a local clone of the repository (the host has no checkout to `cat` it from). This needs an image built after `wa-browser-capture.cjs` was added to the `Dockerfile`.
 
