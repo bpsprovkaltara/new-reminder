@@ -8,7 +8,8 @@
 #   Host checkout:  stop the bot (roles all/worker) on the host first; start it again afterwards.
 #
 #        WA_DOCKER_APP=<coolify-app-uuid> wa-relink.sh <ssh-host>
-#   Docker/Coolify: stop the application in Coolify first; start it again afterwards. The import
+#   Docker/Coolify: the script stops the app's container itself (Coolify deletes a container it
+#   stops, which would lose its env). Start the application from Coolify afterwards. The import
 #   runs in a throwaway container from the app's own image, network and env (nothing is
 #   exec'd into the production container, and no secret is written to disk).
 set -euo pipefail
@@ -44,6 +45,12 @@ trap 'rm -rf "$tmp"' EXIT
 
 echo "1/3 Checking the bot host..." >&2
 if [ -n "$app" ]; then
+  read -r -p "This stops the running $app container (bot and dashboard go down). Continue? [y/N] " ok
+  [ "$ok" = y ] || { echo "Aborted." >&2; exit 1; }
+  # --restart=no keeps Coolify's restart policy from bringing it back; the stopped container
+  # stays, so its env remains readable for the throwaway import container.
+  # shellcheck disable=SC2029
+  ssh -n "$host" "c=\$(docker ps -qf name=$app -n 1) && [ -n \"\$c\" ] && docker update --restart=no \"\$c\" >/dev/null && docker stop \"\$c\" >/dev/null || [ -z \"\$(docker ps -qf name=$app)\" ]"
   # The owner key expires 30 s after the app stops; wait for it instead of failing.
   for i in 1 2 3 4 5 6 7 8; do
     run_docker -n bun apps/api/dist/domain/scripts/wa-import-browser.js --check && break
@@ -68,4 +75,4 @@ else
   node "$tmp/capture.cjs" --stdout | ssh "$host" "cd \"$repo\" && $bun run --silent wa:import-browser -- -"
 fi
 
-echo "Done. Start the bot on $host." >&2
+echo "Done. Start the bot on $host (in Coolify: start the application)." >&2
