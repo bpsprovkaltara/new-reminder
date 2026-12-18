@@ -20,6 +20,7 @@ import { getRedisConnection, REDIS_KEY_PREFIX } from '../../infra/redis';
 import { takeNotificationMsgId } from '../../infra/notification-msgid-map';
 import { processInboundMessageOnce } from '../../infra/inbound-message-dedup';
 import { blockReachOut } from '../../infra/reachout-suppression';
+import { startOwnerHeartbeat } from '../../infra/wa-owner';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
@@ -219,6 +220,7 @@ export async function resolveWaVersion(): Promise<{ version?: WaVersion; source:
 }
 
 export async function connectSocket(): Promise<WASocket> {
+  startOwnerHeartbeat(getSessionId());
   const { state, saveCreds } = await useDBAuthState(getSessionId());
   waState.saveCredsRef = saveCreds;
   const baileysLogger = logger.child({ lib: 'baileys' });

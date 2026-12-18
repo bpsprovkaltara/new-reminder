@@ -280,6 +280,17 @@ curl -sS http://localhost:3002/readyz   # PostgreSQL and Redis only
 
 All roles expose Prometheus text at `/metrics`. The recommended scrape interval is 15–30 seconds.
 
+<a id="alert-telegram"></a>
+#### Operator alerts on Telegram
+
+A logged-out bot cannot warn anyone over WhatsApp, so point `ALERT_WEBHOOK_URL` at a channel outside it. The webhook body is JSON with a `text` field, which Telegram's `sendMessage` accepts as is:
+
+1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token. Send the bot any message (or add it to a group).
+2. Read the chat ID from `https://api.telegram.org/bot<TOKEN>/getUpdates` (`message.chat.id`; groups are negative).
+3. Set `ALERT_WEBHOOK_URL=https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` on the `worker` or `all` role and restart it.
+
+The URL contains the bot token: keep it in the secret store, not in Git. Alerts are rate-limited per kind by `FAILURE_ALERT_COOLDOWN_MS`.
+
 <a id="metrik-utama"></a>
 #### Key metrics
 
@@ -552,11 +563,26 @@ If the logs show acknowledgement 463, wait without restarting.
 
 Some accounts, including ones that ever created a passkey or reserved a username, answer every QR or pairing-code link with "Continue on WhatsApp Web… you may need to scan another QR code to use your passkey". Baileys cannot complete that step ([WhiskeySockets/Baileys#2672](https://github.com/WhiskeySockets/Baileys/issues/2672)): the logs show `failed to ack notification` after the scan and the link never finishes. Use a separate bot number without a passkey when you can. Otherwise, log in through real WhatsApp Web and import that linked device:
 
-1. Pick a computer whose Chrome can complete the passkey. The passkey usually lives on the phone, so the computer needs Bluetooth (a Mac works; a desktop PC without Bluetooth only offers a USB security key). It needs Node.js 22 or newer and no repository checkout.
-2. Copy `scripts/wa-browser-capture.cjs` to it and run `umask 077; node wa-browser-capture.cjs ~/wa-capture.json`. Chrome opens with a throwaway profile on WhatsApp Web. Scan the QR and finish the passkey. Do not log out. The script reads the linked-device keys inside the page, closes Chrome, and deletes the profile.
-3. Copy the file to the host that can reach the database, then delete the local copy.
-4. Stop every process that owns the session (roles `all` or `worker`), then run `bun run wa:import-browser -- /path/to/wa-capture.json`. It replaces all `whatsapp_auth_state` rows of `BAILEYS_SESSION_ID`.
-5. Delete the capture file (`shred -u`), start the worker, and look for `opened connection to WA`. Restart once more to confirm the session survives reconnects.
+You need a computer whose Chrome can complete the passkey, with Node.js 22 or newer and SSH access to the bot host. The passkey usually lives on the phone, so that computer needs Bluetooth: a Mac works, while a desktop PC without Bluetooth only offers a USB security key.
+
+**One command (recommended).** Add this once to the computer's shell profile, using your SSH host and the repository path on it:
+
+```bash
+wa-relink() {
+  local f; f=$(mktemp) || return
+  ssh -n bot-host 'cat Projects/01-active/new-reminder/scripts/wa-relink.sh' > "$f" &&
+    bash "$f" bot-host Projects/01-active/new-reminder
+  rm -f "$f"
+}
+```
+
+Then stop the bot (roles `all` or `worker`), run `wa-relink`, and start the bot again. The script:
+
+1. Runs `bun run wa:import-browser -- --check` on the host, which refuses while a bot process still holds the session (a Redis owner key that expires 30 seconds after the process stops).
+2. Opens Chrome with a throwaway profile on WhatsApp Web. Scan the QR and finish the passkey; do not log out. It re-reads the keys, with the window still open, until they pass the same checks the import makes, then closes Chrome and deletes the profile.
+3. Streams the capture through SSH into `bun run wa:import-browser -- -`. Nothing is written to disk on either side. The host moves the current rows to `<session>.bak-<timestamp>`, writes the new ones, opens a verification socket, and restores the backup if WhatsApp does not accept the session (for example status 401 or 428). Only the newest backup is kept.
+
+**Manual fallback.** Run `umask 077; node wa-browser-capture.cjs ~/wa-capture.json` on the computer, copy the file to the host, delete the local copy, then run `bun run wa:import-browser -- /path/to/wa-capture.json` with the bot stopped and `shred -u` the file. Add `--dry-run` to validate a capture without writing, `--no-verify` to skip the verification socket, and `--force` only when you are sure no process owns the session.
 
 The capture file is a live session: never commit, paste, or upload it. The import keeps the browser's linked device, so it appears as Chrome under Linked Devices; removing that device logs the bot out. Some accounts are asked for the passkey again on every connection (status 428); the import cannot help them. The extraction is ported from the unmerged Baileys PR #2676 and breaks if WhatsApp Web changes its storage. Contact and chat-state sync keys are not imported, so logs show `regular blocked on missing key`; sending is unaffected.
 

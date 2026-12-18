@@ -1,16 +1,33 @@
 /**
  * Import a WhatsApp Web session captured by scripts/wa-browser-capture.cjs into the
  * DB auth state, for accounts whose QR/pairing-code link stalls on the passkey step.
- * Replaces every auth row of the session. Stop the bot (roles all/worker) first.
  *
- * Usage: bun apps/api/src/domain/scripts/wa-import-browser.ts <capture.json>
+ * Refuses while a bot process owns the session. Backs up the current rows, writes the
+ * new ones, opens a short verification socket, and restores the backup if WhatsApp
+ * does not accept the session.
+ *
+ * Usage: bun run wa:import-browser -- <capture.json | -> [--dry-run] [--force] [--no-verify]
+ *        bun run wa:import-browser -- --check   (preflight: is the session free?)
+ *   `-` reads stdin; scripts/wa-relink.sh pipes the capture in over SSH.
  */
 import 'dotenv/config';
 import { createPrivateKey, createPublicKey } from 'node:crypto';
 import fs from 'node:fs';
-import { BufferJSON, Curve, initAuthCreds, jidDecode, jidEncode } from '@whiskeysockets/baileys';
+import makeWASocket, {
+  BufferJSON,
+  Curve,
+  DisconnectReason,
+  fetchLatestWaWebVersion,
+  initAuthCreds,
+  jidDecode,
+  jidEncode,
+} from '@whiskeysockets/baileys';
 import type { AuthenticationCreds, KeyPair } from '@whiskeysockets/baileys';
+import pino from 'pino';
+import { useDBAuthState } from '../adapters/messaging/db-auth-state';
 import { disconnectPrisma, getPrisma } from '../infra/prisma';
+import { getRedisConnection } from '../infra/redis';
+import { getSessionOwner } from '../infra/wa-owner';
 import { getSessionId } from '../modules/whatsapp/util';
 
 type B64 = { __b64: string };
@@ -115,21 +132,102 @@ export function makeBrowserAuthImport(extract: BrowserAuthExtract) {
   return { creds, keys };
 }
 
+type VerifyResult = { ok: true } | { ok: false; reason: string };
+
+/** Open the imported session once and close it without logging out. */
+async function verifyConnection(sessionId: string, timeoutMs = 60_000): Promise<VerifyResult> {
+  const { version } = await fetchLatestWaWebVersion().catch(() => ({ version: undefined }));
+  const deadline = Date.now() + timeoutMs;
+  // 515 restartRequired is the normal first-connect handshake; allow a few rounds.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { state, saveCreds } = await useDBAuthState(sessionId);
+    const sock = makeWASocket({
+      ...(version ? { version: version as [number, number, number] } : {}),
+      auth: state,
+      logger: pino({ level: 'silent' }),
+      printQRInTerminal: false,
+      browser: ['Reminder Kegiatan BPS', 'Chrome', '1.0.0'],
+    });
+    sock.ev.on('creds.update', () => void saveCreds());
+    const outcome = await new Promise<VerifyResult | 'restart'>((resolve) => {
+      const timer = setTimeout(() => resolve({ ok: false, reason: 'timed out waiting for the connection' }), Math.max(1, deadline - Date.now()));
+      sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
+        if (qr) { clearTimeout(timer); resolve({ ok: false, reason: 'WhatsApp asked for a new QR (session not accepted)' }); }
+        if (connection === 'open') { clearTimeout(timer); resolve({ ok: true }); }
+        if (connection === 'close') {
+          clearTimeout(timer);
+          const code = (lastDisconnect?.error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
+          resolve(code === DisconnectReason.restartRequired ? 'restart' : { ok: false, reason: `connection closed (status ${code ?? 'unknown'})` });
+        }
+      });
+    });
+    if (outcome !== 'restart' && outcome.ok) await new Promise((r) => setTimeout(r, 3_000)); // let creds.update land
+    sock.ev.removeAllListeners('connection.update');
+    sock.end(undefined);
+    if (outcome !== 'restart') return outcome;
+  }
+  return { ok: false, reason: 'restart required too many times' };
+}
+
+function parseArgs(argv: string[]) {
+  const flags = new Set(argv.filter((a) => a.startsWith('--')));
+  const file = argv.find((a) => !a.startsWith('--'));
+  const check = flags.has('--check');
+  if (!file && !check) throw new Error('usage: wa:import-browser -- <capture.json | -> [--dry-run] [--force] [--no-verify] | --check');
+  return { file, check, dryRun: flags.has('--dry-run'), force: flags.has('--force'), verify: !flags.has('--no-verify') };
+}
+
 async function main() {
-  const file = process.argv[2];
-  if (!file) throw new Error('usage: wa-import-browser.ts <capture.json>');
-  const { creds, keys } = makeBrowserAuthImport(JSON.parse(fs.readFileSync(file, 'utf8')) as BrowserAuthExtract);
+  const args = parseArgs(process.argv.slice(2));
   const sessionId = getSessionId();
+  const prisma = getPrisma();
+
+  // Fail fast, before the operator spends a login on a capture we would refuse.
+  if (!args.dryRun) {
+    const owner = await getSessionOwner(sessionId);
+    if (owner && !args.force) {
+      throw new Error(`session "${sessionId}" is held by a running bot (${owner}); stop roles all/worker first, or pass --force`);
+    }
+  }
+  if (args.check) {
+    console.log(`Session "${sessionId}" is free; ready to import.`);
+    return;
+  }
+
+  const raw = args.file === '-' ? fs.readFileSync(0, 'utf8') : fs.readFileSync(args.file!, 'utf8');
+  const { creds, keys } = makeBrowserAuthImport(JSON.parse(raw) as BrowserAuthExtract);
   const rows = [['creds', creds] as const, ...Object.entries(keys)].map(([key, value]) => ({
     sessionId,
     key,
     data: JSON.stringify(value, BufferJSON.replacer),
   }));
-  await getPrisma().$transaction([
-    getPrisma().whatsappAuthState.deleteMany({ where: { sessionId } }),
-    getPrisma().whatsappAuthState.createMany({ data: rows }),
-  ]);
-  console.log(`Imported session "${sessionId}": ${rows.length} auth rows (${Object.keys(keys).length} keys).`);
+  console.log(`Capture is valid: ${rows.length} auth rows for session "${sessionId}".`);
+  if (args.dryRun) return;
+
+  const backupId = `${sessionId}.bak-${Date.now()}`;
+  const backedUp = await prisma.$transaction(async (tx) => {
+    const moved = await tx.whatsappAuthState.updateMany({ where: { sessionId }, data: { sessionId: backupId } });
+    await tx.whatsappAuthState.createMany({ data: rows });
+    return moved.count;
+  });
+  console.log(`Imported. Previous session (${backedUp} rows) kept as "${backupId}".`);
+
+  if (args.verify) {
+    const result = await verifyConnection(sessionId);
+    if (!result.ok) {
+      await prisma.$transaction([
+        prisma.whatsappAuthState.deleteMany({ where: { sessionId } }),
+        prisma.whatsappAuthState.updateMany({ where: { sessionId: backupId }, data: { sessionId } }),
+      ]);
+      throw new Error(`WhatsApp did not accept the session: ${result.reason}. Previous session restored.`);
+    }
+    console.log('Verified: WhatsApp accepted the session (connection open).');
+  }
+  // Keep only the newest backup.
+  await prisma.whatsappAuthState.deleteMany({
+    where: { sessionId: { startsWith: `${sessionId}.bak-`, not: backupId } },
+  });
+  console.log('Start the bot (role all or worker) now.');
 }
 
 if (require.main === module) {
@@ -138,5 +236,8 @@ if (require.main === module) {
       console.error(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
       process.exitCode = 1;
     })
-    .finally(() => disconnectPrisma());
+    .finally(async () => {
+      await disconnectPrisma().catch(() => {});
+      try { getRedisConnection().disconnect(); } catch { /* never connected */ }
+    });
 }

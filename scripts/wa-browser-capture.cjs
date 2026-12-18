@@ -2,21 +2,25 @@
 // (Windows node.exe or macOS; global WebSocket, no dependencies).
 // Opens Chrome with a throwaway profile on web.whatsapp.com, waits for the
 // operator to log in by hand (QR + passkey), reads the linked-device keys inside the
-// page over CDP, writes them as JSON to <outFile>, then closes Chrome and deletes the
-// profile without logging out. Never prints key material.
+// page over CDP, and re-reads them with Chrome still open until they pass the import's
+// checks. Then it closes Chrome (without logging out) and deletes the profile.
+// Status goes to stderr; key material never reaches the terminal.
 //
-// Usage: node.exe wa-browser-capture.cjs <outFile> [chromePath]
+// Usage: node wa-browser-capture.cjs <outFile | --stdout> [chromePath]
+//   --stdout pipes the capture straight into `ssh host 'bun run wa:import-browser -- -'`.
 'use strict';
 const { spawn } = require('node:child_process');
+const { createPrivateKey, createPublicKey } = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
 const outFile = process.argv[2];
 if (!outFile) {
-  console.error('usage: node.exe wa-browser-capture.cjs <outFile> [chromePath]');
+  console.error('usage: node wa-browser-capture.cjs <outFile | --stdout> [chromePath]');
   process.exit(2);
 }
+const log = (msg) => console.error(msg);
 const chromePath =
   process.argv[3] ||
   [
@@ -31,8 +35,9 @@ if (!chromePath) {
 }
 
 const LOGIN_TIMEOUT_MS = 10 * 60 * 1000;
-// Signal stores fill in shortly after the chat list appears.
-const SETTLE_MS = 15_000;
+// Signal stores fill in after the chat list appears; poll until the capture validates.
+const SETTLE_MS = 5_000;
+const CAPTURE_TIMEOUT_MS = 3 * 60 * 1000;
 const port = 9300 + Math.floor(Math.random() * 500);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'nr-wa-profile-'));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -151,8 +156,39 @@ async function evaluate(page, expression) {
   return r.result.value;
 }
 
+/** X25519 public key from a raw private key (stdlib only). */
+function x25519Public(priv) {
+  const key = createPrivateKey({ key: { kty: 'OKP', crv: 'X25519', d: priv.toString('base64url'), x: '' }, format: 'jwk' });
+  return Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x, 'base64url');
+}
+
+/** Same checks the import relies on; returns a reason string when the capture is unusable. */
+function invalidReason(x) {
+  if (!x?.signal?.preKeys?.length) return 'no pre-keys yet';
+  if (!x.signal.signedPreKeys?.length) return 'no signed pre-key yet';
+  if (!x.noise?.recoveryTokenCandidates?.length) return 'no recovery token yet';
+  const pubs = (x.noise.publicKeyCandidates || []).map((c) => Buffer.from(c.value, 'base64'));
+  for (const c of x.noise.privateKeyCandidates || []) {
+    let derived;
+    try { derived = x25519Public(Buffer.from(c.value, 'base64')); } catch { continue; }
+    if (pubs.some((p) => p.equals(derived))) return null;
+  }
+  return 'Noise key pair does not match yet';
+}
+
+async function closeBrowser(page) {
+  // Close WITHOUT logging out, so the linked device stays valid for Baileys.
+  try {
+    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
+    const browser = cdp(version.webSocketDebuggerUrl);
+    await browser.ready;
+    await browser.send('Browser.close').catch(() => {});
+  } catch {}
+  page?.close();
+}
+
 async function main() {
-  const chrome = spawn(chromePath, [
+  spawn(chromePath, [
     `--user-data-dir=${profile}`,
     `--remote-debugging-port=${port}`,
     '--remote-debugging-address=127.0.0.1',
@@ -170,35 +206,51 @@ async function main() {
   if (!target) throw new Error('WhatsApp Web tab did not appear');
   const page = cdp(target.webSocketDebuggerUrl);
   await page.ready;
-  console.log('Chrome opened. Log in to WhatsApp Web in that window (QR + passkey). Do NOT log out.');
+  log('Chrome opened. Log in to WhatsApp Web in that window (QR + passkey). Do NOT log out.');
 
-  const deadline = Date.now() + LOGIN_TIMEOUT_MS;
-  while (!(await evaluate(page, LOGGED_IN).catch(() => false))) {
-    if (Date.now() > deadline) throw new Error('login not completed within 10 minutes');
-    await sleep(3000);
-  }
-  console.log(`Login detected; waiting ${SETTLE_MS / 1000}s for key stores to settle...`);
-  await sleep(SETTLE_MS);
-
-  const extract = await evaluate(page, EXTRACT);
-  fs.writeFileSync(outFile, JSON.stringify(extract), { mode: 0o600 });
-  console.log(`Captured: ${extract.signal.preKeys.length} pre-keys, ${extract.signal.signedPreKeys.length} signed pre-keys, ${extract.noise.privateKeyCandidates.length} noise candidates.`);
-
-  // Close the browser WITHOUT logging out, so the linked device stays valid for Baileys.
   try {
-    const version = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json();
-    const browser = cdp(version.webSocketDebuggerUrl);
-    await browser.ready;
-    await browser.send('Browser.close').catch(() => {});
-  } catch {}
-  page.close();
+    const loginDeadline = Date.now() + LOGIN_TIMEOUT_MS;
+    while (!(await evaluate(page, LOGGED_IN).catch(() => false))) {
+      if (Date.now() > loginDeadline) throw new Error('login not completed within 10 minutes');
+      await sleep(3000);
+    }
+    log('Login detected; reading keys (keep the window open)...');
+
+    // Poll until the capture passes the same checks the import makes; the window stays
+    // open meanwhile, so a slow key sync never costs a second device link.
+    const captureDeadline = Date.now() + CAPTURE_TIMEOUT_MS;
+    let extract;
+    let reason = 'not read yet';
+    while (Date.now() < captureDeadline) {
+      await sleep(SETTLE_MS);
+      try {
+        extract = await evaluate(page, EXTRACT);
+        reason = invalidReason(extract);
+      } catch (err) {
+        reason = err.message;
+      }
+      if (!reason) break;
+      log(`  waiting: ${reason}`);
+    }
+    if (reason) throw new Error(`capture still incomplete after 3 minutes (${reason}); remove this linked device on the phone and retry`);
+
+    const json = JSON.stringify(extract);
+    if (outFile === '--stdout') {
+      await new Promise((res, rej) => process.stdout.write(json, (e) => (e ? rej(e) : res())));
+    } else {
+      fs.writeFileSync(outFile, json, { mode: 0o600 });
+    }
+    log(`Captured and verified: ${extract.signal.preKeys.length} pre-keys, ${extract.signal.signedPreKeys.length} signed pre-key(s).`);
+  } finally {
+    await closeBrowser(page);
+  }
 }
 
 main()
-  .then(() => 0, (err) => { console.error(`Capture failed: ${err.message}`); return 1; })
+  .then(() => 0, (err) => { log(`Capture failed: ${err.message}`); return 1; })
   .then(async (code) => {
     await sleep(3000);
-    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 }); console.log('Temporary Chrome profile deleted.'); }
-    catch { console.error(`Could not delete profile ${profile}; delete it by hand.`); }
+    try { fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 }); log('Temporary Chrome profile deleted.'); }
+    catch { log(`Could not delete profile ${profile}; delete it by hand.`); }
     process.exit(code);
   });

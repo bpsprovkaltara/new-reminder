@@ -48,7 +48,7 @@ Review `bunfig.toml` and `package.json` before changing dependencies: `linker = 
 | `bun run users:import -- path.csv` | Import local employee CSV |
 | `bun run web:bootstrap-admin -- email password` | Bootstrap a production admin with explicit credentials |
 | `bun run db:seed` | Seed test account `admin@test.local` / `Test1234!` in a local DB |
-| `bun run wa:import-browser -- capture.json` | Import a WhatsApp Web session captured with `scripts/wa-browser-capture.cjs` when pairing stalls on a passkey; see [operations](operations.md#pairing-passkey-browser-import) |
+| `bun run wa:import-browser -- <file or -> [--check\|--dry-run]` | Import (or preflight) a WhatsApp Web session captured by `scripts/wa-relink.sh` when pairing stalls on a passkey; see [operations](operations.md#pairing-passkey-browser-import) |
 | `bun run holidays:seed` | Idempotently insert national holidays and cuti bersama (SKB 3 Menteri, 2026-2027); existing dates are left untouched |
 | `bun run test:e2e` | Headless Playwright dashboard smoke test; see [testing](testing.md#end-to-end-tests) |
 
