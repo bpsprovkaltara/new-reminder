@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { test } from 'vitest';
 import { BufferJSON, Curve } from '@whiskeysockets/baileys';
 import {
@@ -79,4 +81,17 @@ test('import fails without a matching Noise pair or recovery token', () => {
     /Noise/,
   );
   assert.throws(() => makeBrowserAuthImport(fixture({ recoveryTokenCandidates: [] }).extract), /recovery token/);
+});
+
+// The capture script runs under the operator's Node (not Bun); Node 24 rejected the old JWK import
+// and every attempt looked like a key mismatch. Run its x25519Public under Node on RFC 7748 §6.1.
+test('capture script x25519Public works under Node (RFC 7748 vector)', () => {
+  const src = readFileSync('scripts/wa-browser-capture.cjs', 'utf8');
+  const start = src.indexOf('const X25519_PKCS8_PREFIX');
+  const end = src.indexOf('\n}\n', src.indexOf('function x25519Public')) + 3;
+  assert.ok(start > 0 && end > start, 'x25519Public not found in the capture script');
+  const code = `const { createPrivateKey, createPublicKey } = require('node:crypto');\n${src.slice(start, end)}
+process.stdout.write(x25519Public(Buffer.from('77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a', 'hex')).toString('hex'));`;
+  const out = execFileSync('node', ['-e', code], { encoding: 'utf8' });
+  assert.equal(out, '8520f0098930a754748b7ddcb43ef75a0dbf3a0d26381af4eba4a98eaa9b4e6a');
 });

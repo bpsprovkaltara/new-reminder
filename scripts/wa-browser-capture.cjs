@@ -156,9 +156,12 @@ async function evaluate(page, expression) {
   return r.result.value;
 }
 
-/** X25519 public key from a raw private key (stdlib only). */
+const X25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex');
+
+/** X25519 public key from a raw 32-byte private key (stdlib only). */
 function x25519Public(priv) {
-  const key = createPrivateKey({ key: { kty: 'OKP', crv: 'X25519', d: priv.toString('base64url'), x: '' }, format: 'jwk' });
+  // PKCS#8 DER: a JWK with an empty x is rejected by Node 24 (ERR_CRYPTO_INVALID_JWK).
+  const key = createPrivateKey({ key: Buffer.concat([X25519_PKCS8_PREFIX, priv]), format: 'der', type: 'pkcs8' });
   return Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x, 'base64url');
 }
 
@@ -169,11 +172,14 @@ function invalidReason(x) {
   if (!x.noise?.recoveryTokenCandidates?.length) return 'no recovery token yet';
   const pubs = (x.noise.publicKeyCandidates || []).map((c) => Buffer.from(c.value, 'base64'));
   for (const c of x.noise.privateKeyCandidates || []) {
-    let derived;
-    try { derived = x25519Public(Buffer.from(c.value, 'base64')); } catch { continue; }
-    if (pubs.some((p) => p.equals(derived))) return null;
+    const priv = Buffer.from(c.value, 'base64');
+    if (priv.length !== 32) continue;
+    // No catch: a crypto failure here once posed as "does not match" for every attempt.
+    if (pubs.some((p) => p.equals(x25519Public(priv)))) return null;
   }
-  return 'Noise key pair does not match yet';
+  // Shape only (counts and byte lengths, never key bytes), to diagnose WhatsApp Web format changes.
+  const lens = (cs) => (cs || []).map((c) => `${c.ivIndex}:${Buffer.from(c.value, 'base64').length}`).join(',');
+  return `Noise key pair does not match yet [priv ${lens(x.noise.privateKeyCandidates)}; pub ${lens(x.noise.publicKeyCandidates)}; token ${lens(x.noise.recoveryTokenCandidates)}]`;
 }
 
 async function closeBrowser(page) {
