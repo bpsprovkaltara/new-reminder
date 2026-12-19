@@ -8,7 +8,8 @@ import { resolveLidToPnJid, storeLidMapping } from './lid-map';
 import { sendMessage, setSendMessageOverride } from './outbound';
 import { createClient } from './session';
 import { waState } from './state';
-import { getPairingPhone, phoneToJid, reconnectDelayMs } from './util';
+import { getPairingPhone, getSessionId, phoneToJid, reconnectDelayMs } from './util';
+import { releaseSessionOwner } from '../../infra/wa-owner';
 
 export async function sendToAdmins(text: string): Promise<void> {
   const targets = new Set<string>();
@@ -122,6 +123,16 @@ export async function shutdown(): Promise<void> {
     waState.sock.end(new Error('Graceful shutdown'));
   }
   waState.sock = null;
+  // Hand the session to a waiting replacement (rolling deploy) without waiting for the TTL.
+  // Bounded: an unreachable Redis must not stall shutdown; the lock then expires by TTL.
+  try {
+    await Promise.race([
+      releaseSessionOwner(getSessionId()),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1_000).unref()),
+    ]);
+  } catch (error) {
+    logger.warn({ error }, '[WhatsApp] Releasing the session owner lock failed; it expires on its own');
+  }
 }
 
 

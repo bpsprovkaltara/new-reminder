@@ -20,7 +20,7 @@ import { getRedisConnection, REDIS_KEY_PREFIX } from '../../infra/redis';
 import { takeNotificationMsgId } from '../../infra/notification-msgid-map';
 import { processInboundMessageOnce } from '../../infra/inbound-message-dedup';
 import { blockReachOut } from '../../infra/reachout-suppression';
-import { startOwnerHeartbeat } from '../../infra/wa-owner';
+import { startOwnerHeartbeat, waitForSessionOwner } from '../../infra/wa-owner';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
@@ -219,8 +219,22 @@ export async function resolveWaVersion(): Promise<{ version?: WaVersion; source:
   return { source: 'default' };
 }
 
+/** Another process took the session lock: close our socket; the reconnect path waits for the lock. */
+function onSessionOwnerLost(): void {
+  logger.error({ sessionId: getSessionId() }, '[WhatsApp] Session owner lock lost to another process; closing socket');
+  try {
+    waState.sock?.end(new Error('WhatsApp session owner lost'));
+  } catch {
+    // Ignore best-effort socket shutdown failures.
+  }
+}
+
 export async function connectSocket(): Promise<WASocket> {
-  startOwnerHeartbeat(getSessionId());
+  // Never open a second socket for the same account (e.g. during a rolling deploy).
+  await waitForSessionOwner(getSessionId(), (owner) => {
+    logger.warn({ sessionId: getSessionId(), owner }, '[WhatsApp] Waiting for the session owner lock');
+  });
+  startOwnerHeartbeat(getSessionId(), onSessionOwnerLost);
   const { state, saveCreds } = await useDBAuthState(getSessionId());
   waState.saveCredsRef = saveCreds;
   const baileysLogger = logger.child({ lib: 'baileys' });

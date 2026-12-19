@@ -110,6 +110,8 @@ docker compose exec reminder-web \
 
 The existing deployment uses one Coolify application with the Dockerfile build pack and the default `REMINDER_ROLE=all`. One process runs the dashboard, scheduler, and Baileys. A single WhatsApp number needs one worker and one scheduler, so separating roles adds no capacity. PostgreSQL and Redis are separate Coolify resources within the same project.
 
+Coolify deploys and restarts this application as a rolling update, so the old and new containers run side by side for a short time. Only the process holding the Redis session lock (`whatsapp:owner:<session>`) opens a WhatsApp socket: the new container serves the dashboard at once and connects WhatsApp after the old one releases the lock on shutdown, or at most 30 seconds after it dies.
+
 <a id="resource-di-coolify"></a>
 #### Coolify resources
 
@@ -594,7 +596,7 @@ wa-relink() {
 
 Then stop the bot (roles `all` or `worker`), run `wa-relink`, and start the bot again. The script:
 
-1. Runs `bun run wa:import-browser -- --check` on the host, which refuses while a bot process still holds the session (a Redis owner key that expires 30 seconds after the process stops).
+1. Runs `bun run wa:import-browser -- --check` on the host, which refuses while a bot process still holds the session (the Redis session lock, released on shutdown and otherwise expiring 30 seconds after the process stops).
 2. Opens Chrome with a throwaway profile on WhatsApp Web. Scan the QR and finish the passkey; do not log out. It re-reads the keys, with the window still open, until they pass the same checks the import makes, then closes Chrome and deletes the profile.
 3. Streams the capture through SSH into `bun run wa:import-browser -- -`. Nothing is written to disk on either side. The host moves the current rows to `<session>.bak-<timestamp>`, writes the new ones, opens a verification socket, and restores the backup if WhatsApp does not accept the session (for example status 401 or 428). Only the newest backup is kept.
 
