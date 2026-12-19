@@ -127,38 +127,6 @@ const EXTRACT = `(${async function extract() {
   };
 }.toString()})()`;
 
-// WhatsApp Web no longer decrypts WANoiseInfo with an IV from WANoiseInfoIv (the first 16 bytes
-// came out wrong under every stored IV). Instead of guessing the IV, record what the page itself
-// decrypts: this runs before WhatsApp's code on a reload and keeps small AES-CBC results in memory
-// (never sent anywhere). A decrypt inside a Web Worker would not be seen.
-const DECRYPT_HOOK = `(${function hook() {
-  const orig = SubtleCrypto.prototype.decrypt;
-  const b64 = (v) => {
-    const u = v instanceof ArrayBuffer ? new Uint8Array(v) : new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-    let s = '';
-    for (const x of u) s += String.fromCharCode(x);
-    return btoa(s);
-  };
-  const seen = [];
-  Object.defineProperty(window, '__nrDecrypts', { value: seen });
-  SubtleCrypto.prototype.decrypt = async function decrypt(alg, key, data) {
-    const out = await orig.call(this, alg, key, data);
-    try {
-      if (alg && alg.name === 'AES-CBC' && data.byteLength <= 64 && seen.length < 500) seen.push({ ct: b64(data), pt: b64(out) });
-    } catch {}
-    return out;
-  };
-}.toString()})()`;
-
-// Plaintexts the page produced for the stored Noise ciphertexts; `seen` is ciphertext lengths only.
-const HOOKED_NOISE = `(() => {
-  const enc = JSON.parse(localStorage.getItem('WANoiseInfo') || '{}');
-  const d = window.__nrDecrypts || [];
-  // The page trial-decrypts each field under every stored IV; keep all distinct results.
-  const pick = (f) => [...new Set(d.filter((x) => x.ct === enc[f]).map((x) => x.pt))];
-  return { privKey: pick('privKey'), pubKey: pick('pubKey'), recoveryToken: pick('recoveryToken'), seen: d.map((x) => atob(x.ct).length) };
-})()`;
-
 const LOGGED_IN = `(() => !!(localStorage.getItem('last-wid-md') && localStorage.getItem('WANoiseInfo') && localStorage.getItem('WALid')))()`;
 
 function cdp(wsUrl) {
@@ -189,7 +157,8 @@ async function evaluate(page, expression) {
 }
 
 const X25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex');
-/** X25519 public key from a raw private key (stdlib only). */
+
+/** X25519 public key from a raw 32-byte private key (stdlib only). */
 function x25519Public(priv) {
   // PKCS#8 DER: a JWK with an empty x is rejected by Node 24 (ERR_CRYPTO_INVALID_JWK).
   const key = createPrivateKey({ key: Buffer.concat([X25519_PKCS8_PREFIX, priv]), format: 'der', type: 'pkcs8' });
@@ -203,9 +172,10 @@ function invalidReason(x) {
   if (!x.noise?.recoveryTokenCandidates?.length) return 'no recovery token yet';
   const pubs = (x.noise.publicKeyCandidates || []).map((c) => Buffer.from(c.value, 'base64'));
   for (const c of x.noise.privateKeyCandidates || []) {
-    let derived;
-    try { derived = x25519Public(Buffer.from(c.value, 'base64')); } catch { continue; }
-    if (pubs.some((p) => p.equals(derived))) return null;
+    const priv = Buffer.from(c.value, 'base64');
+    if (priv.length !== 32) continue;
+    // No catch: a crypto failure here once posed as "does not match" for every attempt.
+    if (pubs.some((p) => p.equals(x25519Public(priv)))) return null;
   }
   // Shape only (counts and byte lengths, never key bytes), to diagnose WhatsApp Web format changes.
   const lens = (cs) => (cs || []).map((c) => `${c.ivIndex}:${Buffer.from(c.value, 'base64').length}`).join(',');
@@ -252,12 +222,6 @@ async function main() {
     }
     log('Login detected; reading keys (keep the window open)...');
 
-    // Reload with the hook installed so WhatsApp decrypts its Noise keys where we can see it.
-    await page.send('Page.enable');
-    await page.send('Page.addScriptToEvaluateOnNewDocument', { source: DECRYPT_HOOK });
-    await page.send('Page.reload');
-    log('Reloaded WhatsApp Web to observe its key decryption (keep the window open)...');
-
     // Poll until the capture passes the same checks the import makes; the window stays
     // open meanwhile, so a slow key sync never costs a second device link.
     const captureDeadline = Date.now() + CAPTURE_TIMEOUT_MS;
@@ -267,20 +231,7 @@ async function main() {
       await sleep(SETTLE_MS);
       try {
         extract = await evaluate(page, EXTRACT);
-        const h = await evaluate(page, HOOKED_NOISE).catch(() => null);
         reason = invalidReason(extract);
-        // Stored-IV candidates first (they pair once x25519Public works); the page's own decrypts are a fallback.
-        if (reason && h?.privKey.length && h.pubKey.length) {
-          extract.noise = {
-            privateKeyCandidates: h.privKey.map((value, i) => ({ ivIndex: 100 + i, value })),
-            publicKeyCandidates: h.pubKey.map((value, i) => ({ ivIndex: 200 + i, value })),
-            // Fall back to the stored-IV token if the page has not decrypted it (yet).
-            recoveryTokenCandidates: h.recoveryToken.length ? h.recoveryToken.map((value, i) => ({ ivIndex: 300 + i, value })) : extract.noise.recoveryTokenCandidates,
-          };
-        }
-        reason = invalidReason(extract);
-        if (reason && h) reason += ` (hook saw ${h.seen.length} AES-CBC decrypt(s), ciphertext bytes: ${h.seen.join(',') || '-'})`;
-        if (!reason && !h?.recoveryToken?.length) log('  warning: recovery token not observed; using the stored-IV value');
       } catch (err) {
         reason = err.message;
       }

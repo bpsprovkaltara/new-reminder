@@ -75,8 +75,9 @@ export function makeBrowserAuthImport(extract: BrowserAuthExtract) {
   const used = new Set<number>();
   outer: for (const pc of noise.privateKeyCandidates) {
     const priv = b64(pc.value);
-    let derived: Buffer;
-    try { derived = x25519Public(priv); } catch { continue; }
+    if (priv.length !== 32) continue;
+    // No catch: a crypto failure here must surface, not pose as a key mismatch.
+    const derived = x25519Public(priv);
     for (const uc of noise.publicKeyCandidates) {
       if (derived.equals(b64(uc.value))) {
         noiseKey = { private: priv, public: b64(uc.value) };
