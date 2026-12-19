@@ -173,7 +173,9 @@ function invalidReason(x) {
     try { derived = x25519Public(Buffer.from(c.value, 'base64')); } catch { continue; }
     if (pubs.some((p) => p.equals(derived))) return null;
   }
-  return 'Noise key pair does not match yet';
+  // Shape only (counts and byte lengths, never key bytes), to diagnose WhatsApp Web format changes.
+  const lens = (cs) => (cs || []).map((c) => `${c.ivIndex}:${Buffer.from(c.value, 'base64').length}`).join(',');
+  return `Noise key pair does not match yet [priv ${lens(x.noise.privateKeyCandidates)}; pub ${lens(x.noise.publicKeyCandidates)}; token ${lens(x.noise.recoveryTokenCandidates)}]`;
 }
 
 async function closeBrowser(page) {
