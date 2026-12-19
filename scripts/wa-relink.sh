@@ -62,7 +62,11 @@ else
 fi
 
 echo "2/3 Opening Chrome: scan the QR, finish the passkey, do not log out." >&2
-if [ -n "$app" ]; then
+local_capture="$(dirname "$0")/wa-browser-capture.cjs"
+if [ -n "$app" ] && [ -f "$local_capture" ]; then
+  # Run from a clone: use its capture script, so a capture fix needs no image rebuild.
+  cp "$local_capture" "$tmp/capture.cjs"
+elif [ -n "$app" ]; then
   run_docker -n cat scripts/wa-browser-capture.cjs > "$tmp/capture.cjs"
 else
   ssh -n "$host" "cat \"$repo/scripts/wa-browser-capture.cjs\"" > "$tmp/capture.cjs"
