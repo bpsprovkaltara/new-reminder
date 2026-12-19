@@ -127,6 +127,48 @@ const EXTRACT = `(${async function extract() {
   };
 }.toString()})()`;
 
+// WA_CAPTURE_DIAG=1: storage layout only (names, counts, byte lengths) plus Noise candidates for
+// alternative IV sources; the caller prints match booleans, never key bytes.
+const DIAG = `(${async function diag() {
+  const b64ToBytes = (v) => Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
+  const bytesToB64 = (v) => btoa(String.fromCharCode(...new Uint8Array(v)));
+  const request = (req) => new Promise((res, rej) => { req.onsuccess = () => res(req.result); req.onerror = () => rej(req.error); });
+  const ls = Object.keys(localStorage).sort().map((k) => `${k}=${localStorage.getItem(k).length}`);
+  const encNoise = JSON.parse(localStorage.getItem('WANoiseInfo'));
+  const noiseFields = Object.entries(encNoise).map(([k, v]) => `${k}:${typeof v}:${typeof v === 'string' ? b64ToBytes(v).length : JSON.stringify(v)?.length}`);
+  const ivRaw = JSON.parse(localStorage.getItem('WANoiseInfoIv'));
+  const ivs = ivRaw.map((iv) => b64ToBytes(iv).length);
+  const dbs = [];
+  for (const { name } of await indexedDB.databases()) {
+    const db = await request(indexedDB.open(name));
+    const stores = [];
+    for (const s of db.objectStoreNames) {
+      try { stores.push(`${s}(${await request(db.transaction(s, 'readonly').objectStore(s).count())})`); } catch { stores.push(`${s}(?)`); }
+    }
+    db.close();
+    dbs.push(`${name}: ${stores.join(' ')}`);
+  }
+  const salt = b64ToBytes(JSON.parse(localStorage.getItem('WAWebEncKeySalt')));
+  const encKeyRec = await new Promise((res, rej) => {
+    const r = indexedDB.open('wawc_db_enc');
+    r.onsuccess = () => { const db = r.result; request(db.transaction('keys', 'readonly').objectStore('keys').get(1)).then((v) => { db.close(); res(v); }, rej); };
+    r.onerror = () => rej(r.error);
+  });
+  const aes = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt, info: new Uint8Array([0]) }, encKeyRec.key, { name: 'AES-CBC', length: 128 }, false, ['decrypt']);
+  // Candidate IV sources besides WANoiseInfoIv: all-zero, the salt, and the ciphertext's own first block.
+  const altIvs = { zero: new Uint8Array(16), salt: salt.slice(0, 16) };
+  const alt = {};
+  for (const f of ['privKey', 'pubKey']) {
+    const ct = b64ToBytes(encNoise[f]);
+    alt[f] = {};
+    for (const [n, iv] of Object.entries({ ...altIvs, prefix: ct.slice(0, 16) })) {
+      const body = n === 'prefix' ? ct.slice(16) : ct;
+      try { alt[f][n] = bytesToB64(await crypto.subtle.decrypt({ name: 'AES-CBC', iv }, aes, body)); } catch { alt[f][n] = null; }
+    }
+  }
+  return { ls, noiseFields, ivs, dbs, saltLen: salt.length, alt };
+}.toString()})()`;
+
 const LOGGED_IN = `(() => !!(localStorage.getItem('last-wid-md') && localStorage.getItem('WANoiseInfo') && localStorage.getItem('WALid')))()`;
 
 function cdp(wsUrl) {
@@ -217,6 +259,32 @@ async function main() {
       await sleep(3000);
     }
     log('Login detected; reading keys (keep the window open)...');
+
+    if (process.env.WA_CAPTURE_DIAG) {
+      await sleep(30_000); // let the stores settle, as the normal path does
+      const d = await evaluate(page, DIAG);
+      const x = await evaluate(page, EXTRACT);
+      const named = (list, altMap) => [
+        ...list.map((c) => [`iv${c.ivIndex}`, c.value]),
+        ...Object.entries(altMap).filter(([, v]) => v).map(([n, v]) => [n, v]),
+      ].map(([n, v]) => [n, Buffer.from(v, 'base64')]);
+      const privs = named(x.noise.privateKeyCandidates, d.alt.privKey);
+      const pubs = named(x.noise.publicKeyCandidates, d.alt.pubKey);
+      const matches = [];
+      for (const [pn, pv] of privs) {
+        let derived;
+        try { derived = x25519Public(pv); } catch { continue; }
+        for (const [un, uv] of pubs) if (derived.equals(uv)) matches.push(`priv ${pn} + pub ${un}`);
+      }
+      log(JSON.stringify({
+        localStorage: d.ls, noiseFields: d.noiseFields, ivLengths: d.ivs, saltLen: d.saltLen, indexedDB: d.dbs,
+        privSources: privs.map(([n, v]) => `${n}:${v.length}`), pubSources: pubs.map(([n, v]) => `${n}:${v.length}`),
+        // Same last-16-byte block across IVs means the AES key is right and only the IV is unknown.
+        privTailsAgree: new Set(x.noise.privateKeyCandidates.map((c) => Buffer.from(c.value, 'base64').subarray(16).toString('hex'))).size === 1,
+        matches,
+      }, null, 2));
+      throw new Error('diagnostic run finished (nothing captured); remove this linked device on the phone');
+    }
 
     // Poll until the capture passes the same checks the import makes; the window stays
     // open meanwhile, so a slow key sync never costs a second device link.
