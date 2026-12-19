@@ -154,7 +154,8 @@ const DECRYPT_HOOK = `(${function hook() {
 const HOOKED_NOISE = `(() => {
   const enc = JSON.parse(localStorage.getItem('WANoiseInfo') || '{}');
   const d = window.__nrDecrypts || [];
-  const pick = (f) => d.find((x) => x.ct === enc[f])?.pt;
+  // The page trial-decrypts each field under every stored IV; keep all distinct results.
+  const pick = (f) => [...new Set(d.filter((x) => x.ct === enc[f]).map((x) => x.pt))];
   return { privKey: pick('privKey'), pubKey: pick('pubKey'), recoveryToken: pick('recoveryToken'), seen: d.map((x) => atob(x.ct).length) };
 })()`;
 
@@ -187,9 +188,11 @@ async function evaluate(page, expression) {
   return r.result.value;
 }
 
+const X25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex');
 /** X25519 public key from a raw private key (stdlib only). */
 function x25519Public(priv) {
-  const key = createPrivateKey({ key: { kty: 'OKP', crv: 'X25519', d: priv.toString('base64url'), x: '' }, format: 'jwk' });
+  // PKCS#8 DER: a JWK with an empty x is rejected by Node 24 (ERR_CRYPTO_INVALID_JWK).
+  const key = createPrivateKey({ key: Buffer.concat([X25519_PKCS8_PREFIX, priv]), format: 'der', type: 'pkcs8' });
   return Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x, 'base64url');
 }
 
@@ -265,17 +268,19 @@ async function main() {
       try {
         extract = await evaluate(page, EXTRACT);
         const h = await evaluate(page, HOOKED_NOISE).catch(() => null);
-        if (h?.privKey && h.pubKey) {
+        reason = invalidReason(extract);
+        // Stored-IV candidates first (they pair once x25519Public works); the page's own decrypts are a fallback.
+        if (reason && h?.privKey.length && h.pubKey.length) {
           extract.noise = {
-            privateKeyCandidates: [{ ivIndex: 100, value: h.privKey }],
-            publicKeyCandidates: [{ ivIndex: 101, value: h.pubKey }],
+            privateKeyCandidates: h.privKey.map((value, i) => ({ ivIndex: 100 + i, value })),
+            publicKeyCandidates: h.pubKey.map((value, i) => ({ ivIndex: 200 + i, value })),
             // Fall back to the stored-IV token if the page has not decrypted it (yet).
-            recoveryTokenCandidates: h.recoveryToken ? [{ ivIndex: 102, value: h.recoveryToken }] : extract.noise.recoveryTokenCandidates,
+            recoveryTokenCandidates: h.recoveryToken.length ? h.recoveryToken.map((value, i) => ({ ivIndex: 300 + i, value })) : extract.noise.recoveryTokenCandidates,
           };
         }
         reason = invalidReason(extract);
         if (reason && h) reason += ` (hook saw ${h.seen.length} AES-CBC decrypt(s), ciphertext bytes: ${h.seen.join(',') || '-'})`;
-        if (!reason && !h?.recoveryToken) log('  warning: recovery token not observed; using the stored-IV value');
+        if (!reason && !h?.recoveryToken?.length) log('  warning: recovery token not observed; using the stored-IV value');
       } catch (err) {
         reason = err.message;
       }

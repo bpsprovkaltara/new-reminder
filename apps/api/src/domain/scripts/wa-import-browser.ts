@@ -54,9 +54,11 @@ const toKeyPair = (kp: RawKeyPair['keyPair']): KeyPair => ({ private: buf(kp.pri
 // Signal public keys carry a 0x05 type byte; WhatsApp stores the raw 32 bytes.
 const signalPub = (key: Uint8Array) => Buffer.from(key.length === 33 ? key : Buffer.concat([Buffer.from([5]), key]));
 
+const X25519_PKCS8_PREFIX = Buffer.from('302e020100300506032b656e04220420', 'hex');
 /** X25519 public key from a raw 32-byte private key (stdlib; Baileys' Curve has no such helper). */
 export function x25519Public(priv: Buffer): Buffer {
-  const key = createPrivateKey({ key: { kty: 'OKP', crv: 'X25519', d: priv.toString('base64url'), x: '' }, format: 'jwk' });
+  // PKCS#8 DER: a JWK with an empty x is rejected by Node 24 (ERR_CRYPTO_INVALID_JWK).
+  const key = createPrivateKey({ key: Buffer.concat([X25519_PKCS8_PREFIX, priv]), format: 'der', type: 'pkcs8' });
   return Buffer.from(createPublicKey(key).export({ format: 'jwk' }).x as string, 'base64url');
 }
 
