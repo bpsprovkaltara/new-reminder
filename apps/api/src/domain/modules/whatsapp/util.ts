@@ -3,6 +3,8 @@ import { jidDecode } from '@whiskeysockets/baileys';
 import { env } from '../../config/env';
 import { tryAcquireOperatorAlertCooldown } from '../../infra/failure-alert-cooldown';
 import { logWhatsapp as logger } from '../../logger';
+import { assertPublicHttpUrl } from '../../services/notification-webhook.service';
+import { operationalSettings } from '../../services/operational-settings.service';
 import {
   BASE_RECONNECT_MS,
   EXHAUSTED_COOLDOWN_JITTER_MS,
@@ -40,10 +42,41 @@ export const _test = {
  * callers must not put phone numbers, message bodies, pairing codes, or QR data in `message`.
  * One retry. Cooldown is per kind in Redis so a restart does not re-spam.
  */
+async function resolveAlertConfig(): Promise<{ url: string; cooldownMs: number; enforceSsrf: boolean }> {
+  if (alertOverride) {
+    return {
+      url: alertOverride.url.trim(),
+      cooldownMs: alertOverride.cooldownMs,
+      enforceSsrf: false,
+    };
+  }
+  let url = env.ALERT_WEBHOOK_URL.trim();
+  let cooldownMs = env.FAILURE_ALERT_COOLDOWN_MS;
+  try {
+    url = (await operationalSettings.get('botHealth.alertWebhookUrl')).trim();
+  } catch {
+    // Fall back to environment default when settings store is unavailable.
+  }
+  try {
+    const minutes = await operationalSettings.get('botHealth.failureAlertCooldownMinutes');
+    cooldownMs = Math.max(0, minutes * 60_000);
+  } catch {
+    // Fall back to environment default.
+  }
+  return { url, cooldownMs, enforceSsrf: true };
+}
+
 export async function postAlert(kind: OperatorAlertKind, message: string): Promise<void> {
-  const url = (alertOverride?.url ?? env.ALERT_WEBHOOK_URL)?.trim();
+  const { url, cooldownMs, enforceSsrf } = await resolveAlertConfig();
   if (!url) return;
-  const cooldownMs = alertOverride?.cooldownMs ?? env.FAILURE_ALERT_COOLDOWN_MS;
+  if (enforceSsrf) {
+    try {
+      await assertPublicHttpUrl(url, env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS);
+    } catch (error) {
+      logger.warn({ error, kind }, '[WhatsApp] operator alert webhook blocked by SSRF guard');
+      return;
+    }
+  }
   const fetchImpl = alertOverride?.fetchImpl ?? fetch;
   let acquired = true;
   try {
@@ -61,6 +94,7 @@ export async function postAlert(kind: OperatorAlertKind, message: string): Promi
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
+        redirect: 'manual',
         signal: AbortSignal.timeout(ALERT_FETCH_TIMEOUT_MS),
       });
       if (response.ok) return;

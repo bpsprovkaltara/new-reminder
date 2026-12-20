@@ -18,4 +18,5 @@ export const queryKeys = {
   leaves: ['leaves'] as const,
   auditLogs: ['audit-logs'] as const,
   apiKeys: ['api-keys'] as const,
+  settings: ['settings'] as const,
 } as const

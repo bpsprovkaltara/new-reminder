@@ -1038,6 +1038,24 @@ curl -H "Authorization: Bearer nrk_<key>" \
 
 `GET /api/v1/status` accepts an API key with `read` scope or a cookie session. It proxies the worker health endpoint with a 3-second timeout. Fields include `whatsapp`, `reconnectAttempts`, `adminPhone`, and `pairing.enabled`, `pairing.phone`, `pairing.code`, and `pairing.generatedAt`. If the worker is unreachable, the response reports `whatsapp=unreachable` with zero counts and null or false pairing values. Keep pairing data out of logs and publications. The separate WhatsApp QR endpoint requires an admin cookie session.
 
+---
+
+## Live operational settings
+
+Admin cookie session only (API keys receive `403 forbidden`). Mutations require CSRF (`X-CSRF-Token`) and write an `admin_audit_logs` entry (`settings_update`) with redacted secret values.
+
+### GET /api/v1/settings
+
+Returns the typed operational settings map, write-only secret metadata (`configured`, redacted `hint`), and read-only server status indicators (`status.menaraSyncConfigured`). Infrastructure secrets (`DATABASE_URL`, `REDIS_URL`, JWT secrets, `MENARA_API_KEY`, Baileys session state) are never exposed.
+
+### PATCH /api/v1/settings
+
+Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+
+### POST /api/v1/holidays/sync
+
+Triggers a manual national holiday sync immediately (admin cookie session + CSRF) and writes a `holiday_sync` audit entry. Returns `{ ok, years, count, ... }`.
+
 ## Webhook
 
 When delivery reaches `SENT`, `FAILED`, or `EXPIRED`, the worker sends a POST to `callbackUrl`.

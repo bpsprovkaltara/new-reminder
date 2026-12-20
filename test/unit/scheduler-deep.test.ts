@@ -14,6 +14,27 @@ const dispatchDueFollowups = vi.fn(async () => {});
 const clearDailyRuntimeState = vi.fn(async () => {});
 const syncNationalHolidays = vi.fn(async () => {});
 const syncIfStale = vi.fn(async () => {});
+const enqueueHealthReport = vi.fn(async () => {});
+
+vi.mock('../../src/queues/reminder-queue', () => ({
+  enqueueHealthReport: (...args: unknown[]) => enqueueHealthReport(...args),
+}));
+
+vi.mock('../../src/services/operational-settings.service', () => ({
+  operationalSettings: {
+    getAll: vi.fn(async () => ({
+      'botHealth.reportMode': 'daily',
+      'botHealth.reportTime': '06:00',
+      'botHealth.reportIntervalHours': 6,
+      'botHealth.minOutageMinutes': 30,
+      'botHealth.failureAlertCooldownMinutes': 10,
+      'botHealth.alertWebhookUrl': '',
+      'externalSync.holidaySyncEnabled': true,
+      'externalSync.holidaySyncTime': '03:00',
+    })),
+    get: vi.fn(async (key: string) => (key === 'externalSync.holidaySyncEnabled' ? true : undefined)),
+  },
+}));
 
 vi.mock('../../src/infra/scheduler-lock', () => ({
   acquireOrRenewSchedulerLock: (...args: unknown[]) => acquireLock(...args),

@@ -222,3 +222,57 @@ export function useAuditLogs<T = unknown>() {
       (await api<{ logs?: T[] }>('/api/v1/audit-logs')).logs ?? [],
   })
 }
+
+export type OperationalSettingsResponse = {
+  settings: {
+    'botHealth.reportMode': 'off' | 'daily' | 'interval_hours'
+    'botHealth.reportTime': string
+    'botHealth.reportIntervalHours': number
+    'botHealth.minOutageMinutes': number
+    'botHealth.failureAlertCooldownMinutes': number
+    'externalSync.holidaySyncEnabled': boolean
+    'externalSync.holidaySyncTime': string
+    [key: string]: unknown
+  }
+  secrets: Record<string, { configured: boolean; hint: string }>
+  status: {
+    menaraSyncConfigured: boolean
+  }
+  changedKeys?: string[]
+}
+
+export function useOperationalSettings() {
+  return useQuery({
+    queryKey: queryKeys.settings,
+    queryFn: () => api<OperationalSettingsResponse>('/api/v1/settings'),
+  })
+}
+
+export function useUpdateOperationalSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (settings: Record<string, unknown>) =>
+      api<OperationalSettingsResponse>('/api/v1/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ settings }),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.settings, data)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings })
+    },
+  })
+}
+
+export function useSyncHolidaysNow() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; count: number; years?: number[] }>('/api/v1/holidays/sync', {
+        method: 'POST',
+        body: '{}',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.holidays })
+    },
+  })
+}

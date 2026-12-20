@@ -218,7 +218,7 @@ erDiagram
 | `leave_requests` | `LeaveRequest` | Employee leave and eligibility status. |
 | `holidays` | `Holiday` | National/manual holidays and cuti bersama. Preferred load path is `bun run holidays:seed`; HTTP sync (`HOLIDAY_SYNC_ENABLED`) is off by default because the old `libur.deno.dev` host no longer resolves. |
 | `rate_limit` | `RateLimit` | Inbound rate-limit records; runtime limiting also uses Redis. |
-| `settings` | `Setting` | Runtime key/value configuration. |
+| `settings` | `Setting` | Runtime key/value configuration, including live operational settings under the `ops.*` key prefix (coordinated across roles via Redis cache invalidation). |
 | `admin_users` | `AdminUser` | Admin accounts with unique email and Argon2 hash. |
 | `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. |
 | `api_keys` | `ApiKey` | Key hashes, prefixes, scopes and revocation. |

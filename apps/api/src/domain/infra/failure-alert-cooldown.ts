@@ -29,6 +29,7 @@ function redis(): FailureAlertRedis {
  * if no alert has fired within the last `cooldownMs`.
  */
 export async function tryAcquireFailureAlertCooldown(cooldownMs: number): Promise<boolean> {
+  if (cooldownMs <= 0) return true;
   const result = await redis().set(COOLDOWN_KEY, '1', 'PX', cooldownMs, 'NX');
   return result === 'OK';
 }
@@ -43,6 +44,7 @@ export async function tryAcquireOperatorAlertCooldown(
   cooldownMs: number,
 ): Promise<boolean> {
   if (!/^[a-z_]{1,40}$/.test(kind)) return false;
+  if (cooldownMs <= 0) return true;
   const result = await redis().set(operatorAlertCooldownKey(kind), '1', 'PX', cooldownMs, 'NX');
   return result === 'OK';
 }
