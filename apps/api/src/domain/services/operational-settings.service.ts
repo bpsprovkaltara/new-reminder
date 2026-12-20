@@ -145,6 +145,16 @@ export function createOperationalSettingsStore(options: SettingsStoreOptions = {
         parsed.set(key, value);
       }
       const before = (await this.getAll()) as Record<string, unknown>;
+      const merged: Record<string, unknown> = { ...before };
+      for (const [key, value] of parsed) merged[key] = value;
+      const globalMin = Number(merged['antiBan.globalMinDelayMs']);
+      const globalMax = Number(merged['antiBan.globalMaxDelayMs']);
+      if (Number.isFinite(globalMin) && Number.isFinite(globalMax) && globalMax < globalMin) {
+        throw new SettingValidationError(
+          'antiBan.globalMaxDelayMs',
+          'must be greater than or equal to antiBan.globalMinDelayMs',
+        );
+      }
       const changedKeys: SettingKey[] = [];
       const changes: SettingsUpdateResult['changes'] = {};
       const redact = (key: SettingKey, value: unknown): unknown => {

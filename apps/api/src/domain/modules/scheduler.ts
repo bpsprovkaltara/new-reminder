@@ -16,6 +16,7 @@ import { userHasWorkingDay } from '../services/reminder-eligibility.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
 import { operationalSettings } from '../services/operational-settings.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
+import { deterministicDailyShuffle } from '../infra/wave-pool';
 import { isMenaraSyncConfigured, runMenaraIncremental } from '../services/menara-sync.service';
 
 let schedulerRunning = false;
@@ -128,7 +129,26 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
     pushPhonesForReminder(reminder, phones);
   }
 
-  for (const reminder of reminders) {
+  // Shuffle simultaneous recipients per reminder deterministically each day
+  // so the same employees are not always placed in the last 5-minute wave.
+  const groupedByReminder = new Map<string, Array<{ user: db.UserRow; reminder: db.ReminderDefinition }>>();
+  for (const item of reminders) {
+    const list = groupedByReminder.get(item.reminder.id);
+    if (list) list.push(item);
+    else groupedByReminder.set(item.reminder.id, [item]);
+  }
+  const orderedReminders: Array<{ user: db.UserRow; reminder: db.ReminderDefinition }> = [];
+  for (const [reminderId, group] of groupedByReminder) {
+    orderedReminders.push(
+      ...deterministicDailyShuffle(group, {
+        date,
+        reminderId,
+        getPhone: (entry) => entry.user.phone,
+      }),
+    );
+  }
+
+  for (const reminder of orderedReminders) {
     try {
       const onLeave = await db.getActiveLeaves(reminder.user.phone, date);
       if (onLeave.length > 0) continue;

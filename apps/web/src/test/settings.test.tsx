@@ -39,6 +39,16 @@ const INITIAL_SETTINGS = {
     'botHealth.failureAlertCooldownMinutes': 10,
     'externalSync.holidaySyncEnabled': false,
     'externalSync.holidaySyncTime': '03:00',
+    'antiBan.waveCapacity': 20,
+    'antiBan.globalMinDelayMs': 4000,
+    'antiBan.globalMaxDelayMs': 8000,
+    'antiBan.perPhoneMinMs': 3000,
+    'antiBan.perPhoneJitterMs': 2000,
+    'antiBan.perPhoneTrustedMinMs': 1000,
+    'antiBan.perPhoneTrustedJitterMs': 500,
+    'antiBan.blastMaxRecipients': 100,
+    'antiBan.blastSkipColdContacts': true,
+    'antiBan.reachoutBlockTtlHours': 24,
   },
   secrets: {
     'botHealth.alertWebhookUrl': { configured: true, hint: 'https://hooks.example.com/…' },
@@ -190,5 +200,87 @@ describe('settings route (/settings)', () => {
     fireEvent.mouseDown(scheduleTab)
     fireEvent.click(scheduleTab)
     expect(await findByText(/Segera hadir/i)).toBeTruthy()
+  })
+
+  it('loads, validates, and saves Anti-Ban & Wave Pool settings', async () => {
+    const patches: Array<Record<string, unknown>> = []
+    let currentSettings = structuredClone(INITIAL_SETTINGS)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        const method = init?.method ?? 'GET'
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url === '/api/v1/api-keys') return jsonResponse(API_KEYS)
+        if (url === '/api/v1/settings' && method === 'GET') {
+          return jsonResponse(currentSettings)
+        }
+        if (url === '/api/v1/settings' && method === 'PATCH') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            settings: Record<string, unknown>
+          }
+          patches.push(parsed.settings)
+          currentSettings = {
+            ...currentSettings,
+            settings: { ...currentSettings.settings, ...parsed.settings },
+          }
+          return jsonResponse({ ...currentSettings, changedKeys: Object.keys(parsed.settings) })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findByLabelText, findByText } = renderWithRouter({
+      initialEntries: ['/settings'],
+    })
+
+    const antiBanTab = await findByRole('tab', { name: /Anti-Ban & Wave/i })
+    fireEvent.mouseDown(antiBanTab)
+    fireEvent.click(antiBanTab)
+
+    const waveCapInput = (await findByLabelText(/Kapasitas Wave Pool/i)) as HTMLInputElement
+    expect(waveCapInput.value).toBe('20')
+
+    const globalMinInput = (await findByLabelText(/Jeda global minimum/i)) as HTMLInputElement
+    const globalMaxInput = (await findByLabelText(/Jeda global maksimum/i)) as HTMLInputElement
+
+    // Reject globalMax < globalMin client-side
+    fireEvent.change(globalMinInput, { target: { value: '9000' } })
+    fireEvent.change(globalMaxInput, { target: { value: '4000' } })
+    const saveBtn = await findByRole('button', { name: /Simpan Anti-Ban/i })
+    fireEvent.click(saveBtn)
+    expect(await findByText(/harus lebih besar atau sama dengan/i)).toBeTruthy()
+    expect(patches.length).toBe(0)
+
+    // Save valid values
+    fireEvent.change(waveCapInput, { target: { value: '15' } })
+    fireEvent.change(globalMinInput, { target: { value: '5000' } })
+    fireEvent.change(globalMaxInput, { target: { value: '9000' } })
+    const trustedMinInput = (await findByLabelText(/Jeda minimum per nomor \(terpercaya/i)) as HTMLInputElement
+    fireEvent.change(trustedMinInput, { target: { value: '900' } })
+    const blastCapInput = (await findByLabelText(/Batas penerima #broadcast/i)) as HTMLInputElement
+    fireEvent.change(blastCapInput, { target: { value: '50' } })
+    const ttlInput = (await findByLabelText(/TTL blokir ack 463/i)) as HTMLInputElement
+    fireEvent.change(ttlInput, { target: { value: '48' } })
+
+    fireEvent.click(saveBtn)
+
+    await waitFor(() => expect(patches.length).toBe(1))
+    expect(patches[0]).toMatchObject({
+      'antiBan.waveCapacity': 15,
+      'antiBan.globalMinDelayMs': 5000,
+      'antiBan.globalMaxDelayMs': 9000,
+      'antiBan.perPhoneTrustedMinMs': 900,
+      'antiBan.blastMaxRecipients': 50,
+      'antiBan.reachoutBlockTtlHours': 48,
+    })
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Pengaturan Anti-Ban & Wave Pool tersimpan.' }),
+      ),
+    )
   })
 })
