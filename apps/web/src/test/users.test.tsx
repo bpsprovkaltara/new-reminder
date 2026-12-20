@@ -138,7 +138,7 @@ describe('users route (/users)', () => {
     // Per-user Send Activation Invite button appears only for Cold contact.
     const inviteButtons = getAllByRole('button', { name: /Send Activation Invite/i })
     expect(inviteButtons.length).toBeGreaterThanOrEqual(1)
-    fireEvent.click(inviteButtons[0]!)
+    fireEvent.click(inviteButtons[0])
     await waitFor(() => {
       expect(
         calls.some(

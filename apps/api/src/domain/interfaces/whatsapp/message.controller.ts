@@ -17,7 +17,6 @@ import { isLikelyPhone, resolvePhone } from '../../services/phone-resolution.ser
 import { normalizePhone as normalizeUserPhone } from '../../services/user-import.service';
 import { selectBlastRecipients } from '../../services/blast.service';
 import { isMenaraSyncConfigured } from '../../services/menara-sync.service';
-import { operationalSettings } from '../../services/operational-settings.service';
 import { buildBotVcard } from '../../services/vcard.service';
 import { tryAcquireUnknownSenderReplyCooldown } from '../../infra/unknown-sender-cooldown';
 import { wa } from '../../modules/whatsapp';

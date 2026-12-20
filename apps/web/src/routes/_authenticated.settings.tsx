@@ -324,11 +324,9 @@ function ExternalSyncTab({
     if (!data) return
     setHolidayEnabled(data.settings['externalSync.holidaySyncEnabled'])
     setHolidayTime(data.settings['externalSync.holidaySyncTime'])
-    setMenaraAuthorityEnabled(
-      data.settings['externalSync.menaraAuthorityEnabled'] ?? true,
-    )
+    setMenaraAuthorityEnabled(data.settings['externalSync.menaraAuthorityEnabled'])
     setMenaraSyncInterval(
-      String(data.settings['externalSync.menaraSyncIntervalMinutes'] ?? 15),
+      String(data.settings['externalSync.menaraSyncIntervalMinutes']),
     )
   }, [data])
 
@@ -528,10 +526,8 @@ function TrustGateTab({
 
   useEffect(() => {
     if (!data) return
-    setVcardDisplayName(
-      data.settings['trustGate.vcardDisplayName'] ?? 'BPS Reminder Bot',
-    )
-    setVcardOrg(data.settings['trustGate.vcardOrg'] ?? 'Badan Pusat Statistik')
+    setVcardDisplayName(data.settings['trustGate.vcardDisplayName'])
+    setVcardOrg(data.settings['trustGate.vcardOrg'])
   }, [data])
 
   async function onSubmit(e: FormEvent) {
