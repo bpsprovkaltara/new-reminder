@@ -1,0 +1,166 @@
+import { env } from '../config/env';
+import { assertPublicHttpUrl, CallbackDnsUnavailableError, UnsafeCallbackUrlError } from './notification-webhook.service';
+
+/**
+ * Registry of Live Operational Settings: the only keys the Web Admin Settings API can read or write.
+ * Infrastructure and bootstrap secrets (database/Redis URLs, JWT secrets, Menara API key, WhatsApp
+ * session credentials, proxy trust) are deliberately absent: an unregistered key is rejected, so a
+ * secret can never be accepted or returned through this surface.
+ *
+ * To add a setting: add one entry to {@link SETTING_DEFS}. Defaults fall back to environment values
+ * so an untouched database behaves exactly as the environment-only deployment did.
+ */
+
+export class SettingValidationError extends Error {
+  constructor(
+    public readonly key: string,
+    public readonly reason: string,
+  ) {
+    super(`invalid setting ${key}: ${reason}`);
+    this.name = 'SettingValidationError';
+  }
+}
+
+export type SettingDef<V> = {
+  /** Section of the Web Admin Settings page that owns the key. */
+  group: string;
+  default: () => V;
+  /** Validates untrusted input and returns the normalized value; throws {@link SettingValidationError}. */
+  parse: (key: string, input: unknown) => V;
+  /**
+   * Secret-bearing values (webhook URLs may carry tokens). Never returned by the API (only a
+   * configured flag and a redacted hint) and never written to the audit log.
+   */
+  secret?: boolean;
+  /** Extra check that needs I/O (for example the SSRF guard); runs before anything is saved. */
+  validateAsync?: (key: string, value: V) => Promise<void>;
+  /** Redacted, display-safe description of a secret value. */
+  describe?: (value: V) => string;
+};
+
+function enumDef<T extends string>(group: string, values: readonly T[], fallback: () => T): SettingDef<T> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (typeof input !== 'string' || !(values as readonly string[]).includes(input)) {
+        throw new SettingValidationError(key, `must be one of ${values.join(', ')}`);
+      }
+      return input as T;
+    },
+  };
+}
+
+function boolDef(group: string, fallback: () => boolean): SettingDef<boolean> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (typeof input !== 'boolean') throw new SettingValidationError(key, 'must be a boolean');
+      return input;
+    },
+  };
+}
+
+function intDef(group: string, min: number, max: number, fallback: () => number): SettingDef<number> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (typeof input !== 'number' || !Number.isInteger(input) || input < min || input > max) {
+        throw new SettingValidationError(key, `must be an integer between ${min} and ${max}`);
+      }
+      return input;
+    },
+  };
+}
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+
+function timeDef(group: string, fallback: () => string): SettingDef<string> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (typeof input !== 'string' || !TIME_RE.test(input)) {
+        throw new SettingValidationError(key, 'must be a time in HH:MM (24 hours)');
+      }
+      return input;
+    },
+  };
+}
+
+function hhmm(hour: number, minute: number): string {
+  const h = Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 0;
+  const m = Number.isInteger(minute) && minute >= 0 && minute <= 59 ? minute : 0;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/** Optional operator URL: empty string means "not configured". Guarded against SSRF on write and on use. */
+function optionalUrlDef(group: string, fallback: () => string): SettingDef<string> {
+  return {
+    group,
+    default: fallback,
+    secret: true,
+    parse: (key, input) => {
+      if (input === null || input === undefined) return '';
+      if (typeof input !== 'string') throw new SettingValidationError(key, 'must be a string');
+      const trimmed = input.trim();
+      if (trimmed.length > 2048) throw new SettingValidationError(key, 'is too long');
+      return trimmed;
+    },
+    validateAsync: async (key, value) => {
+      if (!value) return;
+      try {
+        await assertPublicHttpUrl(value, env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS);
+      } catch (error) {
+        if (error instanceof UnsafeCallbackUrlError) throw new SettingValidationError(key, `unsafe_url:${error.reason}`);
+        if (error instanceof CallbackDnsUnavailableError) throw new SettingValidationError(key, 'dns_unavailable');
+        throw error;
+      }
+    },
+    describe: (value) => {
+      if (!value) return '';
+      try {
+        return `${new URL(value).origin}/…`;
+      } catch {
+        return '…';
+      }
+    },
+  };
+}
+
+export const SETTING_DEFS = {
+  // --- Bot Health & Admin Alerts ---
+  /** `off` | `daily` at `reportTime` | `interval_hours` every `reportIntervalHours` hours from 00:00. */
+  'botHealth.reportMode': enumDef('botHealth', ['off', 'daily', 'interval_hours'], () => 'daily'),
+  'botHealth.reportTime': timeDef('botHealth', () => hhmm(env.HEALTH_REPORT_HOUR, env.HEALTH_REPORT_MINUTE)),
+  'botHealth.reportIntervalHours': intDef('botHealth', 1, 24, () => 6),
+  /** Outage length before a recovery notice is sent to admins; 0 disables recovery notices. */
+  'botHealth.minOutageMinutes': intDef('botHealth', 0, 1440, () => 30),
+  'botHealth.failureAlertCooldownMinutes': intDef('botHealth', 0, 1440, () =>
+    Math.max(0, Math.ceil(env.FAILURE_ALERT_COOLDOWN_MS / 60_000)),
+  ),
+  'botHealth.alertWebhookUrl': optionalUrlDef('botHealth', () => env.ALERT_WEBHOOK_URL.trim()),
+  // --- External Synchronization ---
+  'externalSync.holidaySyncEnabled': boolDef('externalSync', () => env.HOLIDAY_SYNC_ENABLED),
+  'externalSync.holidaySyncTime': timeDef('externalSync', () => hhmm(env.HOLIDAY_SYNC_HOUR, env.HOLIDAY_SYNC_MINUTE)),
+} satisfies Record<string, SettingDef<never> | SettingDef<string> | SettingDef<number> | SettingDef<boolean>>;
+
+export type SettingKey = keyof typeof SETTING_DEFS;
+export type SettingValue<K extends SettingKey> = ReturnType<(typeof SETTING_DEFS)[K]['default']>;
+export type OperationalSettings = { [K in SettingKey]: SettingValue<K> };
+
+export function isSettingKey(key: string): key is SettingKey {
+  return Object.prototype.hasOwnProperty.call(SETTING_DEFS, key);
+}
+
+export function settingDef(key: SettingKey): SettingDef<unknown> {
+  return SETTING_DEFS[key] as unknown as SettingDef<unknown>;
+}
+
+export function defaultSettings(): OperationalSettings {
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(SETTING_DEFS) as SettingKey[]) out[key] = settingDef(key).default();
+  return out as OperationalSettings;
+}
