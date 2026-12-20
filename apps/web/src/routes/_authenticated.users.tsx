@@ -144,6 +144,12 @@ const ANOMALY_COLUMNS: DataTableColumn<MenaraAnomaly>[] = [
   },
 ]
 
+const BULK_SKIP_LABELS: Record<string, string> = {
+  not_found: 'tidak ditemukan',
+  admin: 'admin',
+  already_in_state: 'sudah dalam status itu',
+}
+
 export function UsersPage() {
   const [q, setQ] = useState('')
   const [trustFilter, setTrustFilter] = useState<'all' | 'verified' | 'cold'>('all')
@@ -182,7 +188,7 @@ export function UsersPage() {
 
   useEffect(() => {
     setSelectedPhones(new Set())
-  }, [skip, q, trustFilter])
+  }, [skip, q, trustFilter, anomalyFilter])
 
   async function onSyncMenaraNow() {
     setError(null)
@@ -257,7 +263,7 @@ export function UsersPage() {
         title: `${result.succeeded.length} berhasil, ${result.skipped.length} dilewati`,
         description: skippedLabel
           ? Object.entries(skippedLabel)
-              .map(([reason, count]) => `${reason}: ${count}`)
+              .map(([reason, count]) => `${BULK_SKIP_LABELS[reason] ?? reason}: ${count}`)
               .join(', ')
           : undefined,
       })
