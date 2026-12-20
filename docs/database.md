@@ -167,6 +167,11 @@ erDiagram
         string key_prefix
         string key_hash
         json scopes
+        string app_code
+        string app_label
+        string default_callback_url
+        string webhook_secret_enc
+        datetime webhook_secret_updated_at
         datetime revoked_at
         string created_by_admin_id
         datetime created_at
@@ -221,9 +226,9 @@ erDiagram
 | `settings` | `Setting` | Runtime key/value configuration, including live operational settings under the `ops.*` key prefix (coordinated across roles via Redis cache invalidation). |
 | `admin_users` | `AdminUser` | Admin accounts with unique email and Argon2 hash. |
 | `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. |
-| `api_keys` | `ApiKey` | Key hashes, prefixes, scopes and revocation. |
+| `api_keys` | `ApiKey` | Per-application API key profiles: key hashes, prefixes, scopes, `app_code`, `app_label`, `default_callback_url`, AES-256-GCM encrypted `webhook_secret_enc`, `webhook_secret_updated_at`, and revocation. |
 | `admin_audit_logs` | `AdminAuditLog` | Actor/action/target/metadata audit. |
-| `notifications` | `Notification` | Ad-hoc notifications, status, queue ID, callback attempts/errors and actor-scoped idempotency. |
+| `notifications` | `Notification` | Multi-app transactional notifications, optional `topic`, status, queue ID, callback attempts/errors, `created_by_api_key_id`, and actor-scoped idempotency. |
 | `whatsapp_auth_state` | `WhatsappAuthState` | Sensitive Baileys sessions; session ID/key PK and TEXT data. |
 
 The schema and migrations define complete primary keys, uniqueness and indexes. The diagram does not express every SQL constraint.

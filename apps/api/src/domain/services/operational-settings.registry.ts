@@ -172,6 +172,18 @@ export const SETTING_DEFS = {
   // --- Personal Reminders & Trust Gate ---
   'trustGate.vcardDisplayName': stringDef('trustGate', 1, 80, () => 'BPS Reminder Bot'),
   'trustGate.vcardOrg': stringDef('trustGate', 0, 80, () => 'Badan Pusat Statistik'),
+  /** Concise activation footer appended to transactional Notifications sent to Cold contacts. */
+  'trustGate.coldContactFooter': stringDef(
+    'trustGate',
+    0,
+    500,
+    () =>
+      'Simpan nomor ini dan balas pesan ini sekali agar pengingat & layanan WhatsApp aktif penuh.',
+  ),
+  // --- Application Profiles & Gateway ---
+  'gateway.notificationSlaMinutes': intDef('gateway', 1, 1440, () => env.NOTIFY_SLA_MINUTES),
+  'gateway.maxMessageLength': intDef('gateway', 100, 4096, () => env.NOTIFY_MESSAGE_MAX_LENGTH),
+  'gateway.webhookMaxAttempts': intDef('gateway', 1, 20, () => env.NOTIFY_WEBHOOK_MAX_ATTEMPTS),
   // --- Anti-Ban & Wave Pool ---
   /** Max recipients assigned to each 5-minute wave window. */
   'antiBan.waveCapacity': intDef('antiBan', 1, 200, () => 20),

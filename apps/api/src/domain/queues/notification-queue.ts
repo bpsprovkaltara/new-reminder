@@ -21,6 +21,8 @@ import {
   signNotificationWebhookBody,
   UnsafeCallbackUrlError,
 } from '../services/notification-webhook.service';
+import { operationalSettings } from '../services/operational-settings.service';
+import { decryptWebhookSecret } from '../services/webhook-secret-crypto';
 
 export const NOTIFICATION_QUEUE_NAME = 'notification-outbound';
 export const NOTIFICATION_WEBHOOK_QUEUE_NAME = 'notification-webhook';
@@ -35,6 +37,7 @@ export type NotificationJobPayload = {
   waveIndex?: number;
   scheduledReleaseAtMs?: number;
   trusted?: boolean;
+  skipColdFooter?: boolean;
 };
 
 export type NotificationWebhookJobPayload = {
@@ -80,8 +83,9 @@ async function touchNotification(
   }
 }
 
-function notificationSlaMs(): number {
-  return env.NOTIFY_SLA_MINUTES * 60 * 1000;
+async function notificationSlaMs(): Promise<number> {
+  const minutes = await operationalSettings.get('gateway.notificationSlaMinutes');
+  return minutes * 60 * 1000;
 }
 
 let notificationQueueInstance: Queue<NotificationJobPayload> | null = null;
@@ -118,10 +122,11 @@ export function getWebhookQueue(): Queue<NotificationWebhookJobPayload> {
 export async function enqueueNotificationWebhook(
   params: NotificationWebhookJobPayload,
 ): Promise<void> {
+  const maxAttempts = await operationalSettings.get('gateway.webhookMaxAttempts');
   const jobId = `webhook|${params.notificationId}|${params.status}`;
   await getWebhookQueue().add('deliver', params, {
     jobId,
-    attempts: Math.max(1, env.NOTIFY_WEBHOOK_MAX_ATTEMPTS),
+    attempts: Math.max(1, maxAttempts),
     backoff: { type: 'exponential', delay: 5000 },
   });
 }
@@ -190,9 +195,23 @@ async function processNotificationJob(
   }
 
   await throttleSend(payload.phone, payload.trusted);
+  let wireMessage = payload.message;
+  if (!payload.skipColdFooter) {
+    try {
+      const recipientUser = await db.getUser(payload.phone);
+      if (recipientUser?.contactTrust === 'cold') {
+        const footer = (await operationalSettings.get('trustGate.coldContactFooter')).trim();
+        if (footer) {
+          wireMessage = `${payload.message}\n\n${footer}`;
+        }
+      }
+    } catch {
+      // Never block delivery if footer lookup fails
+    }
+  }
   let waMsgId: string | null = null;
   try {
-    const sent = (await wa.sendMessage(payload.phone, payload.message, {
+    const sent = (await wa.sendMessage(payload.phone, wireMessage, {
       lane: payload.priority ?? 'normal',
     })) as {
       key?: { id?: string | null };
@@ -250,15 +269,33 @@ async function processNotificationJob(
   }
 }
 
+async function resolveWebhookSigningSecret(notificationId: string): Promise<string> {
+  try {
+    const notif = await db.getNotification(notificationId);
+    if (notif?.createdByApiKeyId) {
+      const keyRow = await db.findApiKeyForWebhook(notif.createdByApiKeyId);
+      if (keyRow?.webhookSecretEnc) {
+        return decryptWebhookSecret(keyRow.webhookSecretEnc);
+      }
+    }
+  } catch (err) {
+    logger.warn(
+      { err, notificationId },
+      '[NotificationWebhook] Failed to load per-app webhook secret',
+    );
+  }
+  return env.NOTIFY_WEBHOOK_SECRET.trim();
+}
+
 async function processNotificationWebhookJob(
   job: Job<NotificationWebhookJobPayload>,
 ): Promise<void> {
   const payload = job.data;
-  const secret = env.NOTIFY_WEBHOOK_SECRET.trim();
+  const secret = await resolveWebhookSigningSecret(payload.notificationId);
   if (!secret) {
     logger.warn(
       { notificationId: payload.notificationId },
-      '[NotificationWebhook] NOTIFY_WEBHOOK_SECRET empty; skipping',
+      '[NotificationWebhook] Webhook signing secret empty; skipping',
     );
     return;
   }
@@ -459,18 +496,23 @@ export async function enqueueNotification(params: {
   callbackUrl?: string | null;
   priority?: OutboundPriority;
   trusted?: boolean;
+  skipColdFooter?: boolean;
 }): Promise<void> {
-  const slot = await allocateWaveSlot({ priority: params.priority ?? 'normal' });
+  const [slot, slaMs] = await Promise.all([
+    allocateWaveSlot({ priority: params.priority ?? 'normal' }),
+    notificationSlaMs(),
+  ]);
   const payload: NotificationJobPayload = {
     notificationId: params.notificationId,
     phone: params.phone,
     message: params.message,
-    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, notificationSlaMs()),
+    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, slaMs),
     callbackUrl: params.callbackUrl ?? null,
     priority: slot.lane,
     waveIndex: slot.waveIndex,
     scheduledReleaseAtMs: slot.scheduledReleaseAtMs,
     ...(params.trusted !== undefined ? { trusted: params.trusted } : {}),
+    ...(params.skipColdFooter !== undefined ? { skipColdFooter: params.skipColdFooter } : {}),
   };
   const suffix = randomBytes(8).toString('hex');
   const safePhone = params.phone.replace(/:/g, '_');
@@ -508,6 +550,7 @@ export async function enqueueBroadcast(params: {
       phone,
       message: params.message,
       priority: 'normal',
+      skipColdFooter: true,
     });
   }
   return { enqueued: notificationIds.length, notificationIds };

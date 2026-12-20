@@ -3,6 +3,7 @@ import type { Prisma, PrismaClient, NotificationStatus } from '@prisma/client';
 export type CreateNotificationInput = {
   phone: string;
   message: string;
+  topic?: string | null;
   idempotencyKey?: string | null;
   callbackUrl?: string | null;
   createdByApiKeyId?: string | null;
@@ -16,6 +17,7 @@ export async function createQueued(
     data: {
       phone: input.phone,
       message: input.message,
+      topic: input.topic ?? null,
       status: 'QUEUED',
       idempotencyKey: input.idempotencyKey ?? null,
       callbackUrl: input.callbackUrl ?? null,

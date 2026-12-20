@@ -208,6 +208,9 @@ describe('Wave pool, priority lanes, blast policy, and queue observability (inte
     await db.upsertUser(warm1, 'Warm One', 'user');
     await db.upsertUser(warm2, 'Warm Two', 'user');
     await db.upsertUser(cold1, 'Cold One', 'user');
+    await db.promoteUserToVerified(ADMIN_PHONE);
+    await db.promoteUserToVerified(warm1);
+    await db.promoteUserToVerified(warm2);
     // Mark warm1 and warm2 as having prior interaction
     await getPrisma().reminderCompletion.create({
       data: { phone: warm1, reminderId: 'absen_pagi', date: '2026-12-19', confirmedAt: '07:30', method: 'reply' },

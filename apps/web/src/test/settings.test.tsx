@@ -1,11 +1,77 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
 import { renderWithRouter } from './router-test-utils'
 
 const toastSpy = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toasts: [], toast: toastSpy, dismiss: vi.fn() }),
   toast: (...args: unknown[]) => toastSpy(...args),
+}))
+
+// Radix Dialog/Sheet portal unmount hits a React 19 + jsdom hang; render inline
+// while preserving the real form, inputs, submit handler, and confirm callbacks.
+vi.mock('@/components/form-sheet', () => ({
+  FormSheet: ({
+    open,
+    onOpenChange,
+    trigger,
+    title,
+    error,
+    submitLabel,
+    onSubmit,
+    children,
+  }: {
+    open: boolean
+    onOpenChange: (next: boolean) => void
+    trigger?: ReactNode
+    title: string
+    error?: string | null
+    submitLabel: string
+    onSubmit: (e: React.FormEvent<HTMLFormElement>) => void
+    children: ReactNode
+  }) => (
+    <div>
+      {trigger ? (
+        <div onClick={() => onOpenChange(true)}>{trigger}</div>
+      ) : null}
+      {open ? (
+        <div role="dialog" aria-label={title}>
+          <form onSubmit={onSubmit}>
+            {error ? <p role="alert">{error}</p> : null}
+            {children}
+            <button type="submit">{submitLabel}</button>
+          </form>
+        </div>
+      ) : null}
+    </div>
+  ),
+}))
+
+vi.mock('@/components/ui/confirm-action-dialog', () => ({
+  ConfirmDialog: ({
+    open,
+    title,
+    confirmLabel = 'Konfirmasi',
+    onConfirm,
+    onCancel,
+  }: {
+    open?: boolean
+    title: string
+    confirmLabel?: string
+    onConfirm: (reason: string) => void | Promise<void>
+    onCancel?: () => void
+  }) =>
+    open ? (
+      <div role="alertdialog" aria-label={title}>
+        <button type="button" onClick={() => void onConfirm('')}>
+          {confirmLabel}
+        </button>
+        <button type="button" onClick={() => onCancel?.()}>
+          Batal
+        </button>
+      </div>
+    ) : null,
 }))
 
 function jsonResponse(body: unknown, status = 200) {
@@ -43,6 +109,11 @@ const INITIAL_SETTINGS = {
     'externalSync.menaraSyncIntervalMinutes': 15,
     'trustGate.vcardDisplayName': 'BPS Reminder Bot',
     'trustGate.vcardOrg': 'Badan Pusat Statistik',
+    'trustGate.coldContactFooter':
+      'Simpan nomor ini dan balas pesan ini sekali agar pengingat & layanan WhatsApp aktif penuh.',
+    'gateway.notificationSlaMinutes': 15,
+    'gateway.maxMessageLength': 4096,
+    'gateway.webhookMaxAttempts': 5,
     'antiBan.waveCapacity': 20,
     'antiBan.globalMinDelayMs': 4000,
     'antiBan.globalMaxDelayMs': 8000,
@@ -72,6 +143,11 @@ const API_KEYS = {
       name: 'Suaraku Prod',
       keyPrefix: 'nrk_abc12345',
       scopes: ['read', 'write'],
+      appCode: 'suaraku',
+      appLabel: 'SUARAKU',
+      defaultCallbackUrl: 'https://suaraku.example.com/hook',
+      hasWebhookSecret: true,
+      webhookSecretUpdatedAt: '2026-08-01T00:00:00.000Z',
       createdAt: '2026-08-01T00:00:00.000Z',
     },
   ],
@@ -349,5 +425,130 @@ describe('settings route (/settings)', () => {
         expect.objectContaining({ title: 'Pengaturan Anti-Ban & Wave Pool tersimpan.' }),
       ),
     )
+  })
+
+  it('creates per-app API key profile with one-time secret reveal, rotates webhook secret, and saves gateway settings', async () => {
+    const patches: Array<Record<string, unknown>> = []
+    const createdPayloads: Array<Record<string, unknown>> = []
+    let rotateCalls = 0
+    let currentSettings = structuredClone(INITIAL_SETTINGS)
+    const keysList = structuredClone(API_KEYS.keys)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        const method = init?.method ?? 'GET'
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url === '/api/v1/api-keys' && method === 'GET') {
+          return jsonResponse({ keys: keysList })
+        }
+        if (url === '/api/v1/api-keys' && method === 'POST') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+          createdPayloads.push(parsed)
+          const row = {
+            id: 'key-menara',
+            name: String(parsed.name ?? ''),
+            keyPrefix: 'nrk_menara12',
+            scopes: ['read', 'write'],
+            appCode: String(parsed.appCode ?? 'menara'),
+            appLabel: String(parsed.appLabel ?? 'MENARA'),
+            defaultCallbackUrl: String(parsed.defaultCallbackUrl ?? ''),
+            hasWebhookSecret: true,
+            webhookSecretUpdatedAt: '2026-12-20T00:00:00.000Z',
+            createdAt: '2026-12-20T00:00:00.000Z',
+          }
+          keysList.unshift(row)
+          return jsonResponse({
+            ...row,
+            key: 'nrk_menara12_full_api_key_value',
+            webhookSecret: 'whsec_menara_initial_secret',
+          })
+        }
+        if (url === '/api/v1/api-keys/key-1/rotate-webhook-secret' && method === 'POST') {
+          rotateCalls += 1
+          return jsonResponse({
+            ok: true,
+            id: 'key-1',
+            webhookSecret: 'whsec_suaraku_rotated_secret',
+            webhookSecretUpdatedAt: '2026-12-20T01:00:00.000Z',
+          })
+        }
+        if (url === '/api/v1/settings' && method === 'GET') {
+          return jsonResponse(currentSettings)
+        }
+        if (url === '/api/v1/settings' && method === 'PATCH') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            settings: Record<string, unknown>
+          }
+          patches.push(parsed.settings)
+          currentSettings = {
+            ...currentSettings,
+            settings: { ...currentSettings.settings, ...parsed.settings },
+          }
+          return jsonResponse({ ...currentSettings, changedKeys: Object.keys(parsed.settings) })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findAllByRole, findByRole, findByLabelText, findByText } = renderWithRouter({
+      initialEntries: ['/settings'],
+    })
+
+    // Switch to Application Profiles & API Keys tab
+    const keysTab = await findByRole('tab', { name: /Profil Aplikasi & API Keys/i })
+    fireEvent.mouseDown(keysTab)
+    fireEvent.click(keysTab)
+
+    // Create a Menara profile
+    const createBtn = await findByRole('button', { name: /Buat API Key/i })
+    fireEvent.click(createBtn)
+
+    fireEvent.change(await findByLabelText(/^Nama$/i), { target: { value: 'Menara Prod' } })
+    fireEvent.change(await findByLabelText(/Kode aplikasi/i), { target: { value: 'menara' } })
+    fireEvent.change(await findByLabelText(/Label header/i), { target: { value: 'MENARA' } })
+    fireEvent.change(await findByLabelText(/Default Callback URL/i), {
+      target: { value: 'https://menara.example.com/webhooks/wa' },
+    })
+
+    const submitCreate = await findByRole('button', { name: /^Buat$/i })
+    fireEvent.click(submitCreate)
+
+    await waitFor(() => expect(createdPayloads.length).toBe(1))
+    expect(createdPayloads[0]).toMatchObject({
+      name: 'Menara Prod',
+      appCode: 'menara',
+      appLabel: 'MENARA',
+      defaultCallbackUrl: 'https://menara.example.com/webhooks/wa',
+    })
+    expect(await findByText('nrk_menara12_full_api_key_value')).toBeTruthy()
+    expect(await findByText('whsec_menara_initial_secret')).toBeTruthy()
+
+    // Rotate webhook secret on existing Suaraku Prod key
+    const rotateBtns = await findAllByRole('button', { name: /Rotasi webhook secret Suaraku Prod/i })
+    fireEvent.click(rotateBtns[0])
+    const confirmRotate = await findByRole('button', { name: /Rotasi Secret/i })
+    fireEvent.click(confirmRotate)
+
+    await waitFor(() => expect(rotateCalls).toBe(1))
+    expect(await findByText('whsec_suaraku_rotated_secret')).toBeTruthy()
+
+    // Save Gateway Notification Settings
+    fireEvent.change(await findByLabelText(/SLA notifikasi/i), { target: { value: '20' } })
+    fireEvent.change(await findByLabelText(/Panjang pesan maksimum/i), { target: { value: '3000' } })
+    fireEvent.change(await findByLabelText(/Maks\. percobaan ulang webhook/i), {
+      target: { value: '6' },
+    })
+    fireEvent.click(await findByRole('button', { name: /Simpan Kebijakan Gateway/i }))
+
+    await waitFor(() => expect(patches.length).toBe(1))
+    expect(patches[0]).toMatchObject({
+      'gateway.notificationSlaMinutes': 20,
+      'gateway.maxMessageLength': 3000,
+      'gateway.webhookMaxAttempts': 6,
+    })
   })
 })

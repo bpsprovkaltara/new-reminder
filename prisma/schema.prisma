@@ -205,14 +205,19 @@ model AdminRefreshToken {
 }
 
 model ApiKey {
-  id               String    @id @default(cuid()) @map("id")
-  name             String    @map("name")
-  keyPrefix        String    @map("key_prefix")
-  keyHash          String    @map("key_hash")
-  scopes           Json      @default("[]") @map("scopes")
-  revokedAt        DateTime? @map("revoked_at")
-  createdByAdminId String?   @map("created_by_admin_id")
-  createdAt        DateTime  @default(now()) @map("created_at")
+  id                     String    @id @default(cuid()) @map("id")
+  name                   String    @map("name")
+  keyPrefix              String    @map("key_prefix")
+  keyHash                String    @map("key_hash")
+  scopes                 Json      @default("[]") @map("scopes")
+  appCode                String?   @map("app_code")
+  appLabel               String?   @map("app_label")
+  defaultCallbackUrl     String?   @map("default_callback_url")
+  webhookSecretEnc       String?   @map("webhook_secret_enc")
+  webhookSecretUpdatedAt DateTime? @map("webhook_secret_updated_at") @db.Timestamptz(6)
+  revokedAt              DateTime? @map("revoked_at")
+  createdByAdminId       String?   @map("created_by_admin_id")
+  createdAt              DateTime  @default(now()) @map("created_at")
 
   createdBy AdminUser? @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
 
@@ -338,6 +343,7 @@ model Notification {
   id                 String             @id @default(cuid())
   phone              String             @map("phone")
   message            String             @map("message")
+  topic              String?            @map("topic")
   status             NotificationStatus @default(QUEUED) @map("status")
   bullJobId          String?            @map("bull_job_id")
   lastError          String?            @map("last_error")
@@ -356,6 +362,7 @@ model Notification {
   @@unique([createdByApiKeyId, idempotencyKey], map: "uq_notifications_actor_idem")
   @@index([status, createdAt], map: "idx_notifications_status_created")
   @@index([phone, createdAt], map: "idx_notifications_phone_created")
+  @@index([createdByApiKeyId], map: "idx_notifications_api_key")
   @@map("notifications")
 }
 
