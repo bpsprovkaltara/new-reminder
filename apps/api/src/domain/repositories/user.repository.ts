@@ -1,16 +1,33 @@
 import type { PrismaClient } from '@prisma/client';
-import type { Role, UserRow } from '../db/types';
+import type { ContactTrust, Role, UserRow } from '../db/types';
 
 function jsonToString(value: unknown): string {
   if (typeof value === 'string') return value;
   return JSON.stringify(value ?? []);
 }
 
+const USER_SELECT = {
+  phone: true,
+  name: true,
+  role: true,
+  isActive: true,
+  contactTrust: true,
+  verifiedAt: true,
+  menaraPegawaiId: true,
+  reminderPagi: true,
+  reminderSore: true,
+  hariKerja: true,
+  maxFollowups: true,
+} as const;
+
 export function mapUserRow(row: {
   phone: string;
   name: string;
   role: string;
   isActive: boolean;
+  contactTrust?: string;
+  verifiedAt?: Date | null;
+  menaraPegawaiId?: string | null;
   reminderPagi: string;
   reminderSore: string;
   hariKerja: unknown;
@@ -21,6 +38,9 @@ export function mapUserRow(row: {
     name: row.name,
     role: row.role as Role,
     isActive: row.isActive,
+    contactTrust: (row.contactTrust as ContactTrust | undefined) ?? 'cold',
+    verifiedAt: row.verifiedAt ?? null,
+    menaraPegawaiId: row.menaraPegawaiId ?? null,
     reminderPagi: row.reminderPagi,
     reminderSore: row.reminderSore,
     hariKerja: jsonToString(row.hariKerja),
@@ -34,18 +54,20 @@ export async function findUserByPhone(
 ): Promise<UserRow | null> {
   const row = await prisma.user.findUnique({
     where: { phone },
-    select: {
-      phone: true,
-      name: true,
-      role: true,
-      isActive: true,
-      reminderPagi: true,
-      reminderSore: true,
-      hariKerja: true,
-      maxFollowups: true,
-    },
+    select: USER_SELECT,
   });
   return row ? mapUserRow(row) : null;
+}
+
+export async function promoteUserToVerified(
+  prisma: PrismaClient,
+  phone: string,
+): Promise<boolean> {
+  const res = await prisma.user.updateMany({
+    where: { phone, contactTrust: 'cold' },
+    data: { contactTrust: 'verified', verifiedAt: new Date() },
+  });
+  return res.count > 0;
 }
 
 export async function upsertUserRow(
@@ -108,16 +130,7 @@ export async function deleteUserCascade(
 
 export async function listAllUsers(prisma: PrismaClient): Promise<UserRow[]> {
   const rows = await prisma.user.findMany({
-    select: {
-      phone: true,
-      name: true,
-      role: true,
-      isActive: true,
-      reminderPagi: true,
-      reminderSore: true,
-      hariKerja: true,
-      maxFollowups: true,
-    },
+    select: USER_SELECT,
   });
   return rows.map(mapUserRow);
 }
@@ -132,21 +145,30 @@ export async function listActivePhones(
 }
 
 /**
- * Returns the subset of `phones` that have at least one interaction record
- * (a ReminderCompletion = the user replied/confirmed at least once).
- * Used to detect "cold contacts" that should be skipped during blast.
+ * Returns the subset of `phones` that are verified contacts (or have prior
+ * ReminderCompletion history). Phones NOT in the returned set are cold contacts
+ * and skipped during blasts and scheduled organizational reminders.
  */
 export async function findPhonesWithInteraction(
   prisma: PrismaClient,
   phones: string[],
 ): Promise<Set<string>> {
   if (phones.length === 0) return new Set();
-  const rows = await prisma.reminderCompletion.findMany({
-    where: { phone: { in: phones } },
-    select: { phone: true },
-    distinct: ['phone'],
-  });
-  return new Set(rows.map((r) => r.phone));
+  const [verifiedRows, completionRows] = await Promise.all([
+    prisma.user.findMany({
+      where: { phone: { in: phones }, contactTrust: 'verified' },
+      select: { phone: true },
+    }),
+    prisma.reminderCompletion.findMany({
+      where: { phone: { in: phones } },
+      select: { phone: true },
+      distinct: ['phone'],
+    }),
+  ]);
+  const out = new Set<string>();
+  for (const r of verifiedRows) out.add(r.phone);
+  for (const r of completionRows) out.add(r.phone);
+  return out;
 }
 
 export async function listAdminPhones(
@@ -179,30 +201,22 @@ export async function updateDefaultReminderTimes(
 
 export async function listUsersSearch(
   prisma: PrismaClient,
-  params: { q?: string; take: number; skip: number },
+  params: { q?: string; trust?: ContactTrust; take: number; skip: number },
 ): Promise<UserRow[]> {
   const q = params.q?.trim();
-  const where =
-    q && q.length > 0
-      ? {
-          OR: [
-            { phone: { contains: q } },
-            { name: { contains: q, mode: 'insensitive' as const } },
-          ],
-        }
-      : {};
+  const where: Record<string, unknown> = {};
+  if (q && q.length > 0) {
+    where.OR = [
+      { phone: { contains: q } },
+      { name: { contains: q, mode: 'insensitive' as const } },
+    ];
+  }
+  if (params.trust === 'cold' || params.trust === 'verified') {
+    where.contactTrust = params.trust;
+  }
   const rows = await prisma.user.findMany({
     where,
-    select: {
-      phone: true,
-      name: true,
-      role: true,
-      isActive: true,
-      reminderPagi: true,
-      reminderSore: true,
-      hariKerja: true,
-      maxFollowups: true,
-    },
+    select: USER_SELECT,
     orderBy: { phone: 'asc' },
     take: params.take,
     skip: params.skip,

@@ -344,6 +344,91 @@ export async function runMenaraSnapshot({ dryRun }: { dryRun: boolean }): Promis
   return summary;
 }
 
+export type MenaraAnomaly = {
+  id: string;
+  nip: string;
+  namaLengkap: string;
+  unitKerja: string | null;
+  status: string;
+  nomorHp: string | null;
+  reason: 'missingPhone' | 'phoneConflict';
+  conflictUserPhone: string | null;
+  conflictMenaraPegawaiId: string | null;
+};
+
+export type MenaraAnomaliesResult = {
+  anomalies: MenaraAnomaly[];
+  counts: {
+    missingPhone: number;
+    phoneConflict: number;
+  };
+};
+
+/**
+ * Computes active Menara roster anomalies:
+ * - `missingPhone`: active, non-deleted employee with missing or unnormalizable nomorHp.
+ * - `phoneConflict`: active, non-deleted employee whose normalized phone is already linked
+ *   to a different Menara employee in `users`.
+ */
+export async function listMenaraAnomalies(filterReason?: 'missingPhone' | 'phoneConflict'): Promise<MenaraAnomaliesResult> {
+  const prisma = getPrisma();
+  const [rosterRows, linkedUsers] = await Promise.all([
+    prisma.menaraPegawai.findMany({
+      where: { deleted: false, status: ACTIVE },
+      orderBy: [{ namaLengkap: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.user.findMany({
+      where: { menaraPegawaiId: { not: null } },
+      select: { phone: true, menaraPegawaiId: true },
+    }),
+  ]);
+
+  const userByPhone = new Map(linkedUsers.map((u) => [u.phone, u]));
+  const all: MenaraAnomaly[] = [];
+  let missingPhone = 0;
+  let phoneConflict = 0;
+
+  for (const row of rosterRows) {
+    const normalized = row.nomorHp ? normalizePhone(row.nomorHp) : null;
+    if (!normalized) {
+      missingPhone += 1;
+      all.push({
+        id: row.id,
+        nip: row.nip,
+        namaLengkap: row.namaLengkap,
+        unitKerja: row.unitKerja,
+        status: row.status,
+        nomorHp: row.nomorHp,
+        reason: 'missingPhone',
+        conflictUserPhone: null,
+        conflictMenaraPegawaiId: null,
+      });
+      continue;
+    }
+    const existing = userByPhone.get(normalized);
+    if (existing && existing.menaraPegawaiId && existing.menaraPegawaiId !== row.id) {
+      phoneConflict += 1;
+      all.push({
+        id: row.id,
+        nip: row.nip,
+        namaLengkap: row.namaLengkap,
+        unitKerja: row.unitKerja,
+        status: row.status,
+        nomorHp: row.nomorHp,
+        reason: 'phoneConflict',
+        conflictUserPhone: existing.phone,
+        conflictMenaraPegawaiId: existing.menaraPegawaiId,
+      });
+    }
+  }
+
+  const anomalies = filterReason ? all.filter((a) => a.reason === filterReason) : all;
+  return {
+    anomalies,
+    counts: { missingPhone, phoneConflict },
+  };
+}
+
 /** Incremental: applies change pages after the stored cursor, one transaction per page with its cursor. */
 export async function runMenaraIncremental(): Promise<MenaraSyncSummary> {
   const from = await readCursor();

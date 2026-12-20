@@ -204,7 +204,7 @@ erDiagram
 
 | Table | Model | Purpose |
 |---|---|---|
-| `users` | `User` | Registered employees: phone PK, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara. |
+| `users` | `User` | Registered employees: phone PK (`628...`), `contact_trust` (`cold` \| `verified`) and `verified_at` for the trust gate, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara. |
 | `menara_pegawai` | `MenaraPegawai` | Roster of all Menara pegawai (id from Menara, NIP, name, unit, position, status, tombstone, raw phone), filled by the Menara sync whether or not a phone exists. |
 | `reminder_definitions` | `ReminderDefinition` | Schedule, days and all-active/custom target. |
 | `reminder_participants` | `ReminderParticipant` | Custom participants; composite reminder/phone PK. |

@@ -1,5 +1,6 @@
 export type ActiveUser = { phone: string };
 export type Role = 'user' | 'admin';
+export type ContactTrust = 'cold' | 'verified';
 export type FlowKind = 'registration' | 'leave' | 'pause';
 export type FlowStateRecord = {
   phone: string;
@@ -12,6 +13,9 @@ export type UserRow = {
   name: string;
   role: Role;
   isActive: boolean;
+  contactTrust?: ContactTrust;
+  verifiedAt?: Date | null;
+  menaraPegawaiId?: string | null;
   reminderPagi?: string;
   reminderSore?: string;
   hariKerja?: string;

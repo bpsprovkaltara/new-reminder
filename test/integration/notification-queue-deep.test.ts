@@ -180,6 +180,7 @@ test('kirim gagal dengan callbackUrl mengantri webhook FAILED', async () => {
 test('pesan masuk mengangkat blok 463 sehingga notifikasi SENT', async () => {
   const phone = `62899${String(Date.now()).slice(-6)}${String(Math.floor(Math.random() * 90) + 10)}`;
   await db.upsertUser(phone, 'Notify Lift', 'user');
+  await db.promoteUserToVerified(phone);
   onTestFinished(async () => {
     await clearReachOut(phone);
   });

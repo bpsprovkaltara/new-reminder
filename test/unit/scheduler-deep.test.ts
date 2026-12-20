@@ -142,9 +142,9 @@ describe('dispatchRemindersForMinute deep branches', () => {
 
   test('custom target: jadwal lain, JSON rusak, dan peserta tidak eligible diabaikan', async () => {
     vi.spyOn(db, 'getAllUsers').mockResolvedValue([
-      { phone: '628111', name: 'Ok', isActive: true, hariKerja: '[2]', maxFollowups: 1, role: 'user' },
-      { phone: '628222', name: 'Off', isActive: true, hariKerja: '[3]', maxFollowups: 1, role: 'user' },
-      { phone: '628444', name: 'Dead', isActive: false, hariKerja: '[2]', maxFollowups: 1, role: 'user' },
+      { phone: '628111', name: 'Ok', isActive: true, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
+      { phone: '628222', name: 'Off', isActive: true, contactTrust: 'verified', hariKerja: '[3]', maxFollowups: 1, role: 'user' },
+      { phone: '628444', name: 'Dead', isActive: false, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
     ] as never);
     const defsSpy = vi.spyOn(db, 'listReminderDefinitions').mockResolvedValue([
       { id: 'bad', target: 'custom', time: '07:27', days: '{', maxFollowups: 1, enabled: true },
@@ -170,8 +170,8 @@ describe('dispatchRemindersForMinute deep branches', () => {
 
   test('kegagalan dispatchInitial tidak menghentikan pengingat lain', async () => {
     vi.spyOn(db, 'getAllUsers').mockResolvedValue([
-      { phone: '628ERR', name: 'Boom', isActive: true, hariKerja: '[2]', maxFollowups: 1, role: 'user' },
-      { phone: '628OK', name: 'Fine', isActive: true, hariKerja: '[2]', maxFollowups: 1, role: 'user' },
+      { phone: '628ERR', name: 'Boom', isActive: true, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
+      { phone: '628OK', name: 'Fine', isActive: true, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
     ] as never);
     vi.spyOn(db, 'listReminderDefinitions').mockResolvedValue([
       { id: 'r1', target: 'all_active', time: '07:25', days: '[2]', maxFollowups: 1, enabled: true },

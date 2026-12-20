@@ -1,14 +1,32 @@
 export type Role = 'user' | 'admin';
+export type ContactTrust = 'cold' | 'verified';
 
 export type User = {
   phone: string;
   name: string;
   role: Role;
   isActive: boolean;
+  contactTrust: ContactTrust;
+  verifiedAt: string | null;
+  menaraPegawaiId: string | null;
   reminderPagi: string;
   reminderSore: string;
   hariKerja: number[];
   maxFollowups: number;
+};
+
+export type MenaraAnomalyReason = 'missingPhone' | 'phoneConflict';
+
+export type MenaraAnomaly = {
+  id: string;
+  nip: string;
+  namaLengkap: string;
+  unitKerja: string | null;
+  status: string;
+  nomorHp: string | null;
+  reason: MenaraAnomalyReason;
+  conflictUserPhone: string | null;
+  conflictMenaraPegawaiId: string | null;
 };
 
 export type UserCreateInput = {

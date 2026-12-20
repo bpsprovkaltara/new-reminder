@@ -1051,7 +1051,21 @@ Returns the typed operational settings map, write-only secret metadata (`configu
 
 ### PATCH /api/v1/settings
 
-Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+
+### GET /api/v1/users/menara-anomalies
+
+Returns active, non-deleted `menara_pegawai` roster anomalies (`missingPhone` and `phoneConflict`) alongside total counts (`{ anomalies, counts: { missingPhone, phoneConflict } }`). Supports optional `?reason=missingPhone|phoneConflict`.
+
+### POST /api/v1/menara/sync
+
+Admin cookie session + CSRF. Triggers an immediate Menara incremental sync (falling back to a full snapshot if no cursor is stored yet), writes a `menara_sync` audit entry, and returns `{ ok: true, summary }`. Returns `400 menara_not_configured` when Menara credentials are not configured.
+
+### POST /api/v1/users/:phone/activation-invite
+
+Admin cookie session + CSRF. Enqueues a one-time onboarding greeting and official bot `vCard` for an active `Cold contact` (`user_activation_invite` audit log). Returns `409 already_verified` if the user is already a `Verified contact`, or `400 user_inactive` if inactive.
+
+> **Menara identity locks & normalization:** `POST /api/v1/users` and `POST /api/v1/users/bulk` normalize Indonesian phone numbers to canonical `628...` (`400 invalid_phone` on invalid input). For users with `menaraPegawaiId`, `PATCH /api/v1/users/:phone` rejects `name`/`phone` mutations (`409 menara_managed_field`) and `DELETE /api/v1/users/:phone` rejects hard-deletion (`409 menara_user_delete_forbidden`) in favor of `isActive: false`. `GET /api/v1/users` includes `contactTrust`, `verifiedAt`, and `menaraPegawaiId` and supports `?trust=cold|verified`.
 
 ### POST /api/v1/holidays/sync
 

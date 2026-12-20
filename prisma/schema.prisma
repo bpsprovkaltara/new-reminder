@@ -27,12 +27,19 @@ enum NotificationStatus {
   EXPIRED
 }
 
+enum ContactTrust {
+  cold
+  verified
+}
+
 model User {
-  phone             String   @id @map("phone")
-  name              String   @map("name")
-  role              String   @default("user") @map("role")
-  isActive          Boolean  @default(true) @map("is_active")
-  reminderPagi      String   @default("07:25") @map("reminder_pagi")
+  phone             String       @id @map("phone")
+  name              String       @map("name")
+  role              String       @default("user") @map("role")
+  isActive          Boolean      @default(true) @map("is_active")
+  contactTrust      ContactTrust @default(cold) @map("contact_trust")
+  verifiedAt        DateTime?    @map("verified_at") @db.Timestamptz(6)
+  reminderPagi      String       @default("07:25") @map("reminder_pagi")
   reminderSore      String   @default("16:05") @map("reminder_sore")
   usesDefaultPagi   Boolean  @default(true) @map("uses_default_pagi")
   usesDefaultSore   Boolean  @default(true) @map("uses_default_sore")

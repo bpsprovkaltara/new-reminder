@@ -29,6 +29,7 @@ import {
   useOperationalSettings,
   useRevokeApiKey,
   useSyncHolidaysNow,
+  useSyncMenaraNow,
   useUpdateOperationalSettings,
 } from '../queries'
 import type { OperationalSettingsResponse } from '../queries'
@@ -311,26 +312,53 @@ function ExternalSyncTab({
   const { toast: showToast } = useToast()
   const updateSettings = useUpdateOperationalSettings()
   const syncHolidays = useSyncHolidaysNow()
+  const syncMenara = useSyncMenaraNow()
 
   const [holidayEnabled, setHolidayEnabled] = useState(false)
   const [holidayTime, setHolidayTime] = useState('03:00')
+  const [menaraAuthorityEnabled, setMenaraAuthorityEnabled] = useState(true)
+  const [menaraSyncInterval, setMenaraSyncInterval] = useState('15')
   const [formError, setFormError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!data) return
     setHolidayEnabled(data.settings['externalSync.holidaySyncEnabled'])
     setHolidayTime(data.settings['externalSync.holidaySyncTime'])
+    setMenaraAuthorityEnabled(data.settings['externalSync.menaraAuthorityEnabled'])
+    setMenaraSyncInterval(
+      String(data.settings['externalSync.menaraSyncIntervalMinutes']),
+    )
   }, [data])
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setFormError(null)
+    const intervalNum = Number(menaraSyncInterval)
+    if (!Number.isInteger(intervalNum) || intervalNum < 1 || intervalNum > 1440) {
+      setFormError('Interval sinkronisasi Menara harus bilangan bulat antara 1 dan 1440 menit.')
+      return
+    }
     try {
       await updateSettings.mutateAsync({
         'externalSync.holidaySyncEnabled': holidayEnabled,
         'externalSync.holidaySyncTime': holidayTime,
+        'externalSync.menaraAuthorityEnabled': menaraAuthorityEnabled,
+        'externalSync.menaraSyncIntervalMinutes': intervalNum,
       })
       showToast({ title: 'Pengaturan sinkronisasi eksternal tersimpan.' })
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function onManualMenaraSync() {
+    setFormError(null)
+    try {
+      const res = await syncMenara.mutateAsync()
+      showToast({
+        title: 'Sinkronisasi Menara selesai.',
+        description: `${res.summary?.roster ?? 0} pegawai diproses.`,
+      })
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err))
     }
@@ -353,8 +381,19 @@ function ExternalSyncTab({
     <DataStatePanel state={loading && !data ? 'loading' : 'ready'} title="">
       <div className="space-y-6">
         <FormSection
-          title="Status Koneksi Eksternal"
+          title="Status Koneksi Eksternal & Otoritas Menara"
           description="Indikator baca-saja dari konfigurasi server. Kredensial dan API key upstream tidak pernah ditampilkan di dashboard."
+          action={
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!data?.status.menaraSyncConfigured || syncMenara.isPending}
+              onClick={() => void onManualMenaraSync()}
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              {syncMenara.isPending ? 'Menyinkronkan...' : 'Sync Menara Now'}
+            </Button>
+          }
         >
           <div className="flex items-center justify-between rounded-md border border-border px-4 py-3">
             <div>
@@ -375,8 +414,8 @@ function ExternalSyncTab({
 
         <form onSubmit={(e) => void onSubmit(e)}>
           <FormSection
-            title="Sinkronisasi Hari Libur Nasional"
-            description="Atur jadwal sinkronisasi otomatis atau jalankan sinkronisasi manual sekarang."
+            title="Sinkronisasi Menara & Hari Libur Nasional"
+            description="Atur otoritas identitas Menara, interval sinkronisasi, serta jadwal sinkronisasi hari libur otomatis."
             action={
               <Button
                 type="button"
@@ -396,6 +435,40 @@ function ExternalSyncTab({
                 {formError}
               </p>
             ) : null}
+
+            <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+              <Checkbox
+                id="menara-authority-enabled"
+                checked={menaraAuthorityEnabled}
+                onCheckedChange={(checked) =>
+                  setMenaraAuthorityEnabled(checked === true)
+                }
+              />
+              <Label
+                htmlFor="menara-authority-enabled"
+                className="cursor-pointer font-normal"
+              >
+                Aktifkan mode otoritas Menara (tolak pendaftaran mandiri nomor tak dikenal melalui WhatsApp)
+              </Label>
+            </div>
+
+            <FormField
+              id="menara-sync-interval"
+              label="Interval sinkronisasi Menara (menit)"
+              hint="Rentang 1–1440 menit, default 15 menit."
+            >
+              <Input
+                id="menara-sync-interval"
+                type="number"
+                min={1}
+                max={1440}
+                value={menaraSyncInterval}
+                onChange={(ev) => setMenaraSyncInterval(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <Separator />
 
             <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
               <Checkbox
@@ -433,6 +506,97 @@ function ExternalSyncTab({
           </FormSection>
         </form>
       </div>
+    </DataStatePanel>
+  )
+}
+
+function TrustGateTab({
+  data,
+  loading,
+}: {
+  data: OperationalSettingsResponse | undefined
+  loading: boolean
+}) {
+  const { toast: showToast } = useToast()
+  const updateSettings = useUpdateOperationalSettings()
+
+  const [vcardDisplayName, setVcardDisplayName] = useState('BPS Reminder Bot')
+  const [vcardOrg, setVcardOrg] = useState('Badan Pusat Statistik')
+  const [formError, setFormError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!data) return
+    setVcardDisplayName(data.settings['trustGate.vcardDisplayName'])
+    setVcardOrg(data.settings['trustGate.vcardOrg'])
+  }, [data])
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setFormError(null)
+    if (!vcardDisplayName.trim()) {
+      setFormError('Nama tampilan vCard wajib diisi.')
+      return
+    }
+    try {
+      await updateSettings.mutateAsync({
+        'trustGate.vcardDisplayName': vcardDisplayName.trim(),
+        'trustGate.vcardOrg': vcardOrg.trim(),
+      })
+      showToast({ title: 'Pengaturan Trust Gate & vCard tersimpan.' })
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  return (
+    <DataStatePanel state={loading && !data ? 'loading' : 'ready'} title="">
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-6">
+        <FormSection
+          title="Trust Gate & Kartu Kontak Resmi (vCard)"
+          description="Identitas vCard yang dikirim otomatis saat Cold contact mengirim pesan pertama atau menerima undangan aktivasi."
+        >
+          {formError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {formError}
+            </p>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              id="trust-vcard-display-name"
+              label="Nama tampilan vCard"
+              hint="Ditampilkan saat pegawai menyimpan kontak bot dalam satu ketukan."
+            >
+              <Input
+                id="trust-vcard-display-name"
+                value={vcardDisplayName}
+                onChange={(ev) => setVcardDisplayName(ev.target.value)}
+                required
+                maxLength={80}
+              />
+            </FormField>
+
+            <FormField
+              id="trust-vcard-org"
+              label="Organisasi vCard"
+              hint="Opsional, ditampilkan pada kolom organisasi kartu kontak."
+            >
+              <Input
+                id="trust-vcard-org"
+                value={vcardOrg}
+                onChange={(ev) => setVcardOrg(ev.target.value)}
+                maxLength={80}
+              />
+            </FormField>
+          </div>
+
+          <div className="flex justify-end">
+            <Button type="submit" disabled={updateSettings.isPending}>
+              {updateSettings.isPending ? 'Menyimpan...' : 'Simpan Trust Gate'}
+            </Button>
+          </div>
+        </FormSection>
+      </form>
     </DataStatePanel>
   )
 }
@@ -1100,9 +1264,9 @@ export function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="personal">
-          <UpcomingTabPanel
-            title="Personal Reminders & Trust Gate"
-            description="Pengaturan kuota pengingat personal pegawai, jeda otomatis tanpa balasan, dan vCard onboarding."
+          <TrustGateTab
+            data={settingsQuery.data}
+            loading={settingsQuery.isLoading}
           />
         </TabsContent>
       </Tabs>

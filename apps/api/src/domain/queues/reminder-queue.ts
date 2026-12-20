@@ -19,6 +19,7 @@ import { wa } from '../modules/whatsapp';
 import { emitReminderSent } from '../modules/reminder-events';
 import { isDeliveryFinal, recordDeliveryOutcome } from '../modules/reminder-delivery';
 import { operationalSettings } from '../services/operational-settings.service';
+import { buildBotVcard } from '../services/vcard.service';
 import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
 
@@ -64,6 +65,12 @@ export type ReminderJobPayload =
       date: string;
       slotKey: string;
       report: string;
+      expiresAtMs: number;
+    }
+  | {
+      kind: 'activation_invite';
+      phone: string;
+      name: string;
       expiresAtMs: number;
     };
 
@@ -137,10 +144,62 @@ async function processHealthReportJob(
   logger.info({ slotKey: payload.slotKey, targetCount: targets.size }, '[Queue] Scheduled health report sent');
 }
 
+async function processActivationInviteJob(
+  job: Job<ReminderJobPayload>,
+  payload: Extract<ReminderJobPayload, { kind: 'activation_invite' }>,
+): Promise<void> {
+  if (Date.now() > payload.expiresAtMs) {
+    logger.warn({ jobId: job.id, phone: payload.phone }, '[Queue] Activation invite expired (SLA), skipping send');
+    return;
+  }
+  if (!wa.getIsReady()) {
+    throw new Error('WhatsApp not ready');
+  }
+  const user = await db.getUser(payload.phone);
+  if (!user || !user.isActive || user.contactTrust === 'verified') {
+    logger.info({ phone: payload.phone }, '[Queue] Activation invite skipped: user inactive or already verified');
+    return;
+  }
+  if (await isReachOutBlocked(payload.phone)) {
+    logger.warn({ phone: payload.phone }, '[Queue] Activation invite skipped: phone is reachout-blocked (ack 463)');
+    return;
+  }
+
+  let displayName = 'BPS Reminder Bot';
+  let org = 'Badan Pusat Statistik';
+  try {
+    const ops = await operationalSettings.getAll();
+    displayName = ops['trustGate.vcardDisplayName'];
+    org = ops['trustGate.vcardOrg'];
+  } catch {
+    // Use fallback vCard labels.
+  }
+
+  const vcard = buildBotVcard({ displayName, org });
+  const greeting = [
+    `Halo *${payload.name}*,`,
+    '',
+    `Anda menerima undangan aktivasi layanan pengingat resmi dari *${displayName}*.`,
+    'Simpan kartu kontak di bawah ini lalu balas pesan ini sekali (misalnya *"Aktifkan"* atau *"Halo"*) agar kontak Anda terverifikasi dan pengingat terjadwal mulai aktif.',
+  ].join('\n');
+
+  await throttleSend(payload.phone);
+  const sentGreeting = await wa.sendMessage(payload.phone, greeting);
+  if (!sentGreeting) {
+    throw new Error('WhatsApp send failed');
+  }
+  await wa.sendMessage(payload.phone, vcard.messageContent);
+  logger.info({ phone: payload.phone }, '[Queue] Activation invite + vCard sent');
+}
+
 async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const payload = job.data;
   if (payload.kind === 'health_report') {
     await processHealthReportJob(job, payload);
+    return;
+  }
+  if (payload.kind === 'activation_invite') {
+    await processActivationInviteJob(job, payload);
     return;
   }
   const { deliveryId } = payload;
@@ -480,6 +539,23 @@ export async function enqueueHealthReport(params: {
     jobId,
     priority: PRIORITY_URGENT,
   });
+}
+
+export const ACTIVATION_INVITE_TTL_MS = 30 * 60 * 1000;
+
+export async function enqueueActivationInvite(params: {
+  phone: string;
+  name: string;
+  expiresAtMs?: number;
+}): Promise<void> {
+  const payload: ReminderJobPayload = {
+    kind: 'activation_invite',
+    phone: params.phone,
+    name: params.name,
+    expiresAtMs: params.expiresAtMs ?? Date.now() + ACTIVATION_INVITE_TTL_MS,
+  };
+  const jobId = `activation_invite|${params.phone.replace(/:/g, '_')}|${randomBytes(6).toString('hex')}`;
+  await getReminderQueue().add('activation_invite', payload, { jobId });
 }
 
 /** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */

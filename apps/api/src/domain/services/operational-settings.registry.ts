@@ -62,6 +62,21 @@ function boolDef(group: string, fallback: () => boolean): SettingDef<boolean> {
   };
 }
 
+function stringDef(group: string, minLen: number, maxLen: number, fallback: () => string): SettingDef<string> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (typeof input !== 'string') throw new SettingValidationError(key, 'must be a string');
+      const trimmed = input.trim();
+      if (trimmed.length < minLen || trimmed.length > maxLen) {
+        throw new SettingValidationError(key, `must be between ${minLen} and ${maxLen} characters`);
+      }
+      return trimmed;
+    },
+  };
+}
+
 function intDef(group: string, min: number, max: number, fallback: () => number): SettingDef<number> {
   return {
     group,
@@ -145,6 +160,11 @@ export const SETTING_DEFS = {
   // --- External Synchronization ---
   'externalSync.holidaySyncEnabled': boolDef('externalSync', () => env.HOLIDAY_SYNC_ENABLED),
   'externalSync.holidaySyncTime': timeDef('externalSync', () => hhmm(env.HOLIDAY_SYNC_HOUR, env.HOLIDAY_SYNC_MINUTE)),
+  'externalSync.menaraAuthorityEnabled': boolDef('externalSync', () => true),
+  'externalSync.menaraSyncIntervalMinutes': intDef('externalSync', 1, 1440, () => env.MENARA_SYNC_INTERVAL_MINUTES),
+  // --- Personal Reminders & Trust Gate ---
+  'trustGate.vcardDisplayName': stringDef('trustGate', 1, 80, () => 'BPS Reminder Bot'),
+  'trustGate.vcardOrg': stringDef('trustGate', 0, 80, () => 'Badan Pusat Statistik'),
   // --- Anti-Ban & Wave Pool ---
   /** Max recipients assigned to each 5-minute wave window. */
   'antiBan.waveCapacity': intDef('antiBan', 1, 200, () => 20),
