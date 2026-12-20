@@ -282,6 +282,10 @@ export type OperationalSettingsResponse = {
     'externalSync.holidaySyncTime': string
     'externalSync.menaraAuthorityEnabled': boolean
     'externalSync.menaraSyncIntervalMinutes': number
+    'personalReminders.enabled': boolean
+    'personalReminders.maxActivePerUser': number
+    'personalReminders.maxFollowups': number
+    'personalReminders.unansweredAutoPauseThreshold': number
     'trustGate.vcardDisplayName': string
     'trustGate.vcardOrg': string
     'trustGate.coldContactFooter': string

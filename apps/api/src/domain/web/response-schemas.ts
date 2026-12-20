@@ -32,6 +32,8 @@ export const reminderResponseSchema = {
   properties: {
     id: { type: 'string' },
     scope: { type: 'string', enum: ['organization', 'personal'] },
+    ownerPhone: nullableString,
+    ownerName: nullableString,
     title: { type: 'string' },
     time: { type: 'string' },
     scheduleType: { type: 'string', enum: ['once', 'weekly', 'monthly'] },
@@ -51,8 +53,21 @@ export const reminderResponseSchema = {
     respectHolidays: { type: 'boolean' },
     respectWorkingDays: { type: 'boolean' },
     respectMute: { type: 'boolean' },
+    unansweredStreak: { type: 'integer', minimum: 0 },
+    autoPausedAt: nullableString,
     isActive: { type: 'boolean' },
     participantCount: { type: 'integer', minimum: 0 },
+    deliverySummary: {
+      type: 'object',
+      properties: {
+        sent: { type: 'integer', minimum: 0 },
+        failed: { type: 'integer', minimum: 0 },
+        skipped: { type: 'integer', minimum: 0 },
+        expired: { type: 'integer', minimum: 0 },
+        completed: { type: 'integer', minimum: 0 },
+      },
+      additionalProperties: false,
+    },
   },
   additionalProperties: false,
 } as const;

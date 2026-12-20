@@ -264,6 +264,8 @@ Requires a cookie session or an API key with `read` scope.
 
 **404 response** if the reminder does not exist.
 
+> **Personal reminder privacy:** Reminders with `scope: "personal"` are masked across all Web Admin endpoints (`/api/v1/reminders`, `/api/v1/reminders/:id`, `/api/v1/overview`, `/api/v1/schedule/today`, `/api/v1/analytics/completions`). `title`, `messageTemplate`, `followupTemplate`, and `confirmedTemplate` are redacted; responses expose only `ownerPhone`, `ownerName`, schedule metadata, active/auto-paused status (`autoPausedAt`, `unansweredStreak`), and aggregate `deliverySummary` counts. `PATCH /api/v1/reminders/:id` and `POST /api/v1/reminders/:id/test` return `403` (`personal_reminder_readonly`) for personal reminders.
+
 ```bash
 curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders/pagi
 ```

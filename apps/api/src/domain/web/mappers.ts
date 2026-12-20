@@ -6,22 +6,35 @@ import type {
   DeliveryFailure,
   Notification,
   Reminder,
+  ReminderDeliveryHealth,
   User,
 } from '@new-reminder/shared';
 
-export function mapReminderOut(d: ReminderDefinition): Reminder {
+export const PERSONAL_REMINDER_MASKED_TITLE = '[Pengingat Pribadi — Konten Disamarkan]';
+export const PERSONAL_REMINDER_MASKED_BODY = '[Konten pengingat pribadi disamarkan demi privasi pegawai]';
+
+export function mapReminderOut(
+  d: ReminderDefinition,
+  opts?: {
+    ownerName?: string | null;
+    deliverySummary?: ReminderDeliveryHealth;
+  },
+): Reminder {
+  const isPersonal = d.scope === 'personal';
   return {
     id: d.id,
     scope: d.scope ?? 'organization',
-    title: d.title,
+    ownerPhone: isPersonal ? (d.ownerPhone ?? null) : null,
+    ...(opts?.ownerName !== undefined ? { ownerName: opts.ownerName } : {}),
+    title: isPersonal ? PERSONAL_REMINDER_MASKED_TITLE : d.title,
     time: d.time,
     scheduleType: d.scheduleType ?? 'weekly',
     onceDate: d.onceDate ?? null,
     monthlyDayRule: d.monthlyDayRule ?? null,
     days: parseDays(d.days),
-    messageTemplate: d.messageTemplate,
-    followupTemplate: d.followupTemplate ?? null,
-    confirmedTemplate: d.confirmedTemplate ?? null,
+    messageTemplate: isPersonal ? PERSONAL_REMINDER_MASKED_BODY : d.messageTemplate,
+    followupTemplate: isPersonal ? null : (d.followupTemplate ?? null),
+    confirmedTemplate: isPersonal ? null : (d.confirmedTemplate ?? null),
     ackMode: d.ackMode ?? null,
     ackKeywords: d.ackKeywords ?? null,
     followupStrategy: d.followupStrategy ?? null,
@@ -32,7 +45,10 @@ export function mapReminderOut(d: ReminderDefinition): Reminder {
     respectHolidays: d.respectHolidays ?? true,
     respectWorkingDays: d.respectWorkingDays ?? true,
     respectMute: d.respectMute ?? true,
+    unansweredStreak: d.unansweredStreak ?? 0,
+    autoPausedAt: d.autoPausedAt ? d.autoPausedAt.toISOString() : null,
     isActive: d.isActive,
+    ...(opts?.deliverySummary ? { deliverySummary: opts.deliverySummary } : {}),
   };
 }
 

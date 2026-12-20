@@ -53,6 +53,9 @@ export const Route = createFileRoute('/_authenticated/reminder/$id')({
 
 type ReminderDetail = {
   id: string
+  scope?: 'organization' | 'personal'
+  ownerPhone?: string | null
+  ownerName?: string | null
   title: string
   time: string
   scheduleType?: 'once' | 'weekly' | 'monthly'
@@ -72,6 +75,15 @@ type ReminderDetail = {
   respectHolidays?: boolean
   respectWorkingDays?: boolean
   respectMute?: boolean
+  unansweredStreak?: number
+  autoPausedAt?: string | null
+  deliverySummary?: {
+    sent: number
+    failed: number
+    skipped: number
+    expired: number
+    completed: number
+  }
   isActive: boolean
 }
 
@@ -289,6 +301,73 @@ export function ReminderDetailPage() {
     )
 
   const customEmpty = reminder.target === 'custom' && participants.length === 0
+  if (reminder.scope === 'personal') {
+    const summary = reminder.deliverySummary ?? {
+      sent: 0,
+      failed: 0,
+      skipped: 0,
+      expired: 0,
+      completed: 0,
+    }
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={`Pengingat Pribadi: ${reminder.id}`}
+          description="Konten judul dan isi pesan pengingat pribadi disamarkan demi privasi pegawai."
+          action={
+            <Button type="button" variant="outline" size="sm" onClick={goList}>
+              <ChevronLeft className="mr-1 h-4 w-4" />
+              Kembali
+            </Button>
+          }
+        />
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <span>{reminder.title}</span>
+              {!reminder.isActive && reminder.autoPausedAt ? (
+                <StatusBadge variant="pending">Dijeda otomatis</StatusBadge>
+              ) : (
+                <StatusBadge variant={activeTone(reminder.isActive)}>
+                  {reminder.isActive ? 'Aktif' : 'Off'}
+                </StatusBadge>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Pemilik</p>
+              <p className="text-sm font-medium">
+                {reminder.ownerName ?? '—'}{' '}
+                {reminder.ownerPhone ? (
+                  <span className="font-mono text-xs text-muted-foreground">
+                    ({reminder.ownerPhone})
+                  </span>
+                ) : null}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Tipe Jadwal & Jam</p>
+              <p className="text-sm font-medium">
+                {reminder.scheduleType ?? 'weekly'} · {reminder.time}
+              </p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Streak Tidak Dibalas</p>
+              <p className="text-sm font-medium">{reminder.unansweredStreak ?? 0}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Kesehatan Pengiriman (Agregat)</p>
+              <p className="text-sm font-medium">
+                Terkirim: {summary.sent} · Selesai: {summary.completed} · Gagal: {summary.failed} · Dilewati: {summary.skipped} · Kedaluwarsa: {summary.expired}
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    )
+  }
 
   const confirmTitle =
     confirm?.kind === 'active'

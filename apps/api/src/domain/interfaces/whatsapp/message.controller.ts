@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import * as db from '../../db/database';
 import { defaults } from '../../config/defaults';
 import { getCurrentDate, getCurrentTime } from '../../config/time';
@@ -18,6 +19,14 @@ import { normalizePhone as normalizeUserPhone } from '../../services/user-import
 import { selectBlastRecipients } from '../../services/blast.service';
 import { isMenaraSyncConfigured } from '../../services/menara-sync.service';
 import { addDaysIso, parseMuteArgs } from '../../services/mute-window.service';
+import {
+  buildPersonalReminderTemplate,
+  buildPersonalReminderTitle,
+  formatPersonalScheduleLabel,
+  normalizeHHMM,
+  parsePersonalReminderShortcut,
+  parsePersonalScheduleStep,
+} from '../../services/personal-reminder.service';
 import {
   matchesAcknowledgement,
   renderReminderTemplate,
@@ -115,22 +124,21 @@ async function cmdHelp(msg: IncomingMessage, phone: string): Promise<void> {
     '📋 *Panduan Bot Reminder*',
     '─────────────────────────',
     '',
-    '✅ *Konfirmasi Pengingat*',
+    '1️⃣ *Konfirmasi Pengingat*',
     '• Balas pesan pengingat dengan teks/emoji apa saja (mis. *siap*, *sudah*, *ok*, 👍) atau kutip (reply) pesan tertentu untuk konfirmasi.',
     '',
-    '🔇 *Mute Window (Cuti / Izin / Jeda)*',
+    '2️⃣ *Mute Window (`#cuti` / `#aktif`)*',
     '• *#cuti* [durasi|hari|tanggal] — mute reminder (alias: *#izin*, *#jeda*)',
-    '• *#aktif* — akhiri mute lebih awal (alias: *#resume*, *#on*)',
+    '• *#aktif* — akhiri mute lebih awal & aktifkan kembali pengingat pribadi yang dijeda',
     '',
-    '👤 *Informasi & Pengaturan*',
-    '• *#help* — panduan ini',
-    '• *#status* — status penyelesaian reminder hari ini',
-    '• *#jadwal* — lihat jadwal reminder',
-    '• *#riwayat* — riwayat 14 hari terakhir',
-    '• *#nama* [Nama Baru] — ubah nama (non-Menara)',
-    '• *#hari* [1,2,3,4,5] — atur hari kerja',
-    '• *#maxpengingat* [1-10|reset] — jumlah pengingat susulan',
-    '• *#waktu* — cek waktu sistem',
+    '3️⃣ *Pengingat Pribadi (`#ingatkan` / `#ingatanku` / `#hapus`)*',
+    '• *#ingatkan* — buat pengingat pribadi (interaktif atau satu baris, mis. `#ingatkan 14:30 Kirim laporan`)',
+    '• *#ingatanku* — lihat daftar pengingat pribadi aktif & dijeda (atau `#ingatanku aktif <no>`)',
+    '• *#hapus* <nomor|id> — hapus pengingat pribadi Anda',
+    '',
+    '4️⃣ *Jadwal & Bantuan (`#jadwal` / `#help`)*',
+    '• *#jadwal* — lihat jadwal reminder Anda',
+    '• *#help* — tampilkan panduan ini',
   ];
 
   if (isAdmin) {
@@ -161,7 +169,9 @@ async function cmdStatus(msg: IncomingMessage, phone: string): Promise<void> {
   const date = getCurrentDate();
   const holiday = await db.getHoliday(date);
   const leave = await db.getActiveLeaves(phone, date);
-  const definitions = await db.listReminderDefinitions(false);
+  const definitions = (await db.listReminderDefinitions(false)).filter(
+    (def) => def.scope !== 'personal' || def.ownerPhone === phone,
+  );
   const completionRows = await Promise.all(
     definitions.map(async (definition) => ({
       definition,
@@ -228,15 +238,24 @@ async function cmdJadwal(msg: IncomingMessage, phone: string): Promise<void> {
     await msg.reply('User tidak ditemukan.');
     return;
   }
-  const reminders = await db.listReminderDefinitions(false);
+  const reminders = (await db.listReminderDefinitions(false)).filter(
+    (def) => def.scope !== 'personal' || def.ownerPhone === phone,
+  );
   const reminderLines = reminders.map((reminder) => {
+    const label =
+      reminder.scope === 'personal'
+        ? `📌 ${reminder.title} (${formatPersonalScheduleLabel(reminder)})`
+        : `${reminder.title}`;
+    if (reminder.scope === 'personal') {
+      return `- ${label}: ${reminder.time}`;
+    }
     let days: number[] = [];
     try {
       days = JSON.parse(reminder.days) as number[];
     } catch {
       days = [...defaults.HARI_KERJA];
     }
-    return `- ${reminder.title}: ${reminder.time} (${days.map((d) => defaults.HARI_NAMES[d]).join(', ')})`;
+    return `- ${label}: ${reminder.time} (${days.map((d) => defaults.HARI_NAMES[d]).join(', ')})`;
   });
   await msg.reply(
     [
@@ -359,13 +378,406 @@ async function cmdPause(
   await cmdCuti(msg, phone, args ? `#cuti ${args}` : '#cuti', { fromPause: true });
 }
 
+async function getPersonalReminderSettings(): Promise<{
+  enabled: boolean;
+  maxActivePerUser: number;
+  maxFollowups: number;
+  unansweredAutoPauseThreshold: number;
+}> {
+  try {
+    const ops = await operationalSettings.getAll();
+    return {
+      enabled: ops['personalReminders.enabled'],
+      maxActivePerUser: ops['personalReminders.maxActivePerUser'],
+      maxFollowups: ops['personalReminders.maxFollowups'],
+      unansweredAutoPauseThreshold: ops['personalReminders.unansweredAutoPauseThreshold'],
+    };
+  } catch {
+    return {
+      enabled: true,
+      maxActivePerUser: 5,
+      maxFollowups: 2,
+      unansweredAutoPauseThreshold: 3,
+    };
+  }
+}
+
+async function createPersonalReminderForUser(params: {
+  phone: string;
+  message: string;
+  scheduleType: 'once' | 'weekly' | 'monthly';
+  onceDate: string | null;
+  days: number[];
+  monthlyDayRule: string | null;
+  time: string;
+  maxFollowups: number;
+}): Promise<db.ReminderDefinition> {
+  const id = `personal_${params.phone}_${randomBytes(4).toString('hex')}`;
+  const def: db.ReminderDefinition = {
+    id,
+    scope: 'personal',
+    ownerPhone: params.phone,
+    title: buildPersonalReminderTitle(params.message),
+    time: params.time,
+    scheduleType: params.scheduleType,
+    onceDate: params.scheduleType === 'once' ? params.onceDate : null,
+    monthlyDayRule: params.scheduleType === 'monthly' ? params.monthlyDayRule : null,
+    days: JSON.stringify(params.scheduleType === 'weekly' ? params.days : []),
+    messageTemplate: buildPersonalReminderTemplate(params.message),
+    ackMode: 'any_reply',
+    target: 'custom',
+    maxFollowups: params.maxFollowups,
+    respectHolidays: false,
+    respectWorkingDays: false,
+    // Recurring personal reminders respect active Mute windows (#cuti),
+    // while explicitly scheduled `once` personal reminders still fire during a mute window.
+    respectMute: params.scheduleType !== 'once',
+    unansweredStreak: 0,
+    autoPausedAt: null,
+    isActive: true,
+  };
+  await db.upsertReminderDefinition(def);
+  return def;
+}
+
+async function handlePersonalReminderFlow(
+  msg: IncomingMessage,
+  phone: string,
+  body: string,
+  flow: db.FlowStateRecord,
+): Promise<void> {
+  const trimmed = body.trim();
+  if (trimmed.toLowerCase() === 'batal' || trimmed.toLowerCase() === '#batal') {
+    await db.clearFlowState(phone);
+    await msg.reply('❌ Pembuatan pengingat pribadi dibatalkan.');
+    return;
+  }
+
+  const data = flow.data as {
+    step?: 'message' | 'schedule' | 'time';
+    message?: string;
+    scheduleType?: 'once' | 'weekly' | 'monthly';
+    onceDate?: string | null;
+    days?: number[];
+    monthlyDayRule?: string | null;
+  };
+  const step = data.step ?? 'message';
+
+  if (step === 'message') {
+    if (trimmed.startsWith('#') || trimmed.length < 2 || trimmed.length > 500) {
+      await msg.reply(
+        '❌ Masukkan isi pengingat (2–500 karakter), atau ketik *batal* untuk membatalkan.',
+      );
+      return;
+    }
+    await db.saveFlowState(phone, 'personal_reminder', {
+      step: 'schedule',
+      message: trimmed,
+    });
+    await msg.reply(
+      [
+        '📅 *Langkah 2/3 — Pilih Jadwal*',
+        'Kirim salah satu format berikut (atau ketik *batal*):',
+        '• Sekali: `hari ini`, `besok`, `YYYY-MM-DD`, atau `DD-MM`',
+        '• Mingguan: `senin,rabu`, `jumat`, `kerja`, atau `harian`',
+        '• Bulanan: `bulanan 15`, `bulanan awal`, atau `bulanan akhir`',
+      ].join('\n'),
+    );
+    return;
+  }
+
+  if (step === 'schedule') {
+    const parsed = parsePersonalScheduleStep(trimmed, getCurrentDate());
+    if (!parsed.ok) {
+      if (parsed.error === 'past_date') {
+        await msg.reply(
+          `❌ Tanggal tidak boleh sebelum hari ini (${getCurrentDate()}). Coba lagi atau ketik *batal*.`,
+        );
+        return;
+      }
+      await msg.reply(
+        '❌ Format jadwal tidak dikenali. Contoh: `besok`, `2026-12-25`, `senin,rabu`, atau `bulanan 15`. Ketik *batal* untuk membatalkan.',
+      );
+      return;
+    }
+    await db.saveFlowState(phone, 'personal_reminder', {
+      ...data,
+      step: 'time',
+      scheduleType: parsed.scheduleType,
+      onceDate: parsed.onceDate,
+      days: parsed.days,
+      monthlyDayRule: parsed.monthlyDayRule,
+    });
+    await msg.reply(
+      '⏰ *Langkah 3/3 — Jam Pengingat*\nMasukkan jam dalam format 24 jam *HH:MM* (contoh: `09:30` atau `14:00`), atau ketik *batal*.',
+    );
+    return;
+  }
+
+  // step === 'time'
+  const normalizedTime = normalizeHHMM(trimmed);
+  if (!normalizedTime) {
+    await msg.reply('❌ Format jam tidak valid. Gunakan format 24 jam *HH:MM* (mis. `09:30`), atau ketik *batal*.');
+    return;
+  }
+
+  const settings = await getPersonalReminderSettings();
+  if (!settings.enabled) {
+    await db.clearFlowState(phone);
+    await msg.reply('⚠️ Fitur *Pengingat Pribadi* sedang dinonaktifkan oleh administrator.');
+    return;
+  }
+
+  const activeCount = await db.countActivePersonalRemindersByOwner(phone);
+  if (activeCount >= settings.maxActivePerUser) {
+    await db.clearFlowState(phone);
+    await msg.reply(
+      `⚠️ Kuota pengingat pribadi aktif Anda sudah penuh (*${activeCount}/${settings.maxActivePerUser}*). Hapus salah satu melalui *#ingatanku* dan *#hapus <nomor>* terlebih dahulu.`,
+    );
+    return;
+  }
+
+  const created = await createPersonalReminderForUser({
+    phone,
+    message: data.message ?? 'Pengingat',
+    scheduleType: data.scheduleType ?? 'once',
+    onceDate: data.onceDate ?? getCurrentDate(),
+    days: data.days ?? [],
+    monthlyDayRule: data.monthlyDayRule ?? null,
+    time: normalizedTime,
+    maxFollowups: settings.maxFollowups,
+  });
+  await db.clearFlowState(phone);
+
+  await msg.reply(
+    [
+      '✅ *Pengingat Pribadi Tersimpan!*',
+      `• 📌 Pesan: *${created.title}*`,
+      `• 📅 Jadwal: ${formatPersonalScheduleLabel(created)}`,
+      `• ⏰ Jam: *${created.time}*`,
+      `• 🔁 Maks follow-up: ${created.maxFollowups}×`,
+      `• 🆔 ID: \`${created.id}\``,
+      '',
+      'Ketik *#ingatanku* untuk melihat daftar atau *#hapus* untuk menghapus.',
+    ].join('\n'),
+  );
+}
+
+async function cmdIngatkan(
+  msg: IncomingMessage,
+  phone: string,
+  body: string,
+): Promise<void> {
+  const settings = await getPersonalReminderSettings();
+  if (!settings.enabled) {
+    await msg.reply(
+      '⚠️ Fitur *Pengingat Pribadi* sedang dinonaktifkan oleh administrator. Hubungi admin jika Anda membutuhkan fitur ini.',
+    );
+    return;
+  }
+
+  const user = await db.getUser(phone);
+  if (!user || user.contactTrust !== 'verified') {
+    await msg.reply(
+      '🔒 Fitur *Pengingat Pribadi* hanya tersedia untuk *Verified contact*. Simpan nomor bot dan kirim pesan sapaan terlebih dahulu untuk menyelesaikan verifikasi kontak.',
+    );
+    return;
+  }
+
+  const activeCount = await db.countActivePersonalRemindersByOwner(phone);
+  if (activeCount >= settings.maxActivePerUser) {
+    await msg.reply(
+      `⚠️ Kuota pengingat pribadi aktif Anda sudah penuh (*${activeCount}/${settings.maxActivePerUser}*). Ketik *#ingatanku* lalu *#hapus <nomor>* untuk menghapus pengingat lama.`,
+    );
+    return;
+  }
+
+  const argsText = body.slice('#ingatkan'.length).trim();
+  if (!argsText) {
+    await db.saveFlowState(phone, 'personal_reminder', { step: 'message' });
+    await msg.reply(
+      [
+        '📝 *Buat Pengingat Pribadi (Langkah 1/3)*',
+        'Kirim *pesan pengingat* yang ingin Anda catat (atau ketik *batal* untuk membatalkan).',
+        '',
+        '_Tip cepat satu baris:_',
+        '• `#ingatkan 14:30 Kirim laporan harian`',
+        '• `#ingatkan besok 09:00 Rapat tim`',
+        '• `#ingatkan senin,rabu 08:30 Standup`',
+        '• `#ingatkan bulanan 15 09:00 Rekap bulanan`',
+      ].join('\n'),
+    );
+    return;
+  }
+
+  const parsed = parsePersonalReminderShortcut(argsText, getCurrentDate(), getCurrentTime());
+  if (!parsed.ok) {
+    if (parsed.error === 'past_date') {
+      await msg.reply(`❌ Tanggal tidak boleh sebelum hari ini (${getCurrentDate()}).`);
+      return;
+    }
+    await msg.reply(
+      [
+        '❌ Format *#ingatkan* tidak valid. Contoh yang didukung:',
+        '• `#ingatkan 14:30 Kirim laporan`',
+        '• `#ingatkan besok 09:00 Rapat tim`',
+        '• `#ingatkan 2026-12-25 10:00 Cek server`',
+        '• `#ingatkan senin,rabu 08:30 Standup`',
+        '• `#ingatkan bulanan 15 09:00 Laporan bulanan`',
+        '',
+        'Atau ketik *#ingatkan* tanpa argumen untuk panduan interaktif.',
+      ].join('\n'),
+    );
+    return;
+  }
+
+  const created = await createPersonalReminderForUser({
+    phone,
+    message: parsed.message,
+    scheduleType: parsed.scheduleType,
+    onceDate: parsed.onceDate,
+    days: parsed.days,
+    monthlyDayRule: parsed.monthlyDayRule,
+    time: parsed.time,
+    maxFollowups: settings.maxFollowups,
+  });
+
+  await msg.reply(
+    [
+      '✅ *Pengingat Pribadi Tersimpan!*',
+      `• 📌 Pesan: *${created.title}*`,
+      `• 📅 Jadwal: ${formatPersonalScheduleLabel(created)}`,
+      `• ⏰ Jam: *${created.time}*`,
+      `• 🔁 Maks follow-up: ${created.maxFollowups}×`,
+      `• 🆔 ID: \`${created.id}\``,
+    ].join('\n'),
+  );
+}
+
+async function cmdIngatanku(
+  msg: IncomingMessage,
+  phone: string,
+  body: string,
+): Promise<void> {
+  const reminders = await db.listPersonalRemindersByOwner(phone);
+  const argsText = body.slice('#ingatanku'.length).trim();
+
+  // Support `#ingatanku aktif <nomor|id>` or `#ingatanku aktifkan <nomor|id>` to re-enable auto-paused items.
+  const reactivateMatch = /^(?:aktif|aktifkan)\s+(\S+)$/i.exec(argsText);
+  if (reactivateMatch) {
+    const token = reactivateMatch[1]!;
+    const idx = /^\d+$/.test(token) ? Number.parseInt(token, 10) - 1 : -1;
+    const target = idx >= 0 ? reminders[idx] : reminders.find((r) => r.id === token);
+    if (!target) {
+      await msg.reply('❌ Pengingat pribadi tidak ditemukan. Ketik *#ingatanku* untuk melihat daftar.');
+      return;
+    }
+    if (target.isActive) {
+      await msg.reply(`ℹ️ Pengingat *${target.title}* sudah aktif.`);
+      return;
+    }
+    const settings = await getPersonalReminderSettings();
+    const activeCount = await db.countActivePersonalRemindersByOwner(phone);
+    if (activeCount >= settings.maxActivePerUser) {
+      await msg.reply(
+        `⚠️ Kuota pengingat pribadi aktif sudah penuh (*${activeCount}/${settings.maxActivePerUser}*). Hapus salah satu dengan *#hapus <nomor>* terlebih dahulu.`,
+      );
+      return;
+    }
+    await db.reactivatePersonalReminder(target.id);
+    await msg.reply(`▶️ Pengingat pribadi *${target.title}* diaktifkan kembali.`);
+    return;
+  }
+
+  if (reminders.length === 0) {
+    await msg.reply(
+      '📌 Anda belum memiliki pengingat pribadi.\nKetik *#ingatkan* untuk membuat pengingat baru.',
+    );
+    return;
+  }
+
+  const settings = await getPersonalReminderSettings();
+  const activeCount = reminders.filter((r) => r.isActive).length;
+  const hasAutoPaused = reminders.some((r) => !r.isActive && Boolean(r.autoPausedAt));
+
+  const lines = [
+    `📌 *Pengingat Pribadi Anda* (${activeCount}/${settings.maxActivePerUser} aktif)`,
+    '─────────────────────',
+  ];
+  reminders.forEach((r, idx) => {
+    const status = r.isActive
+      ? '🟢 Aktif'
+      : r.autoPausedAt
+        ? '⏸️ Dijeda otomatis (tidak dibalas)'
+        : '🔴 Nonaktif';
+    lines.push(
+      `${idx + 1}. *${r.title}*\n   ${status} · ⏰ ${r.time} · 📅 ${formatPersonalScheduleLabel(r)}\n   🆔 \`${r.id}\``,
+    );
+  });
+  lines.push('', 'Hapus: `#hapus <nomor>`');
+  if (hasAutoPaused) {
+    lines.push('Aktifkan kembali yang dijeda: `#ingatanku aktif <nomor>` atau *#aktif*');
+  }
+  await msg.reply(lines.join('\n'));
+}
+
+async function cmdHapus(
+  msg: IncomingMessage,
+  phone: string,
+  body: string,
+): Promise<void> {
+  const token = body.slice('#hapus'.length).trim().split(/\s+/)[0] ?? '';
+  if (!token) {
+    await msg.reply('Format: `#hapus <nomor|id>` — lihat daftar pengingat Anda dengan *#ingatanku*.');
+    return;
+  }
+
+  const reminders = await db.listPersonalRemindersByOwner(phone);
+  if (reminders.length === 0) {
+    await msg.reply('📌 Anda tidak memiliki pengingat pribadi untuk dihapus.');
+    return;
+  }
+
+  const idx = /^\d+$/.test(token) ? Number.parseInt(token, 10) - 1 : -1;
+  const target = idx >= 0 ? reminders[idx] : reminders.find((r) => r.id === token);
+  if (!target) {
+    await msg.reply('❌ Pengingat pribadi tidak ditemukan. Periksa nomor atau ID melalui *#ingatanku*.');
+    return;
+  }
+
+  await db.deleteReminderDefinition(target.id);
+  await msg.reply(`🗑️ Pengingat pribadi *${target.title}* berhasil dihapus.`);
+}
+
 async function cmdAktif(msg: IncomingMessage, phone: string): Promise<void> {
   const today = getCurrentDate();
   const cancelled = await db.cancelActiveMutesBySource(phone, 'self_service', today);
-  if (cancelled > 0) {
-    await msg.reply(
-      '▶️ *Mute window diakhiri.* Reminder Anda aktif kembali seperti biasa.',
-    );
+
+  // Also re-enable any auto-paused Personal reminders up to the user's active quota.
+  const autoPaused = await db.listAutoPausedPersonalRemindersByOwner(phone);
+  let reactivatedCount = 0;
+  if (autoPaused.length > 0) {
+    const settings = await getPersonalReminderSettings();
+    let activeCount = await db.countActivePersonalRemindersByOwner(phone);
+    for (const item of autoPaused) {
+      if (activeCount >= settings.maxActivePerUser) break;
+      const ok = await db.reactivatePersonalReminder(item.id);
+      if (ok) {
+        reactivatedCount += 1;
+        activeCount += 1;
+      }
+    }
+  }
+
+  if (cancelled > 0 || reactivatedCount > 0) {
+    const parts: string[] = [];
+    if (cancelled > 0) {
+      parts.push('▶️ *Mute window diakhiri.* Reminder Anda aktif kembali seperti biasa.');
+    }
+    if (reactivatedCount > 0) {
+      parts.push(`📌 *${reactivatedCount} pengingat pribadi* yang dijeda otomatis kini diaktifkan kembali.`);
+    }
+    await msg.reply(parts.join('\n'));
     return;
   }
   const menaraMutes = await db.getActiveMutesBySource(phone, 'menara_sync', today);
@@ -939,16 +1351,20 @@ async function cmdReminderList(msg: IncomingMessage): Promise<void> {
   }
   const lines = ['📋 *Daftar Reminder*', '─────────────────────'];
   reminders.forEach((reminder) => {
-    let daysLabel = reminder.days;
-    try {
-      const days = JSON.parse(reminder.days) as number[];
-      daysLabel = days.map((day) => defaults.HARI_NAMES[day]).join(', ');
-    } catch {
-      // keep raw label
+    const isPersonal = reminder.scope === 'personal';
+    const title = isPersonal ? '[Pengingat Pribadi — Konten Disamarkan]' : reminder.title;
+    let daysLabel = isPersonal ? formatPersonalScheduleLabel(reminder) : reminder.days;
+    if (!isPersonal) {
+      try {
+        const days = JSON.parse(reminder.days) as number[];
+        daysLabel = days.map((day) => defaults.HARI_NAMES[day]).join(', ');
+      } catch {
+        // keep raw label
+      }
     }
-  const status = reminder.isActive ? '🟢' : '🔴';
+    const status = reminder.isActive ? '🟢' : '🔴';
     lines.push(
-      `${status} *${reminder.title}* · \`${reminder.id}\`\n   ⏰ ${reminder.time} · 📅 ${daysLabel}`,
+      `${status} *${title}* · \`${reminder.id}\`\n   ⏰ ${reminder.time} · 📅 ${daysLabel}`,
     );
   });
   await msg.reply(lines.join('\n'));
@@ -1175,6 +1591,9 @@ async function handleNaturalAcknowledgement(
     );
     await db.clearPendingReminderContext(phone, targetId, currentDate);
     await stopFollowups('replied', { phone, date: currentDate, reminderId: targetId });
+    if (matchedEntry.def?.scope === 'personal') {
+      await db.resetPersonalReminderStreak(targetId);
+    }
     const confirmedTemplate =
       matchedEntry.policy?.confirmedTemplate
       ?? ops['schedules.defaultConfirmedTemplate']
@@ -1242,6 +1661,18 @@ async function handleCommand(
   }
   if (cmd === '#cuti' || cmd === '#izin' || cmd === '#jeda') {
     await cmdCuti(msg, phone, body);
+    return;
+  }
+  if (cmd === '#ingatkan') {
+    await cmdIngatkan(msg, phone, body);
+    return;
+  }
+  if (cmd === '#ingatanku') {
+    await cmdIngatanku(msg, phone, body);
+    return;
+  }
+  if (cmd === '#hapus') {
+    await cmdHapus(msg, phone, body);
     return;
   }
   if (cmd === '#waktu') {
@@ -1392,6 +1823,10 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
     await handleRegistration(msg, phone, body);
     return;
   }
+  if (flow?.kind === 'personal_reminder') {
+    await handlePersonalReminderFlow(msg, phone, body, flow);
+    return;
+  }
 
   const user = await db.getUser(phone);
   const leaveActionMatch = /^(leave_ok|leave_no)_(\d+)$/.exec(
@@ -1438,6 +1873,7 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   }
 
   if (user.contactTrust === 'cold') {
+    const isPersonalCreateCmd = body.toLowerCase().split(/\s+/)[0] === '#ingatkan';
     const promoted = await db.promoteUserToVerified(phone);
     await clearReachOut(phone).catch((e: unknown) => {
       logger.warn({ e, phone }, '[Handler] clearReachOut on cold promotion failed');
@@ -1453,6 +1889,15 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
         // Use fallback vCard labels if settings store is temporarily unavailable.
       }
       const vcard = buildBotVcard({ displayName, org });
+      if (isPersonalCreateCmd) {
+        await msg.reply(
+          `🔒 *Pengingat Pribadi memerlukan Verified contact.*\n\nHalo *${user.name}*, kontak Anda baru saja diverifikasi melalui pesan ini! Simpan kartu kontak resmi bot di bawah ini, lalu kirim ulang perintah *#ingatkan* Anda.`,
+        );
+        await wa.sendMessage(phone, vcard.messageContent).catch((e: unknown) => {
+          logger.warn({ e, phone }, '[Handler] Failed to send official vCard on activation');
+        });
+        return;
+      }
       await msg.reply(
         `✅ *Kontak Anda kini aktif & terverifikasi!*\n\nHalo *${user.name}*, nomor WhatsApp Anda telah terverifikasi untuk menerima pengingat. Simpan kartu kontak resmi bot di bawah ini agar pengingat berjalan lancar.\n\nKetik *#help* untuk melihat panduan perintah.`,
       );

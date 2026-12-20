@@ -88,6 +88,7 @@ model User {
   flowState            FlowState?
   leaveRequests        LeaveRequest[]
   reminderCompletions  ReminderCompletion[]
+  personalReminders    ReminderDefinition[] @relation("PersonalReminderOwner")
 
   @@map("users")
 }
@@ -168,6 +169,7 @@ model AttendanceLog {
 model ReminderDefinition {
   id                      String                    @id @map("id")
   scope                   ReminderScope             @default(organization) @map("scope")
+  ownerPhone              String?                   @map("owner_phone")
   title                   String                    @map("title")
   time                    String                    @map("time")
   scheduleType            ReminderScheduleType      @default(weekly) @map("schedule_type")
@@ -187,14 +189,18 @@ model ReminderDefinition {
   respectHolidays         Boolean                   @default(true) @map("respect_holidays")
   respectWorkingDays      Boolean                   @default(true) @map("respect_working_days")
   respectMute             Boolean                   @default(true) @map("respect_mute")
+  unansweredStreak        Int                       @default(0) @map("unanswered_streak")
+  autoPausedAt            DateTime?                 @map("auto_paused_at") @db.Timestamptz(6)
   isActive                Boolean                   @default(true) @map("is_active")
   createdAt               DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  owner        User?                 @relation("PersonalReminderOwner", fields: [ownerPhone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
   participants ReminderParticipant[]
   completions  ReminderCompletion[]
 
   @@index([isActive, time], map: "idx_reminder_definitions_active_time")
+  @@index([scope, ownerPhone], map: "idx_reminder_definitions_scope_owner")
   @@map("reminder_definitions")
 }
 

@@ -1,7 +1,7 @@
 export type ActiveUser = { phone: string };
 export type Role = 'user' | 'admin';
 export type ContactTrust = 'cold' | 'verified';
-export type FlowKind = 'registration' | 'leave' | 'pause';
+export type FlowKind = 'registration' | 'leave' | 'pause' | 'personal_reminder';
 export type FlowStateRecord = {
   phone: string;
   kind: FlowKind;
@@ -30,6 +30,7 @@ export type ReminderFollowupStrategy = 'none' | 'periodic' | 'progressive';
 export type ReminderDefinition = {
   id: string;
   scope?: ReminderScope;
+  ownerPhone?: string | null;
   title: string;
   time: string;
   scheduleType?: ReminderScheduleType;
@@ -49,6 +50,8 @@ export type ReminderDefinition = {
   respectHolidays?: boolean;
   respectWorkingDays?: boolean;
   respectMute?: boolean;
+  unansweredStreak?: number;
+  autoPausedAt?: Date | null;
   isActive: boolean;
 };
 export type ReminderCompletionRecord = {

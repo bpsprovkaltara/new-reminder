@@ -825,6 +825,10 @@ function TrustGateTab({
   const { toast: showToast } = useToast()
   const updateSettings = useUpdateOperationalSettings()
 
+  const [personalEnabled, setPersonalEnabled] = useState(true)
+  const [maxActivePerUser, setMaxActivePerUser] = useState('5')
+  const [personalMaxFollowups, setPersonalMaxFollowups] = useState('2')
+  const [unansweredThreshold, setUnansweredThreshold] = useState('3')
   const [vcardDisplayName, setVcardDisplayName] = useState('BPS Reminder Bot')
   const [vcardOrg, setVcardOrg] = useState('Badan Pusat Statistik')
   const [coldContactFooter, setColdContactFooter] = useState('')
@@ -832,6 +836,18 @@ function TrustGateTab({
 
   useEffect(() => {
     if (!data) return
+    setPersonalEnabled(data.settings['personalReminders.enabled'])
+    setMaxActivePerUser(
+      String(data.settings['personalReminders.maxActivePerUser']),
+    )
+    setPersonalMaxFollowups(
+      String(data.settings['personalReminders.maxFollowups']),
+    )
+    setUnansweredThreshold(
+      String(
+        data.settings['personalReminders.unansweredAutoPauseThreshold'],
+      ),
+    )
     setVcardDisplayName(data.settings['trustGate.vcardDisplayName'])
     setVcardOrg(data.settings['trustGate.vcardOrg'])
     setColdContactFooter(data.settings['trustGate.coldContactFooter'])
@@ -840,17 +856,36 @@ function TrustGateTab({
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
     setFormError(null)
+    const maxActiveNum = Number(maxActivePerUser)
+    const maxFuNum = Number(personalMaxFollowups)
+    const thresholdNum = Number(unansweredThreshold)
+    if (!Number.isInteger(maxActiveNum) || maxActiveNum < 1 || maxActiveNum > 50) {
+      setFormError('Kuota pengingat pribadi aktif harus bilangan bulat antara 1 dan 50.')
+      return
+    }
+    if (!Number.isInteger(maxFuNum) || maxFuNum < 0 || maxFuNum > 10) {
+      setFormError('Maksimal follow-up pengingat pribadi harus bilangan bulat antara 0 dan 10.')
+      return
+    }
+    if (!Number.isInteger(thresholdNum) || thresholdNum < 1 || thresholdNum > 20) {
+      setFormError('Ambang batas jeda otomatis (unanswered) harus bilangan bulat antara 1 dan 20.')
+      return
+    }
     if (!vcardDisplayName.trim()) {
       setFormError('Nama tampilan vCard wajib diisi.')
       return
     }
     try {
       await updateSettings.mutateAsync({
+        'personalReminders.enabled': personalEnabled,
+        'personalReminders.maxActivePerUser': maxActiveNum,
+        'personalReminders.maxFollowups': maxFuNum,
+        'personalReminders.unansweredAutoPauseThreshold': thresholdNum,
         'trustGate.vcardDisplayName': vcardDisplayName.trim(),
         'trustGate.vcardOrg': vcardOrg.trim(),
         'trustGate.coldContactFooter': coldContactFooter.trim(),
       })
-      showToast({ title: 'Pengaturan Trust Gate & vCard tersimpan.' })
+      showToast({ title: 'Pengaturan Pengingat Pribadi & Trust Gate tersimpan.' })
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err))
     }
@@ -860,14 +895,80 @@ function TrustGateTab({
     <DataStatePanel state={loading && !data ? 'loading' : 'ready'} title="">
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-6">
         <FormSection
-          title="Trust Gate & Kartu Kontak Resmi (vCard)"
-          description="Identitas vCard yang dikirim otomatis saat Cold contact mengirim pesan pertama atau menerima undangan aktivasi, serta footer onboarding untuk notifikasi transaksional."
+          title="Pengingat Pribadi & Trust Gate"
+          description="Atur kuota, follow-up, dan jeda otomatis pengingat pribadi pegawai (#ingatkan) serta identitas vCard dan footer onboarding untuk Cold contact."
         >
           {formError ? (
             <p className="text-sm text-destructive" role="alert">
               {formError}
             </p>
           ) : null}
+
+          <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+            <Checkbox
+              id="personal-reminders-enabled"
+              checked={personalEnabled}
+              onCheckedChange={(checked) => setPersonalEnabled(checked === true)}
+            />
+            <Label
+              htmlFor="personal-reminders-enabled"
+              className="cursor-pointer font-normal"
+            >
+              Aktifkan fitur Pengingat Pribadi (#ingatkan) untuk pegawai Verified contact
+            </Label>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <FormField
+              id="personal-max-active"
+              label="Kuota aktif per pegawai"
+              hint="Maksimal pengingat pribadi aktif secara bersamaan (1–50, default 5)."
+            >
+              <Input
+                id="personal-max-active"
+                type="number"
+                min={1}
+                max={50}
+                value={maxActivePerUser}
+                onChange={(ev) => setMaxActivePerUser(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="personal-max-followups"
+              label="Maks follow-up pribadi"
+              hint="Batas pengingat susulan per pengingat pribadi (0–10, default 2)."
+            >
+              <Input
+                id="personal-max-followups"
+                type="number"
+                min={0}
+                max={10}
+                value={personalMaxFollowups}
+                onChange={(ev) => setPersonalMaxFollowups(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="personal-autopause-threshold"
+              label="Ambang jeda otomatis"
+              hint="Jumlah kejadian tak dibalas berturut-turut sebelum dijeda otomatis (1–20, default 3)."
+            >
+              <Input
+                id="personal-autopause-threshold"
+                type="number"
+                min={1}
+                max={20}
+                value={unansweredThreshold}
+                onChange={(ev) => setUnansweredThreshold(ev.target.value)}
+                required
+              />
+            </FormField>
+          </div>
+
+          <Separator className="my-2" />
 
           <div className="grid gap-4 sm:grid-cols-2">
             <FormField
@@ -913,7 +1014,7 @@ function TrustGateTab({
 
           <div className="flex justify-end">
             <Button type="submit" disabled={updateSettings.isPending}>
-              {updateSettings.isPending ? 'Menyimpan...' : 'Simpan Trust Gate'}
+              {updateSettings.isPending ? 'Menyimpan...' : 'Simpan Pengingat Pribadi & Trust Gate'}
             </Button>
           </div>
         </FormSection>

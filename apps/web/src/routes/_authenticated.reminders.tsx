@@ -235,7 +235,28 @@ export function RemindersPage() {
         ),
         className: 'font-mono text-xs',
       },
-      { key: 'title', header: 'Judul', cell: (r) => r.title },
+      {
+        key: 'title',
+        header: 'Judul / Ruang Lingkup',
+        cell: (r) => (
+          <div className="space-y-0.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span>{r.title}</span>
+              <StatusBadge variant={r.scope === 'personal' ? 'pending' : 'draft'}>
+                {r.scope === 'personal' ? 'Pribadi' : 'Organisasi'}
+              </StatusBadge>
+            </div>
+            {r.scope === 'personal' ? (
+              <p className="text-xs text-muted-foreground">
+                Pemilik: {r.ownerName ?? r.ownerPhone ?? '—'}
+                {r.deliverySummary
+                  ? ` · Terkirim ${r.deliverySummary.sent} · Selesai ${r.deliverySummary.completed}`
+                  : ''}
+              </p>
+            ) : null}
+          </div>
+        ),
+      },
       {
         key: 'time',
         header: 'Jam',
@@ -258,16 +279,21 @@ export function RemindersPage() {
         key: 'target',
         header: 'Target',
         cell: (r) =>
-          `${r.target}${r.target === 'custom' && r.participantCount != null ? ` (${r.participantCount})` : ''}`,
+          r.scope === 'personal'
+            ? (r.ownerPhone ?? 'Pribadi')
+            : `${r.target}${r.target === 'custom' && r.participantCount != null ? ` (${r.participantCount})` : ''}`,
       },
       {
         key: 'status',
         header: 'Status',
-        cell: (r) => (
-          <StatusBadge variant={activeTone(r.isActive)}>
-            {r.isActive ? 'Aktif' : 'Off'}
-          </StatusBadge>
-        ),
+        cell: (r) =>
+          !r.isActive && r.autoPausedAt ? (
+            <StatusBadge variant="pending">Dijeda otomatis</StatusBadge>
+          ) : (
+            <StatusBadge variant={activeTone(r.isActive)}>
+              {r.isActive ? 'Aktif' : 'Off'}
+            </StatusBadge>
+          ),
       },
     ],
     [navigate],

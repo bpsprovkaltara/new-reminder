@@ -138,13 +138,24 @@ export async function registerRemindersRoutes(
       scope.get('/reminders', { schema: { response: { 200: { type: 'object', properties: { reminders: { type: 'array', items: reminderResponseSchema } }, additionalProperties: false } } } }, async (_req, reply) => {
         const defs = await db.listReminderDefinitions(true);
         const customIds = defs
-          .filter((d) => d.target === 'custom')
+          .filter((d) => d.scope !== 'personal' && d.target === 'custom')
           .map((d) => d.id);
-        const counts = await db.countReminderParticipantsForIds(customIds);
+        const personalDefs = defs.filter((d) => d.scope === 'personal');
+        const ownerPhones = [...new Set(personalDefs.map((d) => d.ownerPhone).filter((p): p is string => Boolean(p)))];
+        const personalIds = personalDefs.map((d) => d.id);
+        const [counts, owners, healthById] = await Promise.all([
+          db.countReminderParticipantsForIds(customIds),
+          ownerPhones.length > 0 ? db.listUsersByPhones(ownerPhones) : Promise.resolve([]),
+          personalIds.length > 0 ? db.getDeliveryHealthByReminderIds(personalIds) : Promise.resolve(new Map()),
+        ]);
+        const ownerNameByPhone = new Map(owners.map((u) => [u.phone, u.name]));
         const out = defs.map((d) => ({
-          ...mapReminderOut(d),
+          ...mapReminderOut(d, {
+            ownerName: d.scope === 'personal' && d.ownerPhone ? (ownerNameByPhone.get(d.ownerPhone) ?? null) : null,
+            deliverySummary: d.scope === 'personal' ? healthById.get(d.id) : undefined,
+          }),
           participantCount:
-            d.target === 'custom' ? (counts.get(d.id) ?? 0) : undefined,
+            d.scope !== 'personal' && d.target === 'custom' ? (counts.get(d.id) ?? 0) : undefined,
         }));
         reply.send({ reminders: out });
       });
@@ -156,11 +167,19 @@ export async function registerRemindersRoutes(
           reply.code(404).send({ error: 'not_found' });
           return;
         }
-        const participants =
-          d.target === 'custom'
-            ? await db.listReminderParticipantPhones(id)
-            : [];
-        reply.send({ reminder: mapReminderOut(d), participants });
+        const isPersonal = d.scope === 'personal';
+        const [participants, owner, healthMap] = await Promise.all([
+          !isPersonal && d.target === 'custom' ? db.listReminderParticipantPhones(id) : Promise.resolve([]),
+          isPersonal && d.ownerPhone ? db.getUser(d.ownerPhone) : Promise.resolve(null),
+          isPersonal ? db.getDeliveryHealthByReminderIds([id]) : Promise.resolve(new Map()),
+        ]);
+        reply.send({
+          reminder: mapReminderOut(d, {
+            ownerName: isPersonal ? (owner?.name ?? null) : null,
+            deliverySummary: isPersonal ? healthMap.get(id) : undefined,
+          }),
+          participants,
+        });
       });
 
       scope.get('/reminders/:id/participants', { schema: { response: { 200: reminderParticipantsResponseSchema, 404: { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } } } }, async (req, reply) => {
@@ -261,6 +280,10 @@ export async function registerRemindersRoutes(
           const existing = await db.getReminderDefinitionById(id);
           if (!existing) {
             reply.code(404).send({ error: 'not_found' });
+            return;
+          }
+          if (existing.scope === 'personal') {
+            reply.code(403).send({ error: 'personal_reminder_readonly' });
             return;
           }
           const body = req.body as Partial<ReminderDefinition> & {
@@ -498,6 +521,10 @@ export async function registerRemindersRoutes(
           const def = await db.getReminderDefinitionById(id);
           if (!def) {
             reply.code(404).send({ error: 'not_found' });
+            return;
+          }
+          if (def.scope === 'personal') {
+            reply.code(403).send({ error: 'personal_reminder_readonly' });
             return;
           }
           const u = await db.getUser(targetPhone);
