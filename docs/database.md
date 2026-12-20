@@ -211,14 +211,14 @@ erDiagram
 |---|---|---|
 | `users` | `User` | Registered employees: phone PK (`628...`), `contact_trust` (`cold` \| `verified`) and `verified_at` for the trust gate, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara. |
 | `menara_pegawai` | `MenaraPegawai` | Roster of all Menara pegawai (id from Menara, NIP, name, unit, position, status, tombstone, raw phone), filled by the Menara sync whether or not a phone exists. |
-| `reminder_definitions` | `ReminderDefinition` | Schedule, days and all-active/custom target. |
+| `reminder_definitions` | `ReminderDefinition` | Generic reminder schedule (`once`/`weekly`/`monthly`, `once_date`, `monthly_day_rule`, `days`), `scope` (`organization` \| `personal`), `ack_mode`/`ack_keywords`, `followup_strategy`/`followup_interval_minutes`/`followup_intervals`, optional `followup_template`/`confirmed_template`, exception flags (`respect_holidays`, `respect_working_days`, `respect_mute`), and `all_active`/`custom` target. |
 | `reminder_participants` | `ReminderParticipant` | Custom participants; composite reminder/phone PK. |
-| `reminder_deliveries` | `ReminderDelivery` | INITIAL/FOLLOWUP delivery audit and QUEUED/SENT/FAILED/SKIPPED/EXPIRED status. |
+| `reminder_deliveries` | `ReminderDelivery` | INITIAL/FOLLOWUP delivery audit, outbound `wa_message_id` (for quote-reply matching), and QUEUED/SENT/FAILED/SKIPPED/EXPIRED status. |
 | `sent_message_log` | `SentMessageLog` | Send deduplication by deterministic idempotency key. |
-| `attendance_log` | `AttendanceLog` | Morning/evening confirmation; phone/date/type PK. |
-| `reminder_completion` | `ReminderCompletion` | Completion by reminder/date/phone, stopping follow-ups. |
+| `attendance_log` | `AttendanceLog` | Legacy morning/evening confirmation table (backfilled into `reminder_completion`; runtime reads/writes consolidated onto `reminder_completion`). |
+| `reminder_completion` | `ReminderCompletion` | Canonical completion table by reminder/date/phone, stopping follow-ups. |
 | `flow_state` | `FlowState` | Conversation state by phone; JSON data follows kind. |
-| `pending_reminder_context` | `PendingReminderContext` | Multiple pending contexts; phone/date/reminder PK for quick reply routing. |
+| `pending_reminder_context` | `PendingReminderContext` | Multiple pending contexts with `wa_message_id` for quote-reply priority and LIFO (`updated_at DESC`) natural reply routing. |
 | `auto_resend_state` | `AutoResendState` | Follow-up state and next slot; phone/date/reminder PK. |
 | `leave_requests` | `LeaveRequest` | Time-bounded employee Mute windows (`source`: `self_service` \| `menara_sync` \| `admin`) and status. |
 | `holidays` | `Holiday` | National/manual holidays and cuti bersama. Preferred load path is `bun run holidays:seed`; HTTP sync (`HOLIDAY_SYNC_ENABLED`) is off by default because the old `libur.deno.dev` host no longer resolves. |

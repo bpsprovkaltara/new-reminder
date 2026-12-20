@@ -5,6 +5,10 @@ export async function getActiveLeaves(phone: string, date: string) {
   return leaveRepo.listActiveForDate(p(), phone, date);
 }
 
+export async function listActiveMutedPhones(phones: string[], date: string): Promise<Set<string>> {
+  return leaveRepo.listActiveMutedPhones(p(), phones, date);
+}
+
 export async function addLeaveRequest(
   phone: string,
   startDate: string,

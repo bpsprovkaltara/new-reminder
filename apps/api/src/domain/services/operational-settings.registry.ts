@@ -90,6 +90,64 @@ function intDef(group: string, min: number, max: number, fallback: () => number)
   };
 }
 
+function stringArrayDef(
+  group: string,
+  maxItems: number,
+  maxItemLen: number,
+  fallback: () => string[],
+): SettingDef<string[]> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (!Array.isArray(input)) {
+        throw new SettingValidationError(key, 'must be an array of strings');
+      }
+      if (input.length > maxItems) {
+        throw new SettingValidationError(key, `must contain at most ${maxItems} items`);
+      }
+      const out: string[] = [];
+      for (const item of input) {
+        if (typeof item !== 'string') {
+          throw new SettingValidationError(key, 'every item must be a string');
+        }
+        const trimmed = item.trim();
+        if (trimmed.length === 0 || trimmed.length > maxItemLen) {
+          throw new SettingValidationError(key, `each item must be 1..${maxItemLen} characters`);
+        }
+        out.push(trimmed);
+      }
+      return out;
+    },
+  };
+}
+
+function intArrayDef(
+  group: string,
+  min: number,
+  max: number,
+  maxItems: number,
+  fallback: () => number[],
+): SettingDef<number[]> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (!Array.isArray(input) || input.length === 0 || input.length > maxItems) {
+        throw new SettingValidationError(key, `must be a non-empty array of 1..${maxItems} integers`);
+      }
+      const out: number[] = [];
+      for (const item of input) {
+        if (typeof item !== 'number' || !Number.isInteger(item) || item < min || item > max) {
+          throw new SettingValidationError(key, `every item must be an integer between ${min} and ${max}`);
+        }
+        out.push(item);
+      }
+      return out;
+    },
+  };
+}
+
 const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 function timeDef(group: string, fallback: () => string): SettingDef<string> {
@@ -169,6 +227,33 @@ export const SETTING_DEFS = {
   'schedules.maxSelfServiceMuteDays': intDef('schedules', 1, 90, () => 14),
   /** Reminder SLA window (minutes) measured from wave release time. */
   'schedules.reminderSlaMinutes': intDef('schedules', 1, 1440, () => env.REMINDER_SLA_MINUTES),
+  /** Global default acknowledgement mode for reminders that do not override it. */
+  'schedules.defaultAckMode': enumDef('schedules', ['any_reply', 'keyword', 'none'] as const, () => 'any_reply' as const),
+  /** Global default keywords used when acknowledgement mode is `keyword`. */
+  'schedules.defaultAckKeywords': stringArrayDef('schedules', 20, 40, () => ['sudah', 'siap', 'ok', 'selesai', '1']),
+  /** Global default follow-up strategy (`none` | `periodic` | `progressive`). */
+  'schedules.defaultFollowupStrategy': enumDef('schedules', ['none', 'periodic', 'progressive'] as const, () => 'progressive' as const),
+  /** Global default periodic follow-up interval in minutes. */
+  'schedules.defaultFollowupIntervalMinutes': intDef('schedules', 1, 1440, () => 15),
+  /** Global default progressive follow-up delays in minutes (e.g. Fibonacci). */
+  'schedules.defaultFollowupIntervals': intArrayDef('schedules', 1, 1440, 20, () => [5, 8, 13, 21]),
+  /** Global default maximum follow-up count. */
+  'schedules.defaultMaxFollowups': intDef('schedules', 0, 20, () => 3),
+  /** Global attendance-neutral follow-up template (`{count}`, `{max}`, `{title}`, `{name}`). */
+  'schedules.defaultFollowupTemplate': stringDef(
+    'schedules',
+    1,
+    1000,
+    () =>
+      '⏰ *[{count}/{max}]* Pengingat *{title}* — Halo *{name}*, mohon segera ditindaklanjuti. Balas pesan ini jika sudah selesai.',
+  ),
+  /** Global attendance-neutral confirmation template (`{title}`, `{name}`, `{time}`). */
+  'schedules.defaultConfirmedTemplate': stringDef(
+    'schedules',
+    1,
+    1000,
+    () => '✅ *{title}* telah dikonfirmasi · Terima kasih, *{name}*!',
+  ),
   // --- Personal Reminders & Trust Gate ---
   'trustGate.vcardDisplayName': stringDef('trustGate', 1, 80, () => 'BPS Reminder Bot'),
   'trustGate.vcardOrg': stringDef('trustGate', 0, 80, () => 'Badan Pusat Statistik'),

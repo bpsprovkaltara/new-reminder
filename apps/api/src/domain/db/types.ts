@@ -23,14 +23,32 @@ export type UserRow = {
 };
 export type ReminderType = string;
 export type AttendanceMethod = 'manual' | 'auto';
+export type ReminderScope = 'organization' | 'personal';
+export type ReminderScheduleType = 'once' | 'weekly' | 'monthly';
+export type ReminderAckMode = 'any_reply' | 'keyword' | 'none';
+export type ReminderFollowupStrategy = 'none' | 'periodic' | 'progressive';
 export type ReminderDefinition = {
   id: string;
+  scope?: ReminderScope;
   title: string;
   time: string;
+  scheduleType?: ReminderScheduleType;
+  onceDate?: string | null;
+  monthlyDayRule?: string | null;
   days: string;
   messageTemplate: string;
+  followupTemplate?: string | null;
+  confirmedTemplate?: string | null;
+  ackMode?: ReminderAckMode | null;
+  ackKeywords?: string[] | null;
+  followupStrategy?: ReminderFollowupStrategy | null;
+  followupIntervalMinutes?: number | null;
+  followupIntervals?: number[] | null;
   target: string;
   maxFollowups: number;
+  respectHolidays?: boolean;
+  respectWorkingDays?: boolean;
+  respectMute?: boolean;
   isActive: boolean;
 };
 export type ReminderCompletionRecord = {

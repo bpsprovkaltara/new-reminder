@@ -93,6 +93,14 @@ export async function getAllUsers() {
   return userRepo.listAllUsers(p());
 }
 
+export async function listActiveVerifiedUsers() {
+  return userRepo.listActiveVerifiedUsers(p());
+}
+
+export async function listUsersByPhones(phones: string[]) {
+  return userRepo.listUsersByPhones(p(), phones);
+}
+
 export async function isAdmin(phone: string): Promise<boolean> {
   const user = await getUser(phone);
   return user?.role === 'admin';

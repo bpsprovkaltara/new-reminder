@@ -28,15 +28,17 @@ function mockPrisma(overrides: {
   completion?: unknown | null;
 }) {
   const prisma = getPrisma() as unknown as Record<string, any>;
-  prisma.holiday = { count: async () => overrides.holidayCount ?? 0 };
+  prisma.holiday = { count: async () => overrides.holidayCount ?? 0, findMany: async () => [] };
   prisma.user = { findMany: async () => overrides.users ?? [] };
   prisma.reminderDefinition = { findMany: async () => overrides.definitions ?? [] };
   prisma.leaveRequest = { findMany: async () => overrides.leaves ?? [] };
-  prisma.reminderCompletion = { findUnique: async () => overrides.completion ?? null };
-  prisma.attendanceLog = { findUnique: async () => null };
+  prisma.reminderCompletion = {
+    findUnique: async () => overrides.completion ?? null,
+    findMany: async () => (overrides.completion ? [overrides.completion] : []),
+  };
   prisma.reminderParticipant = {
     findMany: async () =>
-      (overrides.participantPhones ?? []).map((phone) => ({ phone })),
+      (overrides.participantPhones ?? []).map((phone) => ({ reminderId: 'custom1', phone })),
   };
 }
 

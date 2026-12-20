@@ -141,43 +141,45 @@ describe('dispatchRemindersForMinute deep branches', () => {
   });
 
   test('custom target: jadwal lain, JSON rusak, dan peserta tidak eligible diabaikan', async () => {
-    vi.spyOn(db, 'getAllUsers').mockResolvedValue([
+    vi.spyOn(db, 'listUsersByPhones').mockResolvedValue([
       { phone: '628111', name: 'Ok', isActive: true, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
       { phone: '628222', name: 'Off', isActive: true, contactTrust: 'verified', hariKerja: '[3]', maxFollowups: 1, role: 'user' },
       { phone: '628444', name: 'Dead', isActive: false, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
     ] as never);
-    const defsSpy = vi.spyOn(db, 'listReminderDefinitions').mockResolvedValue([
-      { id: 'bad', target: 'custom', time: '07:27', days: '{', maxFollowups: 1, enabled: true },
-      { id: 'wrong_time', target: 'custom', time: '07:28', days: '[2]', maxFollowups: 1, enabled: true },
-      { id: 'wrong_day', target: 'custom', time: '07:27', days: '[3]', maxFollowups: 1, enabled: true },
-      { id: 'wrong_all_active_day', target: 'all_active', time: '07:27', days: '[3]', maxFollowups: 1, enabled: true },
-      { id: 'ok', target: 'custom', time: '07:27', days: '[2]', maxFollowups: 1, enabled: true },
+    const defsSpy = vi.spyOn(db, 'listActiveRemindersByTime').mockResolvedValue([
+      { id: 'bad', target: 'custom', time: '07:27', days: '{', maxFollowups: 1, isActive: true },
+      { id: 'wrong_day', target: 'custom', time: '07:27', days: '[3]', maxFollowups: 1, isActive: true },
+      { id: 'wrong_all_active_day', target: 'all_active', time: '07:27', days: '[3]', maxFollowups: 1, isActive: true },
+      { id: 'ok', target: 'custom', time: '07:27', days: '[2]', maxFollowups: 1, isActive: true },
     ] as never);
-    const partSpy = vi.spyOn(db, 'listReminderParticipantPhones').mockImplementation(async (id: string) => {
-      if (id === 'ok') return ['628111', '628222', defaults.BOT_PHONE, '628444', '628999'];
-      return [];
+    const partSpy = vi.spyOn(db, 'listReminderParticipantPhonesForIds').mockImplementation(async (ids: string[]) => {
+      const m = new Map<string, string[]>();
+      if (ids.includes('ok')) m.set('ok', ['628111', '628222', defaults.BOT_PHONE, '628444', '628999']);
+      return m;
     });
+    vi.spyOn(db, 'listActiveMutedPhones').mockResolvedValue(new Set());
+    vi.spyOn(db, 'listCompletedKeysForDate').mockResolvedValue(new Set());
     onTestFinished(() => {
       defsSpy.mockRestore();
       partSpy.mockRestore();
       vi.restoreAllMocks();
     });
     await schedulerTest.dispatchRemindersForMinute('07:27');
-    assert.deepEqual(partSpy.mock.calls, [['ok']]);
+    assert.deepEqual(partSpy.mock.calls, [[['ok']]]);
     const phones = dispatchCalls.map((c) => c.phone);
     assert.deepEqual(phones, ['628111']);
   });
 
   test('kegagalan dispatchInitial tidak menghentikan pengingat lain', async () => {
-    vi.spyOn(db, 'getAllUsers').mockResolvedValue([
+    vi.spyOn(db, 'listActiveVerifiedUsers').mockResolvedValue([
       { phone: '628ERR', name: 'Boom', isActive: true, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
       { phone: '628OK', name: 'Fine', isActive: true, contactTrust: 'verified', hariKerja: '[2]', maxFollowups: 1, role: 'user' },
     ] as never);
-    vi.spyOn(db, 'listReminderDefinitions').mockResolvedValue([
-      { id: 'r1', target: 'all_active', time: '07:25', days: '[2]', maxFollowups: 1, enabled: true },
+    vi.spyOn(db, 'listActiveRemindersByTime').mockResolvedValue([
+      { id: 'r1', target: 'all_active', time: '07:25', days: '[2]', maxFollowups: 1, isActive: true },
     ] as never);
-    vi.spyOn(db, 'getActiveLeaves').mockResolvedValue([]);
-    vi.spyOn(db, 'getReminderCompletion').mockResolvedValue(null);
+    vi.spyOn(db, 'listActiveMutedPhones').mockResolvedValue(new Set());
+    vi.spyOn(db, 'listCompletedKeysForDate').mockResolvedValue(new Set());
     onTestFinished(() => vi.restoreAllMocks());
     await schedulerTest.dispatchRemindersForMinute('07:25');
     assert.equal(dispatchCalls.length, 2);

@@ -19,6 +19,10 @@ import { wa } from '../modules/whatsapp';
 import { emitReminderSent } from '../modules/reminder-events';
 import { isDeliveryFinal, recordDeliveryOutcome } from '../modules/reminder-delivery';
 import { operationalSettings } from '../services/operational-settings.service';
+import {
+  resolveEffectiveReminderPolicy,
+  type ReminderPolicySettings,
+} from '../services/reminder-schedule.service';
 import { buildBotVcard } from '../services/vcard.service';
 import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
@@ -232,27 +236,41 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   let message: string;
   let reminderTitle: string;
   let sentCount: number;
+  let ops: Partial<ReminderPolicySettings> = {};
+  try {
+    ops = await operationalSettings.getAll();
+  } catch {
+    // Fall back to defaults.
+  }
+
+  let reminderDef: ReminderDefinition | null = null;
   if (payload.kind === 'initial') {
     const defs = await db.listReminderDefinitions(false);
-    const reminder = defs.find((d) => d.id === payload.reminderId);
-    if (!reminder) {
+    reminderDef = defs.find((d) => d.id === payload.reminderId) ?? null;
+    if (!reminderDef) {
       logger.warn({ reminderId: payload.reminderId }, '[Queue] Reminder definition missing');
       await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'reminder_missing' });
       return;
     }
-    message = buildInitialMessage(reminder, payload.name, payload.maxFollowups);
-    reminderTitle = reminder.title;
+    message = buildInitialMessage(reminderDef, payload.name, payload.maxFollowups);
+    reminderTitle = reminderDef.title;
     sentCount = 0;
   } else {
+    reminderDef = await db.getReminderDefinitionById(payload.reminderId).catch(() => null);
     message = payload.message;
     reminderTitle = payload.reminderTitle;
     sentCount = payload.prevFollowupCount + 1;
   }
 
-  const onLeave = await db.getActiveLeaves(payload.phone, payload.date);
-  if (onLeave.length > 0) {
-    await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'on_leave' });
-    return;
+  const effectivePolicy = reminderDef ? resolveEffectiveReminderPolicy(reminderDef, ops) : null;
+  const respectMute = effectivePolicy ? effectivePolicy.respectMute : true;
+
+  if (respectMute) {
+    const onLeave = await db.getActiveLeaves(payload.phone, payload.date);
+    if (onLeave.length > 0) {
+      await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'on_leave' });
+      return;
+    }
   }
   const completion = await db.getReminderCompletion(payload.phone, payload.reminderId, payload.date);
   if (completion) {
@@ -294,16 +312,38 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     throw err;
   }
 
+  const waMessageId =
+    typeof sent === 'object' && sent !== null && 'key' in sent
+      ? ((sent as { key?: { id?: string } }).key?.id ?? null)
+      : null;
+
+  const isOneWay = effectivePolicy?.ackMode === 'none';
+  if (!isOneWay) {
+    try {
+      await db.setPendingReminderContext(payload.phone, payload.reminderId, payload.date, waMessageId);
+    } catch (err) {
+      logger.warn({ err, reminderId: payload.reminderId }, '[Queue] setPendingReminderContext failed');
+    }
+  }
+
+  const effectiveMaxFollowups =
+    payload.kind === 'initial' && payload.adhoc
+      ? 0
+      : isOneWay || effectivePolicy?.followupStrategy === 'none'
+        ? 0
+        : payload.maxFollowups;
+
   metrics.remindersSent.inc({ kind: `${payload.kind}_${payload.reminderId}` });
   if (payload.kind === 'initial') emitReminderSent(payload.phone, payload.reminderId);
   await recordDeliveryOutcome(deliveryId, {
     status: 'SENT',
+    waMessageId,
     followup: {
       phone: payload.phone,
       date: payload.date,
       reminderId: payload.reminderId,
       // A test send shares the real reminder's Follow-up state and keys; 0 leaves that chain alone.
-      maxFollowups: payload.kind === 'initial' && payload.adhoc ? 0 : payload.maxFollowups,
+      maxFollowups: effectiveMaxFollowups,
       name: payload.name,
       reminderTitle,
       sentCount,

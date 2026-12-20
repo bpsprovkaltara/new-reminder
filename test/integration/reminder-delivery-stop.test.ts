@@ -177,12 +177,13 @@ describe('ReminderDelivery lifecycle: penghentian Follow-up', () => {
     );
   });
 
-  test('selectedRowId qr_3 lewat handleMessage tidak menghentikan Follow-up', async () => {
+  test('perintah non-konfirmasi (#jadwal) lewat handleMessage tidak menghentikan Follow-up', async () => {
     const date = getCurrentDate();
     const phone = `62899${String(Date.now()).slice(-6)}${String(Math.floor(Math.random() * 90) + 10)}`;
     phones.push(phone);
     const prisma = getPrisma();
     await userRepo.upsertUserRow(prisma, phone, 'Stop Test', 'user');
+    await userRepo.promoteUserToVerified(prisma, phone);
     await prisma.autoResendState.create({
       data: {
         phone,
@@ -199,57 +200,11 @@ describe('ReminderDelivery lifecycle: penghentian Follow-up', () => {
 
     const replies: string[] = [];
     const msg: IncomingMessage = {
-      id: `stop-qr3-${phone}`,
+      id: `stop-cmd-${phone}`,
       from: `${phone}@s.whatsapp.net`,
-      body: '',
-      type: 'list_response',
+      body: '#jadwal',
+      type: 'chat',
       selectedButtonId: null,
-      selectedRowId: 'qr_3',
-      raw: {},
-      getContact: async () => ({ number: '', id: { user: '' } }),
-      reply: async (text: string) => {
-        replies.push(text);
-      },
-    };
-    await handleMessage(msg);
-
-    assert.ok(replies.some((r) => r.includes('Cuti dicatat')), replies.join(' | '));
-    assert.equal(await prisma.autoResendState.count({ where: { phone } }), 1);
-    assert.equal(
-      await prisma.reminderCompletion.count({
-        where: { phone, date, reminderId: 'absen_pagi' },
-      }),
-      0,
-    );
-  });
-
-  test('selectedButtonId qr_2 snooze lewat handleMessage tidak menghentikan Follow-up', async () => {
-    const date = getCurrentDate();
-    const phone = `62899${String(Date.now()).slice(-6)}${String(Math.floor(Math.random() * 90) + 10)}`;
-    phones.push(phone);
-    const prisma = getPrisma();
-    await userRepo.upsertUserRow(prisma, phone, 'Stop Test', 'user');
-    await prisma.autoResendState.create({
-      data: {
-        phone,
-        date,
-        reminderId: 'absen_pagi',
-        followupCount: 0,
-        maxFollowups: 3,
-        nextRunAt: `${date}T07:55:00.000Z`,
-        name: 'Stop Test',
-        reminderTitle: 'Absen Pagi',
-      },
-    });
-    await setPendingReminder(phone, 'absen_pagi');
-
-    const replies: string[] = [];
-    const msg: IncomingMessage = {
-      id: `stop-qr2-${phone}`,
-      from: `${phone}@s.whatsapp.net`,
-      body: '',
-      type: 'buttons_response',
-      selectedButtonId: 'qr_2',
       selectedRowId: null,
       raw: {},
       getContact: async () => ({ number: '', id: { user: '' } }),
@@ -259,7 +214,7 @@ describe('ReminderDelivery lifecycle: penghentian Follow-up', () => {
     };
     await handleMessage(msg);
 
-    assert.ok(replies.some((r) => r.includes('diingatkan kembali')), replies.join(' | '));
+    assert.ok(replies.some((r) => r.includes('Jadwal Reminder')), replies.join(' | '));
     assert.equal(await prisma.autoResendState.count({ where: { phone } }), 1);
     assert.equal(
       await prisma.reminderCompletion.count({
@@ -269,50 +224,72 @@ describe('ReminderDelivery lifecycle: penghentian Follow-up', () => {
     );
   });
 
-  test('selectedButtonId qr_4 perjadin lewat handleMessage tidak menghentikan Follow-up', async () => {
+  test('balasan tidak cocok kata kunci pada reminder mode keyword tidak menghentikan Follow-up', async () => {
     const date = getCurrentDate();
     const phone = `62899${String(Date.now()).slice(-6)}${String(Math.floor(Math.random() * 90) + 10)}`;
     phones.push(phone);
     const prisma = getPrisma();
+    const kwId = `kw_stop_${Date.now()}`;
     await userRepo.upsertUserRow(prisma, phone, 'Stop Test', 'user');
-    await prisma.autoResendState.create({
+    await userRepo.promoteUserToVerified(prisma, phone);
+    await prisma.reminderDefinition.create({
       data: {
-        phone,
-        date,
-        reminderId: 'absen_pagi',
-        followupCount: 0,
+        id: kwId,
+        title: 'Uji Keyword',
+        time: '08:00',
+        days: [1, 2, 3, 4, 5],
+        messageTemplate: 'Halo {name}',
+        ackMode: 'keyword',
+        ackKeywords: ['selesai'],
+        target: 'all_active',
         maxFollowups: 3,
-        nextRunAt: `${date}T07:55:00.000Z`,
-        name: 'Stop Test',
-        reminderTitle: 'Absen Pagi',
+        isActive: true,
       },
     });
-    await setPendingReminder(phone, 'absen_pagi');
+    try {
+      await prisma.autoResendState.create({
+        data: {
+          phone,
+          date,
+          reminderId: kwId,
+          followupCount: 0,
+          maxFollowups: 3,
+          nextRunAt: `${date}T08:05:00.000Z`,
+          name: 'Stop Test',
+          reminderTitle: 'Uji Keyword',
+        },
+      });
+      await setPendingReminder(phone, kwId);
 
-    const replies: string[] = [];
-    const msg: IncomingMessage = {
-      id: `stop-qr4-${phone}`,
-      from: `${phone}@s.whatsapp.net`,
-      body: '',
-      type: 'buttons_response',
-      selectedButtonId: 'qr_4',
-      selectedRowId: null,
-      raw: {},
-      getContact: async () => ({ number: '', id: { user: '' } }),
-      reply: async (text: string) => {
-        replies.push(text);
-      },
-    };
-    await handleMessage(msg);
+      const replies: string[] = [];
+      const msg: IncomingMessage = {
+        id: `stop-kw-miss-${phone}`,
+        from: `${phone}@s.whatsapp.net`,
+        body: 'nanti dulu',
+        type: 'chat',
+        selectedButtonId: null,
+        selectedRowId: null,
+        raw: {},
+        getContact: async () => ({ number: '', id: { user: '' } }),
+        reply: async (text: string) => {
+          replies.push(text);
+        },
+      };
+      await handleMessage(msg);
 
-    assert.ok(replies.some((r) => r.includes('Perjadin dicatat')), replies.join(' | '));
-    assert.equal(await prisma.autoResendState.count({ where: { phone } }), 1);
-    assert.equal(
-      await prisma.reminderCompletion.count({
-        where: { phone, date, reminderId: 'absen_pagi' },
-      }),
-      0,
-    );
+      assert.ok(replies.some((r) => r.includes('kata kunci')), replies.join(' | '));
+      assert.equal(await prisma.autoResendState.count({ where: { phone } }), 1);
+      assert.equal(
+        await prisma.reminderCompletion.count({
+          where: { phone, date, reminderId: kwId },
+        }),
+        0,
+      );
+    } finally {
+      await prisma.autoResendState.deleteMany({ where: { reminderId: kwId } });
+      await prisma.pendingReminderContext.deleteMany({ where: { reminderId: kwId } });
+      await prisma.reminderDefinition.deleteMany({ where: { id: kwId } });
+    }
   });
 
   test('leave_ok lewat handleMessage menghentikan Follow-up pemohon', async () => {

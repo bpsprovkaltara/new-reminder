@@ -280,18 +280,30 @@ Requires a cookie session with `X-CSRF-Token` or an API key with `write` scope.
 
 ```json
 {
-  "id": "sore",
-  "title": "Reminder Sore",
-  "time": "16:05",
+  "id": "laporan_bulanan",
+  "title": "Laporan Bulanan",
+  "time": "14:00",
+  "scheduleType": "monthly",
+  "monthlyDayRule": "last_workday",
   "days": [1, 2, 3, 4, 5],
-  "messageTemplate": "Selamat sore {name}, jangan lupa absen pulang!",
+  "messageTemplate": "Halo *{name}*, mohon selesaikan *{title}*.",
+  "followupTemplate": null,
+  "confirmedTemplate": null,
+  "ackMode": "any_reply",
+  "ackKeywords": null,
+  "followupStrategy": "progressive",
+  "followupIntervalMinutes": null,
+  "followupIntervals": [5, 8, 13, 21],
   "target": "all_active",
   "maxFollowups": 2,
+  "respectHolidays": true,
+  "respectWorkingDays": true,
+  "respectMute": true,
   "isActive": true
 }
 ```
 
-The `target`, `maxFollowups`, and `isActive` fields default to `all_active`, `1`, and `true` respectively.
+Schedule types: `weekly` (default, uses `days` 0–6), `once` (requires `onceDate` `YYYY-MM-DD`, auto-deactivates after dispatch), and `monthly` (requires `monthlyDayRule`: `'1'`..`'31'`, `'first_workday'`, or `'last_workday'`). Setting `ackMode` or `followupStrategy` to `null` inherits the global defaults in `/api/v1/settings`. `ackMode: "none"` forces zero follow-ups and creates no pending reply context. The `target`, `maxFollowups`, `respectHolidays`, `respectWorkingDays`, `respectMute`, and `isActive` fields default to `all_active`, `1`, `true`, `true`, `true`, and `true` respectively.
 
 **200 response** with the created or updated definition in the same shape as GET.
 
@@ -1139,7 +1151,7 @@ Returns the typed operational settings map, write-only secret metadata (`configu
 
 ### PATCH /api/v1/settings
 
-Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `trustGate.coldContactFooter`, `gateway.notificationSlaMinutes`, `gateway.maxMessageLength`, `gateway.webhookMaxAttempts`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`, `schedules.muteApprovalPolicy`, `schedules.maxSelfServiceMuteDays`, `schedules.reminderSlaMinutes`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `trustGate.coldContactFooter`, `gateway.notificationSlaMinutes`, `gateway.maxMessageLength`, `gateway.webhookMaxAttempts`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`, `schedules.muteApprovalPolicy`, `schedules.maxSelfServiceMuteDays`, `schedules.reminderSlaMinutes`, `schedules.defaultAckMode`, `schedules.defaultAckKeywords`, `schedules.defaultFollowupStrategy`, `schedules.defaultFollowupIntervalMinutes`, `schedules.defaultFollowupIntervals`, `schedules.defaultMaxFollowups`, `schedules.defaultFollowupTemplate`, `schedules.defaultConfirmedTemplate`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
 
 ### GET /api/v1/users/menara-anomalies
 

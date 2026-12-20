@@ -16,6 +16,7 @@ import { Separator } from '@/components/ui/separator'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { TablePagination } from '@/components/ui/table-pagination'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { Textarea } from '@/components/ui/textarea'
 import { FormSheet } from '@/components/form-sheet'
 import { useToast } from '@/hooks/use-toast'
 import { Check, Copy, KeyRound, Pencil, Plus, RefreshCw } from 'lucide-react'
@@ -53,6 +54,8 @@ type KeyRow = {
 
 type ReportMode = 'off' | 'daily' | 'interval_hours'
 type MuteApprovalPolicy = 'auto_approve' | 'admin_approval'
+type DefaultAckMode = 'any_reply' | 'keyword' | 'none'
+type DefaultFollowupStrategy = 'none' | 'periodic' | 'progressive'
 
 export const Route = createFileRoute('/_authenticated/settings')({
   staticData: { label: 'Pengaturan' },
@@ -76,6 +79,19 @@ function SchedulesMuteTab({
     useState<MuteApprovalPolicy>('auto_approve')
   const [maxSelfServiceMuteDays, setMaxSelfServiceMuteDays] = useState('14')
   const [reminderSlaMinutes, setReminderSlaMinutes] = useState('15')
+  const [defaultAckMode, setDefaultAckMode] = useState<DefaultAckMode>('any_reply')
+  const [defaultAckKeywords, setDefaultAckKeywords] = useState('sudah, siap, ok, selesai, 1')
+  const [defaultFollowupStrategy, setDefaultFollowupStrategy] =
+    useState<DefaultFollowupStrategy>('progressive')
+  const [defaultFollowupIntervalMinutes, setDefaultFollowupIntervalMinutes] = useState('15')
+  const [defaultFollowupIntervals, setDefaultFollowupIntervals] = useState('5, 8, 13, 21')
+  const [defaultMaxFollowups, setDefaultMaxFollowups] = useState('3')
+  const [defaultFollowupTemplate, setDefaultFollowupTemplate] = useState(
+    '⏰ *[{count}/{max}]* Pengingat *{title}* — Halo *{name}*, mohon segera ditindaklanjuti. Balas pesan ini jika sudah selesai.',
+  )
+  const [defaultConfirmedTemplate, setDefaultConfirmedTemplate] = useState(
+    '✅ *{title}* telah dikonfirmasi · Terima kasih, *{name}*!',
+  )
   const [formError, setFormError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -87,6 +103,16 @@ function SchedulesMuteTab({
     setReminderSlaMinutes(
       String(data.settings['schedules.reminderSlaMinutes']),
     )
+    setDefaultAckMode(data.settings['schedules.defaultAckMode'])
+    setDefaultAckKeywords(data.settings['schedules.defaultAckKeywords'].join(', '))
+    setDefaultFollowupStrategy(data.settings['schedules.defaultFollowupStrategy'])
+    setDefaultFollowupIntervalMinutes(
+      String(data.settings['schedules.defaultFollowupIntervalMinutes']),
+    )
+    setDefaultFollowupIntervals(data.settings['schedules.defaultFollowupIntervals'].join(', '))
+    setDefaultMaxFollowups(String(data.settings['schedules.defaultMaxFollowups']))
+    setDefaultFollowupTemplate(data.settings['schedules.defaultFollowupTemplate'])
+    setDefaultConfirmedTemplate(data.settings['schedules.defaultConfirmedTemplate'])
   }, [data])
 
   async function onSubmit(e: FormEvent) {
@@ -94,6 +120,8 @@ function SchedulesMuteTab({
     setFormError(null)
     const maxDaysNum = Number(maxSelfServiceMuteDays)
     const slaNum = Number(reminderSlaMinutes)
+    const periodicNum = Number(defaultFollowupIntervalMinutes)
+    const maxFuNum = Number(defaultMaxFollowups)
     if (!Number.isInteger(maxDaysNum) || maxDaysNum < 1 || maxDaysNum > 90) {
       setFormError('Maksimal durasi mute mandiri harus bilangan bulat antara 1 dan 90 hari.')
       return
@@ -102,12 +130,44 @@ function SchedulesMuteTab({
       setFormError('SLA pengiriman reminder harus bilangan bulat antara 1 dan 1440 menit.')
       return
     }
+    if (!Number.isInteger(periodicNum) || periodicNum < 1 || periodicNum > 1440) {
+      setFormError('Interval follow-up periodik harus antara 1 dan 1440 menit.')
+      return
+    }
+    if (!Number.isInteger(maxFuNum) || maxFuNum < 0 || maxFuNum > 20) {
+      setFormError('Default maksimal follow-up harus bilangan bulat antara 0 dan 20.')
+      return
+    }
+    const parsedIntervals = defaultFollowupIntervals
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 1440)
+    if (parsedIntervals.length === 0) {
+      setFormError('Interval progresif harus berisi minimal satu angka menit (1–1440), mis. 5, 8, 13, 21.')
+      return
+    }
+    const parsedKeywords = defaultAckKeywords
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (defaultAckMode === 'keyword' && parsedKeywords.length === 0) {
+      setFormError('Masukkan minimal satu kata kunci konfirmasi untuk mode keyword.')
+      return
+    }
 
     try {
       await updateSettings.mutateAsync({
         'schedules.muteApprovalPolicy': muteApprovalPolicy,
         'schedules.maxSelfServiceMuteDays': maxDaysNum,
         'schedules.reminderSlaMinutes': slaNum,
+        'schedules.defaultAckMode': defaultAckMode,
+        'schedules.defaultAckKeywords': parsedKeywords,
+        'schedules.defaultFollowupStrategy': defaultFollowupStrategy,
+        'schedules.defaultFollowupIntervalMinutes': periodicNum,
+        'schedules.defaultFollowupIntervals': parsedIntervals,
+        'schedules.defaultMaxFollowups': maxFuNum,
+        'schedules.defaultFollowupTemplate': defaultFollowupTemplate.trim(),
+        'schedules.defaultConfirmedTemplate': defaultConfirmedTemplate.trim(),
       })
       showToast({ title: 'Pengaturan jadwal & kebijakan mute tersimpan.' })
     } catch (err) {
@@ -179,6 +239,131 @@ function SchedulesMuteTab({
                 max={1440}
                 value={reminderSlaMinutes}
                 onChange={(ev) => setReminderSlaMinutes(ev.target.value)}
+                required
+              />
+            </FormField>
+          </div>
+
+          <Separator className="my-4" />
+          <div className="space-y-4">
+            <h4 className="text-sm font-medium">Default Global Mesin Reminder</h4>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                id="schedules-default-ack-mode"
+                label="Default mode konfirmasi"
+                hint="Dipakai reminder yang tidak menimpa mode konfirmasinya sendiri."
+              >
+                <select
+                  id="schedules-default-ack-mode"
+                  value={defaultAckMode}
+                  onChange={(ev) => setDefaultAckMode(ev.target.value as DefaultAckMode)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="any_reply">Balasan apa saja (any_reply)</option>
+                  <option value="keyword">Kata kunci tertentu (keyword)</option>
+                  <option value="none">Satu arah tanpa konfirmasi (none)</option>
+                </select>
+              </FormField>
+
+              <FormField
+                id="schedules-default-ack-keywords"
+                label="Default kata kunci konfirmasi"
+                hint="Pisahkan dengan koma (tidak peka huruf besar/kecil)."
+              >
+                <Input
+                  id="schedules-default-ack-keywords"
+                  value={defaultAckKeywords}
+                  onChange={(ev) => setDefaultAckKeywords(ev.target.value)}
+                  placeholder="sudah, siap, ok, selesai"
+                />
+              </FormField>
+
+              <FormField
+                id="schedules-default-followup-strategy"
+                label="Default strategi follow-up"
+              >
+                <select
+                  id="schedules-default-followup-strategy"
+                  value={defaultFollowupStrategy}
+                  onChange={(ev) =>
+                    setDefaultFollowupStrategy(ev.target.value as DefaultFollowupStrategy)
+                  }
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="none">Tanpa follow-up (none)</option>
+                  <option value="periodic">Periodik interval tetap (periodic)</option>
+                  <option value="progressive">Progresif / Fibonacci (progressive)</option>
+                </select>
+              </FormField>
+
+              <FormField
+                id="schedules-default-max-followups"
+                label="Default maks follow-up"
+              >
+                <Input
+                  id="schedules-default-max-followups"
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={defaultMaxFollowups}
+                  onChange={(ev) => setDefaultMaxFollowups(ev.target.value)}
+                  required
+                />
+              </FormField>
+
+              <FormField
+                id="schedules-default-followup-interval"
+                label="Interval periodik (menit)"
+              >
+                <Input
+                  id="schedules-default-followup-interval"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={defaultFollowupIntervalMinutes}
+                  onChange={(ev) => setDefaultFollowupIntervalMinutes(ev.target.value)}
+                  required
+                />
+              </FormField>
+
+              <FormField
+                id="schedules-default-followup-intervals"
+                label="Daftar interval progresif (menit)"
+                hint="Pisahkan dengan koma, contoh: 5, 8, 13, 21."
+              >
+                <Input
+                  id="schedules-default-followup-intervals"
+                  value={defaultFollowupIntervals}
+                  onChange={(ev) => setDefaultFollowupIntervals(ev.target.value)}
+                  placeholder="5, 8, 13, 21"
+                />
+              </FormField>
+            </div>
+
+            <FormField
+              id="schedules-default-followup-template"
+              label="Default template pesan follow-up"
+              hint="Variabel: {count}, {max}, {title}, {name}."
+            >
+              <Textarea
+                id="schedules-default-followup-template"
+                rows={2}
+                value={defaultFollowupTemplate}
+                onChange={(ev) => setDefaultFollowupTemplate(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="schedules-default-confirmed-template"
+              label="Default template pesan konfirmasi"
+              hint="Variabel: {title}, {name}, {time}."
+            >
+              <Textarea
+                id="schedules-default-confirmed-template"
+                rows={2}
+                value={defaultConfirmedTemplate}
+                onChange={(ev) => setDefaultConfirmedTemplate(ev.target.value)}
                 required
               />
             </FormField>

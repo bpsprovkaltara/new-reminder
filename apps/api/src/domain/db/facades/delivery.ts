@@ -28,3 +28,11 @@ export async function countDeliveriesForReminder(reminderId: string) {
 export async function listRecentDeliveryFailures(take: number) {
   return reminderDeliveryRepo.listRecentFailures(p(), take);
 }
+
+export async function findReminderIdByWaMessageId(
+  phone: string,
+  date: string,
+  waMessageId: string,
+): Promise<string | null> {
+  return reminderDeliveryRepo.findReminderIdByWaMessageId(p(), phone, date, waMessageId);
+}

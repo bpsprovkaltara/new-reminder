@@ -127,6 +127,16 @@ const INITIAL_SETTINGS = {
     'schedules.muteApprovalPolicy': 'auto_approve',
     'schedules.maxSelfServiceMuteDays': 14,
     'schedules.reminderSlaMinutes': 15,
+    'schedules.defaultAckMode': 'any_reply',
+    'schedules.defaultAckKeywords': ['sudah', 'siap', 'ok', 'selesai', '1'],
+    'schedules.defaultFollowupStrategy': 'progressive',
+    'schedules.defaultFollowupIntervalMinutes': 15,
+    'schedules.defaultFollowupIntervals': [5, 8, 13, 21],
+    'schedules.defaultMaxFollowups': 3,
+    'schedules.defaultFollowupTemplate':
+      '⏰ *[{count}/{max}]* Pengingat *{title}* — Halo *{name}*, mohon segera ditindaklanjuti. Balas pesan ini jika sudah selesai.',
+    'schedules.defaultConfirmedTemplate':
+      '✅ *{title}* telah dikonfirmasi · Terima kasih, *{name}*!',
   },
   secrets: {
     'botHealth.alertWebhookUrl': { configured: true, hint: 'https://hooks.example.com/…' },
@@ -549,6 +559,72 @@ describe('settings route (/settings)', () => {
       'gateway.notificationSlaMinutes': 20,
       'gateway.maxMessageLength': 3000,
       'gateway.webhookMaxAttempts': 6,
+    })
+  })
+
+  it('saves global reminder defaults in Jadwal & Mute tab', async () => {
+    const patches: Array<Record<string, unknown>> = []
+    let currentSettings = structuredClone(INITIAL_SETTINGS)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url.endsWith('/api/v1/auth/me')) return jsonResponse(ADMIN_ME)
+        if (url.endsWith('/api/v1/status')) return jsonResponse(STATUS)
+        if (url.endsWith('/api/v1/wa/qr')) return jsonResponse(WA_QR)
+        if (url.endsWith('/api/v1/api-keys')) return jsonResponse(API_KEYS)
+        if (url.endsWith('/api/v1/settings') && method === 'GET') {
+          return jsonResponse(currentSettings)
+        }
+        if (url.endsWith('/api/v1/settings') && method === 'PATCH') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            settings: Record<string, unknown>
+          }
+          patches.push(parsed.settings)
+          currentSettings = {
+            ...currentSettings,
+            settings: { ...currentSettings.settings, ...parsed.settings },
+          }
+          return jsonResponse({ ...currentSettings, changedKeys: Object.keys(parsed.settings) })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findByLabelText } = renderWithRouter({
+      initialEntries: ['/settings'],
+    })
+
+    const tab = await findByRole('tab', { name: /Jadwal & Mute/i })
+    fireEvent.mouseDown(tab)
+    fireEvent.click(tab)
+
+    fireEvent.change(await findByLabelText(/Default mode konfirmasi/i), {
+      target: { value: 'keyword' },
+    })
+    fireEvent.change(await findByLabelText(/Default kata kunci konfirmasi/i), {
+      target: { value: 'siap, done' },
+    })
+    fireEvent.change(await findByLabelText(/Default strategi follow-up/i), {
+      target: { value: 'periodic' },
+    })
+    fireEvent.change(await findByLabelText(/Interval periodik \(menit\)/i), {
+      target: { value: '12' },
+    })
+    fireEvent.change(await findByLabelText(/Default maks follow-up/i), {
+      target: { value: '2' },
+    })
+
+    fireEvent.click(await findByRole('button', { name: /Simpan Kebijakan Mute/i }))
+
+    await waitFor(() => expect(patches.length).toBe(1))
+    expect(patches[0]).toMatchObject({
+      'schedules.defaultAckMode': 'keyword',
+      'schedules.defaultAckKeywords': ['siap', 'done'],
+      'schedules.defaultFollowupStrategy': 'periodic',
+      'schedules.defaultFollowupIntervalMinutes': 12,
+      'schedules.defaultMaxFollowups': 2,
     })
   })
 })

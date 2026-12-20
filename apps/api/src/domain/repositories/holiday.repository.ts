@@ -70,3 +70,15 @@ export async function deleteByDate(prisma: PrismaClient, date: string): Promise<
   const res = await prisma.holiday.deleteMany({ where: { date } });
   return res.count > 0;
 }
+
+/** Returns all holiday dates (YYYY-MM-DD) within a YYYY-MM prefix for monthly workday evaluation. */
+export async function listDatesInMonth(
+  prisma: PrismaClient,
+  yearMonth: string,
+): Promise<Set<string>> {
+  const rows = await prisma.holiday.findMany({
+    where: { date: { startsWith: `${yearMonth}-` } },
+    select: { date: true },
+  });
+  return new Set(rows.map((r) => r.date));
+}

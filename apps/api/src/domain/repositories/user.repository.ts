@@ -223,3 +223,26 @@ export async function listUsersSearch(
   });
   return rows.map(mapUserRow);
 }
+
+/** Batch query of active Verified contacts for definition-first scheduler dispatch. */
+export async function listActiveVerifiedUsers(prisma: PrismaClient): Promise<UserRow[]> {
+  const rows = await prisma.user.findMany({
+    where: { isActive: true, contactTrust: 'verified' },
+    select: USER_SELECT,
+    orderBy: { phone: 'asc' },
+  });
+  return rows.map(mapUserRow);
+}
+
+/** Batch lookup of users by phone list (avoids full-table scans for custom-target reminders). */
+export async function listUsersByPhones(
+  prisma: PrismaClient,
+  phones: string[],
+): Promise<UserRow[]> {
+  if (phones.length === 0) return [];
+  const rows = await prisma.user.findMany({
+    where: { phone: { in: phones } },
+    select: USER_SELECT,
+  });
+  return rows.map(mapUserRow);
+}

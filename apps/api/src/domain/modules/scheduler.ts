@@ -13,6 +13,11 @@ import { onReminderSent as registerReminderSent } from './reminder-events';
 import { dispatchDueFollowups, dispatchInitial, stopFollowups } from './reminder-delivery';
 import { enqueueHealthReport } from '../queues/reminder-queue';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
+import {
+  isReminderDueOnDate,
+  resolveEffectiveReminderPolicy,
+  type ReminderPolicySettings,
+} from '../services/reminder-schedule.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
 import { operationalSettings } from '../services/operational-settings.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
@@ -71,103 +76,116 @@ function noteFollowerTick(currentMinute: string): void {
 }
 
 async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
-  const date = getCurrentDate();
-  // Hari libur nasional override `user.hariKerja`: tidak ada reminder yang dikirim hari ini.
-  if (await db.isHoliday(date)) {
+  // Definition-first lookup: on idle minutes with no active reminders at this HH:MM,
+  // perform zero user/holiday/mute/completion queries.
+  const matchingByTime = await db.listActiveRemindersByTime(minuteLabel);
+  if (matchingByTime.length === 0) {
     return;
   }
 
-  const users = await db.getAllUsers();
+  const date = getCurrentDate();
   const day = getCurrentDay();
-  const userByPhone = new Map(users.map((u) => [u.phone, u]));
-  const eligible = users.filter((user) => {
-    if (!user.isActive) return false;
-    if (user.contactTrust !== 'verified') return false;
-    if (!user.phone || user.phone === defaults.BOT_PHONE) return false;
-    return userHasWorkingDay(user, day);
+  const needsMonthHolidays = matchingByTime.some(
+    (def) =>
+      def.scheduleType === 'monthly'
+      && (def.monthlyDayRule === 'first_workday' || def.monthlyDayRule === 'last_workday'),
+  );
+  const [todayIsHoliday, monthHolidays] = await Promise.all([
+    db.isHoliday(date),
+    needsMonthHolidays ? db.listHolidaysInMonth(date.slice(0, 7)) : Promise.resolve(new Set<string>()),
+  ]);
+
+  const dueDefinitions = matchingByTime.filter((def) => {
+    const respectHolidays = def.respectHolidays !== false;
+    if (respectHolidays && todayIsHoliday) return false;
+    return isReminderDueOnDate(def, date, monthHolidays);
   });
 
-  const definitions = await db.listReminderDefinitions(false);
-  const reminders: Array<{ user: db.UserRow; reminder: db.ReminderDefinition }> = [];
-  for (const user of eligible) {
-    for (const reminder of definitions) {
-      if (reminder.target !== 'all_active') continue;
-      if (reminder.time !== minuteLabel) continue;
+  if (dueDefinitions.length === 0) {
+    return;
+  }
+
+  let ops: Partial<ReminderPolicySettings> = {};
+  try {
+    ops = await operationalSettings.getAll();
+  } catch {
+    // Fall back to definition defaults if settings store is temporarily unavailable.
+  }
+
+  const hasAllActive = dueDefinitions.some((def) => def.target === 'all_active');
+  const customIds = dueDefinitions.filter((def) => def.target === 'custom').map((def) => def.id);
+  const customParticipantsById =
+    customIds.length > 0
+      ? await db.listReminderParticipantPhonesForIds(customIds)
+      : new Map<string, string[]>();
+
+  let users: db.UserRow[];
+  if (hasAllActive) {
+    users = await db.listActiveVerifiedUsers();
+  } else {
+    const customPhones = new Set<string>();
+    for (const phones of customParticipantsById.values()) {
+      for (const phone of phones) customPhones.add(phone);
+    }
+    users = await db.listUsersByPhones([...customPhones]);
+  }
+
+  const verifiedUsers = users.filter(
+    (u) => u.isActive && u.contactTrust === 'verified' && Boolean(u.phone) && u.phone !== defaults.BOT_PHONE,
+  );
+  const userByPhone = new Map(verifiedUsers.map((u) => [u.phone, u]));
+
+  const candidatePhones = [...userByPhone.keys()];
+  const dueIds = dueDefinitions.map((d) => d.id);
+  const [mutedPhones, completedKeys] = await Promise.all([
+    db.listActiveMutedPhones(candidatePhones, date),
+    db.listCompletedKeysForDate(candidatePhones, dueIds, date),
+  ]);
+
+  for (const reminder of dueDefinitions) {
+    const policy = resolveEffectiveReminderPolicy(reminder, ops);
+    const pool: db.UserRow[] =
+      reminder.target === 'custom'
+        ? (customParticipantsById.get(reminder.id) ?? [])
+            .map((phone) => userByPhone.get(phone))
+            .filter((u): u is db.UserRow => Boolean(u))
+        : verifiedUsers;
+
+    const eligibleForReminder = pool.filter((user) => {
+      if (policy.respectWorkingDays && !userHasWorkingDay(user, day)) return false;
+      if (policy.respectMute && mutedPhones.has(user.phone)) return false;
+      if (completedKeys.has(`${user.phone}|${reminder.id}`)) return false;
+      return true;
+    });
+
+    // Shuffle simultaneous recipients per reminder deterministically each day
+    // so the same employees are not always placed in the last 5-minute wave.
+    const shuffled = deterministicDailyShuffle(eligibleForReminder, {
+      date,
+      reminderId: reminder.id,
+      getPhone: (user) => user.phone,
+    });
+
+    for (const user of shuffled) {
       try {
-        const days = JSON.parse(reminder.days) as number[];
-        if (!days.includes(day)) continue;
-      } catch {
-        continue;
+        await dispatchInitial({
+          mode: 'scheduled',
+          phone: user.phone,
+          reminderId: reminder.id,
+          name: user.name,
+          maxFollowups: policy.maxFollowups,
+          date,
+          slotTime: minuteLabel,
+        });
+      } catch (error) {
+        logger.error({ error, phone: user.phone }, '[Scheduler] Failed sending reminder');
       }
-      reminders.push({ user, reminder });
     }
-  }
 
-  const pushPhonesForReminder = (
-    reminder: db.ReminderDefinition,
-    phones: string[],
-  ): void => {
-    for (const phone of phones) {
-      const user = userByPhone.get(phone);
-      if (!user || !user.isActive) continue;
-      if (user.contactTrust !== 'verified') continue;
-      if (!user.phone || user.phone === defaults.BOT_PHONE) continue;
-      if (!userHasWorkingDay(user, day)) continue;
-      reminders.push({ user, reminder });
-    }
-  };
-
-  for (const reminder of definitions) {
-    if (reminder.target !== 'custom') continue;
-    if (reminder.time !== minuteLabel) continue;
-    let days: number[];
-    try {
-      days = JSON.parse(reminder.days) as number[];
-      if (!days.includes(day)) continue;
-    } catch {
-      continue;
-    }
-    const phones = await db.listReminderParticipantPhones(reminder.id);
-    pushPhonesForReminder(reminder, phones);
-  }
-
-  // Shuffle simultaneous recipients per reminder deterministically each day
-  // so the same employees are not always placed in the last 5-minute wave.
-  const groupedByReminder = new Map<string, Array<{ user: db.UserRow; reminder: db.ReminderDefinition }>>();
-  for (const item of reminders) {
-    const list = groupedByReminder.get(item.reminder.id);
-    if (list) list.push(item);
-    else groupedByReminder.set(item.reminder.id, [item]);
-  }
-  const orderedReminders: Array<{ user: db.UserRow; reminder: db.ReminderDefinition }> = [];
-  for (const [reminderId, group] of groupedByReminder) {
-    orderedReminders.push(
-      ...deterministicDailyShuffle(group, {
-        date,
-        reminderId,
-        getPhone: (entry) => entry.user.phone,
-      }),
-    );
-  }
-
-  for (const reminder of orderedReminders) {
-    try {
-      const onLeave = await db.getActiveLeaves(reminder.user.phone, date);
-      if (onLeave.length > 0) continue;
-      const existing = await db.getReminderCompletion(reminder.user.phone, reminder.reminder.id, date);
-      if (existing) continue;
-
-      await dispatchInitial({
-        mode: 'scheduled',
-        phone: reminder.user.phone,
-        reminderId: reminder.reminder.id,
-        name: reminder.user.name,
-        maxFollowups: reminder.reminder.maxFollowups ?? reminder.user.maxFollowups ?? 1,
-        date,
-        slotTime: minuteLabel,
+    if (reminder.scheduleType === 'once') {
+      await db.setReminderDefinitionActive(reminder.id, false).catch((error: unknown) => {
+        logger.warn({ error, reminderId: reminder.id }, '[Scheduler] Failed to auto-deactivate once reminder');
       });
-    } catch (error) {
-      logger.error({ error, phone: reminder.user.phone }, '[Scheduler] Failed sending reminder');
     }
   }
 }

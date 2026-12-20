@@ -1,0 +1,220 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fireEvent, waitFor } from '@testing-library/react'
+import type { ReactNode } from 'react'
+import { renderWithRouter } from './router-test-utils'
+
+const toastSpy = vi.fn()
+vi.mock('@/hooks/use-toast', () => ({
+  useToast: () => ({ toasts: [], toast: toastSpy, dismiss: vi.fn() }),
+  toast: (...args: unknown[]) => toastSpy(...args),
+}))
+
+vi.mock('@/components/form-sheet', () => ({
+  FormSheet: ({
+    open,
+    onOpenChange,
+    trigger,
+    title,
+    error,
+    submitLabel,
+    onSubmit,
+    children,
+  }: {
+    open: boolean
+    onOpenChange: (next: boolean) => void
+    trigger?: ReactNode
+    title: string
+    error?: string | null
+    submitLabel: string
+    onSubmit: (e: React.FormEvent<HTMLFormElement>) => void
+    children: ReactNode
+  }) => (
+    <div>
+      {trigger ? <div onClick={() => onOpenChange(true)}>{trigger}</div> : null}
+      {open ? (
+        <div role="dialog" aria-label={title}>
+          <form onSubmit={onSubmit}>
+            {error ? <p role="alert">{error}</p> : null}
+            {children}
+            <button type="submit">{submitLabel}</button>
+          </form>
+        </div>
+      ) : null}
+    </div>
+  ),
+}))
+
+vi.mock('@/components/ui/confirm-action-dialog', () => ({
+  ConfirmDialog: () => null,
+}))
+
+vi.mock('@/components/ui/select', () => ({
+  Select: ({
+    value,
+    onValueChange,
+    children,
+  }: {
+    value?: string
+    onValueChange?: (v: string) => void
+    children: ReactNode
+  }) => (
+    <select value={value} onChange={(e) => onValueChange?.(e.target.value)}>
+      {children}
+    </select>
+  ),
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
+    <option value={value}>{children}</option>
+  ),
+}))
+
+function jsonResponse(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  })
+}
+
+const ADMIN_ME = { kind: 'admin', email: 'admin@example.com' }
+const STATUS = {
+  whatsapp: 'connected',
+  reconnectAttempts: 0,
+  adminPhone: null,
+  pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+}
+const WA_QR = {
+  connected: true,
+  qr: null,
+  dataUrl: null,
+  generatedAt: null,
+  pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+}
+
+describe('Reminders page generic engine UI', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    toastSpy.mockReset()
+  })
+
+  it('displays once/weekly/monthly schedules and submits generic reminder config with neutral template', async () => {
+    const createdPayloads: Array<Record<string, unknown>> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url.endsWith('/api/v1/auth/me')) return jsonResponse(ADMIN_ME)
+        if (url.endsWith('/api/v1/status')) return jsonResponse(STATUS)
+        if (url.endsWith('/api/v1/wa/qr')) return jsonResponse(WA_QR)
+        if (url.endsWith('/api/v1/reminders') && method === 'GET') {
+          return jsonResponse({
+            reminders: [
+              {
+                id: 'rapat_khusus',
+                title: 'Rapat Khusus',
+                time: '09:00',
+                scheduleType: 'once',
+                onceDate: '2026-12-30',
+                monthlyDayRule: null,
+                days: [],
+                messageTemplate: 'Halo {name}',
+                followupTemplate: null,
+                confirmedTemplate: null,
+                ackMode: 'none',
+                ackKeywords: null,
+                followupStrategy: 'none',
+                followupIntervalMinutes: null,
+                followupIntervals: null,
+                target: 'all_active',
+                maxFollowups: 0,
+                respectHolidays: false,
+                respectWorkingDays: false,
+                respectMute: false,
+                isActive: true,
+              },
+              {
+                id: 'laporan_bulanan',
+                title: 'Laporan Bulanan',
+                time: '14:00',
+                scheduleType: 'monthly',
+                onceDate: null,
+                monthlyDayRule: 'first_workday',
+                days: [],
+                messageTemplate: 'Halo {name}',
+                followupTemplate: null,
+                confirmedTemplate: null,
+                ackMode: 'any_reply',
+                ackKeywords: null,
+                followupStrategy: 'periodic',
+                followupIntervalMinutes: 15,
+                followupIntervals: null,
+                target: 'all_active',
+                maxFollowups: 2,
+                respectHolidays: true,
+                respectWorkingDays: true,
+                respectMute: true,
+                isActive: true,
+              },
+            ],
+          })
+        }
+        if (url.endsWith('/api/v1/reminders') && method === 'POST') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
+          createdPayloads.push(parsed)
+          return jsonResponse({ ok: true, id: parsed.id })
+        }
+        if (url.includes('/api/v1/reminders/')) {
+          return jsonResponse({ reminder: createdPayloads[0] ?? null, participants: [] })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findAllByText, findByRole, findByLabelText } = renderWithRouter({
+      initialEntries: ['/reminders'],
+    })
+
+    expect((await findAllByText('Sekali (2026-12-30)')).length).toBeGreaterThan(0)
+    expect((await findAllByText('Bulanan (Hari kerja 1)')).length).toBeGreaterThan(0)
+    expect((await findAllByText('Satu arah')).length).toBeGreaterThan(0)
+
+    fireEvent.click(await findByRole('button', { name: /Buat Reminder/i }))
+
+    const templateInput = (await findByLabelText(/Template pesan awal/i)) as HTMLTextAreaElement
+    expect(templateInput.value.toLowerCase()).not.toContain('absen')
+    expect(templateInput.value).not.toContain('Balas *1*')
+
+    fireEvent.change(await findByLabelText(/ID \(unik/i), { target: { value: 'evaluasi_akhir' } })
+    fireEvent.change(await findByLabelText(/^Judul$/i), { target: { value: 'Evaluasi Akhir Bulan' } })
+    fireEvent.change(await findByLabelText(/Tipe Jadwal/i), { target: { value: 'monthly' } })
+    fireEvent.change(await findByLabelText(/Aturan Hari Bulanan/i), {
+      target: { value: 'last_workday' },
+    })
+    fireEvent.change(await findByLabelText(/Mode Konfirmasi/i), { target: { value: 'keyword' } })
+    fireEvent.change(await findByLabelText(/Kata kunci konfirmasi/i), {
+      target: { value: 'sudah, beres' },
+    })
+    fireEvent.change(await findByLabelText(/Strategi Follow-up/i), {
+      target: { value: 'periodic' },
+    })
+    fireEvent.change(await findByLabelText(/Interval Periodik/i), { target: { value: '20' } })
+    fireEvent.click(await findByLabelText(/Lewati hari libur/i))
+
+    fireEvent.click(await findByRole('button', { name: /Simpan reminder/i }))
+
+    await waitFor(() => expect(createdPayloads.length).toBe(1))
+    expect(createdPayloads[0]).toMatchObject({
+      id: 'evaluasi_akhir',
+      title: 'Evaluasi Akhir Bulan',
+      scheduleType: 'monthly',
+      monthlyDayRule: 'last_workday',
+      ackMode: 'keyword',
+      ackKeywords: ['sudah', 'beres'],
+      followupStrategy: 'periodic',
+      followupIntervalMinutes: 20,
+      respectHolidays: false,
+    })
+  })
+})

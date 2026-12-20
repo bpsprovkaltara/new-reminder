@@ -6,8 +6,10 @@ import { FilterBar } from '@/components/ui/filter-bar'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
+import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -30,7 +32,12 @@ import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
-import type { Reminder as SharedReminder } from '@new-reminder/shared'
+import type {
+  Reminder as SharedReminder,
+  ReminderAckMode,
+  ReminderFollowupStrategy,
+  ReminderScheduleType,
+} from '@new-reminder/shared'
 import {
   useCreateReminder,
   useDeleteReminder,
@@ -45,6 +52,26 @@ export const Route = createFileRoute('/_authenticated/reminders')({
 })
 
 export type ReminderRow = SharedReminder
+
+function formatScheduleCell(r: ReminderRow): string {
+  const type = r.scheduleType
+  if (type === 'once') return `Sekali (${r.onceDate ?? '-'})`
+  if (type === 'monthly') {
+    if (r.monthlyDayRule === 'first_workday') return 'Bulanan (Hari kerja 1)'
+    if (r.monthlyDayRule === 'last_workday') return 'Bulanan (Hari kerja terakhir)'
+    return `Bulanan (Tgl ${r.monthlyDayRule ?? '-'})`
+  }
+  return parseDaysJson(r.days)
+    .map((d) => DAY_LABELS[d])
+    .join(', ')
+}
+
+function formatAckLabel(ackMode: ReminderAckMode | null | undefined): string {
+  if (!ackMode) return 'Default'
+  if (ackMode === 'any_reply') return 'Balasan bebas'
+  if (ackMode === 'keyword') return 'Kata kunci'
+  return 'Satu arah'
+}
 
 export function RemindersPage() {
   const navigate = useNavigate()
@@ -62,14 +89,26 @@ export function RemindersPage() {
 
   const [newId, setNewId] = useState('')
   const [newTitle, setNewTitle] = useState('')
-  const [newTime, setNewTime] = useState('07:25')
-  const [newTemplate, setNewTemplate] = useState(
-    '🔔 *Reminder: {title}*\n─────────────────────\nHalo *{name}*, ini pengingat untukmu.\n\nBalas *1* jika sudah selesai ✅\n_Maks pengingat susulan: {maxpengingat}×_',
-  )
-  const [newTarget, setNewTarget] = useState<'all_active' | 'custom'>(
-    'all_active',
-  )
+  const [newTime, setNewTime] = useState('08:00')
+  const [scheduleType, setScheduleType] = useState<ReminderScheduleType>('weekly')
+  const [onceDate, setOnceDate] = useState('')
+  const [monthlyDayRule, setMonthlyDayRule] = useState('1')
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5])
+  const [newTemplate, setNewTemplate] = useState(
+    '🔔 *Pengingat: {title}*\n─────────────────────\nHalo *{name}*, mohon segera menyelesaikan agenda ini.\n\nBalas pesan ini jika sudah selesai ✅',
+  )
+  const [followupTemplate, setFollowupTemplate] = useState('')
+  const [confirmedTemplate, setConfirmedTemplate] = useState('')
+  const [ackMode, setAckMode] = useState<'inherit' | ReminderAckMode>('inherit')
+  const [ackKeywords, setAckKeywords] = useState('')
+  const [followupStrategy, setFollowupStrategy] = useState<'inherit' | ReminderFollowupStrategy>('inherit')
+  const [followupIntervalMinutes, setFollowupIntervalMinutes] = useState('15')
+  const [followupIntervals, setFollowupIntervals] = useState('5, 8, 13, 21')
+  const [maxFollowups, setMaxFollowups] = useState('1')
+  const [respectHolidays, setRespectHolidays] = useState(true)
+  const [respectWorkingDays, setRespectWorkingDays] = useState(true)
+  const [respectMute, setRespectMute] = useState(true)
+  const [newTarget, setNewTarget] = useState<'all_active' | 'custom'>('all_active')
 
   const rows = remindersQuery.data ?? []
   const listBusy = remindersQuery.isFetching
@@ -83,10 +122,31 @@ export function RemindersPage() {
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
-    if (dayBits.length === 0) {
+    if (scheduleType === 'weekly' && dayBits.length === 0) {
       setFormError('Pilih minimal satu hari.')
       return
     }
+    if (scheduleType === 'once' && !/^\d{4}-\d{2}-\d{2}$/.test(onceDate.trim())) {
+      setFormError('Masukkan tanggal YYYY-MM-DD untuk jadwal sekali.')
+      return
+    }
+    const parsedKeywords = ackKeywords
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean)
+    if (ackMode === 'keyword' && parsedKeywords.length === 0) {
+      setFormError('Masukkan minimal satu kata kunci konfirmasi.')
+      return
+    }
+    const parsedIntervals = followupIntervals
+      .split(',')
+      .map((s) => Number(s.trim()))
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 1440)
+    if (followupStrategy === 'progressive' && parsedIntervals.length === 0) {
+      setFormError('Masukkan minimal satu angka interval progresif (menit).')
+      return
+    }
+
     const createdId = newId.trim()
     setFormError(null)
     try {
@@ -94,10 +154,24 @@ export function RemindersPage() {
         id: createdId,
         title: newTitle.trim(),
         time: normalizeTime(newTime) || newTime,
-        days: dayBits,
+        scheduleType,
+        onceDate: scheduleType === 'once' ? onceDate.trim() : null,
+        monthlyDayRule: scheduleType === 'monthly' ? monthlyDayRule : null,
+        days: scheduleType === 'weekly' ? dayBits : [1, 2, 3, 4, 5],
         messageTemplate: newTemplate,
+        followupTemplate: followupTemplate.trim() || null,
+        confirmedTemplate: confirmedTemplate.trim() || null,
+        ackMode: ackMode === 'inherit' ? null : ackMode,
+        ackKeywords: ackMode === 'keyword' ? parsedKeywords : null,
+        followupStrategy: followupStrategy === 'inherit' ? null : followupStrategy,
+        followupIntervalMinutes:
+          followupStrategy === 'periodic' ? Number(followupIntervalMinutes) || 15 : null,
+        followupIntervals: followupStrategy === 'progressive' ? parsedIntervals : null,
         target: newTarget,
-        maxFollowups: 1,
+        maxFollowups: Number.parseInt(maxFollowups, 10) || 0,
+        respectHolidays,
+        respectWorkingDays,
+        respectMute,
         isActive: true,
       })
       setNewId('')
@@ -169,13 +243,16 @@ export function RemindersPage() {
         className: 'whitespace-nowrap',
       },
       {
-        key: 'days',
-        header: 'Hari',
-        cell: (r) =>
-          parseDaysJson(r.days)
-            .map((d) => DAY_LABELS[d])
-            .join(', '),
+        key: 'schedule',
+        header: 'Jadwal',
+        cell: (r) => formatScheduleCell(r),
         className: 'text-muted-foreground',
+      },
+      {
+        key: 'ack',
+        header: 'Konfirmasi',
+        cell: (r) => formatAckLabel(r.ackMode),
+        className: 'text-muted-foreground text-xs',
       },
       {
         key: 'target',
@@ -200,7 +277,7 @@ export function RemindersPage() {
     <div className="space-y-6">
       <PageHeader
         title="Reminder"
-        description="Kelola definisi reminder"
+        description="Kelola definisi reminder organisasi"
         action={
           <FormSheet
             open={sheetOpen}
@@ -226,7 +303,7 @@ export function RemindersPage() {
                   value={newId}
                   onChange={(ev) => setNewId(ev.target.value)}
                   required
-                  placeholder="contoh_custom"
+                  placeholder="laporan_bulanan"
                   autoComplete="off"
                 />
               </FormField>
@@ -238,6 +315,20 @@ export function RemindersPage() {
                   required
                 />
               </FormField>
+              <FormField id="reminder-new-schedule-type" label="Tipe Jadwal">
+                <select
+                  id="reminder-new-schedule-type"
+                  value={scheduleType}
+                  onChange={(ev) =>
+                    setScheduleType(ev.target.value as ReminderScheduleType)
+                  }
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="weekly">Mingguan (weekly)</option>
+                  <option value="once">Sekali (once)</option>
+                  <option value="monthly">Bulanan (monthly)</option>
+                </select>
+              </FormField>
               <FormField id="reminder-new-time" label="Jam">
                 <Input
                   id="reminder-new-time"
@@ -248,6 +339,50 @@ export function RemindersPage() {
                   required
                 />
               </FormField>
+            </div>
+
+            {scheduleType === 'weekly' ? (
+              <FormField label="Hari">
+                <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
+              </FormField>
+            ) : null}
+
+            {scheduleType === 'once' ? (
+              <FormField id="reminder-new-once-date" label="Tanggal (YYYY-MM-DD)">
+                <Input
+                  id="reminder-new-once-date"
+                  type="date"
+                  value={onceDate}
+                  onChange={(ev) => setOnceDate(ev.target.value)}
+                  required
+                />
+              </FormField>
+            ) : null}
+
+            {scheduleType === 'monthly' ? (
+              <FormField
+                id="reminder-new-monthly-rule"
+                label="Aturan Hari Bulanan"
+                hint="Pilih tanggal 1–31, hari kerja pertama, atau hari kerja terakhir."
+              >
+                <select
+                  id="reminder-new-monthly-rule"
+                  value={monthlyDayRule}
+                  onChange={(ev) => setMonthlyDayRule(ev.target.value)}
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="first_workday">Hari kerja pertama (first_workday)</option>
+                  <option value="last_workday">Hari kerja terakhir (last_workday)</option>
+                  {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
+                    <option key={d} value={d}>
+                      Tanggal {d}
+                    </option>
+                  ))}
+                </select>
+              </FormField>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-2">
               <FormField id="reminder-new-target" label="Target">
                 <Select
                   value={newTarget}
@@ -266,13 +401,142 @@ export function RemindersPage() {
                   </SelectContent>
                 </Select>
               </FormField>
+
+              <FormField id="reminder-new-ack-mode" label="Mode Konfirmasi">
+                <select
+                  id="reminder-new-ack-mode"
+                  value={ackMode}
+                  onChange={(ev) =>
+                    setAckMode(ev.target.value as 'inherit' | ReminderAckMode)
+                  }
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="inherit">Ikuti default global</option>
+                  <option value="any_reply">Balasan apa saja (any_reply)</option>
+                  <option value="keyword">Kata kunci (keyword)</option>
+                  <option value="none">Satu arah tanpa konfirmasi (none)</option>
+                </select>
+              </FormField>
+
+              {ackMode === 'keyword' ? (
+                <FormField
+                  id="reminder-new-ack-keywords"
+                  label="Kata kunci konfirmasi"
+                  hint="Pisahkan dengan koma, mis. sudah, selesai, ok"
+                  className="sm:col-span-2"
+                >
+                  <Input
+                    id="reminder-new-ack-keywords"
+                    value={ackKeywords}
+                    onChange={(ev) => setAckKeywords(ev.target.value)}
+                    placeholder="sudah, selesai, ok"
+                  />
+                </FormField>
+              ) : null}
+
+              <FormField id="reminder-new-followup-strategy" label="Strategi Follow-up">
+                <select
+                  id="reminder-new-followup-strategy"
+                  value={followupStrategy}
+                  onChange={(ev) =>
+                    setFollowupStrategy(
+                      ev.target.value as 'inherit' | ReminderFollowupStrategy,
+                    )
+                  }
+                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <option value="inherit">Ikuti default global</option>
+                  <option value="none">Tanpa follow-up (none)</option>
+                  <option value="periodic">Periodik (periodic)</option>
+                  <option value="progressive">Progresif (progressive)</option>
+                </select>
+              </FormField>
+
+              <FormField id="reminder-new-max-followups" label="Maks Follow-up">
+                <Input
+                  id="reminder-new-max-followups"
+                  type="number"
+                  min={0}
+                  max={20}
+                  value={maxFollowups}
+                  onChange={(ev) => setMaxFollowups(ev.target.value)}
+                />
+              </FormField>
+
+              {followupStrategy === 'periodic' ? (
+                <FormField
+                  id="reminder-new-followup-interval"
+                  label="Interval Periodik (menit)"
+                  className="sm:col-span-2"
+                >
+                  <Input
+                    id="reminder-new-followup-interval"
+                    type="number"
+                    min={1}
+                    max={1440}
+                    value={followupIntervalMinutes}
+                    onChange={(ev) => setFollowupIntervalMinutes(ev.target.value)}
+                  />
+                </FormField>
+              ) : null}
+
+              {followupStrategy === 'progressive' ? (
+                <FormField
+                  id="reminder-new-followup-intervals"
+                  label="Interval Progresif (menit, dipisah koma)"
+                  className="sm:col-span-2"
+                >
+                  <Input
+                    id="reminder-new-followup-intervals"
+                    value={followupIntervals}
+                    onChange={(ev) => setFollowupIntervals(ev.target.value)}
+                    placeholder="5, 8, 13, 21"
+                  />
+                </FormField>
+              ) : null}
             </div>
-            <FormField label="Hari">
-              <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
-            </FormField>
+
+            <div className="space-y-2 rounded-md border p-3">
+              <p className="text-xs font-medium text-muted-foreground">
+                Aturan Pengecualian
+              </p>
+              <div className="flex flex-wrap gap-4">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="reminder-new-respect-holidays"
+                    checked={respectHolidays}
+                    onCheckedChange={(v) => setRespectHolidays(v === true)}
+                  />
+                  <Label htmlFor="reminder-new-respect-holidays" className="text-sm font-normal">
+                    Lewati hari libur
+                  </Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="reminder-new-respect-workdays"
+                    checked={respectWorkingDays}
+                    onCheckedChange={(v) => setRespectWorkingDays(v === true)}
+                  />
+                  <Label htmlFor="reminder-new-respect-workdays" className="text-sm font-normal">
+                    Hormati hari kerja pegawai
+                  </Label>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="reminder-new-respect-mute"
+                    checked={respectMute}
+                    onCheckedChange={(v) => setRespectMute(v === true)}
+                  />
+                  <Label htmlFor="reminder-new-respect-mute" className="text-sm font-normal">
+                    Hormati mute / cuti
+                  </Label>
+                </div>
+              </div>
+            </div>
+
             <FormField
               id="reminder-new-template"
-              label="Template pesan"
+              label="Template pesan awal"
               hint={
                 <>
                   Variabel: <code>{'{name}'}</code>, <code>{'{title}'}</code>,{' '}
@@ -282,10 +546,38 @@ export function RemindersPage() {
             >
               <Textarea
                 id="reminder-new-template"
-                rows={6}
+                rows={4}
                 value={newTemplate}
                 onChange={(ev) => setNewTemplate(ev.target.value)}
                 required
+              />
+            </FormField>
+
+            <FormField
+              id="reminder-new-followup-template"
+              label="Template follow-up khusus (opsional)"
+              hint="Kosongkan untuk memakai template global. Variabel: {count}, {max}, {title}, {name}."
+            >
+              <Textarea
+                id="reminder-new-followup-template"
+                rows={2}
+                value={followupTemplate}
+                onChange={(ev) => setFollowupTemplate(ev.target.value)}
+                placeholder="Kosongkan untuk memakai default global"
+              />
+            </FormField>
+
+            <FormField
+              id="reminder-new-confirmed-template"
+              label="Template konfirmasi khusus (opsional)"
+              hint="Kosongkan untuk memakai template global. Variabel: {title}, {name}, {time}."
+            >
+              <Textarea
+                id="reminder-new-confirmed-template"
+                rows={2}
+                value={confirmedTemplate}
+                onChange={(ev) => setConfirmedTemplate(ev.target.value)}
+                placeholder="Kosongkan untuk memakai default global"
               />
             </FormField>
           </FormSheet>

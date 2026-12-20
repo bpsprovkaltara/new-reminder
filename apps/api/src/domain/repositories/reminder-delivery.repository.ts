@@ -33,6 +33,7 @@ export type UpdateReminderDeliveryInput = {
   skipReason?: string;
   lastError?: string;
   sentAt?: Date;
+  waMessageId?: string | null;
 };
 
 /** Final-status guard: only QUEUED rows may move to a final status. Returns false when the row was already final. */
@@ -151,4 +152,19 @@ export async function countByDateAndSkipReason(
 
 export async function countByReminderId(prisma: PrismaClient, reminderId: string): Promise<number> {
   return prisma.reminderDelivery.count({ where: { reminderId } });
+}
+
+/** Resolves which reminder a quoted WhatsApp message ID belonged to for this phone and date. */
+export async function findReminderIdByWaMessageId(
+  prisma: PrismaClient,
+  phone: string,
+  date: string,
+  waMessageId: string,
+): Promise<string | null> {
+  const row = await prisma.reminderDelivery.findFirst({
+    where: { phone, date, waMessageId },
+    orderBy: { createdAt: 'desc' },
+    select: { reminderId: true },
+  });
+  return row?.reminderId ?? null;
 }

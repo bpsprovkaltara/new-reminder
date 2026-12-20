@@ -29,3 +29,7 @@ export async function getUpcomingHolidays(limit = 10) {
 export async function deleteHoliday(date: string): Promise<boolean> {
   return holidayRepo.deleteByDate(p(), date);
 }
+
+export async function listHolidaysInMonth(yearMonth: string): Promise<Set<string>> {
+  return holidayRepo.listDatesInMonth(p(), yearMonth);
+}

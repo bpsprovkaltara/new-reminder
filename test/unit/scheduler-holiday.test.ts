@@ -9,39 +9,77 @@ vi.hoisted(() => {
 });
 
 import { getPrisma } from '../../src/infra/prisma';
+import { configure } from '../../src/config/time';
 import { _test as scheduler } from '../../src/modules/scheduler';
 
-test('dispatchRemindersForMinute: hari libur nasional → short-circuit, abaikan hari_kerja user', async () => {
+test('dispatchRemindersForMinute: idle minute (no active definitions at HH:MM) performs zero user/holiday queries', async () => {
   const prisma = getPrisma() as unknown as Record<string, unknown> & {
     holiday: { count: (args: unknown) => Promise<number> };
-    user: { findMany: (args: unknown) => Promise<unknown[]>; count: () => Promise<number> };
+    user: { findMany: (args: unknown) => Promise<unknown[]> };
+    reminderDefinition: { findMany: (args: unknown) => Promise<unknown[]> };
+  };
+
+  let holidayCalled = false;
+  let userFindCalled = false;
+
+  prisma.holiday.count = async () => {
+    holidayCalled = true;
+    return 0;
+  };
+  prisma.user.findMany = async () => {
+    userFindCalled = true;
+    return [];
+  };
+  prisma.reminderDefinition.findMany = async () => [];
+
+  await scheduler.dispatchRemindersForMinute('07:25');
+
+  assert.equal(holidayCalled, false, 'idle minute must not query holidays');
+  assert.equal(userFindCalled, false, 'idle minute must perform zero user scans');
+});
+
+test('dispatchRemindersForMinute: holiday skips respectHolidays=true definitions before querying users', async () => {
+  configure({ date: '2026-08-25', day: '2', time: '07:25' });
+  const prisma = getPrisma() as unknown as Record<string, unknown> & {
+    holiday: { count: (args: unknown) => Promise<number> };
+    user: { findMany: (args: unknown) => Promise<unknown[]> };
     reminderDefinition: { findMany: (args: unknown) => Promise<unknown[]> };
   };
 
   let userFindCalled = false;
-  let defFindCalled = false;
 
   prisma.holiday.count = async () => 1;
   prisma.user.findMany = async () => {
     userFindCalled = true;
     return [];
   };
-  prisma.reminderDefinition.findMany = async () => {
-    defFindCalled = true;
-    return [];
-  };
+  prisma.reminderDefinition.findMany = async () => [
+    {
+      id: 'r_hol',
+      title: 'Rutin',
+      time: '07:25',
+      days: [2],
+      messageTemplate: 'Hi',
+      target: 'all_active',
+      maxFollowups: 1,
+      respectHolidays: true,
+      isActive: true,
+    },
+  ];
 
   await scheduler.dispatchRemindersForMinute('07:25');
 
-  assert.equal(userFindCalled, false, 'short-circuit harus terjadi sebelum baca users');
-  assert.equal(defFindCalled, false, 'short-circuit harus terjadi sebelum baca reminder definitions');
+  assert.equal(userFindCalled, false, 'holiday with only respectHolidays=true definitions must skip user scan');
 });
 
-test('dispatchRemindersForMinute: bukan libur → lanjut baca users', async () => {
+test('dispatchRemindersForMinute: due definition on non-holiday proceeds to batch-query users', async () => {
+  configure({ date: '2026-08-25', day: '2', time: '07:25' });
   const prisma = getPrisma() as unknown as Record<string, unknown> & {
     holiday: { count: (args: unknown) => Promise<number> };
     user: { findMany: (args: unknown) => Promise<unknown[]> };
     reminderDefinition: { findMany: (args: unknown) => Promise<unknown[]> };
+    leaveRequest: { findMany: (args: unknown) => Promise<unknown[]> };
+    reminderCompletion: { findMany: (args: unknown) => Promise<unknown[]> };
   };
 
   let userFindCalled = false;
@@ -51,9 +89,23 @@ test('dispatchRemindersForMinute: bukan libur → lanjut baca users', async () =
     userFindCalled = true;
     return [];
   };
-  prisma.reminderDefinition.findMany = async () => [];
+  prisma.leaveRequest.findMany = async () => [];
+  prisma.reminderCompletion.findMany = async () => [];
+  prisma.reminderDefinition.findMany = async () => [
+    {
+      id: 'r_due',
+      title: 'Rutin',
+      time: '07:25',
+      days: [2],
+      messageTemplate: 'Hi',
+      target: 'all_active',
+      maxFollowups: 1,
+      respectHolidays: true,
+      isActive: true,
+    },
+  ];
 
   await scheduler.dispatchRemindersForMinute('07:25');
 
-  assert.equal(userFindCalled, true, 'tanpa libur, scheduler harus baca users');
+  assert.equal(userFindCalled, true, 'due definition on non-holiday must batch-query verified users');
 });

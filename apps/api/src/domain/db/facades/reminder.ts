@@ -6,6 +6,14 @@ export async function listReminderDefinitions(includeInactive = false) {
   return reminderRepo.listDefinitions(p(), includeInactive);
 }
 
+export async function listActiveRemindersByTime(time: string) {
+  return reminderRepo.listActiveDefinitionsByTime(p(), time);
+}
+
+export async function listReminderDefinitionsByIds(ids: string[]) {
+  return reminderRepo.listDefinitionsByIds(p(), ids);
+}
+
 export async function getReminderDefinitionById(id: string) {
   return reminderRepo.findDefinitionById(p(), id);
 }
@@ -33,6 +41,14 @@ export async function getReminderCompletion(
   date: string,
 ) {
   return reminderRepo.findCompletion(p(), phone, reminderId, date);
+}
+
+export async function listCompletedKeysForDate(
+  phones: string[],
+  reminderIds: string[],
+  date: string,
+): Promise<Set<string>> {
+  return reminderRepo.listCompletedKeysForDate(p(), phones, reminderIds, date);
 }
 
 export async function getReminderHistory(phone: string, limit = 14) {
@@ -101,6 +117,12 @@ export async function listReminderParticipantPhones(
   reminderId: string,
 ): Promise<string[]> {
   return reminderParticipantRepo.listPhonesForReminder(p(), reminderId);
+}
+
+export async function listReminderParticipantPhonesForIds(
+  reminderIds: string[],
+): Promise<Map<string, string[]>> {
+  return reminderParticipantRepo.listPhonesForReminders(p(), reminderIds);
 }
 
 export async function addReminderParticipant(

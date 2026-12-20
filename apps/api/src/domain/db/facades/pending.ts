@@ -6,14 +6,15 @@ export async function setPendingReminderContext(
   phone: string,
   reminderId: string,
   date: string,
+  waMessageId?: string | null,
 ): Promise<void> {
-  await pendingRepo.setPending(p(), phone, reminderId, date);
+  await pendingRepo.setPending(p(), phone, reminderId, date, waMessageId);
 }
 
 export async function listPendingReminders(
   phone: string,
   date: string,
-): Promise<Array<{ reminderId: string; createdAt: Date }>> {
+): Promise<pendingRepo.PendingReminderItem[]> {
   return pendingRepo.listPending(p(), phone, date);
 }
 
