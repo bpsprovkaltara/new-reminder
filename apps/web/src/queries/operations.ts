@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import type { Delivery, Leave, User } from '@new-reminder/shared'
+import type { Delivery, Leave, MenaraAnomaly, User } from '@new-reminder/shared'
 import { api } from '../api'
 import { queryKeys } from '../lib/query-keys'
 
@@ -146,11 +146,59 @@ export function useApiKeys<T = unknown>() {
 export function useCreateApiKey() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { name: string; scopes: string[] }) =>
-      api<{ key: string }>('/api/v1/api-keys', {
+    mutationFn: (input: {
+      name: string
+      scopes: string[]
+      appCode?: string | null
+      appLabel?: string | null
+      defaultCallbackUrl?: string | null
+      generateWebhookSecret?: boolean
+    }) =>
+      api<{
+        id: string
+        key: string
+        webhookSecret?: string
+      }>('/api/v1/api-keys', {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
+    },
+  })
+}
+
+export function useUpdateApiKey(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: {
+      name?: string
+      scopes?: string[]
+      appCode?: string | null
+      appLabel?: string | null
+      defaultCallbackUrl?: string | null
+    }) =>
+      api(`/api/v1/api-keys/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
+    },
+  })
+}
+
+export function useRotateApiKeyWebhookSecret(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; id: string; webhookSecret: string; webhookSecretUpdatedAt: string }>(
+        `/api/v1/api-keys/${encodeURIComponent(id)}/rotate-webhook-secret`,
+        {
+          method: 'POST',
+          body: '{}',
+        },
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
     },
@@ -220,5 +268,139 @@ export function useAuditLogs<T = unknown>() {
     queryKey: queryKeys.auditLogs,
     queryFn: async () =>
       (await api<{ logs?: T[] }>('/api/v1/audit-logs')).logs ?? [],
+  })
+}
+
+export type OperationalSettingsResponse = {
+  settings: {
+    'botHealth.reportMode': 'off' | 'daily' | 'interval_hours'
+    'botHealth.reportTime': string
+    'botHealth.reportIntervalHours': number
+    'botHealth.minOutageMinutes': number
+    'botHealth.failureAlertCooldownMinutes': number
+    'externalSync.holidaySyncEnabled': boolean
+    'externalSync.holidaySyncTime': string
+    'externalSync.holidayApiUrl': string
+    'externalSync.menaraAuthorityEnabled': boolean
+    'externalSync.menaraSyncIntervalMinutes': number
+    'personalReminders.enabled': boolean
+    'personalReminders.maxActivePerUser': number
+    'personalReminders.maxFollowups': number
+    'personalReminders.unansweredAutoPauseThreshold': number
+    'trustGate.vcardDisplayName': string
+    'trustGate.vcardOrg': string
+    'trustGate.coldContactFooter': string
+    'gateway.notificationSlaMinutes': number
+    'gateway.maxMessageLength': number
+    'gateway.webhookMaxAttempts': number
+    'antiBan.waveCapacity': number
+    'antiBan.globalMinDelayMs': number
+    'antiBan.globalMaxDelayMs': number
+    'antiBan.perPhoneMinMs': number
+    'antiBan.perPhoneJitterMs': number
+    'antiBan.perPhoneTrustedMinMs': number
+    'antiBan.perPhoneTrustedJitterMs': number
+    'antiBan.blastMaxRecipients': number
+    'antiBan.blastSkipColdContacts': boolean
+    'antiBan.reachoutBlockTtlHours': number
+    'schedules.muteApprovalPolicy': 'auto_approve' | 'admin_approval'
+    'schedules.maxSelfServiceMuteDays': number
+    'schedules.reminderSlaMinutes': number
+    'schedules.defaultAckMode': 'any_reply' | 'keyword' | 'none'
+    'schedules.defaultAckKeywords': string[]
+    'schedules.defaultFollowupStrategy': 'none' | 'periodic' | 'progressive'
+    'schedules.defaultFollowupIntervalMinutes': number
+    'schedules.defaultFollowupIntervals': number[]
+    'schedules.defaultMaxFollowups': number
+    'schedules.defaultFollowupTemplate': string
+    'schedules.defaultConfirmedTemplate': string
+    [key: string]: unknown
+  }
+  secrets: Record<string, { configured: boolean; hint: string }>
+  status: {
+    menaraSyncConfigured: boolean
+  }
+  changedKeys?: string[]
+}
+
+export type MenaraAnomaliesResponse = {
+  anomalies: MenaraAnomaly[]
+  counts: {
+    missingPhone: number
+    phoneConflict: number
+  }
+}
+
+export function useMenaraAnomalies(reason?: 'missingPhone' | 'phoneConflict') {
+  return useQuery({
+    queryKey: queryKeys.users.menaraAnomalies(reason),
+    queryFn: () => {
+      const qs = reason ? `?reason=${encodeURIComponent(reason)}` : ''
+      return api<MenaraAnomaliesResponse>(`/api/v1/users/menara-anomalies${qs}`)
+    },
+  })
+}
+
+export function useSyncMenaraNow() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; summary?: { mode: string; roster: number; counts?: Record<string, number> } }>(
+        '/api/v1/menara/sync',
+        { method: 'POST', body: '{}' },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
+    },
+  })
+}
+
+export function useSendActivationInvite() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (phone: string) =>
+      api<{ ok: boolean; queued: boolean; phone: string }>(
+        `/api/v1/users/${encodeURIComponent(phone)}/activation-invite`,
+        { method: 'POST', body: '{}' },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
+    },
+  })
+}
+
+export function useOperationalSettings() {
+  return useQuery({
+    queryKey: queryKeys.settings,
+    queryFn: () => api<OperationalSettingsResponse>('/api/v1/settings'),
+  })
+}
+
+export function useUpdateOperationalSettings() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (settings: Record<string, unknown>) =>
+      api<OperationalSettingsResponse>('/api/v1/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ settings }),
+      }),
+    onSuccess: (data) => {
+      queryClient.setQueryData(queryKeys.settings, data)
+      void queryClient.invalidateQueries({ queryKey: queryKeys.settings })
+    },
+  })
+}
+
+export function useSyncHolidaysNow() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; count: number; years?: number[] }>('/api/v1/holidays/sync', {
+        method: 'POST',
+        body: '{}',
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.holidays })
+    },
   })
 }

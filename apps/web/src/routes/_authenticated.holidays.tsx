@@ -131,8 +131,9 @@ export function HolidaysPage() {
             submitLabel="Simpan"
             onSubmit={(e) => void onCreate(e)}
           >
-            <FormField label="Tanggal">
+            <FormField id="holiday-date" label="Tanggal">
               <DatePicker
+                id="holiday-date"
                 date={isoDateToDate(date)}
                 onChange={(value) =>
                   setDate(value ? dateToIsoDate(value) : '')

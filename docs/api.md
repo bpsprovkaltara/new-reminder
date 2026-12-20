@@ -264,6 +264,8 @@ Requires a cookie session or an API key with `read` scope.
 
 **404 response** if the reminder does not exist.
 
+> **Personal reminder privacy:** Reminders with `scope: "personal"` are masked across all Web Admin endpoints (`/api/v1/reminders`, `/api/v1/reminders/:id`, `/api/v1/overview`, `/api/v1/schedule/today`, `/api/v1/analytics/completions`). `title`, `messageTemplate`, `followupTemplate`, and `confirmedTemplate` are redacted; responses expose only `ownerPhone`, `ownerName`, schedule metadata, active/auto-paused status (`autoPausedAt`, `unansweredStreak`), and aggregate `deliverySummary` counts. `PATCH /api/v1/reminders/:id` and `POST /api/v1/reminders/:id/test` return `403` (`personal_reminder_readonly`) for personal reminders.
+
 ```bash
 curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders/pagi
 ```
@@ -280,18 +282,30 @@ Requires a cookie session with `X-CSRF-Token` or an API key with `write` scope.
 
 ```json
 {
-  "id": "sore",
-  "title": "Reminder Sore",
-  "time": "16:05",
+  "id": "laporan_bulanan",
+  "title": "Laporan Bulanan",
+  "time": "14:00",
+  "scheduleType": "monthly",
+  "monthlyDayRule": "last_workday",
   "days": [1, 2, 3, 4, 5],
-  "messageTemplate": "Selamat sore {name}, jangan lupa absen pulang!",
+  "messageTemplate": "Halo *{name}*, mohon selesaikan *{title}*.",
+  "followupTemplate": null,
+  "confirmedTemplate": null,
+  "ackMode": "any_reply",
+  "ackKeywords": null,
+  "followupStrategy": "progressive",
+  "followupIntervalMinutes": null,
+  "followupIntervals": [5, 8, 13, 21],
   "target": "all_active",
   "maxFollowups": 2,
+  "respectHolidays": true,
+  "respectWorkingDays": true,
+  "respectMute": true,
   "isActive": true
 }
 ```
 
-The `target`, `maxFollowups`, and `isActive` fields default to `all_active`, `1`, and `true` respectively.
+Schedule types: `weekly` (default, uses `days` 0–6), `once` (requires `onceDate` `YYYY-MM-DD`, auto-deactivates after dispatch), and `monthly` (requires `monthlyDayRule`: `'1'`..`'31'`, `'first_workday'`, or `'last_workday'`). Setting `ackMode` or `followupStrategy` to `null` inherits the global defaults in `/api/v1/settings`. `ackMode: "none"` forces zero follow-ups and creates no pending reply context. The `target`, `maxFollowups`, `respectHolidays`, `respectWorkingDays`, `respectMute`, and `isActive` fields default to `all_active`, `1`, `true`, `true`, `true`, and `true` respectively.
 
 **200 response** with the created or updated definition in the same shape as GET.
 
@@ -672,7 +686,7 @@ curl -b cookies.txt http://localhost:3000/api/v1/audit-logs
 
 ### GET /api/v1/api-keys
 
-Lists active API keys.
+Lists active API key application profiles. Never returns raw keys or webhook signing secrets.
 
 Requires a cookie session.
 
@@ -683,10 +697,15 @@ Requires a cookie session.
   "keys": [
     {
       "id": "clbbb",
-      "name": "CI integration",
-      "keyPrefix": "nrk_abc",
-      "scopes": ["read"],
-      "createdAt": "2026-05-01T00:00:00.000Z"
+      "name": "Menara Prod",
+      "keyPrefix": "nrk_abc12345",
+      "scopes": ["read", "write"],
+      "appCode": "menara",
+      "appLabel": "MENARA",
+      "defaultCallbackUrl": "https://menara.example.com/webhooks/new-reminder",
+      "hasWebhookSecret": true,
+      "webhookSecretUpdatedAt": "2026-12-20T00:00:00.000Z",
+      "createdAt": "2026-12-20T00:00:00.000Z"
     }
   ]
 }
@@ -700,35 +719,77 @@ curl -b cookies.txt http://localhost:3000/api/v1/api-keys
 
 ### POST /api/v1/api-keys
 
-Creates an API key. The response shows the full key once. Store it securely.
+Creates an API key (optionally configured as a per-application profile). The response shows the full API key (`key`) and per-app `webhookSecret` **once**. Store both securely.
 
 Requires a cookie session and `X-CSRF-Token`.
 
 **Request body**
 
 ```json
-{ "name": "CI integration", "scopes": ["read"] }
+{
+  "name": "Menara Prod",
+  "scopes": ["read", "write"],
+  "appCode": "menara",
+  "appLabel": "MENARA",
+  "defaultCallbackUrl": "https://menara.example.com/webhooks/new-reminder",
+  "generateWebhookSecret": true
+}
 ```
 
-`scopes` accepts `read` and `write` and defaults to `["read"]`.
+- `scopes` accepts `read` and `write` and defaults to `["read", "write"]`.
+- `appCode` (optional, lowercase slug e.g. `menara`, `kinara`, `suaraku`) isolates the application profile; when provided, `appLabel` defaults to `appCode.toUpperCase()` and a dedicated `whsec_...` `webhookSecret` is generated automatically (unless `generateWebhookSecret: false`).
+- `defaultCallbackUrl` (optional) is SSRF-validated on save (`400 invalid_callback_url` / `400 unsafe_callback_url` / `503 callback_dns_unavailable`).
 
-**201 response**
+**200 response**
 
 ```json
 {
   "id": "clbbb",
-  "name": "CI integration",
+  "name": "Menara Prod",
   "key": "nrk_<base64url>",
-  "keyPrefix": "nrk_abc",
-  "scopes": ["read"]
+  "keyPrefix": "nrk_abc12345",
+  "scopes": ["read", "write"],
+  "appCode": "menara",
+  "appLabel": "MENARA",
+  "defaultCallbackUrl": "https://menara.example.com/webhooks/new-reminder",
+  "hasWebhookSecret": true,
+  "webhookSecret": "whsec_<base64url>",
+  "webhookSecretUpdatedAt": "2026-12-20T00:00:00.000Z",
+  "createdAt": "2026-12-20T00:00:00.000Z"
 }
 ```
 
-```bash
-curl -b cookies.txt -X POST http://localhost:3000/api/v1/api-keys \
-  -H "Content-Type: application/json" \
-  -H "X-CSRF-Token: <csrf-value>" \
-  -d '{"name":"CI integration","scopes":["read"]}'
+---
+
+### PATCH /api/v1/api-keys/:id
+
+Updates profile metadata (`name`, `scopes`, `appCode`, `appLabel`, `defaultCallbackUrl`) on an active API key. SSRF-validates `defaultCallbackUrl` when non-empty. Writes an `api_key_update` audit entry.
+
+Requires a cookie session and `X-CSRF-Token`.
+
+**200 response**
+
+```json
+{ "ok": true, "key": { "id": "clbbb", "appCode": "menara", "appLabel": "MENARA", "...": "..." } }
+```
+
+---
+
+### POST /api/v1/api-keys/:id/rotate-webhook-secret
+
+Generates and stores a new encrypted per-application `webhookSecret` (`whsec_...`), revealed once in the response. Writes an `api_key_rotate_webhook_secret` audit entry. Subsequent terminal webhooks for notifications created by this key immediately sign with the new secret.
+
+Requires a cookie session and `X-CSRF-Token`.
+
+**200 response**
+
+```json
+{
+  "ok": true,
+  "id": "clbbb",
+  "webhookSecret": "whsec_<base64url>",
+  "webhookSecretUpdatedAt": "2026-12-20T01:00:00.000Z"
+}
 ```
 
 ---
@@ -873,9 +934,9 @@ Requires a cookie session or an API key with `read` scope.
 | `GET` | `/api/v1/holidays?limit=30` | read | Upcoming holidays and national and manual totals |
 | `POST` | `/api/v1/holidays` | admin + CSRF | Body `{ date, name, isNational? }` |
 | `DELETE` | `/api/v1/holidays/:date` | admin + CSRF | Delete the operational record from the database |
-| `GET` | `/api/v1/leaves?take=50` | read | Recent leave entries. Filter by user with `?phone=` |
-| `POST` | `/api/v1/leaves` | admin + CSRF | Body `{ phone, startDate, endDate, reason? }` |
-| `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Set the leave status to `cancelled` |
+| `GET` | `/api/v1/leaves?take=50` | read | Recent mute windows / leave entries (includes `source`: `self_service` \| `menara_sync` \| `admin`). Filter by user with `?phone=` |
+| `POST` | `/api/v1/leaves` | admin + CSRF | Body `{ phone, startDate, endDate, reason? }` — creates an `admin` mute window and stops active follow-ups for that period |
+| `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Set the mute window / leave status to `cancelled` |
 
 Deleting a reminder with delivery history sets `isActive=false` and returns `softDeleted=true`. Without delivery history, the endpoint deletes the definition and returns `softDeleted=false`.
 
@@ -913,27 +974,31 @@ Ad hoc WhatsApp text messages are available only for registered users. BullMQ qu
 
 ### POST /api/v1/notifications
 
-Queues a notification.
+Queues a single transactional notification to a registered internal employee.
 
 Requires an API key with `write` scope or a cookie session with CSRF protection.
 
-**Request body**
+**Request body (standardized thin envelope)**
 
 ```json
 {
-  "phone": "628120000001",
-  "message": "Pengajuan Anda telah disetujui.",
-  "idempotencyKey": "my-app:req-123:approved",
-  "callbackUrl": "https://your-app.example/webhooks/whatsapp"
+  "recipient": { "menaraPegawaiId": "peg_123" },
+  "message": "Tiket KONS-2026-001 telah dijawab. Silakan buka Menara.",
+  "topic": "Konsultasi SDM",
+  "priority": "urgent",
+  "idempotencyKey": "menara:konsultasi:KONS-2026-001:replied",
+  "callbackUrl": "https://menara.example.com/webhooks/new-reminder"
 }
 ```
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `phone` | Yes | Recipient number (08…, 62…, or +62…) |
-| `message` | Yes | Plain text, limited by `NOTIFY_MESSAGE_MAX_LENGTH` (default 4096) |
-| `idempotencyKey` | No | Deduplicates within the API key scope. A duplicate returns the existing notification. Admin sessions use a null scope |
-| `callbackUrl` | No | Validated HTTP(S) callback. Defaults to `NOTIFY_DEFAULT_CALLBACK_URL` if configured |
+| `recipient` | Yes (or legacy `phone`) | Mutually exclusive selector: `{ "menaraPegawaiId": "..." }`, `{ "nip": "..." }`, or `{ "phone": "..." }`. Legacy top-level `phone` remains supported for backward compatibility. On local cache miss when Menara sync is configured, the gateway runs a single-flight, 30-second-cooldown incremental Menara sync once before rejecting |
+| `message` | Yes | Caller-rendered plain text, limited by `gateway.maxMessageLength` (default 4096) |
+| `topic` | No | Optional short label (max 80 chars). Combined with the API key profile's `appLabel` into `*[APP_LABEL · topic]*` (or `*[APP_LABEL]*` when omitted) |
+| `priority` | No | Outbound lane: `urgent` (zero wave delay, high BullMQ priority) or `normal` (default; routed through 5-minute Wave pools). Invalid values return `400 invalid_priority` |
+| `idempotencyKey` | No | Deduplicates within the API key scope (`{app}:{module}:{entityId}:{event}` recommended). A duplicate returns the existing notification with `deduplicated: true` |
+| `callbackUrl` | No | Validated HTTP(S) callback override. Defaults to the API key profile's `defaultCallbackUrl`, then `NOTIFY_DEFAULT_CALLBACK_URL` |
 
 **200 response**
 
@@ -943,33 +1008,71 @@ Requires an API key with `write` scope or a cookie session with CSRF protection.
   "notification": {
     "id": "clxxx",
     "phone": "628120000001",
-    "message": "Pengajuan Anda telah disetujui.",
+    "message": "*[MENARA · Konsultasi SDM]*\nTiket KONS-2026-001 telah dijawab. Silakan buka Menara.",
+    "topic": "Konsultasi SDM",
     "status": "QUEUED",
     "sentAt": null,
     "lastError": null,
-    "idempotencyKey": "my-app:req-123:approved",
-    "callbackUrl": "https://your-app.example/webhooks/whatsapp",
+    "idempotencyKey": "menara:konsultasi:KONS-2026-001:replied",
+    "callbackUrl": "https://menara.example.com/webhooks/new-reminder",
     "callbackStatus": null,
     "callbackAttempts": 0,
     "callbackedAt": null,
-    "createdAt": "2026-06-20T04:00:00.000Z",
-    "updatedAt": "2026-06-20T04:00:00.000Z"
+    "createdAt": "2026-12-20T04:00:00.000Z",
+    "updatedAt": "2026-12-20T04:00:00.000Z"
   }
 }
 ```
 
-**Error:** `400 phone_message_wajib`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`, `callback_dns_unavailable`
+**Errors:** `400 phone_message_required`, `invalid_recipient`, `invalid_priority`, `invalid_topic`, `message_too_long`, `invalid_phone`, `unknown_user`, `recipient_missing_phone`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`, `callback_dns_unavailable`.
 
 `unsafe_callback_url` indicates a loopback, private, link-local, or metadata IP, a hostname missing from DNS, or embedded credentials. The request rejects it, and the worker repeats the SSRF checks before delivery.
 
 `callback_dns_unavailable` indicates the callback host failed DNS resolution temporarily or took more than 3 seconds. Retry the request because no notification was stored. If temporary DNS failure occurs in the worker, it records `callbackStatus: failed` and retries the webhook job.
 
-```bash
-curl -X POST http://localhost:3000/api/v1/notifications \
-  -H "Authorization: Bearer nrk_<key>" \
-  -H "Content-Type: application/json" \
-  -d '{"phone":"628120000001","message":"Halo dari integrasi."}'
+---
+
+### POST /api/v1/notifications/batch
+
+Queues up to 100 transactional notifications in one request, defaulting to the `normal` 5-minute `Wave pool` lane. Every item **must** provide a per-application `idempotencyKey`.
+
+Requires an API key with `write` scope or a cookie session with CSRF protection.
+
+**Request body**
+
+```json
+{
+  "topic": "Penugasan Baru",
+  "priority": "normal",
+  "items": [
+    {
+      "recipient": { "menaraPegawaiId": "peg_123" },
+      "message": "Anda ditugaskan pada kegiatan Sensus Ekonomi.",
+      "idempotencyKey": "kinara:assignment:441:assigned"
+    },
+    {
+      "recipient": { "nip": "199001012015031001" },
+      "message": "Anda ditugaskan pada kegiatan Sensus Ekonomi.",
+      "idempotencyKey": "kinara:assignment:442:assigned"
+    }
+  ]
+}
 ```
+
+**200 response**
+
+```json
+{
+  "ok": true,
+  "summary": { "total": 2, "queued": 2, "deduplicated": 0, "failed": 0 },
+  "results": [
+    { "index": 0, "ok": true, "deduplicated": false, "notification": { "id": "clx1", "status": "QUEUED" } },
+    { "index": 1, "ok": true, "deduplicated": false, "notification": { "id": "clx2", "status": "QUEUED" } }
+  ]
+}
+```
+
+Per-item failures (such as `idempotency_key_required`, `unknown_user`, `recipient_missing_phone`, `unsafe_callback_url`) are returned in `results[i]` without aborting valid sibling items.
 
 ---
 
@@ -1038,6 +1141,38 @@ curl -H "Authorization: Bearer nrk_<key>" \
 
 `GET /api/v1/status` accepts an API key with `read` scope or a cookie session. It proxies the worker health endpoint with a 3-second timeout. Fields include `whatsapp`, `reconnectAttempts`, `adminPhone`, and `pairing.enabled`, `pairing.phone`, `pairing.code`, and `pairing.generatedAt`. If the worker is unreachable, the response reports `whatsapp=unreachable` with zero counts and null or false pairing values. Keep pairing data out of logs and publications. The separate WhatsApp QR endpoint requires an admin cookie session.
 
+---
+
+## Live operational settings
+
+Admin cookie session only (API keys receive `403 forbidden`). Mutations require CSRF (`X-CSRF-Token`) and write an `admin_audit_logs` entry (`settings_update`) with redacted secret values.
+
+### GET /api/v1/settings
+
+Returns the typed operational settings map, write-only secret metadata (`configured`, redacted `hint`), and read-only server status indicators (`status.menaraSyncConfigured`). Infrastructure secrets (`DATABASE_URL`, `REDIS_URL`, JWT secrets, `MENARA_API_KEY`, Baileys session state) are never exposed.
+
+### PATCH /api/v1/settings
+
+Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.holidayApiUrl`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `trustGate.coldContactFooter`, `gateway.notificationSlaMinutes`, `gateway.maxMessageLength`, `gateway.webhookMaxAttempts`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`, `schedules.muteApprovalPolicy`, `schedules.maxSelfServiceMuteDays`, `schedules.reminderSlaMinutes`, `schedules.defaultAckMode`, `schedules.defaultAckKeywords`, `schedules.defaultFollowupStrategy`, `schedules.defaultFollowupIntervalMinutes`, `schedules.defaultFollowupIntervals`, `schedules.defaultMaxFollowups`, `schedules.defaultFollowupTemplate`, `schedules.defaultConfirmedTemplate`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+
+### GET /api/v1/users/menara-anomalies
+
+Returns active, non-deleted `menara_pegawai` roster anomalies (`missingPhone` and `phoneConflict`) alongside total counts (`{ anomalies, counts: { missingPhone, phoneConflict } }`). Supports optional `?reason=missingPhone|phoneConflict`.
+
+### POST /api/v1/menara/sync
+
+Admin cookie session + CSRF. Triggers an immediate Menara incremental sync (falling back to a full snapshot if no cursor is stored yet), writes a `menara_sync` audit entry, and returns `{ ok: true, summary }`. Returns `400 menara_not_configured` when Menara credentials are not configured.
+
+### POST /api/v1/users/:phone/activation-invite
+
+Admin cookie session + CSRF. Enqueues a one-time onboarding greeting and official bot `vCard` for an active `Cold contact` (`user_activation_invite` audit log). Returns `409 already_verified` if the user is already a `Verified contact`, or `400 user_inactive` if inactive.
+
+> **Menara identity locks & normalization:** `POST /api/v1/users` and `POST /api/v1/users/bulk` normalize Indonesian phone numbers to canonical `628...` (`400 invalid_phone` on invalid input). For users with `menaraPegawaiId`, `PATCH /api/v1/users/:phone` rejects `name`/`phone` mutations (`409 menara_managed_field`) and `DELETE /api/v1/users/:phone` rejects hard-deletion (`409 menara_user_delete_forbidden`) in favor of `isActive: false`. `GET /api/v1/users` includes `contactTrust`, `verifiedAt`, and `menaraPegawaiId` and supports `?trust=cold|verified`.
+
+### POST /api/v1/holidays/sync
+
+Triggers a manual national holiday sync immediately (admin cookie session + CSRF) and writes a `holiday_sync` audit entry. Returns `{ ok, years, count, ... }`.
+
 ## Webhook
 
 When delivery reaches `SENT`, `FAILED`, or `EXPIRED`, the worker sends a POST to `callbackUrl`.
@@ -1064,7 +1199,7 @@ X-Notification-Id: <notification id>
 }
 ```
 
-Verify `X-Signature` by computing the HMAC-SHA256 of the raw JSON body with `NOTIFY_WEBHOOK_SECRET`. The [integration guide](notification-integration-guide.md) includes a complete example.
+Verify `X-Signature` by computing the HMAC-SHA256 of the raw JSON body with the owning `ApiKey` profile's `webhookSecret` (legacy API keys without a dedicated secret fall back to `NOTIFY_WEBHOOK_SECRET`). The [integration guide](notification-integration-guide.md) includes complete examples for Menara, Kinara, and Suaraku.
 
 ## References
 

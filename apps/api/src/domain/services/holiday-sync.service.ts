@@ -4,6 +4,7 @@ import { metrics } from '../metrics';
 import { getPrisma } from '../infra/prisma';
 import * as db from '../db/database';
 import * as settingsRepo from '../repositories/settings.repository';
+import { operationalSettings } from './operational-settings.service';
 
 const logger = rootLogger.child({ module: 'holiday-sync' });
 
@@ -66,7 +67,16 @@ async function fetchOnce(url: string, timeoutMs: number): Promise<Response> {
 }
 
 export async function fetchHolidaysForYear(year: number): Promise<Array<{ date: string; name: string }>> {
-  const url = `${env.HOLIDAY_API_URL}?year=${year}`;
+  let baseUrl = env.HOLIDAY_API_URL;
+  try {
+    const liveUrl = await operationalSettings.get('externalSync.holidayApiUrl');
+    if (liveUrl && liveUrl.trim()) {
+      baseUrl = liveUrl.trim();
+    }
+  } catch {
+    // Fall back to environment default when settings store is unavailable.
+  }
+  const url = `${baseUrl}?year=${year}`;
   const maxAttempts = Math.max(1, env.HOLIDAY_API_RETRY_MAX);
   let lastErr: unknown = null;
 
@@ -201,7 +211,13 @@ export async function getLastSuccessAt(): Promise<Date | null> {
 }
 
 export async function syncIfStale(): Promise<HolidaySyncResult | null> {
-  if (!env.HOLIDAY_SYNC_ENABLED) return null;
+  let enabled = env.HOLIDAY_SYNC_ENABLED;
+  try {
+    enabled = await operationalSettings.get('externalSync.holidaySyncEnabled');
+  } catch {
+    // Fall back to environment default when settings store is unavailable.
+  }
+  if (!enabled) return null;
   const last = await getLastSuccessAt();
   const ageHours = last ? (Date.now() - last.getTime()) / 3_600_000 : Number.POSITIVE_INFINITY;
   let needs = ageHours > env.HOLIDAY_SYNC_MAX_AGE_HOURS;

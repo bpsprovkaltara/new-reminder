@@ -1,7 +1,15 @@
 import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
-import type { Role, UserRow } from '../../db/types';
+import type { ContactTrust, Role, UserRow } from '../../db/types';
+import { enqueueActivationInvite } from '../../queues/reminder-queue';
+import {
+  isMenaraSyncConfigured,
+  listMenaraAnomalies,
+  MenaraSyncError,
+  runMenaraIncremental,
+  runMenaraSnapshot,
+} from '../../services/menara-sync.service';
 import {
   parseCsvRows,
   dedupeByPhone,
@@ -42,6 +50,7 @@ const CreateUserBody = {
 const PatchUserBody = {
   type: 'object',
   properties: {
+    phone: { type: 'string' },
     name: { type: 'string' },
     role: { type: 'string', enum: ['user', 'admin'] },
     reminderPagi: { type: 'string', pattern: TIME_PATTERN },
@@ -51,6 +60,52 @@ const PatchUserBody = {
     isActive: { type: 'boolean' },
   },
 };
+
+const nullableString = { type: ['string', 'null'] } as const;
+
+const menaraAnomalySchema = {
+  type: 'object',
+  properties: {
+    id: { type: 'string' },
+    nip: { type: 'string' },
+    namaLengkap: { type: 'string' },
+    unitKerja: nullableString,
+    status: { type: 'string' },
+    nomorHp: nullableString,
+    reason: { type: 'string', enum: ['missingPhone', 'phoneConflict'] },
+    conflictUserPhone: nullableString,
+    conflictMenaraPegawaiId: nullableString,
+  },
+  additionalProperties: false,
+} as const;
+
+const menaraAnomaliesResponseSchema = {
+  type: 'object',
+  properties: {
+    anomalies: { type: 'array', items: menaraAnomalySchema },
+    counts: {
+      type: 'object',
+      properties: {
+        missingPhone: { type: 'integer', minimum: 0 },
+        phoneConflict: { type: 'integer', minimum: 0 },
+      },
+      required: ['missingPhone', 'phoneConflict'],
+      additionalProperties: false,
+    },
+  },
+  required: ['anomalies', 'counts'],
+  additionalProperties: false,
+} as const;
+
+async function findUserByParam(rawParam: string): Promise<UserRow | null> {
+  const decoded = decodeURIComponent(rawParam);
+  const normalized = normalizePhone(decoded);
+  if (normalized) {
+    const found = await db.getUser(normalized);
+    if (found) return found;
+  }
+  return db.getUser(decoded);
+}
 
 // No maxLength: `csv_too_large` already owns the >65536 case in the handler.
 const BulkUsersBody = {
@@ -66,15 +121,31 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
       scope.addHook('preHandler', requireReadHook);
 
       scope.get('/users', { schema: { response: { 200: { type: 'object', properties: { users: { type: 'array', items: userResponseSchema } }, additionalProperties: false } } } }, async (req, reply) => {
-        const q = req.query as { q?: string; take?: string; skip?: string };
+        const q = req.query as { q?: string; trust?: string; take?: string; skip?: string };
         const take = Math.min(
           200,
           Math.max(1, Number.parseInt(q.take ?? '50', 10) || 50),
         );
         const skip = Math.max(0, Number.parseInt(q.skip ?? '0', 10) || 0);
-        const users = await db.listUsersSearchWeb(q.q, take, skip);
+        const trust: ContactTrust | undefined =
+          q.trust === 'cold' || q.trust === 'verified' ? q.trust : undefined;
+        const users = await db.listUsersSearchWeb(q.q, take, skip, trust);
         reply.send({ users: users.map(mapUserOut) });
       });
+
+      scope.get(
+        '/users/menara-anomalies',
+        { schema: { response: { 200: menaraAnomaliesResponseSchema } } },
+        async (req, reply) => {
+          const q = req.query as { reason?: string };
+          const filterReason =
+            q.reason === 'missingPhone' || q.reason === 'phoneConflict'
+              ? q.reason
+              : undefined;
+          const result = await listMenaraAnomalies(filterReason);
+          reply.send(result);
+        },
+      );
     },
     { prefix: '/api/v1' },
   );
@@ -97,12 +168,22 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
             reply.code(400).send({ error: 'phone_name_required' });
             return;
           }
+          const normalizedPhone = normalizePhone(body.phone);
+          if (!normalizedPhone) {
+            reply.code(400).send({ error: 'invalid_phone' });
+            return;
+          }
           if (body.role !== undefined && r.webAuth?.kind !== 'admin') {
             reply.code(403).send({ error: 'forbidden' });
             return;
           }
-          if (body.role !== undefined) await db.upsertUser(body.phone, body.name, body.role);
-          else await db.upsertUserKeepRole(body.phone, body.name);
+          const existing = await db.getUser(normalizedPhone);
+          if (existing?.menaraPegawaiId && existing.name !== body.name) {
+            reply.code(409).send({ error: 'menara_managed_field', fields: ['name'] });
+            return;
+          }
+          if (body.role !== undefined) await db.upsertUser(normalizedPhone, body.name, body.role);
+          else await db.upsertUserKeepRole(normalizedPhone, body.name);
           await db.writeAdminAudit({
             actorAdminId:
               r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
@@ -110,10 +191,10 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
               r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
             action: 'user_upsert',
             targetType: 'user',
-            targetId: body.phone,
+            targetId: normalizedPhone,
             metadata: {},
           });
-          reply.send({ ok: true });
+          reply.send({ ok: true, phone: normalizedPhone });
         },
       );
 
@@ -122,19 +203,37 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
         { schema: { body: PatchUserBody } },
         async (req, reply) => {
           const r = req as WebRequest;
-          const { phone } = req.params as { phone: string };
+          const rawPhone = (req.params as { phone: string }).phone;
           const body = req.body as Partial<UserRow> & {
+            phone?: string;
             name?: string;
             role?: Role;
           };
-          const existing = await db.getUser(phone);
+          const existing = await findUserByParam(rawPhone);
           if (!existing) {
             reply.code(404).send({ error: 'not_found' });
             return;
           }
+          const phone = existing.phone;
           if (body.role !== undefined && r.webAuth?.kind !== 'admin') {
             reply.code(403).send({ error: 'forbidden' });
             return;
+          }
+          if (existing.menaraPegawaiId) {
+            const lockedFields: string[] = [];
+            if (body.name !== undefined && body.name !== existing.name) {
+              lockedFields.push('name');
+            }
+            if (body.phone !== undefined) {
+              const normalizedBodyPhone = normalizePhone(body.phone) ?? body.phone;
+              if (normalizedBodyPhone !== existing.phone) {
+                lockedFields.push('phone');
+              }
+            }
+            if (lockedFields.length > 0) {
+              reply.code(409).send({ error: 'menara_managed_field', fields: lockedFields });
+              return;
+            }
           }
           if (body.name !== undefined || body.role !== undefined) {
             await db.upsertUser(
@@ -181,10 +280,17 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
 
       scope.delete('/users/:phone', async (req, reply) => {
         const r = req as WebRequest;
-        const phone = decodeURIComponent(
-          (req.params as { phone: string }).phone,
-        );
-        const deleted = await db.removeUser(phone);
+        const rawPhone = (req.params as { phone: string }).phone;
+        const existing = await findUserByParam(rawPhone);
+        if (!existing) {
+          reply.code(404).send({ error: 'not_found' });
+          return;
+        }
+        if (existing.menaraPegawaiId) {
+          reply.code(409).send({ error: 'menara_user_delete_forbidden' });
+          return;
+        }
+        const deleted = await db.removeUser(existing.phone);
         if (!deleted) {
           reply.code(404).send({ error: 'not_found' });
           return;
@@ -194,10 +300,93 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
           actorApiKeyId: r.webAuth?.kind === 'apiKey' ? r.webAuth.keyId : null,
           action: 'user_delete',
           targetType: 'user',
-          targetId: phone,
+          targetId: existing.phone,
           metadata: {},
         });
         reply.send({ ok: true });
+      });
+
+      scope.post('/users/:phone/activation-invite', async (req, reply) => {
+        const r = req as WebRequest;
+        if (r.webAuth?.kind !== 'admin') {
+          reply.code(403).send({ error: 'forbidden' });
+          return;
+        }
+        const rawPhone = (req.params as { phone: string }).phone;
+        const existing = await findUserByParam(rawPhone);
+        if (!existing) {
+          reply.code(404).send({ error: 'not_found' });
+          return;
+        }
+        if (!existing.isActive) {
+          reply.code(400).send({ error: 'user_inactive' });
+          return;
+        }
+        if (existing.contactTrust === 'verified') {
+          reply.code(409).send({ error: 'already_verified' });
+          return;
+        }
+        await enqueueActivationInvite({
+          phone: existing.phone,
+          name: existing.name,
+        });
+        await db.writeAdminAudit({
+          actorAdminId: r.webAuth.adminId,
+          actorApiKeyId: null,
+          action: 'user_activation_invite',
+          targetType: 'user',
+          targetId: existing.phone,
+          metadata: {},
+        });
+        reply.send({ ok: true, queued: true, phone: existing.phone });
+      });
+
+      scope.post('/menara/sync', async (req, reply) => {
+        const r = req as WebRequest;
+        if (r.webAuth?.kind !== 'admin') {
+          reply.code(403).send({ error: 'forbidden' });
+          return;
+        }
+        if (!isMenaraSyncConfigured()) {
+          reply.code(400).send({ error: 'menara_not_configured' });
+          return;
+        }
+        const body = (req.body ?? {}) as { mode?: 'incremental' | 'snapshot' };
+        let summary;
+        try {
+          if (body.mode === 'snapshot') {
+            summary = await runMenaraSnapshot({ dryRun: false });
+          } else {
+            try {
+              summary = await runMenaraIncremental();
+            } catch (err) {
+              if (err instanceof MenaraSyncError && err.code === 'INITIAL_SNAPSHOT_REQUIRED') {
+                summary = await runMenaraSnapshot({ dryRun: false });
+              } else {
+                throw err;
+              }
+            }
+          }
+        } catch (err) {
+          if (err instanceof MenaraSyncError) {
+            reply.code(502).send({ error: 'menara_sync_failed', code: err.code });
+            return;
+          }
+          throw err;
+        }
+        await db.writeAdminAudit({
+          actorAdminId: r.webAuth.adminId,
+          actorApiKeyId: null,
+          action: 'menara_sync',
+          targetType: 'menara',
+          targetId: null,
+          metadata: {
+            mode: summary.mode,
+            roster: summary.roster,
+            counts: summary.counts,
+          } as never,
+        });
+        reply.send({ ok: true, summary });
       });
 
       scope.post(

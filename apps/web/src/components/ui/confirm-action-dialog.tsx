@@ -40,7 +40,6 @@ export interface ConfirmDialogProps {
 
 /**
  * Flexible confirm dialog — controlled or trigger-based, optional reason, async-safe.
- * Prefer this over the legacy `ConfirmActionDialog` wrapper.
  */
 export function ConfirmDialog({
   title,
@@ -170,37 +169,5 @@ export function ConfirmDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
-}
-
-/** @deprecated Use `ConfirmDialog` with `triggerLabel` / `trigger`. */
-export interface ConfirmActionDialogProps {
-  triggerLabel: string
-  title: string
-  description: string
-  confirmLabel: string
-  reasonRequired?: boolean
-  onConfirm: (reason: string) => void
-}
-
-/** @deprecated Prefer `ConfirmDialog`. */
-export function ConfirmActionDialog({
-  triggerLabel,
-  title,
-  description,
-  confirmLabel,
-  reasonRequired = false,
-  onConfirm,
-}: ConfirmActionDialogProps) {
-  return (
-    <ConfirmDialog
-      triggerLabel={triggerLabel}
-      title={title}
-      description={description}
-      confirmLabel={confirmLabel}
-      reasonRequired={reasonRequired}
-      showReason
-      onConfirm={onConfirm}
-    />
   )
 }

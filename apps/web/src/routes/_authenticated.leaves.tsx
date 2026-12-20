@@ -25,8 +25,20 @@ type LeaveRow = Leave
 
 function leaveTone(status: string) {
   if (status === 'approved') return 'approved' as const
-  if (status === 'cancelled') return 'destructive' as const
+  if (status === 'cancelled' || status === 'rejected') return 'destructive' as const
   return 'pending' as const
+}
+
+function sourceLabel(source: LeaveRow['source']) {
+  if (source === 'self_service') return 'Mandiri (#cuti)'
+  if (source === 'menara_sync') return 'Menara'
+  return 'Admin'
+}
+
+function sourceTone(source: LeaveRow['source']) {
+  if (source === 'menara_sync') return 'approved' as const
+  if (source === 'self_service') return 'pending' as const
+  return 'draft' as const
 }
 
 export const Route = createFileRoute('/_authenticated/leaves')({
@@ -71,7 +83,7 @@ export function LeavesPage() {
       setEndDate('')
       setReason('Cuti')
       setSheetOpen(false)
-      toast({ title: 'Cuti ditambahkan.' })
+      toast({ title: 'Mute window ditambahkan.' })
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err))
     }
@@ -82,7 +94,7 @@ export function LeavesPage() {
     try {
       await cancelLeave.mutateAsync()
       setCancelTarget(null)
-      toast({ title: 'Cuti dibatalkan.' })
+      toast({ title: 'Mute window dibatalkan.' })
     } catch (e) {
       setFormError(e instanceof Error ? e.message : String(e))
     }
@@ -99,8 +111,20 @@ export function LeavesPage() {
       {
         key: 'range',
         header: 'Periode',
-        cell: (l) => `${l.startDate} → ${l.endDate}`,
+        cell: (l) =>
+          l.endDate === '9999-12-31'
+            ? `${l.startDate} → Menara AKTIF`
+            : `${l.startDate} → ${l.endDate}`,
         className: 'whitespace-nowrap',
+      },
+      {
+        key: 'source',
+        header: 'Sumber',
+        cell: (l) => (
+          <StatusBadge variant={sourceTone(l.source)}>
+            {sourceLabel(l.source)}
+          </StatusBadge>
+        ),
       },
       { key: 'reason', header: 'Alasan', cell: (l) => l.reason },
       {
@@ -117,8 +141,8 @@ export function LeavesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Cuti"
-        description="Kelola cuti pegawai yang men-skip reminder otomatis"
+        title="Cuti & Mute Window"
+        description="Kelola mute window pegawai (mandiri via #cuti, sinkronisasi Menara, atau admin) yang men-skip reminder otomatis"
         action={
           <FormSheet
             open={sheetOpen}
@@ -126,11 +150,11 @@ export function LeavesPage() {
             trigger={
               <Button type="button">
                 <Plus className="mr-2 h-4 w-4" />
-                Tambah cuti
+                Tambah mute
               </Button>
             }
-            title="Tambah cuti"
-            description="Selama periode cuti, reminder otomatis tidak dikirim ke nomor ini."
+            title="Tambah mute window"
+            description="Selama periode mute window, reminder otomatis tidak dikirim ke nomor ini dan follow-up aktif dihentikan."
             error={sheetError}
             busy={createLeave.isPending}
             submitLabel="Simpan"
@@ -147,8 +171,9 @@ export function LeavesPage() {
               />
             </FormField>
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Mulai">
+              <FormField id="leave-start" label="Mulai">
                 <DatePicker
+                  id="leave-start"
                   date={isoDateToDate(startDate)}
                   onChange={(value) =>
                     setStartDate(value ? dateToIsoDate(value) : '')
@@ -165,8 +190,9 @@ export function LeavesPage() {
                   aria-hidden
                 />
               </FormField>
-              <FormField label="Selesai">
+              <FormField id="leave-end" label="Selesai">
                 <DatePicker
+                  id="leave-end"
                   date={isoDateToDate(endDate)}
                   onChange={(value) =>
                     setEndDate(value ? dateToIsoDate(value) : '')

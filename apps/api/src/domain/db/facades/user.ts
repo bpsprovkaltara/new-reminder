@@ -46,6 +46,10 @@ export async function removeUser(phone: string): Promise<boolean> {
   return userRepo.deleteUserCascade(p(), phone);
 }
 
+export async function promoteUserToVerified(phone: string): Promise<boolean> {
+  return userRepo.promoteUserToVerified(p(), phone);
+}
+
 export async function upsertUserKeepRole(phone: string, name: string): Promise<void> {
   await userRepo.upsertUserKeepRole(p(), phone, name);
 }
@@ -65,8 +69,12 @@ export async function bulkUpsertUsers(
     try {
       const existing = await prisma.user.findUnique({
         where: { phone: row.phone },
-        select: { phone: true },
+        select: { phone: true, name: true, menaraPegawaiId: true },
       });
+      if (existing?.menaraPegawaiId && existing.name !== row.name) {
+        errors.push({ phone: row.phone, reason: 'menara_managed_user' });
+        continue;
+      }
       // The CSV only carries phone and name; an existing admin keeps its role.
       await userRepo.upsertUserKeepRole(prisma, row.phone, row.name);
       if (existing) updated += 1;
@@ -83,6 +91,14 @@ export async function bulkUpsertUsers(
 
 export async function getAllUsers() {
   return userRepo.listAllUsers(p());
+}
+
+export async function listActiveVerifiedUsers() {
+  return userRepo.listActiveVerifiedUsers(p());
+}
+
+export async function listUsersByPhones(phones: string[]) {
+  return userRepo.listUsersByPhones(p(), phones);
 }
 
 export async function isAdmin(phone: string): Promise<boolean> {
@@ -134,9 +150,14 @@ export async function getUserStatsForDate(
   );
 
   const titles = await prisma.reminderDefinition.findMany({
-    select: { id: true, title: true },
+    select: { id: true, title: true, scope: true },
   });
-  const titleById = new Map(titles.map((t) => [t.id, t.title]));
+  const titleById = new Map(
+    titles.map((t) => [
+      t.id,
+      t.scope === 'personal' ? '[Pengingat Pribadi — Konten Disamarkan]' : t.title,
+    ]),
+  );
 
   return {
     totalUsers,
@@ -154,6 +175,7 @@ export async function listUsersSearchWeb(
   q: string | undefined,
   take: number,
   skip: number,
+  trust?: import('../types').ContactTrust,
 ) {
-  return userRepo.listUsersSearch(p(), { q, take, skip });
+  return userRepo.listUsersSearch(p(), { q, trust, take, skip });
 }

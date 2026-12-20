@@ -6,19 +6,49 @@ import type {
   DeliveryFailure,
   Notification,
   Reminder,
+  ReminderDeliveryHealth,
   User,
 } from '@new-reminder/shared';
 
-export function mapReminderOut(d: ReminderDefinition): Reminder {
+export const PERSONAL_REMINDER_MASKED_TITLE = '[Pengingat Pribadi — Konten Disamarkan]';
+export const PERSONAL_REMINDER_MASKED_BODY = '[Konten pengingat pribadi disamarkan demi privasi pegawai]';
+
+export function mapReminderOut(
+  d: ReminderDefinition,
+  opts?: {
+    ownerName?: string | null;
+    deliverySummary?: ReminderDeliveryHealth;
+  },
+): Reminder {
+  const isPersonal = d.scope === 'personal';
   return {
     id: d.id,
-    title: d.title,
+    scope: d.scope ?? 'organization',
+    ownerPhone: isPersonal ? (d.ownerPhone ?? null) : null,
+    ...(opts?.ownerName !== undefined ? { ownerName: opts.ownerName } : {}),
+    title: isPersonal ? PERSONAL_REMINDER_MASKED_TITLE : d.title,
     time: d.time,
+    scheduleType: d.scheduleType ?? 'weekly',
+    onceDate: d.onceDate ?? null,
+    monthlyDayRule: d.monthlyDayRule ?? null,
     days: parseDays(d.days),
-    messageTemplate: d.messageTemplate,
+    messageTemplate: isPersonal ? PERSONAL_REMINDER_MASKED_BODY : d.messageTemplate,
+    followupTemplate: isPersonal ? null : (d.followupTemplate ?? null),
+    confirmedTemplate: isPersonal ? null : (d.confirmedTemplate ?? null),
+    ackMode: d.ackMode ?? null,
+    ackKeywords: d.ackKeywords ?? null,
+    followupStrategy: d.followupStrategy ?? null,
+    followupIntervalMinutes: d.followupIntervalMinutes ?? null,
+    followupIntervals: d.followupIntervals ?? null,
     target: normalizeTarget(d.target) ?? 'all_active',
     maxFollowups: d.maxFollowups,
+    respectHolidays: d.respectHolidays ?? true,
+    respectWorkingDays: d.respectWorkingDays ?? true,
+    respectMute: d.respectMute ?? true,
+    unansweredStreak: d.unansweredStreak ?? 0,
+    autoPausedAt: d.autoPausedAt ? d.autoPausedAt.toISOString() : null,
     isActive: d.isActive,
+    ...(opts?.deliverySummary ? { deliverySummary: opts.deliverySummary } : {}),
   };
 }
 
@@ -37,6 +67,9 @@ export function mapUserOut(user: UserRow): User {
     name: user.name,
     role: user.role,
     isActive: user.isActive,
+    contactTrust: user.contactTrust ?? 'cold',
+    verifiedAt: user.verifiedAt ? user.verifiedAt.toISOString() : null,
+    menaraPegawaiId: user.menaraPegawaiId ?? null,
     reminderPagi: user.reminderPagi ?? '07:25',
     reminderSore: user.reminderSore ?? '16:05',
     hariKerja: parseDays(user.hariKerja ?? '[]'),
@@ -90,6 +123,7 @@ export function mapNotificationOut(row: {
   id: string;
   phone: string;
   message: string;
+  topic?: string | null;
   status: NotificationStatus;
   lastError: string | null;
   sentAt: Date | null;
@@ -105,6 +139,7 @@ export function mapNotificationOut(row: {
     id: row.id,
     phone: row.phone,
     message: row.message,
+    topic: row.topic ?? null,
     status: row.status,
     lastError: row.lastError,
     sentAt: row.sentAt?.toISOString() ?? null,

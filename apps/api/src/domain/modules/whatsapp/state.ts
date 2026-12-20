@@ -22,6 +22,10 @@ export const waState = {
   lastEventAt: null as number | null,
   zombieWatchdog: null as NodeJS.Timeout | null,
   adminPhone: null as string | null,
+  /** Epoch ms of the first unrecovered drop of a previously ready session (null while up). */
+  disconnectedAt: null as number | null,
+  /** Epoch ms the session last became (or was last confirmed) ready. */
+  lastReadyAt: null as number | null,
   reconnectAttempts: 0,
   reconnectTimer: null as NodeJS.Timeout | null,
   reconnectBusy: false,
@@ -41,6 +45,7 @@ export const waState = {
   socketGeneration: 0,
   outboundActive: 0,
   outboundLastRunAt: 0,
+  outboundUrgentQueue: [] as Array<() => void>,
   outboundQueue: [] as Array<() => void>,
   lidToJidMap: new Map<string, string>(),
 };

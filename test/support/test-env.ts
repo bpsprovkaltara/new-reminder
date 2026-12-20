@@ -34,3 +34,5 @@ process.env.WEB_JWT_ACCESS_SECRET ??= 'integration-only-test-secret-not-for-prod
 process.env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS = 'false';
 // In-process WA snapshot (`REMINDER_ROLE=all`); do not inherit operator .env `web`.
 process.env.REMINDER_ROLE = 'all';
+// Keep the global 127.0.0.1 rate-limit bucket high enough for all sequential web-* test files.
+process.env.WEB_RATE_LIMIT_MAX ??= '2000';

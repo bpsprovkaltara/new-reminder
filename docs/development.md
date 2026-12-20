@@ -46,6 +46,7 @@ Review `bunfig.toml` and `package.json` before changing dependencies: `linker = 
 | `bun run test` / `test:unit` / `test:integration` / `test:coverage` | Vitest in Bun; `test` and `test:coverage` also run web checks |
 | `bun run prisma:generate` / `prisma:migrate` | Generate the client or apply the existing schema workflow |
 | `bun run users:import -- path.csv` | Import local employee CSV |
+| `bun run users:sync-menara -- [--snapshot [--dry-run]]` | Sync pegawai from Menara (default incremental; snapshot once before enabling scheduler sync) |
 | `bun run web:bootstrap-admin -- email password` | Bootstrap a production admin with explicit credentials |
 | `bun run db:seed` | Seed test account `admin@test.local` / `Test1234!` in a local DB |
 | `bun run wa:import-browser -- <file or -> [--check\|--dry-run]` | Import (or preflight) a WhatsApp Web session captured by `scripts/wa-relink.sh` when pairing stalls on a passkey; see [operations](operations.md#pairing-passkey-browser-import) |

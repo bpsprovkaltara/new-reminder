@@ -28,9 +28,10 @@ import { FormSheet } from '@/components/form-sheet'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormField } from '@/components/ui/form-field'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { Plus, Upload } from 'lucide-react'
+import { Plus, RefreshCw, Send, Upload } from 'lucide-react'
 import { parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
@@ -38,11 +39,14 @@ import type { DataTableColumn } from '../components/data-table'
 import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
-import type { User as SharedUser } from '@new-reminder/shared'
+import type { MenaraAnomaly, User as SharedUser } from '@new-reminder/shared'
 import {
   useBulkUsers,
   useCreateUser,
   useDeleteUser,
+  useMenaraAnomalies,
+  useSendActivationInvite,
+  useSyncMenaraNow,
   useUpdateUser,
   useUsers,
 } from '../queries'
@@ -72,7 +76,27 @@ const USER_COLUMNS: DataTableColumn<UserRow>[] = [
     cell: (u) => u.phone,
     className: 'font-mono text-xs',
   },
-  { key: 'name', header: 'Nama', cell: (u) => u.name },
+  {
+    key: 'name',
+    header: 'Nama',
+    cell: (u) => (
+      <div className="flex items-center gap-2">
+        <span>{u.name}</span>
+        {u.menaraPegawaiId ? (
+          <StatusBadge variant="draft">Menara</StatusBadge>
+        ) : null}
+      </div>
+    ),
+  },
+  {
+    key: 'trust',
+    header: 'Status Kontak',
+    cell: (u) => (
+      <StatusBadge variant={u.contactTrust === 'verified' ? 'approved' : 'pending'}>
+        {u.contactTrust === 'verified' ? 'Verified contact' : 'Cold contact'}
+      </StatusBadge>
+    ),
+  },
   { key: 'role', header: 'Role', cell: (u) => u.role },
   {
     key: 'active',
@@ -85,8 +109,44 @@ const USER_COLUMNS: DataTableColumn<UserRow>[] = [
   },
 ]
 
+const ANOMALY_COLUMNS: DataTableColumn<MenaraAnomaly>[] = [
+  {
+    key: 'nip',
+    header: 'NIP',
+    cell: (a) => a.nip,
+    className: 'font-mono text-xs',
+  },
+  { key: 'namaLengkap', header: 'Nama Pegawai', cell: (a) => a.namaLengkap },
+  { key: 'unitKerja', header: 'Unit Kerja', cell: (a) => a.unitKerja ?? '-' },
+  {
+    key: 'nomorHp',
+    header: 'Nomor HP Menara',
+    cell: (a) => a.nomorHp ?? '-',
+    className: 'font-mono text-xs',
+  },
+  {
+    key: 'reason',
+    header: 'Anomali',
+    cell: (a) => (
+      <StatusBadge variant={a.reason === 'phoneConflict' ? 'destructive' : 'pending'}>
+        {a.reason === 'missingPhone' ? 'missingPhone' : 'phoneConflict'}
+      </StatusBadge>
+    ),
+  },
+  {
+    key: 'detail',
+    header: 'Keterangan',
+    cell: (a) =>
+      a.reason === 'phoneConflict' && a.conflictUserPhone
+        ? `Konflik dengan ${a.conflictUserPhone}`
+        : 'Nomor HP kosong atau tidak valid',
+  },
+]
+
 export function UsersPage() {
   const [q, setQ] = useState('')
+  const [trustFilter, setTrustFilter] = useState<'all' | 'verified' | 'cold'>('all')
+  const [anomalyFilter, setAnomalyFilter] = useState<'all' | 'missingPhone' | 'phoneConflict'>('all')
   const [skip, setSkip] = useState(0)
   const take = 50
   const [error, setError] = useState<string | null>(null)
@@ -96,15 +156,55 @@ export function UsersPage() {
   const [bulkOpen, setBulkOpen] = useState(false)
   const [newPhone, setNewPhone] = useState('')
   const [newName, setNewName] = useState('')
+  const [invitingPhone, setInvitingPhone] = useState<string | null>(null)
   const { toast } = useToast()
   const search = new URLSearchParams({ take: String(take), skip: String(skip) })
   if (q.trim()) search.set('q', q.trim())
+  if (trustFilter !== 'all') search.set('trust', trustFilter)
   const usersQuery = useUsers(search.toString())
+  const anomaliesQuery = useMenaraAnomalies(
+    anomalyFilter === 'all' ? undefined : anomalyFilter,
+  )
   const createUser = useCreateUser()
   const deleteUser = useDeleteUser(deleteTarget?.phone ?? '')
+  const syncMenara = useSyncMenaraNow()
+  const sendInvite = useSendActivationInvite()
   const users = usersQuery.data ?? []
+  const anomalies = anomaliesQuery.data?.anomalies ?? []
+  const anomalyCounts = anomaliesQuery.data?.counts ?? { missingPhone: 0, phoneConflict: 0 }
+  const totalAnomalies = anomalyCounts.missingPhone + anomalyCounts.phoneConflict
   const listBusy = usersQuery.isFetching
   const loadError = error ?? usersQuery.error?.message ?? null
+
+  async function onSyncMenaraNow() {
+    setError(null)
+    try {
+      const res = await syncMenara.mutateAsync()
+      toast({
+        title: 'Sinkronisasi Menara selesai.',
+        description: `${res.summary?.roster ?? 0} pegawai diproses.`,
+      })
+      await Promise.all([usersQuery.refetch(), anomaliesQuery.refetch()])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function onSendActivationInvite(user: UserRow) {
+    setError(null)
+    setInvitingPhone(user.phone)
+    try {
+      await sendInvite.mutateAsync(user.phone)
+      toast({
+        title: 'Undangan aktivasi diantrikan.',
+        description: `Pesan sambutan & vCard akan dikirim ke ${user.name} (${user.phone}).`,
+      })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setInvitingPhone(null)
+    }
+  }
 
   function handleSheetOpenChange(open: boolean) {
     setSheetOpen(open)
@@ -147,7 +247,16 @@ export function UsersPage() {
         title="Pengguna"
         description="Kelola data pengguna. Reminder otomatis tidak akan dikirim pada hari libur nasional, walaupun hari tersebut termasuk hari kerja pengguna."
         action={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={syncMenara.isPending}
+              onClick={() => void onSyncMenaraNow()}
+            >
+              <RefreshCw className="mr-2 h-4 w-4" />
+              {syncMenara.isPending ? 'Menyinkronkan...' : 'Sync Menara Now'}
+            </Button>
             <Button
               type="button"
               variant="outline"
@@ -197,63 +306,152 @@ export function UsersPage() {
         }
       />
 
-      <FilterBar
-        onSubmit={() => setSkip(0)}
-        onReset={() => {
-          setQ('')
-          setSkip(0)
-        }}
-        submitLabel="Cari"
-        submitDisabled={listBusy}
-        aria-label="Filter pengguna"
-      >
-        <FormField id="users-search" label="Cari nama / nomor">
-          <Input
-            id="users-search"
-            value={q}
-            onChange={(ev) => setQ(ev.target.value)}
-            placeholder="Opsional"
-          />
-        </FormField>
-      </FilterBar>
       {loadError && !sheetOpen && !edit ? (
         <p className="text-sm text-destructive" role="alert">
           {loadError}
         </p>
       ) : null}
 
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <DataStatePanel
-            state={listBusy && users.length === 0 ? 'loading' : 'ready'}
-            title=""
+      <Tabs defaultValue="users" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="users">Daftar Pengguna</TabsTrigger>
+          <TabsTrigger value="anomalies">
+            Anomali Menara ({totalAnomalies})
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="users" className="space-y-4">
+          <FilterBar
+            onSubmit={() => setSkip(0)}
+            onReset={() => {
+              setQ('')
+              setTrustFilter('all')
+              setSkip(0)
+            }}
+            submitLabel="Cari"
+            submitDisabled={listBusy}
+            aria-label="Filter pengguna"
           >
-            <DataTable<UserRow>
-              columns={USER_COLUMNS}
-              rows={users}
-              loading={listBusy}
-              getRowKey={(u) => u.phone}
-              rowActions={(u) => (
-                <>
-                  <RowActionEdit onClick={() => setEdit(u)} />
-                  <RowActionDelete onClick={() => setDeleteTarget(u)} />
-                </>
-              )}
-              footer={
-                <IncrementalTablePager
-                  mode="incremental"
-                  busy={listBusy}
-                  skip={skip}
-                  take={take}
-                  currentCount={users.length}
-                  onPrev={() => setSkip((s) => Math.max(0, s - take))}
-                  onNext={() => setSkip((s) => s + take)}
+            <FormField id="users-search" label="Cari nama / nomor">
+              <Input
+                id="users-search"
+                value={q}
+                onChange={(ev) => setQ(ev.target.value)}
+                placeholder="Opsional"
+              />
+            </FormField>
+            <FormField id="users-trust-filter" label="Status Kontak">
+              <select
+                id="users-trust-filter"
+                value={trustFilter}
+                onChange={(ev) => {
+                  setTrustFilter(ev.target.value as 'all' | 'verified' | 'cold')
+                  setSkip(0)
+                }}
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
+              >
+                <option value="all">Semua</option>
+                <option value="verified">Verified contact</option>
+                <option value="cold">Cold contact</option>
+              </select>
+            </FormField>
+          </FilterBar>
+
+          <Card className="overflow-hidden">
+            <CardContent className="p-0">
+              <DataStatePanel
+                state={listBusy && users.length === 0 ? 'loading' : 'ready'}
+                title=""
+              >
+                <DataTable<UserRow>
+                  columns={USER_COLUMNS}
+                  rows={users}
+                  loading={listBusy}
+                  getRowKey={(u) => u.phone}
+                  rowActions={(u) => (
+                    <>
+                      {u.contactTrust === 'cold' && u.isActive ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={invitingPhone === u.phone}
+                          onClick={() => void onSendActivationInvite(u)}
+                        >
+                          <Send className="mr-1.5 h-3.5 w-3.5" />
+                          {invitingPhone === u.phone
+                            ? 'Mengirim...'
+                            : 'Send Activation Invite'}
+                        </Button>
+                      ) : null}
+                      <RowActionEdit onClick={() => setEdit(u)} />
+                      {!u.menaraPegawaiId ? (
+                        <RowActionDelete onClick={() => setDeleteTarget(u)} />
+                      ) : null}
+                    </>
+                  )}
+                  footer={
+                    <IncrementalTablePager
+                      mode="incremental"
+                      busy={listBusy}
+                      skip={skip}
+                      take={take}
+                      currentCount={users.length}
+                      onPrev={() => setSkip((s) => Math.max(0, s - take))}
+                      onNext={() => setSkip((s) => s + take)}
+                    />
+                  }
                 />
-              }
-            />
-          </DataStatePanel>
-        </CardContent>
-      </Card>
+              </DataStatePanel>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="anomalies" className="space-y-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant={anomalyFilter === 'all' ? 'default' : 'outline'}
+              onClick={() => setAnomalyFilter('all')}
+            >
+              Semua ({totalAnomalies})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={anomalyFilter === 'missingPhone' ? 'default' : 'outline'}
+              onClick={() => setAnomalyFilter('missingPhone')}
+            >
+              missingPhone ({anomalyCounts.missingPhone})
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={anomalyFilter === 'phoneConflict' ? 'default' : 'outline'}
+              onClick={() => setAnomalyFilter('phoneConflict')}
+            >
+              phoneConflict ({anomalyCounts.phoneConflict})
+            </Button>
+          </div>
+
+          <Card className="overflow-hidden">
+            <CardContent className="p-0">
+              <DataStatePanel
+                state={anomaliesQuery.isLoading ? 'loading' : 'ready'}
+                title=""
+              >
+                <DataTable<MenaraAnomaly>
+                  columns={ANOMALY_COLUMNS}
+                  rows={anomalies}
+                  loading={anomaliesQuery.isFetching}
+                  getRowKey={(a) => a.id}
+                />
+              </DataStatePanel>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
 
       {edit ? (
         <UserEditModal
@@ -324,12 +522,14 @@ function UserEditModal({
   const [err, setErr] = useState<string | null>(null)
   const busy = updateUser.isPending
 
+  const isMenaraManaged = Boolean(user.menaraPegawaiId)
+
   async function save(e: FormEvent) {
     e.preventDefault()
     setErr(null)
     try {
       await updateUser.mutateAsync({
-        name,
+        ...(isMenaraManaged ? {} : { name }),
         role,
         isActive,
         hariKerja: dayBits,
@@ -349,17 +549,26 @@ function UserEditModal({
       }}
       size="lg"
       title={`Edit ${user.phone}`}
-      description="Perbarui profil, hari kerja, dan status pengguna."
+      description={
+        isMenaraManaged
+          ? 'Nama dan nomor telepon dikelola oleh Menara (baca-saja). Gunakan status aktif untuk menonaktifkan pengguna.'
+          : 'Perbarui profil, hari kerja, dan status pengguna.'
+      }
       error={err}
       busy={busy}
       submitLabel="Simpan"
       onSubmit={(e) => void save(e)}
     >
-      <FormField id="user-edit-name" label="Nama">
+      <FormField
+        id="user-edit-name"
+        label="Nama"
+        hint={isMenaraManaged ? 'Dikelola oleh Menara (tidak dapat diubah lokal).' : undefined}
+      >
         <Input
           id="user-edit-name"
           value={name}
           onChange={(ev) => setName(ev.target.value)}
+          disabled={isMenaraManaged}
           required
         />
       </FormField>
@@ -413,16 +622,22 @@ function UserEditModal({
           disabled={busy}
         />
       </FormField>
-      <div className="border-t border-border pt-4">
-        <Button
-          type="button"
-          variant="destructive"
-          disabled={busy}
-          onClick={() => onRequestDelete(user)}
-        >
-          Hapus pengguna
-        </Button>
-      </div>
+      {isMenaraManaged ? (
+        <p className="border-t border-border pt-4 text-xs text-muted-foreground">
+          Pengguna yang terhubung dengan Menara tidak dapat dihapus permanen. Nonaktifkan kotak centang Aktif di atas untuk menghentikan pengingat.
+        </p>
+      ) : (
+        <div className="border-t border-border pt-4">
+          <Button
+            type="button"
+            variant="destructive"
+            disabled={busy}
+            onClick={() => onRequestDelete(user)}
+          >
+            Hapus pengguna
+          </Button>
+        </div>
+      )}
     </FormSheet>
   )
 }

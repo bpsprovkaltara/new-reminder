@@ -11,6 +11,25 @@ export async function listPhonesForReminder(
   return rows.map((r) => r.phone);
 }
 
+/** Batch lookup of participant phones for multiple custom-target reminders (avoids N+1 queries). */
+export async function listPhonesForReminders(
+  prisma: PrismaClient,
+  reminderIds: string[],
+): Promise<Map<string, string[]>> {
+  if (reminderIds.length === 0) return new Map();
+  const rows = await prisma.reminderParticipant.findMany({
+    where: { reminderId: { in: reminderIds } },
+    select: { reminderId: true, phone: true },
+  });
+  const out = new Map<string, string[]>();
+  for (const row of rows) {
+    const list = out.get(row.reminderId);
+    if (list) list.push(row.phone);
+    else out.set(row.reminderId, [row.phone]);
+  }
+  return out;
+}
+
 export async function addParticipant(
   prisma: PrismaClient,
   params: {

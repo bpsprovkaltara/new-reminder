@@ -37,6 +37,7 @@ async function seedUser(role: 'admin' | 'user', name = 'Security Test'): Promise
   const phone = waPhone();
   phones.push(phone);
   await userRepo.upsertUserRow(getPrisma(), phone, name, role);
+  await userRepo.promoteUserToVerified(getPrisma(), phone);
   return phone;
 }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it, afterEach } from 'vitest';
 import {
   tryAcquireFailureAlertCooldown,
+  tryAcquireOperatorAlertCooldown,
   _test,
   type FailureAlertRedis,
 } from '../../src/infra/failure-alert-cooldown';
@@ -50,5 +51,18 @@ describe('failure-alert-cooldown', () => {
     assert.equal(await tryAcquireFailureAlertCooldown(1), true);
     await new Promise((resolve) => setTimeout(resolve, 5));
     assert.equal(await tryAcquireFailureAlertCooldown(1), true);
+  });
+
+  it('allows immediately without hitting Redis when cooldownMs is 0', async () => {
+    let calls = 0;
+    _test.setRedisOverride({
+      async set() {
+        calls += 1;
+        return 'OK';
+      },
+    });
+    assert.equal(await tryAcquireFailureAlertCooldown(0), true);
+    assert.equal(await tryAcquireOperatorAlertCooldown('logged_out', 0), true);
+    assert.equal(calls, 0);
   });
 });

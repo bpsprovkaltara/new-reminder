@@ -16,6 +16,7 @@ import { registerNotificationsRoutes } from './routes/notifications';
 import { registerOpsRoutes } from './routes/ops';
 import { registerApiKeysRoutes } from './routes/api-keys';
 import { registerHolidaysRoutes } from './routes/holidays';
+import { registerSettingsRoutes } from './routes/settings';
 import { registerLeavesRoutes } from './routes/leaves';
 import { registerAnalyticsRoutes } from './routes/analytics';
 import { registerWaRoutes } from './routes/wa';
@@ -130,6 +131,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
   await registerOpsRoutes(app);
   await registerApiKeysRoutes(app);
   await registerHolidaysRoutes(app);
+  await registerSettingsRoutes(app);
   await registerLeavesRoutes(app);
   await registerAnalyticsRoutes(app);
   await registerWaRoutes(app);

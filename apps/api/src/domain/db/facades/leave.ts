@@ -5,14 +5,44 @@ export async function getActiveLeaves(phone: string, date: string) {
   return leaveRepo.listActiveForDate(p(), phone, date);
 }
 
+export async function listActiveMutedPhones(phones: string[], date: string): Promise<Set<string>> {
+  return leaveRepo.listActiveMutedPhones(p(), phones, date);
+}
+
 export async function addLeaveRequest(
   phone: string,
   startDate: string,
   endDate: string,
   reason: string,
   status: import('../types').LeaveStatus,
+  source: import('../types').MuteSource = 'admin',
 ): Promise<number> {
-  return leaveRepo.createLeave(p(), phone, startDate, endDate, reason, status);
+  return leaveRepo.createLeave(p(), phone, startDate, endDate, reason, status, source);
+}
+
+export async function cancelActiveMutesBySource(
+  phone: string,
+  source: import('../types').MuteSource,
+  today: string,
+): Promise<number> {
+  return leaveRepo.cancelActiveBySource(p(), phone, source, today);
+}
+
+export async function cancelOverlappingMutesBySource(
+  phone: string,
+  source: import('../types').MuteSource,
+  startDate: string,
+  endDate: string,
+): Promise<number> {
+  return leaveRepo.cancelOverlappingBySource(p(), phone, source, startDate, endDate);
+}
+
+export async function getActiveMutesBySource(
+  phone: string,
+  source: import('../types').MuteSource,
+  date: string,
+) {
+  return leaveRepo.listActiveBySource(p(), phone, source, date);
 }
 
 export async function findOverlappingLeave(phone: string, startDate: string, endDate: string) {

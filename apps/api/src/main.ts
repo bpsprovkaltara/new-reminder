@@ -5,9 +5,8 @@ import { metrics } from './domain/metrics';
 import * as db from './domain/db/database';
 import { getRedisConnection, closeRedis } from './domain/infra/redis';
 import { wa } from './domain/modules/whatsapp';
-import { handleMessage, setPendingReminder } from './domain/modules/handler';
+import { handleMessage } from './domain/modules/handler';
 import {
-  onReminderSent,
   startScheduler,
   stopScheduler,
 } from './domain/modules/scheduler';
@@ -60,11 +59,6 @@ async function bootstrap(): Promise<void> {
   logger.info(`[Http] role=${role} listening on ${env.HEALTH_BIND}:${env.PORT}`);
 
   if (needsWorker) {
-    onReminderSent((phone, reminderId) => {
-      void setPendingReminder(phone, reminderId).catch((error: unknown) => {
-        logger.warn({ error, reminderId }, '[App] setPendingReminder failed');
-      });
-    });
     wa.onMessage(async (msg) => {
       try {
         await handleMessage(msg);

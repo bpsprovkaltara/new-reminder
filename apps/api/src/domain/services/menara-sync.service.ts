@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { env } from '../config/env';
+import { getCurrentDate } from '../config/time';
 import { logger as rootLogger } from '../logger';
 import { getPrisma } from '../infra/prisma';
 import { normalizePhone } from './user-import.service';
@@ -197,6 +198,37 @@ export async function fetchSnapshotPage(input: { afterId?: string; snapshotCurso
 // ---------- Apply ----------
 
 const ACTIVE = 'AKTIF';
+const MENARA_MUTE_OPEN_END = '9999-12-31';
+
+async function ensureMenaraMute(tx: Prisma.TransactionClient, phone: string, status: string): Promise<void> {
+  if (!tx.leaveRequest) return;
+  const existing = await tx.leaveRequest.findFirst({
+    where: { phone, source: 'menara_sync', status: 'approved' },
+  });
+  if (!existing) {
+    await tx.leaveRequest.create({
+      data: {
+        phone,
+        startDate: getCurrentDate(),
+        endDate: MENARA_MUTE_OPEN_END,
+        reason: `Menara: ${status}`,
+        status: 'approved',
+        source: 'menara_sync',
+      },
+    });
+  }
+  if (tx.autoResendState) {
+    await tx.autoResendState.deleteMany({ where: { phone } });
+  }
+}
+
+async function liftMenaraMute(tx: Prisma.TransactionClient, phone: string): Promise<void> {
+  if (!tx.leaveRequest) return;
+  await tx.leaveRequest.updateMany({
+    where: { phone, source: 'menara_sync', status: 'approved' },
+    data: { status: 'cancelled' },
+  });
+}
 
 /** Writes the roster row for every pegawai, so later syncs only need to attach a phone. */
 async function upsertRoster(tx: Prisma.TransactionClient, rec: MenaraPegawai): Promise<void> {
@@ -234,6 +266,9 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
   if (!active || !phone) {
     if (!linked) return active ? 'missingPhone' : 'ignored';
     if (linked.isActive) await tx.user.update({ where: { phone: linked.phone }, data: { isActive: false } });
+    if (!rec.deleted && rec.status !== ACTIVE) {
+      await ensureMenaraMute(tx, linked.phone, rec.status);
+    }
     if (active) return 'missingPhone';
     return linked.isActive ? 'deactivated' : 'unchanged';
   }
@@ -241,6 +276,7 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
   const becameEligible = !isEligible(previous);
 
   if (linked && linked.phone === phone) {
+    await liftMenaraMute(tx, phone);
     const reactivate = becameEligible && !linked.isActive;
     if (linked.name === rec.namaLengkap && !reactivate) return 'unchanged';
     await tx.user.update({ where: { phone }, data: { name: rec.namaLengkap, ...(reactivate ? { isActive: true } : {}) } });
@@ -253,9 +289,11 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
   const wasActive = linked?.isActive ?? true;
   if (linked) {
     // Phone changed: history stays on the old number (phone is the PK), the old row goes inactive.
+    await liftMenaraMute(tx, linked.phone);
     await tx.user.update({ where: { phone: linked.phone }, data: { menaraPegawaiId: null, isActive: false } });
   }
   if (byPhone) {
+    await liftMenaraMute(tx, phone);
     await tx.user.update({
       where: { phone },
       data: { name: rec.namaLengkap, menaraPegawaiId: rec.id, ...(linked && wasActive ? { isActive: true } : {}) },
@@ -342,6 +380,91 @@ export async function runMenaraSnapshot({ dryRun }: { dryRun: boolean }): Promis
   if (!dryRun) summary.toCursor = anchor!;
   logger.info({ ...summary, skipped: summary.skipped.length }, 'menara snapshot finished');
   return summary;
+}
+
+export type MenaraAnomaly = {
+  id: string;
+  nip: string;
+  namaLengkap: string;
+  unitKerja: string | null;
+  status: string;
+  nomorHp: string | null;
+  reason: 'missingPhone' | 'phoneConflict';
+  conflictUserPhone: string | null;
+  conflictMenaraPegawaiId: string | null;
+};
+
+export type MenaraAnomaliesResult = {
+  anomalies: MenaraAnomaly[];
+  counts: {
+    missingPhone: number;
+    phoneConflict: number;
+  };
+};
+
+/**
+ * Computes active Menara roster anomalies:
+ * - `missingPhone`: active, non-deleted employee with missing or unnormalizable nomorHp.
+ * - `phoneConflict`: active, non-deleted employee whose normalized phone is already linked
+ *   to a different Menara employee in `users`.
+ */
+export async function listMenaraAnomalies(filterReason?: 'missingPhone' | 'phoneConflict'): Promise<MenaraAnomaliesResult> {
+  const prisma = getPrisma();
+  const [rosterRows, linkedUsers] = await Promise.all([
+    prisma.menaraPegawai.findMany({
+      where: { deleted: false, status: ACTIVE },
+      orderBy: [{ namaLengkap: 'asc' }, { id: 'asc' }],
+    }),
+    prisma.user.findMany({
+      where: { menaraPegawaiId: { not: null } },
+      select: { phone: true, menaraPegawaiId: true },
+    }),
+  ]);
+
+  const userByPhone = new Map(linkedUsers.map((u) => [u.phone, u]));
+  const all: MenaraAnomaly[] = [];
+  let missingPhone = 0;
+  let phoneConflict = 0;
+
+  for (const row of rosterRows) {
+    const normalized = row.nomorHp ? normalizePhone(row.nomorHp) : null;
+    if (!normalized) {
+      missingPhone += 1;
+      all.push({
+        id: row.id,
+        nip: row.nip,
+        namaLengkap: row.namaLengkap,
+        unitKerja: row.unitKerja,
+        status: row.status,
+        nomorHp: row.nomorHp,
+        reason: 'missingPhone',
+        conflictUserPhone: null,
+        conflictMenaraPegawaiId: null,
+      });
+      continue;
+    }
+    const existing = userByPhone.get(normalized);
+    if (existing && existing.menaraPegawaiId && existing.menaraPegawaiId !== row.id) {
+      phoneConflict += 1;
+      all.push({
+        id: row.id,
+        nip: row.nip,
+        namaLengkap: row.namaLengkap,
+        unitKerja: row.unitKerja,
+        status: row.status,
+        nomorHp: row.nomorHp,
+        reason: 'phoneConflict',
+        conflictUserPhone: existing.phone,
+        conflictMenaraPegawaiId: existing.menaraPegawaiId,
+      });
+    }
+  }
+
+  const anomalies = filterReason ? all.filter((a) => a.reason === filterReason) : all;
+  return {
+    anomalies,
+    counts: { missingPhone, phoneConflict },
+  };
 }
 
 /** Incremental: applies change pages after the stored cursor, one transaction per page with its cursor. */

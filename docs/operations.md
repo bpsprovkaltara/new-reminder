@@ -142,14 +142,17 @@ bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'Stron
 The scheduler syncs employees from Menara (`/api/sync/v1/pegawai/{snapshot,changes}`, the contract Kinara uses) every `MENARA_SYNC_INTERVAL_MINUTES` when `MENARA_BASE_URL` and `MENARA_API_KEY` (scope `pegawai:read`) are set. Run the snapshot once before that; incremental sync refuses to start without its cursor (`settings.menara_sync_cursor`).
 
 ```bash
-bun apps/api/dist/domain/scripts/sync-menara.js --snapshot --dry-run   # report only, rolled back
-bun apps/api/dist/domain/scripts/sync-menara.js --snapshot             # apply and store cursor
+bun run users:sync-menara -- --snapshot --dry-run   # report only, rolled back
+bun run users:sync-menara -- --snapshot             # apply and store cursor
 ```
 
 - Every pegawai is stored in `menara_pegawai` (NIP, name, unit, position, status, raw `nomorHp`), phone or not. Menara is the only place to enter or change phone numbers; a `users` row is created or linked once Menara has a valid `nomorHp`.
 - Users are matched by `menara_pegawai_id`, then adopted by normalized `nomorHp`. Role and reminder settings are never changed; the name follows Menara.
 - Only `AKTIF` pegawai with a valid phone are active. Other statuses, tombstones and pegawai missing from a snapshot set `is_active=false`. A user is reactivated only when Menara returns to `AKTIF`, so a local pause survives.
-- Pegawai without a valid phone (`missingPhone`) stay roster-only. A phone already linked to another pegawai (`phoneConflict`) is skipped and listed by Menara id in the summary.
+- Pegawai without a valid phone (`missingPhone`) stay roster-only. A phone already linked to another pegawai (`phoneConflict`) is skipped and surfaced in the Web Admin **Users → Anomali Menara** tab (`GET /api/v1/users/menara-anomalies`).
+- Newly synced Menara employees start as `Cold contacts` (`contact_trust = 'cold'`); scheduled organizational reminders and `#broadcast` blasts skip them until they send an inbound WhatsApp message (which atomically promotes them to `Verified contact`, clears any ack-463 reach-out block, and replies with the official bot `vCard`) or respond to a manual per-user activation invite (`POST /api/v1/users/:phone/activation-invite`).
+- `Verified contacts` can create employee-owned `Personal reminders` via WhatsApp (`#ingatkan` interactive wizard or single-line shortcut, `#ingatanku`, `#hapus`), governed by Live Operational Settings under **Personal & Trust** (`personalReminders.enabled`, `personalReminders.maxActivePerUser` default 5, `personalReminders.maxFollowups` default 2, `personalReminders.unansweredAutoPauseThreshold` default 3). Consecutive unanswered occurrences automatically pause the personal reminder and enqueue a one-time notice; employees re-enable via `#ingatanku aktif <no>` or `#aktif`. Recurring personal reminders respect `#cuti` Mute windows, while explicit `once` personal reminders still fire during a mute.
+- When Menara sync is configured and `externalSync.menaraAuthorityEnabled` is true (default), unknown WhatsApp senders do not auto-register; they receive a rate-limited polite reply directing them to register or update their number in Menara. Menara-linked users lock `name` and `phone` locally and reject hard-deletion in favor of `isActive: false`.
 - When the phone changes, the old row is unlinked and deactivated (its history stays on the old number), and a row for the new number is created or adopted.
 - Users without `menara_pegawai_id` (dashboard, CSV, WhatsApp) are never touched.
 
@@ -255,7 +258,7 @@ Perform these checks monthly and before large deployments or schema changes.
   - Load the yearly SKB 3 Menteri data with `bun run holidays:seed` (sources and years in `apps/api/src/domain/data/holiday-seed.ts`; currently 2026 and 2027). It is idempotent and only inserts missing dates, so admin edits on the "Hari Libur" page are never overwritten. Run it once per deployment database and again after the data file gains a new year.
   - Each year after the SKB is published (usually September), add the new block to the data file in a PR, deploy, and re-run the seed.
   - Cuti bersama rows are stored with `is_national = false` and a "Cuti Bersama" name prefix, so a sync never deletes them.
-  - To use HTTP sync again, set `HOLIDAY_SYNC_ENABLED=true` and a working `HOLIDAY_API_URL`. Readiness and health do not depend on sync state, so a disabled sync is not a failure; `HOLIDAY_SYNC_MAX_AGE_HOURS` and `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` apply only when sync is enabled.
+  - To use HTTP sync again, set `HOLIDAY_SYNC_ENABLED=true` and a working `HOLIDAY_API_URL` (or update `externalSync.holidaySyncEnabled` and `externalSync.holidayApiUrl` live in **Settings → External Sync**; URLs are SSRF-validated on save). Readiness and health do not depend on sync state, so a disabled sync is not a failure; `HOLIDAY_SYNC_MAX_AGE_HOURS` and `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` apply only when sync is enabled.
 - Use `bun outdated` to plan dependency updates. See [development](development.md).
 - Pull the latest base image for security patches and rebuild.
 - Check host disk space with `df -h`.
@@ -305,7 +308,18 @@ A logged-out bot cannot warn anyone over WhatsApp, so point `ALERT_WEBHOOK_URL` 
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token. Send the bot any message (or add it to a group).
 2. Read the chat ID from `https://api.telegram.org/bot<TOKEN>/getUpdates` (`message.chat.id`; groups are negative).
-3. Set `ALERT_WEBHOOK_URL=https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` on the `worker` or `all` role and restart it.
+3. Set `ALERT_WEBHOOK_URL=https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` on the `worker` or `all` role and restart it, or configure `botHealth.alertWebhookUrl` live in **Settings → Kesehatan Bot & Alert** (SSRF-guarded on both save and delivery).
+
+### Live operational settings, outage recovery, and queued health reports
+
+Non-secret operational thresholds can be tuned live in the Web Admin **Settings** page (`GET`/`PATCH /api/v1/settings`), persisted in PostgreSQL and propagated across `web`, `scheduler`, and `worker` via Redis version invalidation without container restarts:
+
+- **Outage-gated recovery notices:** Routine WhatsApp WebSocket reconnections stay silent on admin phones. A WhatsApp recovery message is sent only when the preceding disconnect lasted at least `botHealth.minOutageMinutes` (default `30`; set `0` to disable recovery notices completely). Disconnect and ready timestamps are stored in Redis so outages spanning restarts are still measured.
+- **Queued scheduled health reports:** Supports `off`, `daily` at `HH:MM` (default `daily` at `06:00`), or `interval_hours` every `N` hours. The `scheduler` role enqueues `health_report` jobs onto `reminder-outbound` so the `worker` role delivers them on WhatsApp in both single-process and split-role deployments.
+- **Immediate incident alerts:** Actionable incidents (`logged_out`, `reconnect_exhausted`, `pairing_wait`, `reachout_restricted`, and cooldown-gated delivery failure bursts) continue alerting immediately with Redis-backed cooldowns (`botHealth.failureAlertCooldownMinutes`).
+- **Anti-Ban & Wave Pool pacing:** Live-tunable under **Settings → Anti-Ban & Wave**. Interactive replies and `urgent` 1:1 notifications use the fast lane (zero wave delay, high BullMQ priority), while scheduled reminders, `normal`/batch notifications, and `#broadcast` blasts are atomically partitioned in Redis across 5-minute Wave pools (`antiBan.waveCapacity`, default 20 recipients/wave) with jittered intra-wave BullMQ delays, randomized global inter-message spacing (`antiBan.globalMinDelayMs`–`antiBan.globalMaxDelayMs`, default 4–8s), faster trusted per-number spacing for Verified contacts, daily seeded recipient shuffling, wave-relative SLA expiration (`scheduledReleaseAtMs + slaMs`), and live ack-463 block TTL (`antiBan.reachoutBlockTtlHours`, default 24h). Delayed wave jobs appear in `delayed` counts on `GET /api/v1/ops/queues` and `GET /api/v1/overview`.
+- **Schedules & Mute Policy (`#cuti` / `#aktif`):** Live-tunable under **Settings → Jadwal & Mute** (`schedules.muteApprovalPolicy`, default `auto_approve` with zero admin WhatsApp `leave_ok_<id>` spam; `schedules.maxSelfServiceMuteDays`, default 14; `schedules.reminderSlaMinutes`, default 15; plus global reminder defaults `schedules.defaultAckMode`, `schedules.defaultAckKeywords`, `schedules.defaultFollowupStrategy`, `schedules.defaultFollowupIntervalMinutes`, `schedules.defaultFollowupIntervals`, `schedules.defaultMaxFollowups`, `schedules.defaultFollowupTemplate`, and `schedules.defaultConfirmedTemplate`). Employees send `#cuti` (aliases `#izin`, `#jeda`) with 0 args to mute today and immediately stop active follow-ups, or `#cuti <besok|3h|3 hari|weekday|DD-MM[-YYYY]|YYYY-MM-DD> [note]` to mute through a target date and auto-resume on `endDate + 1`. Indefinite `#pause` maps cleanly to time-bounded `#cuti`, `#aktif` (aliases `#resume`, `#on`) ends active self-service mutes early, and Menara sync automatically maintains and lifts `menara_sync` mutes when `MenaraPegawai.status` leaves or returns to `AKTIF`.
+- **Generic Reminder Engine & Natural Reply Confirmation:** The scheduler evaluates active reminder definitions matching the current `HH:MM` and schedule rule (`once`, `weekly`, or `monthly` including `first_workday`/`last_workday`) before querying users (zero full-user scans on idle minutes), then batch-fetches Verified contacts, active Mute windows, and `ReminderCompletion` rows while applying per-reminder `respectHolidays`, `respectWorkingDays`, and `respectMute` flags. Outbound deliveries persist `wa_message_id` so quote-replying to a specific reminder bubble confirms that exact reminder; unquoted valid replies confirm the most recently delivered pending reminder (LIFO) according to `ackMode` (`any_reply`, `keyword`, or one-way `none`). Legacy numeric quick-reply codes `2`/`3`/`4` and non-admin `#setwaktu` are retired.
 
 The URL contains the bot token: keep it in the secret store, not in Git. Alerts are rate-limited per kind by `FAILURE_ALERT_COOLDOWN_MS`.
 
@@ -581,7 +595,7 @@ If the logs show acknowledgement 463, wait without restarting.
 
 Some accounts, including ones that ever created a passkey or reserved a username, answer every QR or pairing-code link with "Continue on WhatsApp Web… you may need to scan another QR code to use your passkey". Baileys cannot complete that step ([WhiskeySockets/Baileys#2672](https://github.com/WhiskeySockets/Baileys/issues/2672)): the logs show `failed to ack notification` after the scan and the link never finishes. Use a separate bot number without a passkey when you can. Otherwise, log in through real WhatsApp Web and import that linked device:
 
-You need a computer whose Chrome can complete the passkey, with Node.js 22 or newer and SSH access to the bot host. The passkey usually lives on the phone, so that computer needs Bluetooth: a Mac works, while a desktop PC without Bluetooth only offers a USB security key.
+You need a computer whose Chrome can complete the passkey, with Node.js 22+ (Node 24 supported for `wa-browser-capture.cjs`) and SSH access to the bot host. The passkey usually lives on the phone, so that computer needs Bluetooth: a Mac works, while a desktop PC without Bluetooth only offers a USB security key.
 
 **One command (recommended).** Add this once to the computer's shell profile, using your SSH host and the repository path on it:
 

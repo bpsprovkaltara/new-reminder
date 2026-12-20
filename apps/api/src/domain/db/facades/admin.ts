@@ -52,15 +52,33 @@ export async function listApiKeysActive() {
   return apiKeyRepo.listActive(p());
 }
 
-export async function createApiKeyRecord(params: {
-  id: string;
-  name: string;
-  keyPrefix: string;
-  keyHash: string;
-  scopes: import('@prisma/client').Prisma.InputJsonValue;
-  createdByAdminId?: string | null;
-}) {
+export async function createApiKeyRecord(
+  params: Parameters<typeof apiKeyRepo.createApiKey>[1],
+) {
   return apiKeyRepo.createApiKey(p(), params);
+}
+
+export async function findActiveApiKeyById(id: string) {
+  return apiKeyRepo.findActiveById(p(), id);
+}
+
+export async function findApiKeyForWebhook(id: string) {
+  return apiKeyRepo.findByIdForWebhook(p(), id);
+}
+
+export async function updateApiKeyProfile(
+  id: string,
+  data: Parameters<typeof apiKeyRepo.updateProfile>[2],
+) {
+  return apiKeyRepo.updateProfile(p(), id, data);
+}
+
+export async function rotateApiKeyWebhookSecret(
+  id: string,
+  webhookSecretEnc: string,
+  updatedAt: Date,
+) {
+  return apiKeyRepo.rotateWebhookSecret(p(), id, webhookSecretEnc, updatedAt);
 }
 
 export async function verifyApiKeyRaw(rawKey: string) {

@@ -10,6 +10,7 @@ vi.hoisted(() => {
 });
 
 import { fetchHolidaysForYear } from '../../src/services/holiday-sync.service';
+import { operationalSettings } from '../../src/services/operational-settings.service';
 
 type FetchImpl = (url: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
@@ -114,4 +115,26 @@ test('fetchHolidaysForYear: retries on network error then gives up', async () =>
       assert.equal(calls, 3);
     },
   );
+});
+
+test('fetchHolidaysForYear: uses live externalSync.holidayApiUrl setting when available', async () => {
+  const spy = vi
+    .spyOn(operationalSettings, 'get')
+    .mockResolvedValue('https://holidays.custom.example/api' as never);
+  let requestedUrl = '';
+  try {
+    await withFetch(
+      async (url) => {
+        requestedUrl = String(url);
+        return jsonResponse([{ date: '2026-08-17', name: 'Kemerdekaan' }]);
+      },
+      async () => {
+        const rows = await fetchHolidaysForYear(2026);
+        assert.equal(requestedUrl, 'https://holidays.custom.example/api?year=2026');
+        assert.equal(rows.length, 1);
+      },
+    );
+  } finally {
+    spy.mockRestore();
+  }
 });

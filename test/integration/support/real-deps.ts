@@ -2,7 +2,10 @@
 // env come from test/support/test-env.ts (integration setupFiles), which runs
 // before any src module reads process.env.
 
-/** Unique phone per test so assertions never collide with other rows in the DB. */
+let phoneSeq = Math.floor(Math.random() * 900);
+
+/** Unique valid 14-digit Indonesian 628... phone per test so assertions never collide. */
 export function uniquePhone(): string {
-  return `62899${Date.now()}${Math.floor(Math.random() * 1000)}`;
+  phoneSeq = (phoneSeq + 1) % 1000;
+  return `6289${String(Date.now()).slice(-7)}${String(phoneSeq).padStart(3, '0')}`;
 }

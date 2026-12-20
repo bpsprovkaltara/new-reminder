@@ -167,6 +167,11 @@ erDiagram
         string key_prefix
         string key_hash
         json scopes
+        string app_code
+        string app_label
+        string default_callback_url
+        string webhook_secret_enc
+        datetime webhook_secret_updated_at
         datetime revoked_at
         string created_by_admin_id
         datetime created_at
@@ -204,37 +209,37 @@ erDiagram
 
 | Table | Model | Purpose |
 |---|---|---|
-| `users` | `User` | Registered employees: phone PK, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara. |
+| `users` | `User` | Registered employees: phone PK (`628...`), `contact_trust` (`cold` \| `verified`) and `verified_at` for the trust gate, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara. |
 | `menara_pegawai` | `MenaraPegawai` | Roster of all Menara pegawai (id from Menara, NIP, name, unit, position, status, tombstone, raw phone), filled by the Menara sync whether or not a phone exists. |
-| `reminder_definitions` | `ReminderDefinition` | Schedule, days and all-active/custom target. |
+| `reminder_definitions` | `ReminderDefinition` | Generic reminder schedule (`once`/`weekly`/`monthly`, `once_date`, `monthly_day_rule`, `days`), `scope` (`organization` \| `personal`), `owner_phone` (FK to `users.phone` for personal reminders), `unanswered_streak` / `auto_paused_at` (personal auto-pause tracking), `ack_mode`/`ack_keywords`, `followup_strategy`/`followup_interval_minutes`/`followup_intervals`, optional `followup_template`/`confirmed_template`, exception flags (`respect_holidays`, `respect_working_days`, `respect_mute`), and `all_active`/`custom` target. |
 | `reminder_participants` | `ReminderParticipant` | Custom participants; composite reminder/phone PK. |
-| `reminder_deliveries` | `ReminderDelivery` | INITIAL/FOLLOWUP delivery audit and QUEUED/SENT/FAILED/SKIPPED/EXPIRED status. |
+| `reminder_deliveries` | `ReminderDelivery` | INITIAL/FOLLOWUP delivery audit, outbound `wa_message_id` (for quote-reply matching), and QUEUED/SENT/FAILED/SKIPPED/EXPIRED status. |
 | `sent_message_log` | `SentMessageLog` | Send deduplication by deterministic idempotency key. |
-| `attendance_log` | `AttendanceLog` | Morning/evening confirmation; phone/date/type PK. |
-| `reminder_completion` | `ReminderCompletion` | Completion by reminder/date/phone, stopping follow-ups. |
+| `attendance_log` | `AttendanceLog` | Legacy morning/evening confirmation table (backfilled into `reminder_completion`; runtime reads/writes consolidated onto `reminder_completion`). |
+| `reminder_completion` | `ReminderCompletion` | Canonical completion table by reminder/date/phone, stopping follow-ups. |
 | `flow_state` | `FlowState` | Conversation state by phone; JSON data follows kind. |
-| `pending_reminder_context` | `PendingReminderContext` | Multiple pending contexts; phone/date/reminder PK for quick reply routing. |
+| `pending_reminder_context` | `PendingReminderContext` | Multiple pending contexts with `wa_message_id` for quote-reply priority and LIFO (`updated_at DESC`) natural reply routing. |
 | `auto_resend_state` | `AutoResendState` | Follow-up state and next slot; phone/date/reminder PK. |
-| `leave_requests` | `LeaveRequest` | Employee leave and eligibility status. |
-| `holidays` | `Holiday` | National/manual holidays; holiday sync source is libur.deno.dev. |
+| `leave_requests` | `LeaveRequest` | Time-bounded employee Mute windows (`source`: `self_service` \| `menara_sync` \| `admin`) and status. |
+| `holidays` | `Holiday` | National/manual holidays and cuti bersama. Preferred load path is `bun run holidays:seed`; HTTP sync (`HOLIDAY_SYNC_ENABLED`) is off by default because the old `libur.deno.dev` host no longer resolves. |
 | `rate_limit` | `RateLimit` | Inbound rate-limit records; runtime limiting also uses Redis. |
-| `settings` | `Setting` | Runtime key/value configuration. |
+| `settings` | `Setting` | Runtime key/value configuration, including live operational settings under the `ops.*` key prefix (coordinated across roles via Redis cache invalidation). |
 | `admin_users` | `AdminUser` | Admin accounts with unique email and Argon2 hash. |
 | `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. |
-| `api_keys` | `ApiKey` | Key hashes, prefixes, scopes and revocation. |
+| `api_keys` | `ApiKey` | Per-application API key profiles: key hashes, prefixes, scopes, `app_code`, `app_label`, `default_callback_url`, AES-256-GCM encrypted `webhook_secret_enc`, `webhook_secret_updated_at`, and revocation. |
 | `admin_audit_logs` | `AdminAuditLog` | Actor/action/target/metadata audit. |
-| `notifications` | `Notification` | Ad-hoc notifications, status, queue ID, callback attempts/errors and actor-scoped idempotency. |
+| `notifications` | `Notification` | Multi-app transactional notifications, optional `topic`, status, queue ID, callback attempts/errors, `created_by_api_key_id`, and actor-scoped idempotency. |
 | `whatsapp_auth_state` | `WhatsappAuthState` | Sensitive Baileys sessions; session ID/key PK and TEXT data. |
 
 The schema and migrations define complete primary keys, uniqueness and indexes. The diagram does not express every SQL constraint.
 
 ## Enums
 
-`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. Callback status and target values follow the domain source.
+`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. `ContactTrust`: cold/verified. `MuteSource`: self_service/menara_sync/admin. Callback status and target values follow the domain source.
 
 ## Indexing strategy
 
-Operational indexes include `reminder_deliveries(phone, date, reminder_id)` and `(status, created_at)`, `reminder_participants(phone)`, `leave_requests(phone, status, start_date, end_date)`, `admin_refresh_tokens(admin_user_id)` and `(token_hash)`, `api_keys(key_prefix)`, `admin_audit_logs(created_at)`, and `rate_limit(phone, timestamp)`.
+Operational indexes include `reminder_deliveries(phone, date, reminder_id)` and `(status, created_at)`, `reminder_participants(phone)`, `leave_requests(phone, status, start_date, end_date)` and `(phone, source, status)`, `admin_refresh_tokens(admin_user_id)` and `(token_hash)`, `api_keys(key_prefix)`, `admin_audit_logs(created_at)`, and `rate_limit(phone, timestamp)`.
 
 A partial unique index guards scheduled initial delivery per phone/date/reminder; test slots and failed rows are excluded. Notification idempotency uses `(created_by_api_key_id, idempotency_key)`; migration SQL also handles null scope. Pending context and auth sessions have composite primary keys.
 

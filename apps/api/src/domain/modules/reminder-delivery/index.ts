@@ -11,8 +11,19 @@ import * as autoResendRepo from '../../repositories/auto-resend.repository';
 import * as sentRepo from '../../repositories/sent-message.repository';
 import * as deliveryRepo from '../../repositories/reminder-delivery.repository';
 import type { AutoResendRecord } from '../../db/types';
-import { enqueueFollowupReminder, enqueueInitialReminder, initialDispatchKey } from '../../queues/reminder-queue';
+import {
+  enqueueFollowupReminder,
+  enqueueInitialReminder,
+  enqueuePersonalAutoPauseNotice,
+  initialDispatchKey,
+} from '../../queues/reminder-queue';
 import { buildFollowupMessage } from '../../services/followup-message.service';
+import { operationalSettings } from '../../services/operational-settings.service';
+import {
+  computeFollowupDelayMinutes,
+  resolveEffectiveReminderPolicy,
+  type ReminderPolicySettings,
+} from '../../services/reminder-schedule.service';
 
 function addMinutesToIso(iso: string, minutes: number): string {
   const date = new Date(iso);
@@ -29,7 +40,12 @@ async function rollbackStep(label: string, ctx: Record<string, unknown>, fn: () 
   }
 }
 
-async function dispatchFollowup(row: AutoResendRecord, reminderId: string, nowIso: string): Promise<void> {
+async function dispatchFollowup(
+  row: AutoResendRecord,
+  reminderId: string,
+  nowIso: string,
+  followupTemplate?: string | null,
+): Promise<void> {
   const prisma = getPrisma();
   const claimed = await autoResendRepo.tryClaim(
     prisma,
@@ -67,7 +83,7 @@ async function dispatchFollowup(row: AutoResendRecord, reminderId: string, nowIs
       reminderId,
       date: row.date,
       idempotencyKey,
-      message: buildFollowupMessage(row),
+      message: buildFollowupMessage(row, { template: followupTemplate }),
       maxFollowups: row.maxFollowups,
       name: row.name,
       reminderTitle: row.reminderTitle ?? row.reminderId ?? reminderId,
@@ -198,9 +214,49 @@ export async function dispatchInitial(input: InitialDispatch): Promise<string | 
   }
 }
 
+async function recordUnansweredPersonalOccurrence(
+  reminderId: string,
+  phone: string,
+): Promise<void> {
+  const updated = await db.incrementPersonalReminderStreak(reminderId);
+  if (!updated || !updated.isActive) return;
+
+  let threshold = 3;
+  try {
+    threshold = await operationalSettings.get('personalReminders.unansweredAutoPauseThreshold');
+  } catch {
+    // Fallback default 3.
+  }
+
+  if (updated.unansweredStreak >= threshold) {
+    await db.autoPausePersonalReminder(reminderId, new Date());
+    await enqueuePersonalAutoPauseNotice({
+      phone,
+      reminderId,
+      title: updated.title,
+      streak: updated.unansweredStreak,
+    }).catch((error: unknown) => {
+      logger.warn({ error, reminderId }, '[ReminderDelivery] Failed to enqueue personal auto-pause notice');
+    });
+    logger.info(
+      { reminderId, streak: updated.unansweredStreak, threshold },
+      '[ReminderDelivery] Personal reminder auto-paused due to unanswered streak',
+    );
+  }
+}
+
 /** Claim and dispatch every Follow-up due at `nowIso`; failed dispatches are rolled back for the next tick. */
 export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIso()): Promise<void> {
   const dueRows = await autoResendRepo.listDueAutoResend(getPrisma(), nowIso);
+  if (dueRows.length === 0) return;
+
+  let ops: Partial<ReminderPolicySettings> = {};
+  try {
+    ops = await operationalSettings.getAll();
+  } catch {
+    // Fall back to defaults when settings store is unavailable.
+  }
+
   for (const row of dueRows) {
     const reminderId = row.reminderId ?? 'absen_pagi';
     const attendance = await db.getReminderCompletion(row.phone, reminderId, row.date);
@@ -210,18 +266,36 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
       continue;
     }
 
-    const onLeave = await db.getActiveLeaves(row.phone, row.date);
-    if (onLeave.length > 0) {
-      await stopFollowups('on_leave', scope);
+    const def = await db.getReminderDefinitionById(reminderId).catch(() => null);
+    const policy = def ? resolveEffectiveReminderPolicy(def, ops) : null;
+    const respectMute = policy ? policy.respectMute : true;
+
+    if (respectMute) {
+      const onLeave = await db.getActiveLeaves(row.phone, row.date);
+      if (onLeave.length > 0) {
+        await stopFollowups('on_leave', scope);
+        continue;
+      }
+    }
+
+    if (policy && (policy.ackMode === 'none' || policy.followupStrategy === 'none')) {
+      await stopFollowups('limit_reached', scope);
+      if (def?.scope === 'personal' && policy.ackMode !== 'none') {
+        await recordUnansweredPersonalOccurrence(reminderId, row.phone);
+      }
       continue;
     }
 
     if (row.followupCount >= row.maxFollowups) {
       await stopFollowups('limit_reached', scope);
+      if (def?.scope === 'personal') {
+        await recordUnansweredPersonalOccurrence(reminderId, row.phone);
+      }
       continue;
     }
 
-    await dispatchFollowup(row, reminderId, nowIso);
+    const template = policy?.followupTemplate ?? ops['schedules.defaultFollowupTemplate'] ?? null;
+    await dispatchFollowup(row, reminderId, nowIso, template);
   }
 }
 
@@ -234,34 +308,92 @@ export type FollowupContext = {
   name: string;
   reminderTitle: string;
   sentCount: number;
+  adhoc?: boolean;
 };
 
 export type SkipReason = 'reminder_missing' | 'on_leave' | 'already_completed' | 'reachout_restricted';
 
 export type DeliveryOutcome =
-  | { status: 'SENT'; followup: FollowupContext }
+  | { status: 'SENT'; followup: FollowupContext; waMessageId?: string | null }
   | { status: 'SKIPPED'; reason: SkipReason }
   | { status: 'FAILED'; error: string }
   | { status: 'EXPIRED' };
 
 function toUpdate(outcome: DeliveryOutcome): deliveryRepo.UpdateReminderDeliveryInput {
   switch (outcome.status) {
-    case 'SENT': return { status: 'SENT', sentAt: new Date() };
+    case 'SENT':
+      return {
+        status: 'SENT',
+        sentAt: new Date(),
+        ...(outcome.waMessageId !== undefined ? { waMessageId: outcome.waMessageId } : {}),
+      };
     case 'SKIPPED': return { status: 'SKIPPED', skipReason: outcome.reason };
     case 'FAILED': return { status: 'FAILED', lastError: outcome.error.slice(0, 4000) };
     case 'EXPIRED': return { status: 'EXPIRED', skipReason: 'sla_expired' };
   }
 }
 
-/** Fibonacci minutes (defaults.FIBONACCI_INTERVALS) before the next Follow-up, indexed by messages sent so far. */
-function followupDelayMinutes(sentCount: number): number {
-  const intervals = defaults.FIBONACCI_INTERVALS;
-  return intervals[Math.min(sentCount, intervals.length - 1)]!;
+async function resolveFollowupDelayMinutes(reminderId: string, sentCount: number): Promise<number | null> {
+  let ops: Partial<ReminderPolicySettings> = {};
+  try {
+    ops = await operationalSettings.getAll();
+  } catch {
+    // Fall back to defaults.
+  }
+  const def = await db.getReminderDefinitionById(reminderId).catch(() => null);
+  if (!def) {
+    const intervals = defaults.FIBONACCI_INTERVALS;
+    return intervals[Math.min(sentCount, intervals.length - 1)]!;
+  }
+  const policy = resolveEffectiveReminderPolicy(def, ops);
+  return computeFollowupDelayMinutes(policy.followupStrategy, sentCount, {
+    intervalMinutes: policy.followupIntervalMinutes,
+    intervals: policy.followupIntervals,
+  });
 }
 
 async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
+  const def = await db.getReminderDefinitionById(ctx.reminderId).catch(() => null);
+  const isPersonalTracked = def?.scope === 'personal' && !ctx.adhoc && def.ackMode !== 'none';
+
   if (ctx.sentCount >= ctx.maxFollowups) {
+    if (isPersonalTracked) {
+      // Keep one final unanswered-check row so dispatchDueFollowups can detect
+      // a completely unanswered Personal reminder cycle if the employee does not reply.
+      const graceDelay = (await resolveFollowupDelayMinutes(ctx.reminderId, ctx.sentCount)) ?? 15;
+      await autoResendRepo.upsertAutoResend(getPrisma(), {
+        phone: ctx.phone,
+        date: ctx.date,
+        reminderId: ctx.reminderId,
+        followupCount: ctx.sentCount,
+        maxFollowups: ctx.maxFollowups,
+        nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), graceDelay),
+        name: ctx.name,
+        reminderTitle: ctx.reminderTitle,
+      });
+      return;
+    }
     // An initial send with maxFollowups 0 (e.g. ad-hoc test) must not stop a chain already running.
+    if (ctx.sentCount > 0) {
+      await stopFollowups('limit_reached', { phone: ctx.phone, date: ctx.date, reminderId: ctx.reminderId });
+    }
+    return;
+  }
+  const delayMinutes = await resolveFollowupDelayMinutes(ctx.reminderId, ctx.sentCount);
+  if (delayMinutes === null) {
+    if (isPersonalTracked) {
+      await autoResendRepo.upsertAutoResend(getPrisma(), {
+        phone: ctx.phone,
+        date: ctx.date,
+        reminderId: ctx.reminderId,
+        followupCount: ctx.maxFollowups,
+        maxFollowups: ctx.maxFollowups,
+        nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), 15),
+        name: ctx.name,
+        reminderTitle: ctx.reminderTitle,
+      });
+      return;
+    }
     if (ctx.sentCount > 0) {
       await stopFollowups('limit_reached', { phone: ctx.phone, date: ctx.date, reminderId: ctx.reminderId });
     }
@@ -273,7 +405,7 @@ async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
     reminderId: ctx.reminderId,
     followupCount: ctx.sentCount,
     maxFollowups: ctx.maxFollowups,
-    nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), followupDelayMinutes(ctx.sentCount)),
+    nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), delayMinutes),
     name: ctx.name,
     reminderTitle: ctx.reminderTitle,
   });

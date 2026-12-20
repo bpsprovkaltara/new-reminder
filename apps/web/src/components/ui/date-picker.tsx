@@ -2,7 +2,7 @@
 
 import * as React from 'react'
 import { format } from 'date-fns'
-import { id } from 'date-fns/locale'
+import { id as idLocale } from 'date-fns/locale'
 import { Calendar as CalendarIcon, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
@@ -14,6 +14,8 @@ export interface DatePickerProps {
   /** Controlled bila diberikan. `null` = kosong (controlled). */
   date?: Date | null
   onChange?: (date?: Date) => void
+  /** Associates an external `<Label htmlFor>` / FormField with the trigger. */
+  id?: string
   placeholder?: string
   className?: string
   disabled?: boolean
@@ -23,6 +25,7 @@ export interface DatePickerProps {
 export function DatePicker({
   date,
   onChange,
+  id,
   placeholder = 'Pilih tanggal',
   className,
   disabled = false,
@@ -43,6 +46,7 @@ export function DatePicker({
       <Popover>
         <PopoverTrigger asChild>
           <Button
+            id={id}
             variant={'outline'}
             disabled={disabled}
             className={cn(
@@ -54,7 +58,9 @@ export function DatePicker({
           >
             <CalendarIcon className="mr-2 h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
             <span className="flex-1 truncate">
-              {actualDate ? format(actualDate, 'dd MMMM yyyy', { locale: id }) : placeholder}
+              {actualDate
+                ? format(actualDate, 'dd MMMM yyyy', { locale: idLocale })
+                : placeholder}
             </span>
           </Button>
         </PopoverTrigger>

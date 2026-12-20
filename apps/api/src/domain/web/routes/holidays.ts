@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import * as db from '../../db/database';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 import { holidayResponseSchema } from '../response-schemas';
+import { syncNationalHolidays } from '../../services/holiday-sync.service';
 
 // Matches getCurrentDate() in domain/config/time.ts (en-CA locale -> YYYY-MM-DD).
 // No minLength/required duplication: `date_and_name_required` already owns
@@ -79,6 +80,24 @@ export async function registerHolidaysRoutes(
           reply.send({ ok: true });
         },
       );
+
+      // Manual "Sync Holidays Now" (Settings → External Sync). Runs regardless of the automatic-sync toggle.
+      scope.post('/holidays/sync', async (req, reply) => {
+        const r = req as WebRequest;
+        if (r.webAuth?.kind !== 'admin') {
+          reply.code(403).send({ error: 'forbidden' });
+          return;
+        }
+        const result = await syncNationalHolidays();
+        await db.writeAdminAudit({
+          actorAdminId: r.webAuth.adminId,
+          action: 'holiday_sync',
+          targetType: 'holiday',
+          targetId: null,
+          metadata: { ok: result.ok, count: result.count, committed: result.committed },
+        });
+        reply.send(result);
+      });
 
       scope.delete('/holidays/:date', async (req, reply) => {
         const r = req as WebRequest;

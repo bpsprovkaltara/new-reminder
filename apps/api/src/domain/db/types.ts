@@ -1,6 +1,7 @@
 export type ActiveUser = { phone: string };
 export type Role = 'user' | 'admin';
-export type FlowKind = 'registration' | 'leave' | 'pause';
+export type ContactTrust = 'cold' | 'verified';
+export type FlowKind = 'registration' | 'leave' | 'pause' | 'personal_reminder';
 export type FlowStateRecord = {
   phone: string;
   kind: FlowKind;
@@ -12,6 +13,9 @@ export type UserRow = {
   name: string;
   role: Role;
   isActive: boolean;
+  contactTrust?: ContactTrust;
+  verifiedAt?: Date | null;
+  menaraPegawaiId?: string | null;
   reminderPagi?: string;
   reminderSore?: string;
   hariKerja?: string;
@@ -19,14 +23,35 @@ export type UserRow = {
 };
 export type ReminderType = string;
 export type AttendanceMethod = 'manual' | 'auto';
+export type ReminderScope = 'organization' | 'personal';
+export type ReminderScheduleType = 'once' | 'weekly' | 'monthly';
+export type ReminderAckMode = 'any_reply' | 'keyword' | 'none';
+export type ReminderFollowupStrategy = 'none' | 'periodic' | 'progressive';
 export type ReminderDefinition = {
   id: string;
+  scope?: ReminderScope;
+  ownerPhone?: string | null;
   title: string;
   time: string;
+  scheduleType?: ReminderScheduleType;
+  onceDate?: string | null;
+  monthlyDayRule?: string | null;
   days: string;
   messageTemplate: string;
+  followupTemplate?: string | null;
+  confirmedTemplate?: string | null;
+  ackMode?: ReminderAckMode | null;
+  ackKeywords?: string[] | null;
+  followupStrategy?: ReminderFollowupStrategy | null;
+  followupIntervalMinutes?: number | null;
+  followupIntervals?: number[] | null;
   target: string;
   maxFollowups: number;
+  respectHolidays?: boolean;
+  respectWorkingDays?: boolean;
+  respectMute?: boolean;
+  unansweredStreak?: number;
+  autoPausedAt?: Date | null;
   isActive: boolean;
 };
 export type ReminderCompletionRecord = {
@@ -55,6 +80,7 @@ export type AutoResendRecord = {
   reminderTitle?: string;
 };
 export type LeaveStatus = 'approved' | 'pending' | 'cancelled' | 'rejected';
+export type MuteSource = 'self_service' | 'menara_sync' | 'admin';
 export type LeaveRecord = {
   id: number;
   phone: string;
@@ -62,6 +88,7 @@ export type LeaveRecord = {
   endDate: string;
   reason: string;
   status: LeaveStatus;
+  source: MuteSource;
 };
 export type DefaultReminderResult = {
   oldDefault: string;

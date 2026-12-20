@@ -82,7 +82,7 @@ test('enqueueNotification menempatkan job di Redis dengan jobId stabil', async (
     message: 'queue probe',
   });
   const q = getNotificationQueue();
-  const jobs = await q.getJobs(['waiting', 'delayed']);
+  const jobs = await q.getJobs(['waiting', 'delayed', 'prioritized']);
   const match = jobs.find((j) => j.data.notificationId === row.id);
   assert.ok(match, 'job BullMQ harus ada');
   assert.match(String(match?.id), new RegExp(`notify\\|.*\\|${row.id}`));
@@ -180,6 +180,7 @@ test('kirim gagal dengan callbackUrl mengantri webhook FAILED', async () => {
 test('pesan masuk mengangkat blok 463 sehingga notifikasi SENT', async () => {
   const phone = `62899${String(Date.now()).slice(-6)}${String(Math.floor(Math.random() * 90) + 10)}`;
   await db.upsertUser(phone, 'Notify Lift', 'user');
+  await db.promoteUserToVerified(phone);
   onTestFinished(async () => {
     await clearReachOut(phone);
   });
@@ -326,7 +327,7 @@ test('enqueueBroadcast membuat satu notification per nomor', async () => {
     assert.equal(row?.status, 'QUEUED');
   }
   const q = getNotificationQueue();
-  const jobs = await q.getJobs(['waiting', 'delayed']);
+  const jobs = await q.getJobs(['waiting', 'delayed', 'prioritized']);
   assert.ok(jobs.some((j) => notificationIds.includes(j.data.notificationId)));
 });
 

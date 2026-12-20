@@ -11,10 +11,17 @@ import { metrics } from '../metrics';
 import * as db from '../db/database';
 import { onReminderSent as registerReminderSent } from './reminder-events';
 import { dispatchDueFollowups, dispatchInitial, stopFollowups } from './reminder-delivery';
-import { wa } from './whatsapp';
+import { enqueueHealthReport } from '../queues/reminder-queue';
 import { userHasWorkingDay } from '../services/reminder-eligibility.service';
+import {
+  isReminderDueOnDate,
+  resolveEffectiveReminderPolicy,
+  type ReminderPolicySettings,
+} from '../services/reminder-schedule.service';
 import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.service';
+import { operationalSettings } from '../services/operational-settings.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
+import { deterministicDailyShuffle } from '../infra/wave-pool';
 import { isMenaraSyncConfigured, runMenaraIncremental } from '../services/menara-sync.service';
 
 let schedulerRunning = false;
@@ -23,7 +30,7 @@ let lastCheckedMinute: string | null = null;
 /** 90s lock TTL + one 60s tick ≈ 3 minutes a dead leader can miss; 4 stays under the 5-minute catch-up cap. */
 const FOLLOWER_LOOKBACK_MINUTES = 4;
 let lastDailyCleanupDate: string | null = null;
-let lastHealthReportDate: string | null = null;
+let lastHealthReportSlot: string | null = null;
 let lastHolidaySyncDate: string | null = null;
 let lastTickAt: string | null = null;
 let lastTickDurationMs = 0;
@@ -69,88 +76,151 @@ function noteFollowerTick(currentMinute: string): void {
 }
 
 async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
-  const date = getCurrentDate();
-  // Hari libur nasional override `user.hariKerja`: tidak ada reminder yang dikirim hari ini.
-  if (await db.isHoliday(date)) {
+  // Definition-first lookup: on idle minutes with no active reminders at this HH:MM,
+  // perform zero user/holiday/mute/completion queries.
+  const matchingByTime = await db.listActiveRemindersByTime(minuteLabel);
+  if (matchingByTime.length === 0) {
     return;
   }
 
-  const users = await db.getAllUsers();
+  const date = getCurrentDate();
   const day = getCurrentDay();
-  const userByPhone = new Map(users.map((u) => [u.phone, u]));
-  const eligible = users.filter((user) => {
-    if (!user.isActive) return false;
-    if (!user.phone || user.phone === defaults.BOT_PHONE) return false;
-    return userHasWorkingDay(user, day);
+  const needsMonthHolidays = matchingByTime.some(
+    (def) =>
+      def.scheduleType === 'monthly'
+      && (def.monthlyDayRule === 'first_workday' || def.monthlyDayRule === 'last_workday'),
+  );
+  const [todayIsHoliday, monthHolidays] = await Promise.all([
+    db.isHoliday(date),
+    needsMonthHolidays ? db.listHolidaysInMonth(date.slice(0, 7)) : Promise.resolve(new Set<string>()),
+  ]);
+
+  const dueDefinitions = matchingByTime.filter((def) => {
+    const respectHolidays = def.respectHolidays !== false;
+    if (respectHolidays && todayIsHoliday) return false;
+    return isReminderDueOnDate(def, date, monthHolidays);
   });
 
-  const definitions = await db.listReminderDefinitions(false);
-  const reminders: Array<{ user: db.UserRow; reminder: db.ReminderDefinition }> = [];
-  for (const user of eligible) {
-    for (const reminder of definitions) {
-      if (reminder.target !== 'all_active') continue;
-      if (reminder.time !== minuteLabel) continue;
+  if (dueDefinitions.length === 0) {
+    return;
+  }
+
+  let ops: Partial<ReminderPolicySettings> = {};
+  try {
+    ops = await operationalSettings.getAll();
+  } catch {
+    // Fall back to definition defaults if settings store is temporarily unavailable.
+  }
+
+  const hasAllActive = dueDefinitions.some(
+    (def) => def.scope !== 'personal' && def.target === 'all_active',
+  );
+  const customIds = dueDefinitions
+    .filter((def) => def.scope !== 'personal' && def.target === 'custom')
+    .map((def) => def.id);
+  const personalOwnerPhones = dueDefinitions
+    .filter((def) => def.scope === 'personal' && Boolean(def.ownerPhone))
+    .map((def) => def.ownerPhone!);
+  const customParticipantsById =
+    customIds.length > 0
+      ? await db.listReminderParticipantPhonesForIds(customIds)
+      : new Map<string, string[]>();
+
+  let users: db.UserRow[];
+  if (hasAllActive) {
+    users = await db.listActiveVerifiedUsers();
+  } else {
+    const targetPhones = new Set<string>(personalOwnerPhones);
+    for (const phones of customParticipantsById.values()) {
+      for (const phone of phones) targetPhones.add(phone);
+    }
+    users = await db.listUsersByPhones([...targetPhones]);
+  }
+
+  const verifiedUsers = users.filter(
+    (u) => u.isActive && u.contactTrust === 'verified' && Boolean(u.phone) && u.phone !== defaults.BOT_PHONE,
+  );
+  const userByPhone = new Map(verifiedUsers.map((u) => [u.phone, u]));
+
+  const candidatePhones = [...userByPhone.keys()];
+  const dueIds = dueDefinitions.map((d) => d.id);
+  const [mutedPhones, completedKeys] = await Promise.all([
+    db.listActiveMutedPhones(candidatePhones, date),
+    db.listCompletedKeysForDate(candidatePhones, dueIds, date),
+  ]);
+
+  for (const reminder of dueDefinitions) {
+    const policy = resolveEffectiveReminderPolicy(reminder, ops);
+    let pool: db.UserRow[];
+    if (reminder.scope === 'personal') {
+      const owner = reminder.ownerPhone ? userByPhone.get(reminder.ownerPhone) : undefined;
+      pool = owner ? [owner] : [];
+    } else if (reminder.target === 'custom') {
+      pool = (customParticipantsById.get(reminder.id) ?? [])
+        .map((phone) => userByPhone.get(phone))
+        .filter((u): u is db.UserRow => Boolean(u));
+    } else {
+      pool = verifiedUsers;
+    }
+
+    const eligibleForReminder = pool.filter((user) => {
+      if (policy.respectWorkingDays && !userHasWorkingDay(user, day)) return false;
+      if (policy.respectMute && mutedPhones.has(user.phone)) return false;
+      if (completedKeys.has(`${user.phone}|${reminder.id}`)) return false;
+      return true;
+    });
+
+    // Shuffle simultaneous recipients per reminder deterministically each day
+    // so the same employees are not always placed in the last 5-minute wave.
+    const shuffled = deterministicDailyShuffle(eligibleForReminder, {
+      date,
+      reminderId: reminder.id,
+      getPhone: (user) => user.phone,
+    });
+
+    for (const user of shuffled) {
       try {
-        const days = JSON.parse(reminder.days) as number[];
-        if (!days.includes(day)) continue;
-      } catch {
-        continue;
+        await dispatchInitial({
+          mode: 'scheduled',
+          phone: user.phone,
+          reminderId: reminder.id,
+          name: user.name,
+          maxFollowups: policy.maxFollowups,
+          date,
+          slotTime: minuteLabel,
+        });
+      } catch (error) {
+        logger.error({ error, phone: user.phone }, '[Scheduler] Failed sending reminder');
       }
-      reminders.push({ user, reminder });
     }
-  }
 
-  const pushPhonesForReminder = (
-    reminder: db.ReminderDefinition,
-    phones: string[],
-  ): void => {
-    for (const phone of phones) {
-      const user = userByPhone.get(phone);
-      if (!user || !user.isActive) continue;
-      if (!user.phone || user.phone === defaults.BOT_PHONE) continue;
-      if (!userHasWorkingDay(user, day)) continue;
-      reminders.push({ user, reminder });
-    }
-  };
-
-  for (const reminder of definitions) {
-    if (reminder.target !== 'custom') continue;
-    if (reminder.time !== minuteLabel) continue;
-    let days: number[];
-    try {
-      days = JSON.parse(reminder.days) as number[];
-      if (!days.includes(day)) continue;
-    } catch {
-      continue;
-    }
-    const phones = await db.listReminderParticipantPhones(reminder.id);
-    pushPhonesForReminder(reminder, phones);
-  }
-
-  for (const reminder of reminders) {
-    try {
-      const onLeave = await db.getActiveLeaves(reminder.user.phone, date);
-      if (onLeave.length > 0) continue;
-      const existing = await db.getReminderCompletion(reminder.user.phone, reminder.reminder.id, date);
-      if (existing) continue;
-
-      await dispatchInitial({
-        mode: 'scheduled',
-        phone: reminder.user.phone,
-        reminderId: reminder.reminder.id,
-        name: reminder.user.name,
-        maxFollowups: reminder.reminder.maxFollowups ?? reminder.user.maxFollowups ?? 1,
-        date,
-        slotTime: minuteLabel,
+    if (reminder.scheduleType === 'once') {
+      await db.setReminderDefinitionActive(reminder.id, false).catch((error: unknown) => {
+        logger.warn({ error, reminderId: reminder.id }, '[Scheduler] Failed to auto-deactivate once reminder');
       });
-    } catch (error) {
-      logger.error({ error, phone: reminder.user.phone }, '[Scheduler] Failed sending reminder');
     }
   }
 }
 
-async function runHolidaySync(): Promise<void> {
-  if (!env.HOLIDAY_SYNC_ENABLED) return;
+function resolveHealthReportSlot(
+  currentDate: string,
+  currentMinute: string,
+  mode: 'off' | 'daily' | 'interval_hours',
+  reportTime: string,
+  intervalHours: number,
+): string | null {
+  if (mode === 'off') return null;
+  if (mode === 'daily') {
+    return currentMinute === reportTime ? `daily:${currentDate}:${reportTime}` : null;
+  }
+  const [hour, minute] = currentMinute.split(':').map(Number);
+  if (minute !== 0 || intervalHours < 1) return null;
+  if (hour % intervalHours !== 0) return null;
+  return `interval:${currentDate}:${currentMinute}`;
+}
+
+async function runHolidaySync(enabled: boolean): Promise<void> {
+  if (!enabled) return;
   try {
     await syncNationalHolidays();
   } catch (error) {
@@ -167,22 +237,42 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
     logger.info({ currentDate }, '[Scheduler] Daily cleanup completed');
   }
 
-  const healthMinute = `${String(env.HEALTH_REPORT_HOUR).padStart(2, '0')}:${String(env.HEALTH_REPORT_MINUTE).padStart(2, '0')}`;
-  if (currentMinute === healthMinute && lastHealthReportDate !== currentDate) {
-    lastHealthReportDate = currentDate;
+  let reportMode: 'off' | 'daily' | 'interval_hours' = 'daily';
+  let reportTime = `${String(env.HEALTH_REPORT_HOUR).padStart(2, '0')}:${String(env.HEALTH_REPORT_MINUTE).padStart(2, '0')}`;
+  let reportIntervalHours = 6;
+  let holidaySyncEnabled = env.HOLIDAY_SYNC_ENABLED;
+  let holidaySyncTime = `${String(env.HOLIDAY_SYNC_HOUR).padStart(2, '0')}:${String(env.HOLIDAY_SYNC_MINUTE).padStart(2, '0')}`;
+
+  try {
+    const ops = await operationalSettings.getAll();
+    reportMode = ops['botHealth.reportMode'];
+    reportTime = ops['botHealth.reportTime'];
+    reportIntervalHours = ops['botHealth.reportIntervalHours'];
+    holidaySyncEnabled = ops['externalSync.holidaySyncEnabled'];
+    holidaySyncTime = ops['externalSync.holidaySyncTime'];
+  } catch {
+    // Fall back to environment defaults if settings store is temporarily unreachable.
+  }
+
+  const slotKey = resolveHealthReportSlot(
+    currentDate,
+    currentMinute,
+    reportMode,
+    reportTime,
+    reportIntervalHours,
+  );
+  if (slotKey && lastHealthReportSlot !== slotKey) {
+    lastHealthReportSlot = slotKey;
     const [stats, deliveryCounts] = await Promise.all([
       db.getUserStatsForDate(currentDate),
       db.countDeliveriesByDateStatus(currentDate),
     ]);
     const countFor = (status: string): number =>
       deliveryCounts.find((c) => c.status === status)?.count ?? 0;
+    // Leave `{wa_status}` for the worker role to resolve against the live WhatsApp socket.
     const report = defaults.MESSAGES.DAILY_HEALTH_REPORT
       .replace('{date}', currentDate)
       .replace('{time}', getCurrentTime())
-      .replace(
-        '{wa_status}',
-        env.REMINDER_ROLE === 'scheduler' ? 'delegated_to_worker' : (wa.getIsReady() ? 'connected' : 'disconnected'),
-      )
       .replace('{db_status}', 'connected')
       .replace('{total_users}', String(stats.totalUsers))
       .replace('{active_users}', String(stats.activeUsers))
@@ -197,32 +287,26 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
       .replace('{failed}', String(countFor('FAILED')))
       .replace('{expired}', String(countFor('EXPIRED')))
       .replace('{skipped}', String(countFor('SKIPPED')));
-    if (env.REMINDER_ROLE === 'scheduler') {
-      logger.info({ report }, '[Scheduler] Daily health report (scheduler role; not sent via WhatsApp)');
-    } else {
-      const { baileysMessaging } = await import('../adapters/messaging/baileys.adapter');
-      const admins = await db.getAllAdmins();
-      const targets = new Set<string>();
-      if (defaults.PRIMARY_ADMIN) targets.add(defaults.PRIMARY_ADMIN);
-      for (const a of admins) targets.add(a.phone);
-      for (const to of targets) {
-        await baileysMessaging.sendText(to, report);
-      }
-      logger.info('[Scheduler] Daily health report sent');
-    }
+    await enqueueHealthReport({ date: currentDate, slotKey, report });
+    logger.info({ slotKey }, '[Scheduler] Scheduled health report enqueued for worker delivery');
   }
 
-  const holidayMinute = `${String(env.HOLIDAY_SYNC_HOUR).padStart(2, '0')}:${String(env.HOLIDAY_SYNC_MINUTE).padStart(2, '0')}`;
-  if (currentMinute === holidayMinute && lastHolidaySyncDate !== currentDate) {
+  if (holidaySyncEnabled && currentMinute === holidaySyncTime && lastHolidaySyncDate !== currentDate) {
     lastHolidaySyncDate = currentDate;
-    await runHolidaySync();
+    await runHolidaySync(holidaySyncEnabled);
   }
 }
 
 /** Runs Menara incremental sync in the background so a slow Menara never delays reminder dispatch. */
-function maybeRunMenaraSync(): void {
+async function maybeRunMenaraSync(): Promise<void> {
   if (!isMenaraSyncConfigured() || menaraSyncInFlight) return;
-  if (Date.now() - lastMenaraSyncAt < env.MENARA_SYNC_INTERVAL_MINUTES * 60_000) return;
+  let intervalMinutes = env.MENARA_SYNC_INTERVAL_MINUTES;
+  try {
+    intervalMinutes = await operationalSettings.get('externalSync.menaraSyncIntervalMinutes');
+  } catch {
+    // Fall back to environment default.
+  }
+  if (Date.now() - lastMenaraSyncAt < intervalMinutes * 60_000) return;
   lastMenaraSyncAt = Date.now();
   menaraSyncInFlight = runMenaraIncremental()
     .then(() => undefined)
@@ -248,7 +332,7 @@ async function tickScheduler(): Promise<void> {
   const currentMinute = getCurrentTime();
   const minutesToCheck = getMinutesSinceLastCheck(currentMinute);
   await processDailyOperations(currentMinute);
-  maybeRunMenaraSync();
+  await maybeRunMenaraSync();
   for (const minuteLabel of minutesToCheck) {
     await dispatchRemindersForMinute(minuteLabel);
   }
@@ -322,5 +406,11 @@ export const _test = {
   resetLastCheckedMinute: () => {
     lastCheckedMinute = null;
   },
+  resetHealthReportState: () => {
+    lastHealthReportSlot = null;
+    lastHolidaySyncDate = null;
+    lastDailyCleanupDate = null;
+  },
   dispatchRemindersForMinute,
+  processDailyOperations,
 };
