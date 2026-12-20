@@ -10,6 +10,7 @@ import {
   clearReachOut,
 } from '../../infra/reachout-suppression';
 import { enqueueBroadcast } from '../../queues/notification-queue';
+import { operationalSettings } from '../../services/operational-settings.service';
 import { env } from '../../config/env';
 import { redactInboundMessageLog } from '../../services/log-redaction.service';
 import { isLikelyPhone, resolvePhone } from '../../services/phone-resolution.service';
@@ -694,14 +695,24 @@ async function cmdBroadcast(
 
   const allUsers = await db.getAllActiveUsers();
 
+  let maxRecipients = env.BLAST_MAX_RECIPIENTS;
+  let skipColdContacts = env.BLAST_SKIP_COLD_CONTACTS;
+  try {
+    const ops = await operationalSettings.getAll();
+    maxRecipients = ops['antiBan.blastMaxRecipients'];
+    skipColdContacts = ops['antiBan.blastSkipColdContacts'];
+  } catch {
+    // Fall back to environment defaults if settings store is temporarily unavailable.
+  }
+
   // Anti-ban filtering (exclusion, cap, 463/cold skips) lives in the service;
   // enqueueing and replies stay here.
   const selection = await selectBlastRecipients({
     allPhones: allUsers.map((u) => u.phone),
     senderPhone,
     botPhone: defaults.BOT_PHONE,
-    maxRecipients: env.BLAST_MAX_RECIPIENTS,
-    skipColdContacts: env.BLAST_SKIP_COLD_CONTACTS,
+    maxRecipients,
+    skipColdContacts,
     getPhonesWithInteraction: (phones) => db.getPhonesWithInteraction(phones),
   });
   const { validPhones, candidatesCount } = selection;
@@ -737,7 +748,7 @@ async function cmdBroadcast(
     parts.push(`• ❄️ Dilewati (kontak dingin): *${selection.skippedCold}*`);
   if (selection.truncated) {
     parts.push(
-      `• ✂️ Terpotong dari *${candidatesCount}* (batas ${env.BLAST_MAX_RECIPIENTS})`,
+      `• ✂️ Terpotong dari *${candidatesCount}* (batas ${maxRecipients})`,
     );
   }
   await msg.reply(parts.join('\n'));

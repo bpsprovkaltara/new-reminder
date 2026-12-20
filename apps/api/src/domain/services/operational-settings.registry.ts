@@ -165,6 +165,29 @@ export const SETTING_DEFS = {
   // --- Personal Reminders & Trust Gate ---
   'trustGate.vcardDisplayName': stringDef('trustGate', 1, 80, () => 'BPS Reminder Bot'),
   'trustGate.vcardOrg': stringDef('trustGate', 0, 80, () => 'Badan Pusat Statistik'),
+  // --- Anti-Ban & Wave Pool ---
+  /** Max recipients assigned to each 5-minute wave window. */
+  'antiBan.waveCapacity': intDef('antiBan', 1, 200, () => 20),
+  /** Global outbound inter-message minimum delay (ms) for wave/normal traffic. */
+  'antiBan.globalMinDelayMs': intDef('antiBan', 0, 60_000, () => 4_000),
+  /** Global outbound inter-message maximum delay (ms) for wave/normal traffic. */
+  'antiBan.globalMaxDelayMs': intDef('antiBan', 0, 120_000, () => 8_000),
+  /** Per-number default spacing floor (ms). */
+  'antiBan.perPhoneMinMs': intDef('antiBan', 0, 60_000, () => env.THROTTLE_MIN_MS),
+  /** Per-number default spacing jitter (ms). */
+  'antiBan.perPhoneJitterMs': intDef('antiBan', 0, 60_000, () => env.THROTTLE_JITTER_MS),
+  /** Per-number trusted (Verified contact) spacing floor (ms). */
+  'antiBan.perPhoneTrustedMinMs': intDef('antiBan', 0, 60_000, () => env.THROTTLE_MIN_MS_TRUSTED),
+  /** Per-number trusted (Verified contact) spacing jitter (ms). */
+  'antiBan.perPhoneTrustedJitterMs': intDef('antiBan', 0, 60_000, () => env.THROTTLE_JITTER_MS_TRUSTED),
+  /** Hard cap on recipients per #broadcast blast. */
+  'antiBan.blastMaxRecipients': intDef('antiBan', 1, 1000, () => env.BLAST_MAX_RECIPIENTS),
+  /** Skip Cold contacts during #broadcast blasts. */
+  'antiBan.blastSkipColdContacts': boolDef('antiBan', () => env.BLAST_SKIP_COLD_CONTACTS),
+  /** TTL (hours) for blocking outreach after WhatsApp ack error 463. */
+  'antiBan.reachoutBlockTtlHours': intDef('antiBan', 1, 720, () =>
+    Math.max(1, Math.round(env.REACHOUT_BLOCK_TTL_MS / 3_600_000)),
+  ),
 } satisfies Record<string, { group: string; default: () => unknown; parse: (key: string, input: unknown) => unknown }>;
 
 export type SettingKey = keyof typeof SETTING_DEFS;

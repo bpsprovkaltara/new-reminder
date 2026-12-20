@@ -1,7 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
-import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
+import { isVerifiedContact, throttleOutboundForRecipient } from '../infra/outbound-throttle';
+import {
+  PRIORITY_URGENT,
+  allocateWaveSlot,
+  computeWaveRelativeExpiresAt,
+  type OutboundPriority,
+} from '../infra/wave-pool';
 import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { tryAcquireFailureAlertCooldown } from '../infra/failure-alert-cooldown';
 import { env } from '../config/env';
@@ -31,6 +37,10 @@ export type ReminderJobPayload =
       deliveryId?: string;
       /** Test send (dashboard, #remindertest): starts no Follow-up chain. */
       adhoc?: boolean;
+      priority?: OutboundPriority;
+      waveIndex?: number;
+      scheduledReleaseAtMs?: number;
+      trusted?: boolean;
     }
   | {
       kind: 'followup';
@@ -45,6 +55,10 @@ export type ReminderJobPayload =
       reminderTitle: string;
       prevFollowupCount: number;
       deliveryId?: string;
+      priority?: OutboundPriority;
+      waveIndex?: number;
+      scheduledReleaseAtMs?: number;
+      trusted?: boolean;
     }
   | {
       kind: 'health_report';
@@ -60,15 +74,24 @@ export type ReminderJobPayload =
       expiresAtMs: number;
     };
 
-function throttleMs(): number {
-  if (env.THROTTLE_PROFILE === 'trusted') {
-    return env.THROTTLE_MIN_MS_TRUSTED + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS_TRUSTED + 1));
+async function resolveTrustedRecipient(phone: string, explicit?: boolean): Promise<boolean> {
+  if (explicit !== undefined) return explicit;
+  if (env.THROTTLE_PROFILE === 'trusted') return true;
+  try {
+    const user = await db.getUser(phone);
+    if (user && typeof (user as { contactTrust?: string }).contactTrust === 'string') {
+      return isVerifiedContact(user as { contactTrust?: string });
+    }
+    const warm = await db.getPhonesWithInteraction([phone]);
+    return warm.has(phone);
+  } catch {
+    return false;
   }
-  return env.THROTTLE_MIN_MS + Math.floor(Math.random() * (env.THROTTLE_JITTER_MS + 1));
 }
 
-async function throttleSend(phone: string): Promise<void> {
-  await throttleOutboundPerPhone(phone, throttleMs());
+async function throttleSend(phone: string, explicitTrusted?: boolean): Promise<void> {
+  const trusted = await resolveTrustedRecipient(phone, explicitTrusted);
+  await throttleOutboundForRecipient(phone, { trusted });
 }
 
 function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFollowups: number): string {
@@ -115,8 +138,8 @@ async function processHealthReportJob(
   }
   const text = payload.report.replace('{wa_status}', wa.getIsReady() ? 'connected' : 'disconnected');
   for (const to of targets) {
-    await throttleSend(to);
-    await wa.sendMessage(to, text);
+    await throttleSend(to, true);
+    await wa.sendMessage(to, text, { lane: 'urgent' });
   }
   logger.info({ slotKey: payload.slotKey, targetCount: targets.size }, '[Queue] Scheduled health report sent');
 }
@@ -242,11 +265,14 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     return;
   }
 
-  await throttleSend(payload.phone);
+  await throttleSend(payload.phone, payload.trusted);
   let terminalOutcomeWritten = false;
   let sent: unknown | null;
+  const lane: OutboundPriority =
+    payload.priority ?? (payload.kind === 'initial' && payload.adhoc ? 'urgent' : 'normal');
   try {
     sent = await wa.sendMessage(payload.phone, message, {
+      lane,
       beforeSend: async () => {
         const expired = Date.now() > payload.expiresAtMs;
         const suppressed = expired ? false : await isReachOutBlocked(payload.phone);
@@ -419,9 +445,12 @@ export async function enqueueInitialReminder(params: {
   deliveryId?: string;
   /** Test send: unique job id so it never collides with the scheduled initial's job. */
   adhoc?: boolean;
+  priority?: OutboundPriority;
+  trusted?: boolean;
 }): Promise<void> {
   const date = params.date ?? getCurrentDate();
-  const planned = Date.now();
+  const priority: OutboundPriority = params.priority ?? (params.adhoc ? 'urgent' : 'normal');
+  const slot = await allocateWaveSlot({ priority });
   const payload: ReminderJobPayload = {
     kind: 'initial',
     phone: params.phone,
@@ -429,13 +458,19 @@ export async function enqueueInitialReminder(params: {
     name: params.name,
     maxFollowups: params.maxFollowups,
     date,
-    expiresAtMs: planned + reminderSlaMs(),
+    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, reminderSlaMs()),
     deliveryId: params.deliveryId,
+    priority: slot.lane,
+    waveIndex: slot.waveIndex,
+    scheduledReleaseAtMs: slot.scheduledReleaseAtMs,
+    ...(params.trusted !== undefined ? { trusted: params.trusted } : {}),
     ...(params.adhoc ? { adhoc: true } : {}),
   };
   const jobId = initialDispatchKey(params.phone, params.reminderId, date);
   await getReminderQueue().add('send', payload, {
     jobId: params.adhoc ? `${jobId}|adhoc_${randomBytes(8).toString('hex')}` : jobId,
+    delay: slot.delayMs,
+    priority: slot.bullPriority,
   });
 }
 
@@ -454,8 +489,10 @@ export async function enqueueFollowupReminder(params: {
   reminderTitle: string;
   prevFollowupCount: number;
   deliveryId?: string;
+  priority?: OutboundPriority;
+  trusted?: boolean;
 }): Promise<void> {
-  const planned = Date.now();
+  const slot = await allocateWaveSlot({ priority: params.priority ?? 'normal' });
   const payload: ReminderJobPayload = {
     kind: 'followup',
     phone: params.phone,
@@ -463,15 +500,23 @@ export async function enqueueFollowupReminder(params: {
     date: params.date,
     idempotencyKey: params.idempotencyKey,
     message: params.message,
-    expiresAtMs: planned + reminderSlaMs(),
+    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, reminderSlaMs()),
     maxFollowups: params.maxFollowups,
     name: params.name,
     reminderTitle: params.reminderTitle,
     prevFollowupCount: params.prevFollowupCount,
     deliveryId: params.deliveryId,
+    priority: slot.lane,
+    waveIndex: slot.waveIndex,
+    scheduledReleaseAtMs: slot.scheduledReleaseAtMs,
+    ...(params.trusted !== undefined ? { trusted: params.trusted } : {}),
   };
   const jobId = params.idempotencyKey.replace(/:/g, '_');
-  await getReminderQueue().add('send', payload, { jobId });
+  await getReminderQueue().add('send', payload, {
+    jobId,
+    delay: slot.delayMs,
+    priority: slot.bullPriority,
+  });
 }
 
 export const HEALTH_REPORT_TTL_MS = 60 * 60 * 1000;
@@ -490,7 +535,10 @@ export async function enqueueHealthReport(params: {
     expiresAtMs: params.expiresAtMs ?? Date.now() + HEALTH_REPORT_TTL_MS,
   };
   const jobId = `health_report|${params.slotKey.replace(/:/g, '_')}`;
-  await getReminderQueue().add('health_report', payload, { jobId });
+  await getReminderQueue().add('health_report', payload, {
+    jobId,
+    priority: PRIORITY_URGENT,
+  });
 }
 
 export const ACTIVATION_INVITE_TTL_MS = 30 * 60 * 1000;

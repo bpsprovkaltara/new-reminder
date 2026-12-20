@@ -1,4 +1,6 @@
+import { env } from '../config/env';
 import { getRedisConnection, REDIS_KEY_PREFIX } from './redis';
+import { operationalSettings } from '../services/operational-settings.service';
 
 /**
  * Atomic per-phone spacing for outbound WhatsApp (shared across worker processes).
@@ -24,8 +26,66 @@ const KEY_PREFIX = `${REDIS_KEY_PREFIX}reminder:outbound:last:`;
 /** Drop stale keys so Redis does not grow with every phone forever. */
 const KEY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+export type PerPhoneThrottleConfig = {
+  perPhoneMinMs: number;
+  perPhoneJitterMs: number;
+  perPhoneTrustedMinMs: number;
+  perPhoneTrustedJitterMs: number;
+};
+
 function throttleKey(phone: string): string {
   return KEY_PREFIX + Buffer.from(phone, 'utf8').toString('base64url');
+}
+
+/**
+ * Determines whether a user qualifies as a `Verified contact` for the faster
+ * trusted per-number spacing profile. Supports T2's `contactTrust` column once
+ * present on `User` while gracefully falling back to interaction history.
+ */
+export function isVerifiedContact(
+  user: { contactTrust?: string | null } | null | undefined,
+  hasInteraction?: boolean,
+): boolean {
+  if (user && typeof user.contactTrust === 'string') {
+    return user.contactTrust === 'verified';
+  }
+  return Boolean(hasInteraction);
+}
+
+/** Computes randomized per-phone spacing (ms) for default vs trusted (Verified contact) profiles. */
+export function computePerPhoneThrottleMs(params: {
+  trusted: boolean;
+  config: PerPhoneThrottleConfig;
+  random?: () => number;
+}): number {
+  const rand = Math.min(0.999999, Math.max(0, (params.random ?? Math.random)()));
+  const min = params.trusted
+    ? Math.max(0, params.config.perPhoneTrustedMinMs)
+    : Math.max(0, params.config.perPhoneMinMs);
+  const jitter = params.trusted
+    ? Math.max(0, params.config.perPhoneTrustedJitterMs)
+    : Math.max(0, params.config.perPhoneJitterMs);
+  if (jitter === 0) return min;
+  return min + Math.floor(rand * (jitter + 1));
+}
+
+export async function resolvePerPhoneThrottleConfig(): Promise<PerPhoneThrottleConfig> {
+  try {
+    const ops = await operationalSettings.getAll();
+    return {
+      perPhoneMinMs: ops['antiBan.perPhoneMinMs'],
+      perPhoneJitterMs: ops['antiBan.perPhoneJitterMs'],
+      perPhoneTrustedMinMs: ops['antiBan.perPhoneTrustedMinMs'],
+      perPhoneTrustedJitterMs: ops['antiBan.perPhoneTrustedJitterMs'],
+    };
+  } catch {
+    return {
+      perPhoneMinMs: env.THROTTLE_MIN_MS,
+      perPhoneJitterMs: env.THROTTLE_JITTER_MS,
+      perPhoneTrustedMinMs: env.THROTTLE_MIN_MS_TRUSTED,
+      perPhoneTrustedJitterMs: env.THROTTLE_JITTER_MS_TRUSTED,
+    };
+  }
 }
 
 /**
@@ -33,6 +93,7 @@ function throttleKey(phone: string): string {
  * (same semantics as the previous in-memory Map: wait, then record "last" before send).
  */
 export async function throttleOutboundPerPhone(phone: string, gapMs: number): Promise<void> {
+  if (gapMs <= 0) return;
   const redis = getRedisConnection();
   const key = throttleKey(phone);
   for (;;) {
@@ -43,4 +104,19 @@ export async function throttleOutboundPerPhone(phone: string, gapMs: number): Pr
     if (waitMs <= 0) break;
     await new Promise<void>((resolve) => setTimeout(resolve, waitMs));
   }
+}
+
+/**
+ * Applies live per-phone Redis spacing, choosing the faster trusted profile
+ * when `trusted` is true (or when `THROTTLE_PROFILE=trusted`).
+ */
+export async function throttleOutboundForRecipient(
+  phone: string,
+  options: { trusted?: boolean } = {},
+): Promise<number> {
+  const config = await resolvePerPhoneThrottleConfig();
+  const trusted = options.trusted ?? env.THROTTLE_PROFILE === 'trusted';
+  const gapMs = computePerPhoneThrottleMs({ trusted, config });
+  await throttleOutboundPerPhone(phone, gapMs);
+  return gapMs;
 }

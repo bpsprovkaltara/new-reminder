@@ -236,6 +236,16 @@ export type OperationalSettingsResponse = {
     'externalSync.menaraSyncIntervalMinutes': number
     'trustGate.vcardDisplayName': string
     'trustGate.vcardOrg': string
+    'antiBan.waveCapacity': number
+    'antiBan.globalMinDelayMs': number
+    'antiBan.globalMaxDelayMs': number
+    'antiBan.perPhoneMinMs': number
+    'antiBan.perPhoneJitterMs': number
+    'antiBan.perPhoneTrustedMinMs': number
+    'antiBan.perPhoneTrustedJitterMs': number
+    'antiBan.blastMaxRecipients': number
+    'antiBan.blastSkipColdContacts': boolean
+    'antiBan.reachoutBlockTtlHours': number
     [key: string]: unknown
   }
   secrets: Record<string, { configured: boolean; hint: string }>

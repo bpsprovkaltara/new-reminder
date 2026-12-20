@@ -898,6 +898,316 @@ function ApiKeysTab() {
   )
 }
 
+function AntiBanWaveTab({
+  data,
+  loading,
+}: {
+  data: OperationalSettingsResponse | undefined
+  loading: boolean
+}) {
+  const { toast: showToast } = useToast()
+  const updateSettings = useUpdateOperationalSettings()
+
+  const [waveCapacity, setWaveCapacity] = useState('20')
+  const [globalMinDelayMs, setGlobalMinDelayMs] = useState('4000')
+  const [globalMaxDelayMs, setGlobalMaxDelayMs] = useState('8000')
+  const [perPhoneMinMs, setPerPhoneMinMs] = useState('3000')
+  const [perPhoneJitterMs, setPerPhoneJitterMs] = useState('2000')
+  const [perPhoneTrustedMinMs, setPerPhoneTrustedMinMs] = useState('1000')
+  const [perPhoneTrustedJitterMs, setPerPhoneTrustedJitterMs] = useState('500')
+  const [blastMaxRecipients, setBlastMaxRecipients] = useState('100')
+  const [blastSkipColdContacts, setBlastSkipColdContacts] = useState(true)
+  const [reachoutBlockTtlHours, setReachoutBlockTtlHours] = useState('24')
+  const [formError, setFormError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!data) return
+    setWaveCapacity(String(data.settings['antiBan.waveCapacity']))
+    setGlobalMinDelayMs(String(data.settings['antiBan.globalMinDelayMs']))
+    setGlobalMaxDelayMs(String(data.settings['antiBan.globalMaxDelayMs']))
+    setPerPhoneMinMs(String(data.settings['antiBan.perPhoneMinMs']))
+    setPerPhoneJitterMs(String(data.settings['antiBan.perPhoneJitterMs']))
+    setPerPhoneTrustedMinMs(String(data.settings['antiBan.perPhoneTrustedMinMs']))
+    setPerPhoneTrustedJitterMs(
+      String(data.settings['antiBan.perPhoneTrustedJitterMs']),
+    )
+    setBlastMaxRecipients(String(data.settings['antiBan.blastMaxRecipients']))
+    setBlastSkipColdContacts(data.settings['antiBan.blastSkipColdContacts'])
+    setReachoutBlockTtlHours(
+      String(data.settings['antiBan.reachoutBlockTtlHours']),
+    )
+  }, [data])
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setFormError(null)
+
+    const waveCapNum = Number(waveCapacity)
+    const gMin = Number(globalMinDelayMs)
+    const gMax = Number(globalMaxDelayMs)
+    const pMin = Number(perPhoneMinMs)
+    const pJitter = Number(perPhoneJitterMs)
+    const ptMin = Number(perPhoneTrustedMinMs)
+    const ptJitter = Number(perPhoneTrustedJitterMs)
+    const blastCap = Number(blastMaxRecipients)
+    const ttlHours = Number(reachoutBlockTtlHours)
+
+    if (!Number.isInteger(waveCapNum) || waveCapNum < 1 || waveCapNum > 200) {
+      setFormError('Kapasitas Wave Pool harus bilangan bulat antara 1 dan 200.')
+      return
+    }
+    if (!Number.isInteger(gMin) || gMin < 0 || gMin > 60_000) {
+      setFormError('Jeda global minimum harus antara 0 dan 60000 ms.')
+      return
+    }
+    if (!Number.isInteger(gMax) || gMax < 0 || gMax > 120_000) {
+      setFormError('Jeda global maksimum harus antara 0 dan 120000 ms.')
+      return
+    }
+    if (gMax < gMin) {
+      setFormError(
+        'Jeda global maksimum harus lebih besar atau sama dengan jeda global minimum.',
+      )
+      return
+    }
+    if (!Number.isInteger(pMin) || pMin < 0 || pMin > 60_000) {
+      setFormError('Jeda minimum per nomor harus antara 0 dan 60000 ms.')
+      return
+    }
+    if (!Number.isInteger(pJitter) || pJitter < 0 || pJitter > 60_000) {
+      setFormError('Jitter per nomor harus antara 0 dan 60000 ms.')
+      return
+    }
+    if (!Number.isInteger(ptMin) || ptMin < 0 || ptMin > 60_000) {
+      setFormError('Jeda minimum per nomor terpercaya harus antara 0 dan 60000 ms.')
+      return
+    }
+    if (!Number.isInteger(ptJitter) || ptJitter < 0 || ptJitter > 60_000) {
+      setFormError('Jitter per nomor terpercaya harus antara 0 dan 60000 ms.')
+      return
+    }
+    if (!Number.isInteger(blastCap) || blastCap < 1 || blastCap > 1000) {
+      setFormError('Batas penerima #broadcast harus antara 1 dan 1000.')
+      return
+    }
+    if (!Number.isInteger(ttlHours) || ttlHours < 1 || ttlHours > 720) {
+      setFormError('TTL blokir ack 463 harus antara 1 dan 720 jam.')
+      return
+    }
+
+    try {
+      await updateSettings.mutateAsync({
+        'antiBan.waveCapacity': waveCapNum,
+        'antiBan.globalMinDelayMs': gMin,
+        'antiBan.globalMaxDelayMs': gMax,
+        'antiBan.perPhoneMinMs': pMin,
+        'antiBan.perPhoneJitterMs': pJitter,
+        'antiBan.perPhoneTrustedMinMs': ptMin,
+        'antiBan.perPhoneTrustedJitterMs': ptJitter,
+        'antiBan.blastMaxRecipients': blastCap,
+        'antiBan.blastSkipColdContacts': blastSkipColdContacts,
+        'antiBan.reachoutBlockTtlHours': ttlHours,
+      })
+      showToast({ title: 'Pengaturan Anti-Ban & Wave Pool tersimpan.' })
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  return (
+    <DataStatePanel state={loading && !data ? 'loading' : 'ready'} title="">
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-6">
+        <FormSection
+          title="Anti-Ban & Wave Pool"
+          description="Atur kapasitas gelombang 5 menit, jeda antar pesan global, jeda per nomor (standar & kontak terpercaya), kebijakan #broadcast, dan TTL pembatasan ack 463."
+        >
+          {formError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {formError}
+            </p>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              id="antiban-wave-capacity"
+              label="Kapasitas Wave Pool (penerima / 5 menit)"
+              hint="Jumlah penerima maksimal per jendela gelombang 5 menit (default 20)."
+            >
+              <Input
+                id="antiban-wave-capacity"
+                type="number"
+                min={1}
+                max={200}
+                value={waveCapacity}
+                onChange={(ev) => setWaveCapacity(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="antiban-reachout-ttl"
+              label="TTL blokir ack 463 (jam)"
+              hint="Lama penahanan outreach otomatis setelah error WhatsApp 463 (default 24 jam)."
+            >
+              <Input
+                id="antiban-reachout-ttl"
+                type="number"
+                min={1}
+                max={720}
+                value={reachoutBlockTtlHours}
+                onChange={(ev) => setReachoutBlockTtlHours(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="antiban-global-min"
+              label="Jeda global minimum (ms)"
+              hint="Batas bawah jeda acak antar pesan pada jalur normal/wave (default 4000 ms)."
+            >
+              <Input
+                id="antiban-global-min"
+                type="number"
+                min={0}
+                max={60000}
+                value={globalMinDelayMs}
+                onChange={(ev) => setGlobalMinDelayMs(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="antiban-global-max"
+              label="Jeda global maksimum (ms)"
+              hint="Batas atas jeda acak antar pesan pada jalur normal/wave (default 8000 ms)."
+            >
+              <Input
+                id="antiban-global-max"
+                type="number"
+                min={0}
+                max={120000}
+                value={globalMaxDelayMs}
+                onChange={(ev) => setGlobalMaxDelayMs(ev.target.value)}
+                required
+              />
+            </FormField>
+          </div>
+
+          <Separator />
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              id="antiban-phone-min"
+              label="Jeda minimum per nomor (standar, ms)"
+              hint="Jeda minimal kirim berulang ke nomor yang sama (default 3000 ms)."
+            >
+              <Input
+                id="antiban-phone-min"
+                type="number"
+                min={0}
+                max={60000}
+                value={perPhoneMinMs}
+                onChange={(ev) => setPerPhoneMinMs(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="antiban-phone-jitter"
+              label="Jitter per nomor (standar, ms)"
+              hint="Tambahan acak untuk jeda standar per nomor (default 2000 ms)."
+            >
+              <Input
+                id="antiban-phone-jitter"
+                type="number"
+                min={0}
+                max={60000}
+                value={perPhoneJitterMs}
+                onChange={(ev) => setPerPhoneJitterMs(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="antiban-phone-trusted-min"
+              label="Jeda minimum per nomor (terpercaya / Verified, ms)"
+              hint="Profil lebih cepat untuk kontak terverifikasi (default 1000 ms)."
+            >
+              <Input
+                id="antiban-phone-trusted-min"
+                type="number"
+                min={0}
+                max={60000}
+                value={perPhoneTrustedMinMs}
+                onChange={(ev) => setPerPhoneTrustedMinMs(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="antiban-phone-trusted-jitter"
+              label="Jitter per nomor (terpercaya / Verified, ms)"
+              hint="Tambahan acak untuk profil kontak terverifikasi (default 500 ms)."
+            >
+              <Input
+                id="antiban-phone-trusted-jitter"
+                type="number"
+                min={0}
+                max={60000}
+                value={perPhoneTrustedJitterMs}
+                onChange={(ev) => setPerPhoneTrustedJitterMs(ev.target.value)}
+                required
+              />
+            </FormField>
+          </div>
+
+          <Separator />
+
+          <div className="space-y-4">
+            <FormField
+              id="antiban-blast-cap"
+              label="Batas penerima #broadcast"
+              hint="Jumlah penerima maksimal per perintah #broadcast (dikirim 1:1 melalui Wave Pool)."
+            >
+              <Input
+                id="antiban-blast-cap"
+                type="number"
+                min={1}
+                max={1000}
+                value={blastMaxRecipients}
+                onChange={(ev) => setBlastMaxRecipients(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+              <Checkbox
+                id="antiban-blast-skip-cold"
+                checked={blastSkipColdContacts}
+                onCheckedChange={(checked) =>
+                  setBlastSkipColdContacts(checked === true)
+                }
+              />
+              <Label
+                htmlFor="antiban-blast-skip-cold"
+                className="cursor-pointer font-normal"
+              >
+                Lewati kontak dingin (Cold contacts) saat menjalankan #broadcast
+              </Label>
+            </div>
+          </div>
+
+          <div className="flex justify-end">
+            <Button type="submit" disabled={updateSettings.isPending}>
+              {updateSettings.isPending ? 'Menyimpan...' : 'Simpan Anti-Ban'}
+            </Button>
+          </div>
+        </FormSection>
+      </form>
+    </DataStatePanel>
+  )
+}
+
 export function SettingsPage() {
   const settingsQuery = useOperationalSettings()
   const settingsError = settingsQuery.error?.message ?? null
@@ -951,9 +1261,9 @@ export function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="anti-ban">
-          <UpcomingTabPanel
-            title="Anti-Ban & Wave Pool"
-            description="Pengaturan kapasitas Wave Pool 5 menit, jeda antar pesan global, dan TTL pembatasan ack 463."
+          <AntiBanWaveTab
+            data={settingsQuery.data}
+            loading={settingsQuery.isLoading}
           />
         </TabsContent>
 

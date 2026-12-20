@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 vi.mock('../../src/infra/outbound-throttle', () => ({
   throttleOutboundPerPhone: vi.fn(async () => {}),
+  throttleOutboundForRecipient: vi.fn(async () => 0),
+  isVerifiedContact: vi.fn(() => false),
 }));
 
 vi.mock('../../src/infra/reachout-suppression', () => ({

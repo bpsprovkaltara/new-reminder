@@ -932,6 +932,7 @@ Requires an API key with `write` scope or a cookie session with CSRF protection.
 | --- | --- | --- |
 | `phone` | Yes | Recipient number (08…, 62…, or +62…) |
 | `message` | Yes | Plain text, limited by `NOTIFY_MESSAGE_MAX_LENGTH` (default 4096) |
+| `priority` | No | Outbound lane: `urgent` (zero wave delay, high BullMQ priority) or `normal` (default; routed through 5-minute Wave pools). Invalid values return `400 invalid_priority` |
 | `idempotencyKey` | No | Deduplicates within the API key scope. A duplicate returns the existing notification. Admin sessions use a null scope |
 | `callbackUrl` | No | Validated HTTP(S) callback. Defaults to `NOTIFY_DEFAULT_CALLBACK_URL` if configured |
 
@@ -1050,7 +1051,7 @@ Returns the typed operational settings map, write-only secret metadata (`configu
 
 ### PATCH /api/v1/settings
 
-Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
 
 ### GET /api/v1/users/menara-anomalies
 

@@ -77,10 +77,10 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           db.countDeliveriesByDateSkipReason(date, 'reachout_restricted'),
           listReachOutBlocks().catch(() => []),
           getReminderQueue()
-            .getJobCounts('waiting', 'active', 'delayed', 'failed', 'paused')
+            .getJobCounts('waiting', 'prioritized', 'active', 'delayed', 'failed', 'paused')
             .then((counts) => ({ counts, failed: false }))
             .catch(() => ({
-              counts: { waiting: 0, active: 0, delayed: 0, failed: 0, paused: 0 },
+              counts: { waiting: 0, prioritized: 0, active: 0, delayed: 0, failed: 0, paused: 0 },
               failed: true,
             })),
         ]);
@@ -90,8 +90,9 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           deliveryCounts[row.status] = row.count;
         }
         const jobCounts = queueCounts.counts;
+        const waitingCount = (jobCounts.waiting ?? 0) + (jobCounts.prioritized ?? 0);
         const outboundQueueDepth =
-          (jobCounts.waiting ?? 0) +
+          waitingCount +
           (jobCounts.active ?? 0) +
           (jobCounts.delayed ?? 0);
         reply.send({
@@ -123,7 +124,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
             outboundQueueDepth,
             queueRead: queueReadStatus(queueCounts.failed),
             queueCounts: {
-              waiting: jobCounts.waiting ?? 0,
+              waiting: waitingCount,
               active: jobCounts.active ?? 0,
               delayed: jobCounts.delayed ?? 0,
               failed: jobCounts.failed ?? 0,

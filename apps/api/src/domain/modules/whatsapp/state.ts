@@ -45,6 +45,7 @@ export const waState = {
   socketGeneration: 0,
   outboundActive: 0,
   outboundLastRunAt: 0,
+  outboundUrgentQueue: [] as Array<() => void>,
   outboundQueue: [] as Array<() => void>,
   lidToJidMap: new Map<string, string>(),
 };
