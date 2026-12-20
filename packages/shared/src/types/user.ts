@@ -45,11 +45,14 @@ export type UserPatchInput = {
   isActive?: boolean;
 };
 
+export type MuteSource = 'self_service' | 'menara_sync' | 'admin';
+
 export type Leave = {
   id: number;
   phone: string;
   startDate: string;
   endDate: string;
   reason: string;
-  status: 'approved' | 'pending' | 'cancelled';
+  status: 'approved' | 'pending' | 'cancelled' | 'rejected';
+  source: MuteSource;
 };

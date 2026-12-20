@@ -17,6 +17,7 @@ import { isLikelyPhone, resolvePhone } from '../../services/phone-resolution.ser
 import { normalizePhone as normalizeUserPhone } from '../../services/user-import.service';
 import { selectBlastRecipients } from '../../services/blast.service';
 import { isMenaraSyncConfigured } from '../../services/menara-sync.service';
+import { addDaysIso, parseMuteArgs } from '../../services/mute-window.service';
 import { buildBotVcard } from '../../services/vcard.service';
 import { tryAcquireUnknownSenderReplyCooldown } from '../../infra/unknown-sender-cooldown';
 import { wa } from '../../modules/whatsapp';
@@ -118,8 +119,8 @@ async function cmdHelp(msg: IncomingMessage, phone: string): Promise<void> {
     '• *#hari* [1,2,3,4,5] — atur hari kerja',
     '• *#maxpengingat* [1-10|reset] — jumlah pengingat susulan',
     '• *#setwaktu* pagi/sore HH:MM — atur waktu reminder',
-    '• *#izin* YYYY-MM-DD alasan — ajukan izin/cuti',
-    '• *#pause* / *#resume* — nonaktif/aktifkan reminder',
+    '• *#cuti* [durasi|hari|tanggal] — mute reminder (alias: *#izin*, *#jeda*)',
+    '• *#aktif* — akhiri mute lebih awal (alias: *#resume*, *#on*)',
     '• *#waktu* — cek waktu sistem',
     '',
     '⚡ *Quick Reply saat Reminder*',
@@ -377,17 +378,33 @@ async function cmdNama(
   await msg.reply(`✅ Nama berhasil diubah menjadi *${nameInput}*. `);
 }
 
-async function cmdPause(msg: IncomingMessage, phone: string): Promise<void> {
-  await db.updateUserSetting(phone, 'isActive', false);
-  await msg.reply(
-    '⏸ *Reminder dinonaktifkan sementara.*\n\nGunakan *#resume* untuk mengaktifkan kembali.',
-  );
+async function cmdPause(
+  msg: IncomingMessage,
+  phone: string,
+  body: string,
+): Promise<void> {
+  const args = body.slice('#pause'.length).trim();
+  await cmdCuti(msg, phone, args ? `#cuti ${args}` : '#cuti', { fromPause: true });
 }
 
-async function cmdResume(msg: IncomingMessage, phone: string): Promise<void> {
-  await db.updateUserSetting(phone, 'isActive', true);
+async function cmdAktif(msg: IncomingMessage, phone: string): Promise<void> {
+  const today = getCurrentDate();
+  const cancelled = await db.cancelActiveMutesBySource(phone, 'self_service', today);
+  if (cancelled > 0) {
+    await msg.reply(
+      '▶️ *Mute window diakhiri.* Reminder Anda aktif kembali seperti biasa.',
+    );
+    return;
+  }
+  const menaraMutes = await db.getActiveMutesBySource(phone, 'menara_sync', today);
+  if (menaraMutes.length > 0) {
+    await msg.reply(
+      `ℹ️ Mute Anda saat ini disinkronkan dari *Menara* (${menaraMutes[0].reason}). Reminder akan aktif kembali otomatis setelah status Menara Anda kembali *AKTIF*.`,
+    );
+    return;
+  }
   await msg.reply(
-    '▶️ *Reminder diaktifkan kembali.* Kamu akan menerima pengingat seperti biasa.',
+    '▶️ *Reminder Anda sudah aktif.* Tidak ada mute window mandiri yang sedang berjalan.',
   );
 }
 
@@ -479,126 +496,143 @@ async function handleLeaveApproval(
   await msg.reply('✅ Permintaan izin berhasil *disetujui*.');
 }
 
-async function cmdIzin(
+async function cmdCuti(
   msg: IncomingMessage,
   phone: string,
   body: string,
+  opts: { fromPause?: boolean } = {},
 ): Promise<void> {
-  const text = body.slice('#izin'.length).trim();
-  if (!text) {
-    const leaves = await db.getAllLeaves(phone);
-    if (leaves.length === 0) {
+  const argsText = body.replace(/^#\S+/, '').trim();
+  const today = getCurrentDate();
+
+  if (argsText.toLowerCase().startsWith('batal')) {
+    await cmdAktif(msg, phone);
+    return;
+  }
+
+  let approvalPolicy: 'auto_approve' | 'admin_approval' = 'auto_approve';
+  let maxDays = 14;
+  try {
+    const ops = await operationalSettings.getAll();
+    approvalPolicy = ops['schedules.muteApprovalPolicy'];
+    maxDays = ops['schedules.maxSelfServiceMuteDays'];
+  } catch {
+    // Fall back to defaults if operational settings store is temporarily unavailable.
+  }
+
+  const parsed = parseMuteArgs(argsText, today, maxDays);
+  if (!parsed.ok) {
+    if (parsed.error === 'exceeds_max_days') {
       await msg.reply(
-        'Belum ada izin tercatat. Contoh: #izin 2026-04-25 Sakit',
+        `❌ Durasi mute mandiri maksimal *${parsed.maxDays} hari* (permintaan Anda: ${parsed.days} hari). Hubungi admin untuk durasi lebih lama.`,
       );
       return;
     }
-    const statusIcon: Record<string, string> = {
-      approved: '✅',
-      pending: '⏳',
-      cancelled: '❌',
-      rejected: '❌',
-    };
-    const lines = ['📝 *Riwayat Izin*', '─────────────────────'];
-    leaves.slice(0, 10).forEach((leave, idx) => {
-      const icon = statusIcon[leave.status] ?? '•';
-      lines.push(
-          `${idx + 1}. ${icon} *${leave.startDate}* s/d *${leave.endDate}*\n    ${leave.reason} _[${leave.status}]_`,
+    if (parsed.error === 'past_date') {
+      await msg.reply(`❌ Tanggal selesai tidak boleh sebelum hari ini (${today}).`);
+      return;
+    }
+    if (parsed.error === 'invalid_range') {
+      await msg.reply('❌ Tanggal akhir tidak boleh sebelum tanggal mulai.');
+      return;
+    }
+    await msg.reply(
+      '❌ Format tidak valid. Contoh: *#cuti* (hari ini), *#cuti 3h*, *#cuti jumat*, *#cuti 24-12*, atau *#cuti 2026-12-24 Sakit*.',
+    );
+    return;
+  }
+
+  // Immediately terminate any active Follow-ups for today (and the requested window).
+  await stopFollowups('on_leave', { phone, from: today, to: today });
+  if (parsed.endDate > today || parsed.startDate !== today) {
+    await stopFollowups('on_leave', { phone, from: parsed.startDate, to: parsed.endDate });
+  }
+
+  const pauseNote = opts.fromPause
+    ? '_Perintah #pause permanen kini digantikan #cuti berbatas waktu._\n'
+    : '';
+
+  if (!parsed.explicit) {
+    const activeToday = await db.getActiveLeaves(phone, today);
+    if (activeToday.length > 0) {
+      const existing = activeToday[0]!;
+      await msg.reply(
+        [
+          `${pauseNote}🔇 *Reminder Anda sudah di-mute* hingga *${existing.endDate}* (${existing.reason}).`,
+          'Perpanjang: `#cuti 3h` · `#cuti jumat` · `#cuti 24-12` · `#cuti YYYY-MM-DD` | Aktifkan lebih awal: *#aktif*',
+        ].join('\n'),
       );
-    });
-    await msg.reply(lines.join('\n'));
-    return;
-  }
-
-  if (text.toLowerCase().startsWith('batal')) {
-    const leaves = await db.getAllLeaves(phone);
-    const active = leaves.filter(
-      (leave) => leave.status === 'approved' || leave.status === 'pending',
-    );
-    if (active.length === 0) {
-      await msg.reply('Tidak ada izin aktif untuk dibatalkan.');
       return;
     }
-    const parts = text.split(/\s+/);
-    const selected = Number.parseInt(parts[1] ?? '', 10);
-    if (Number.isNaN(selected)) {
-      const lines = ['Pilih izin yang ingin dibatalkan:'];
-      active.forEach((leave, index) => {
-        lines.push(
-          `${index + 1}. ${leave.startDate} s/d ${leave.endDate} (${leave.reason})`,
-        );
-      });
-      lines.push('Gunakan: #izin batal <nomor>');
-      await msg.reply(lines.join('\n'));
-      return;
-    }
-    const target = active[selected - 1];
-    if (!target) {
-      await msg.reply(`Nomor tidak valid. Pilih 1 sampai ${active.length}.`);
-      return;
-    }
-    await db.cancelLeave(target.id, phone);
-    await msg.reply(
-      `Izin dibatalkan untuk ${target.startDate} s/d ${target.endDate}.`,
+  } else {
+    // Extending or adjusting an existing self-service mute window replaces the overlapping self-service row.
+    await db.cancelOverlappingMutesBySource(
+      phone,
+      'self_service',
+      parsed.startDate,
+      parsed.endDate,
     );
-    return;
   }
 
-  const parts = text.split(/\s+/);
-  const dateInput = parts[0];
-  const reason = parts.slice(1).join(' ');
-  if (!reason) {
-    await msg.reply('Alasan izin harus diisi. Contoh: #izin 2026-04-25 Sakit');
-    return;
-  }
-
-  let startDate = dateInput;
-  let endDate = dateInput;
-  if (dateInput.includes('..')) {
-    const [start, end] = dateInput.split('..');
-    startDate = start;
-    if (end.includes('-')) endDate = end;
-    else {
-      const [year, month] = start.split('-');
-      endDate = `${year}-${month}-${end.padStart(2, '0')}`;
-    }
-  }
-  if (
-    !/^\d{4}-\d{2}-\d{2}$/.test(startDate) ||
-    !/^\d{4}-\d{2}-\d{2}$/.test(endDate)
-  ) {
-    await msg.reply(
-      'Format tanggal tidak valid. Gunakan YYYY-MM-DD atau YYYY-MM-DD..DD',
-    );
-    return;
-  }
-  if (endDate < startDate) {
-    await msg.reply('Tanggal akhir tidak boleh sebelum tanggal mulai.');
-    return;
-  }
-  const overlap = await db.findOverlappingLeave(phone, startDate, endDate);
+  const overlap = await db.findOverlappingLeave(phone, parsed.startDate, parsed.endDate);
   if (overlap) {
-    await msg.reply('Ada izin lain yang overlap pada periode tersebut.');
+    await msg.reply(
+      `ℹ️ Sudah ada mute aktif pada periode tersebut (${overlap.startDate} s/d ${overlap.endDate} · ${overlap.reason}).`,
+    );
     return;
   }
 
-  const status: db.LeaveStatus = 'pending';
-  const leaveId = await db.addLeaveRequest(
+  if (approvalPolicy === 'admin_approval') {
+    const leaveId = await db.addLeaveRequest(
+      phone,
+      parsed.startDate,
+      parsed.endDate,
+      parsed.reason,
+      'pending',
+      'self_service',
+    );
+    await notifyLeaveRequestAdmins(
+      leaveId,
+      phone,
+      parsed.startDate,
+      parsed.endDate,
+      parsed.reason,
+    );
+    await msg.reply(
+      [
+        `${pauseNote}📋 *Permintaan mute/cuti terkirim ke admin.* Follow-up aktif hari ini telah dihentikan.`,
+        `📆 Periode: *${parsed.startDate}* s/d *${parsed.endDate}* (${parsed.days} hari)`,
+        `📝 Catatan: ${parsed.reason}`,
+        '_Kamu akan diberitahu setelah admin memproses permintaan._',
+      ].join('\n'),
+    );
+    return;
+  }
+
+  await db.addLeaveRequest(
     phone,
-    startDate,
-    endDate,
-    reason,
-    status,
+    parsed.startDate,
+    parsed.endDate,
+    parsed.reason,
+    'approved',
+    'self_service',
   );
-  await notifyLeaveRequestAdmins(leaveId, phone, startDate, endDate, reason);
+  const resumeDate = addDaysIso(parsed.endDate, 1);
+
+  if (!parsed.explicit) {
+    await msg.reply(
+      [
+        `${pauseNote}🔇 *Reminder di-mute hari ini* (${today}). Follow-up aktif hari ini dihentikan dan reminder otomatis aktif kembali besok (${resumeDate}).`,
+        'Perpanjang: `#cuti 3h` · `#cuti jumat` · `#cuti 24-12` · `#cuti YYYY-MM-DD` | Aktifkan lebih awal: *#aktif*',
+      ].join('\n'),
+    );
+    return;
+  }
+
   await msg.reply(
     [
-      '📋 *Permintaan izin terkirim ke admin.*',
-      '',
-      `📆 Periode: *${startDate}* s/d *${endDate}*`,
-      `📝 Alasan: ${reason}`,
-      '',
-      '_Kamu akan diberitahu setelah admin memproses permintaan._',
+      `${pauseNote}🔇 *Mute window aktif:* *${parsed.startDate}* s/d *${parsed.endDate}* (${parsed.days} hari · ${parsed.reason}).`,
+      `Reminder otomatis aktif kembali pada *${resumeDate}*. Ketik *#aktif* untuk mengaktifkan lebih awal.`,
     ].join('\n'),
   );
 }
@@ -1177,8 +1211,8 @@ async function handleCommand(
     await cmdMaxPengingat(msg, phone, body);
     return;
   }
-  if (cmd === '#izin') {
-    await cmdIzin(msg, phone, body);
+  if (cmd === '#cuti' || cmd === '#izin' || cmd === '#jeda') {
+    await cmdCuti(msg, phone, body);
     return;
   }
   if (cmd === '#waktu') {
@@ -1190,11 +1224,11 @@ async function handleCommand(
     return;
   }
   if (cmd === '#pause') {
-    await cmdPause(msg, phone);
+    await cmdPause(msg, phone, body);
     return;
   }
-  if (cmd === '#resume') {
-    await cmdResume(msg, phone);
+  if (cmd === '#aktif' || cmd === '#resume' || cmd === '#on') {
+    await cmdAktif(msg, phone);
     return;
   }
   if (cmd === '#riwayat') {

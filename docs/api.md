@@ -873,9 +873,9 @@ Requires a cookie session or an API key with `read` scope.
 | `GET` | `/api/v1/holidays?limit=30` | read | Upcoming holidays and national and manual totals |
 | `POST` | `/api/v1/holidays` | admin + CSRF | Body `{ date, name, isNational? }` |
 | `DELETE` | `/api/v1/holidays/:date` | admin + CSRF | Delete the operational record from the database |
-| `GET` | `/api/v1/leaves?take=50` | read | Recent leave entries. Filter by user with `?phone=` |
-| `POST` | `/api/v1/leaves` | admin + CSRF | Body `{ phone, startDate, endDate, reason? }` |
-| `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Set the leave status to `cancelled` |
+| `GET` | `/api/v1/leaves?take=50` | read | Recent mute windows / leave entries (includes `source`: `self_service` \| `menara_sync` \| `admin`). Filter by user with `?phone=` |
+| `POST` | `/api/v1/leaves` | admin + CSRF | Body `{ phone, startDate, endDate, reason? }` — creates an `admin` mute window and stops active follow-ups for that period |
+| `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Set the mute window / leave status to `cancelled` |
 
 Deleting a reminder with delivery history sets `isActive=false` and returns `softDeleted=true`. Without delivery history, the endpoint deletes the definition and returns `softDeleted=false`.
 
@@ -1051,7 +1051,7 @@ Returns the typed operational settings map, write-only secret metadata (`configu
 
 ### PATCH /api/v1/settings
 
-Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`, `schedules.muteApprovalPolicy`, `schedules.maxSelfServiceMuteDays`, `schedules.reminderSlaMinutes`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
 
 ### GET /api/v1/users/menara-anomalies
 

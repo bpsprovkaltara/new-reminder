@@ -428,6 +428,15 @@ export function reminderSlaMs(): number {
   return env.REMINDER_SLA_MINUTES * 60 * 1000;
 }
 
+async function resolveReminderSlaMs(): Promise<number> {
+  try {
+    const minutes = await operationalSettings.get('schedules.reminderSlaMinutes');
+    return minutes * 60 * 1000;
+  } catch {
+    return reminderSlaMs();
+  }
+}
+
 /**
  * One scheduled initial per phone/reminder/day: the BullMQ jobId and the dispatch log key
  * (ReminderDelivery lifecycle module). Both must match for the dedup to hold.
@@ -450,7 +459,10 @@ export async function enqueueInitialReminder(params: {
 }): Promise<void> {
   const date = params.date ?? getCurrentDate();
   const priority: OutboundPriority = params.priority ?? (params.adhoc ? 'urgent' : 'normal');
-  const slot = await allocateWaveSlot({ priority });
+  const [slot, slaMs] = await Promise.all([
+    allocateWaveSlot({ priority }),
+    resolveReminderSlaMs(),
+  ]);
   const payload: ReminderJobPayload = {
     kind: 'initial',
     phone: params.phone,
@@ -458,7 +470,7 @@ export async function enqueueInitialReminder(params: {
     name: params.name,
     maxFollowups: params.maxFollowups,
     date,
-    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, reminderSlaMs()),
+    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, slaMs),
     deliveryId: params.deliveryId,
     priority: slot.lane,
     waveIndex: slot.waveIndex,
@@ -492,7 +504,10 @@ export async function enqueueFollowupReminder(params: {
   priority?: OutboundPriority;
   trusted?: boolean;
 }): Promise<void> {
-  const slot = await allocateWaveSlot({ priority: params.priority ?? 'normal' });
+  const [slot, slaMs] = await Promise.all([
+    allocateWaveSlot({ priority: params.priority ?? 'normal' }),
+    resolveReminderSlaMs(),
+  ]);
   const payload: ReminderJobPayload = {
     kind: 'followup',
     phone: params.phone,
@@ -500,7 +515,7 @@ export async function enqueueFollowupReminder(params: {
     date: params.date,
     idempotencyKey: params.idempotencyKey,
     message: params.message,
-    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, reminderSlaMs()),
+    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, slaMs),
     maxFollowups: params.maxFollowups,
     name: params.name,
     reminderTitle: params.reminderTitle,

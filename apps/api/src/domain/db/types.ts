@@ -59,6 +59,7 @@ export type AutoResendRecord = {
   reminderTitle?: string;
 };
 export type LeaveStatus = 'approved' | 'pending' | 'cancelled' | 'rejected';
+export type MuteSource = 'self_service' | 'menara_sync' | 'admin';
 export type LeaveRecord = {
   id: number;
   phone: string;
@@ -66,6 +67,7 @@ export type LeaveRecord = {
   endDate: string;
   reason: string;
   status: LeaveStatus;
+  source: MuteSource;
 };
 export type DefaultReminderResult = {
   oldDefault: string;
