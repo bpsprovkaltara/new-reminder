@@ -4,7 +4,7 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import type { Delivery, Leave, User } from '@new-reminder/shared'
+import type { Delivery, Leave, MenaraAnomaly, User } from '@new-reminder/shared'
 import { api } from '../api'
 import { queryKeys } from '../lib/query-keys'
 
@@ -232,6 +232,10 @@ export type OperationalSettingsResponse = {
     'botHealth.failureAlertCooldownMinutes': number
     'externalSync.holidaySyncEnabled': boolean
     'externalSync.holidaySyncTime': string
+    'externalSync.menaraAuthorityEnabled': boolean
+    'externalSync.menaraSyncIntervalMinutes': number
+    'trustGate.vcardDisplayName': string
+    'trustGate.vcardOrg': string
     [key: string]: unknown
   }
   secrets: Record<string, { configured: boolean; hint: string }>
@@ -239,6 +243,52 @@ export type OperationalSettingsResponse = {
     menaraSyncConfigured: boolean
   }
   changedKeys?: string[]
+}
+
+export type MenaraAnomaliesResponse = {
+  anomalies: MenaraAnomaly[]
+  counts: {
+    missingPhone: number
+    phoneConflict: number
+  }
+}
+
+export function useMenaraAnomalies(reason?: 'missingPhone' | 'phoneConflict') {
+  return useQuery({
+    queryKey: queryKeys.users.menaraAnomalies(reason),
+    queryFn: () => {
+      const qs = reason ? `?reason=${encodeURIComponent(reason)}` : ''
+      return api<MenaraAnomaliesResponse>(`/api/v1/users/menara-anomalies${qs}`)
+    },
+  })
+}
+
+export function useSyncMenaraNow() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; summary?: { mode: string; roster: number; counts?: Record<string, number> } }>(
+        '/api/v1/menara/sync',
+        { method: 'POST', body: '{}' },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
+    },
+  })
+}
+
+export function useSendActivationInvite() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (phone: string) =>
+      api<{ ok: boolean; queued: boolean; phone: string }>(
+        `/api/v1/users/${encodeURIComponent(phone)}/activation-invite`,
+        { method: 'POST', body: '{}' },
+      ),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
+    },
+  })
 }
 
 export function useOperationalSettings() {

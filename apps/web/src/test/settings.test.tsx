@@ -39,6 +39,10 @@ const INITIAL_SETTINGS = {
     'botHealth.failureAlertCooldownMinutes': 10,
     'externalSync.holidaySyncEnabled': false,
     'externalSync.holidaySyncTime': '03:00',
+    'externalSync.menaraAuthorityEnabled': true,
+    'externalSync.menaraSyncIntervalMinutes': 15,
+    'trustGate.vcardDisplayName': 'BPS Reminder Bot',
+    'trustGate.vcardOrg': 'Badan Pusat Statistik',
   },
   secrets: {
     'botHealth.alertWebhookUrl': { configured: true, hint: 'https://hooks.example.com/…' },

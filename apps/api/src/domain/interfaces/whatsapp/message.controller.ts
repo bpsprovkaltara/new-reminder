@@ -12,8 +12,14 @@ import {
 import { enqueueBroadcast } from '../../queues/notification-queue';
 import { env } from '../../config/env';
 import { redactInboundMessageLog } from '../../services/log-redaction.service';
-import { isLikelyPhone, normalizePhone, resolvePhone } from '../../services/phone-resolution.service';
+import { isLikelyPhone, resolvePhone } from '../../services/phone-resolution.service';
+import { normalizePhone as normalizeUserPhone } from '../../services/user-import.service';
 import { selectBlastRecipients } from '../../services/blast.service';
+import { isMenaraSyncConfigured } from '../../services/menara-sync.service';
+import { operationalSettings } from '../../services/operational-settings.service';
+import { buildBotVcard } from '../../services/vcard.service';
+import { tryAcquireUnknownSenderReplyCooldown } from '../../infra/unknown-sender-cooldown';
+import { wa } from '../../modules/whatsapp';
 import type { IncomingMessage } from './incoming-message';
 
 export type { IncomingMessage } from './incoming-message';
@@ -90,6 +96,7 @@ async function handleRegistration(
     name,
     phone === defaults.PRIMARY_ADMIN ? 'admin' : 'user',
   );
+  await db.promoteUserToVerified(phone);
   await db.clearFlowState(phone);
   await msg.reply(
     `🎉 *Pendaftaran berhasil!*\n\nSelamat datang, *${name}*.\nKetik *#help* untuk melihat panduan lengkap.`,
@@ -360,6 +367,12 @@ async function cmdNama(
     await msg.reply('❌ User belum terdaftar.');
     return;
   }
+  if (user.menaraPegawaiId) {
+    await msg.reply(
+      '❌ Nama Anda dikelola oleh *Menara* dan tidak dapat diubah melalui WhatsApp. Silakan perbarui data Anda di Menara.',
+    );
+    return;
+  }
   await db.upsertUser(phone, nameInput, user.role);
   await msg.reply(`✅ Nama berhasil diubah menjadi *${nameInput}*. `);
 }
@@ -617,13 +630,19 @@ async function cmdAddUser(
     await msg.reply('Format: #adduser 628xxxx Nama Lengkap');
     return;
   }
-  let phone = parts[1].replace(/^\+/, '');
-  if (phone.startsWith('0')) phone = `62${phone.slice(1)}`;
-  if (!/^62\d{8,13}$/.test(phone)) {
+  const phone = normalizeUserPhone(parts[1]);
+  if (!phone) {
     await msg.reply('Nomor tidak valid. Gunakan format 62xxxx');
     return;
   }
   const name = parts.slice(2).join(' ');
+  const existing = await db.getUser(phone);
+  if (existing?.menaraPegawaiId && existing.name !== name) {
+    await msg.reply(
+      '❌ Pengguna ini dikelola oleh *Menara*. Nama tidak dapat diubah melalui WhatsApp.',
+    );
+    return;
+  }
   await db.upsertUserKeepRole(phone, name);
   await auditWhatsappAdmin(senderPhone, 'wa_user_upsert', 'user', phone);
   await msg.reply(
@@ -641,8 +660,7 @@ async function cmdRemoveUser(
     await msg.reply('Format: #removeuser 628xxxx');
     return;
   }
-  let phone = parts[1].replace(/^\+/, '');
-  if (phone.startsWith('0')) phone = `62${phone.slice(1)}`;
+  const phone = normalizeUserPhone(parts[1]) ?? parts[1].replace(/^\+/, '');
   const user = await db.getUser(phone);
   if (!user) {
     await msg.reply('User tidak ditemukan.');
@@ -650,6 +668,12 @@ async function cmdRemoveUser(
   }
   if (user.role === 'admin') {
     await msg.reply('User admin tidak dapat dihapus via command ini.');
+    return;
+  }
+  if (user.menaraPegawaiId) {
+    await msg.reply(
+      '❌ Pengguna yang terhubung dengan *Menara* tidak dapat dihapus permanen agar riwayat pengiriman tetap terjaga. Nonaktifkan melalui dashboard (isActive = false).',
+    );
     return;
   }
   await db.removeUser(phone);
@@ -1308,6 +1332,24 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   }
 
   if (!user) {
+    let menaraAuthorityActive = false;
+    if (isMenaraSyncConfigured()) {
+      try {
+        menaraAuthorityActive = await operationalSettings.get('externalSync.menaraAuthorityEnabled');
+      } catch {
+        menaraAuthorityActive = true;
+      }
+    }
+    if (menaraAuthorityActive) {
+      const shouldReply = await tryAcquireUnknownSenderReplyCooldown(phone);
+      if (shouldReply) {
+        await msg.reply(
+          'Nomor WhatsApp Anda belum terdaftar di sistem. Silakan daftarkan atau perbarui nomor WhatsApp Anda melalui aplikasi *Menara* terlebih dahulu.',
+        );
+      }
+      return;
+    }
+
     // `flow_state.phone` has a foreign key to `users(phone)`.
     // Unknown WhatsApp users must be created first; otherwise the INSERT into
     // `flow_state` fails and breaks the connection/request handling.
@@ -1320,6 +1362,34 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
     await db.saveFlowState(phone, 'registration', {});
     await msg.reply(defaults.MESSAGES.REGISTRATION_WELCOME);
     return;
+  }
+
+  if (user.contactTrust === 'cold') {
+    const promoted = await db.promoteUserToVerified(phone);
+    await clearReachOut(phone).catch((e: unknown) => {
+      logger.warn({ e, phone }, '[Handler] clearReachOut on cold promotion failed');
+    });
+    if (promoted) {
+      let displayName = 'BPS Reminder Bot';
+      let org = 'Badan Pusat Statistik';
+      try {
+        const ops = await operationalSettings.getAll();
+        displayName = ops['trustGate.vcardDisplayName'];
+        org = ops['trustGate.vcardOrg'];
+      } catch {
+        // Use fallback vCard labels if settings store is temporarily unavailable.
+      }
+      const vcard = buildBotVcard({ displayName, org });
+      await msg.reply(
+        `✅ *Kontak Anda kini aktif & terverifikasi!*\n\nHalo *${user.name}*, nomor WhatsApp Anda telah terverifikasi untuk menerima pengingat. Simpan kartu kontak resmi bot di bawah ini agar pengingat berjalan lancar.\n\nKetik *#help* untuk melihat panduan perintah.`,
+      );
+      await wa.sendMessage(phone, vcard.messageContent).catch((e: unknown) => {
+        logger.warn({ e, phone }, '[Handler] Failed to send official vCard on activation');
+      });
+      if (!body.startsWith('#') && !['1', '2', '3', '4'].includes(body)) {
+        return;
+      }
+    }
   }
 
   if (['1', '2', '3', '4'].includes(body)) {

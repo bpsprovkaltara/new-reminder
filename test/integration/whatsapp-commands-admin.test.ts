@@ -76,6 +76,7 @@ async function send(phone: string, body: string): Promise<string[]> {
 async function seedUser(role: 'admin' | 'user', name = 'WA Admin Cmd'): Promise<string> {
   const phone = trackPhone(waPhone());
   await userRepo.upsertUserRow(getPrisma(), phone, name, role);
+  await userRepo.promoteUserToVerified(getPrisma(), phone);
   return phone;
 }
 

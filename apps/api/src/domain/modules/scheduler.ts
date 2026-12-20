@@ -81,6 +81,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   const userByPhone = new Map(users.map((u) => [u.phone, u]));
   const eligible = users.filter((user) => {
     if (!user.isActive) return false;
+    if (user.contactTrust !== 'verified') return false;
     if (!user.phone || user.phone === defaults.BOT_PHONE) return false;
     return userHasWorkingDay(user, day);
   });
@@ -108,6 +109,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
     for (const phone of phones) {
       const user = userByPhone.get(phone);
       if (!user || !user.isActive) continue;
+      if (user.contactTrust !== 'verified') continue;
       if (!user.phone || user.phone === defaults.BOT_PHONE) continue;
       if (!userHasWorkingDay(user, day)) continue;
       reminders.push({ user, reminder });
@@ -246,9 +248,15 @@ async function processDailyOperations(currentMinute: string): Promise<void> {
 }
 
 /** Runs Menara incremental sync in the background so a slow Menara never delays reminder dispatch. */
-function maybeRunMenaraSync(): void {
+async function maybeRunMenaraSync(): Promise<void> {
   if (!isMenaraSyncConfigured() || menaraSyncInFlight) return;
-  if (Date.now() - lastMenaraSyncAt < env.MENARA_SYNC_INTERVAL_MINUTES * 60_000) return;
+  let intervalMinutes = env.MENARA_SYNC_INTERVAL_MINUTES;
+  try {
+    intervalMinutes = await operationalSettings.get('externalSync.menaraSyncIntervalMinutes');
+  } catch {
+    // Fall back to environment default.
+  }
+  if (Date.now() - lastMenaraSyncAt < intervalMinutes * 60_000) return;
   lastMenaraSyncAt = Date.now();
   menaraSyncInFlight = runMenaraIncremental()
     .then(() => undefined)
@@ -274,7 +282,7 @@ async function tickScheduler(): Promise<void> {
   const currentMinute = getCurrentTime();
   const minutesToCheck = getMinutesSinceLastCheck(currentMinute);
   await processDailyOperations(currentMinute);
-  maybeRunMenaraSync();
+  await maybeRunMenaraSync();
   for (const minuteLabel of minutesToCheck) {
     await dispatchRemindersForMinute(minuteLabel);
   }

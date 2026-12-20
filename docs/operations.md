@@ -149,7 +149,9 @@ bun run users:sync-menara -- --snapshot             # apply and store cursor
 - Every pegawai is stored in `menara_pegawai` (NIP, name, unit, position, status, raw `nomorHp`), phone or not. Menara is the only place to enter or change phone numbers; a `users` row is created or linked once Menara has a valid `nomorHp`.
 - Users are matched by `menara_pegawai_id`, then adopted by normalized `nomorHp`. Role and reminder settings are never changed; the name follows Menara.
 - Only `AKTIF` pegawai with a valid phone are active. Other statuses, tombstones and pegawai missing from a snapshot set `is_active=false`. A user is reactivated only when Menara returns to `AKTIF`, so a local pause survives.
-- Pegawai without a valid phone (`missingPhone`) stay roster-only. A phone already linked to another pegawai (`phoneConflict`) is skipped and listed by Menara id in the summary.
+- Pegawai without a valid phone (`missingPhone`) stay roster-only. A phone already linked to another pegawai (`phoneConflict`) is skipped and surfaced in the Web Admin **Users → Anomali Menara** tab (`GET /api/v1/users/menara-anomalies`).
+- Newly synced Menara employees start as `Cold contacts` (`contact_trust = 'cold'`); scheduled organizational reminders and `#broadcast` blasts skip them until they send an inbound WhatsApp message (which atomically promotes them to `Verified contact`, clears any ack-463 reach-out block, and replies with the official bot `vCard`) or respond to a manual per-user activation invite (`POST /api/v1/users/:phone/activation-invite`).
+- When Menara sync is configured and `externalSync.menaraAuthorityEnabled` is true (default), unknown WhatsApp senders do not auto-register; they receive a rate-limited polite reply directing them to register or update their number in Menara. Menara-linked users lock `name` and `phone` locally and reject hard-deletion in favor of `isActive: false`.
 - When the phone changes, the old row is unlinked and deactivated (its history stays on the old number), and a row for the new number is created or adopted.
 - Users without `menara_pegawai_id` (dashboard, CSV, WhatsApp) are never touched.
 

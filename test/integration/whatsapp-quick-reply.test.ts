@@ -84,6 +84,7 @@ async function send(phone: string, body: string, opts?: FakeMsgOpts): Promise<st
 async function seedUser(role: 'admin' | 'user', name = 'Quick Reply User'): Promise<string> {
   const phone = trackPhone(waPhone());
   await userRepo.upsertUserRow(getPrisma(), phone, name, role);
+  await userRepo.promoteUserToVerified(getPrisma(), phone);
   return phone;
 }
 

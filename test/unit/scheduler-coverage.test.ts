@@ -59,10 +59,11 @@ test('catch-up crosses midnight boundary', () => {
   assert.deepEqual(wrapped, ['23:59', '00:00', '00:01']);
 });
 
-test('all_active reminder dispatches eligible active user', async () => {
+test('all_active reminder dispatches eligible verified active user and skips cold contacts', async () => {
   mockPrisma({
     users: [
-      { phone: '628111', name: 'A', isActive: true, hariKerja: '[1,2,3,4,5]', maxFollowups: 2 },
+      { phone: '628111', name: 'A', isActive: true, contactTrust: 'verified', hariKerja: '[1,2,3,4,5]', maxFollowups: 2 },
+      { phone: '628999', name: 'Cold', isActive: true, contactTrust: 'cold', hariKerja: '[1,2,3,4,5]', maxFollowups: 2 },
     ],
     definitions: [
       {
@@ -80,16 +81,17 @@ test('all_active reminder dispatches eligible active user', async () => {
   assert.equal(dispatchCalls[0]!.reminderId, 'absen_pagi');
 });
 
-test('custom target dispatches listed participants only', async () => {
+test('custom target dispatches listed verified participants only', async () => {
   mockPrisma({
     users: [
-      { phone: '628222', name: 'B', isActive: true, hariKerja: '[1,2,3,4,5]', maxFollowups: 1 },
-      { phone: '628333', name: 'C', isActive: true, hariKerja: '[1,2,3,4,5]', maxFollowups: 1 },
+      { phone: '628222', name: 'B', isActive: true, contactTrust: 'verified', hariKerja: '[1,2,3,4,5]', maxFollowups: 1 },
+      { phone: '628333', name: 'C', isActive: true, contactTrust: 'verified', hariKerja: '[1,2,3,4,5]', maxFollowups: 1 },
+      { phone: '628444', name: 'Cold', isActive: true, contactTrust: 'cold', hariKerja: '[1,2,3,4,5]', maxFollowups: 1 },
     ],
     definitions: [
       { id: 'custom1', target: 'custom', time: '07:25', days: '[2]', maxFollowups: 2 },
     ],
-    participantPhones: ['628222'],
+    participantPhones: ['628222', '628444'],
   });
   await scheduler.dispatchRemindersForMinute('07:25');
   assert.equal(dispatchCalls.length, 1);

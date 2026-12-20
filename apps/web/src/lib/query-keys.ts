@@ -11,6 +11,7 @@ export const queryKeys = {
   users: {
     all: ['users'] as const,
     search: (search: string) => ['users', search] as const,
+    menaraAnomalies: (reason?: string) => ['users', 'menara-anomalies', reason ?? 'all'] as const,
   },
   deliveries: (search: string) => ['deliveries', search] as const,
   schedule: ['schedule', 'today'] as const,
