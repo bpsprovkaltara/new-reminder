@@ -672,7 +672,7 @@ curl -b cookies.txt http://localhost:3000/api/v1/audit-logs
 
 ### GET /api/v1/api-keys
 
-Lists active API keys.
+Lists active API key application profiles. Never returns raw keys or webhook signing secrets.
 
 Requires a cookie session.
 
@@ -683,10 +683,15 @@ Requires a cookie session.
   "keys": [
     {
       "id": "clbbb",
-      "name": "CI integration",
-      "keyPrefix": "nrk_abc",
-      "scopes": ["read"],
-      "createdAt": "2026-05-01T00:00:00.000Z"
+      "name": "Menara Prod",
+      "keyPrefix": "nrk_abc12345",
+      "scopes": ["read", "write"],
+      "appCode": "menara",
+      "appLabel": "MENARA",
+      "defaultCallbackUrl": "https://menara.example.com/webhooks/new-reminder",
+      "hasWebhookSecret": true,
+      "webhookSecretUpdatedAt": "2026-12-20T00:00:00.000Z",
+      "createdAt": "2026-12-20T00:00:00.000Z"
     }
   ]
 }
@@ -700,35 +705,77 @@ curl -b cookies.txt http://localhost:3000/api/v1/api-keys
 
 ### POST /api/v1/api-keys
 
-Creates an API key. The response shows the full key once. Store it securely.
+Creates an API key (optionally configured as a per-application profile). The response shows the full API key (`key`) and per-app `webhookSecret` **once**. Store both securely.
 
 Requires a cookie session and `X-CSRF-Token`.
 
 **Request body**
 
 ```json
-{ "name": "CI integration", "scopes": ["read"] }
+{
+  "name": "Menara Prod",
+  "scopes": ["read", "write"],
+  "appCode": "menara",
+  "appLabel": "MENARA",
+  "defaultCallbackUrl": "https://menara.example.com/webhooks/new-reminder",
+  "generateWebhookSecret": true
+}
 ```
 
-`scopes` accepts `read` and `write` and defaults to `["read"]`.
+- `scopes` accepts `read` and `write` and defaults to `["read", "write"]`.
+- `appCode` (optional, lowercase slug e.g. `menara`, `kinara`, `suaraku`) isolates the application profile; when provided, `appLabel` defaults to `appCode.toUpperCase()` and a dedicated `whsec_...` `webhookSecret` is generated automatically (unless `generateWebhookSecret: false`).
+- `defaultCallbackUrl` (optional) is SSRF-validated on save (`400 invalid_callback_url` / `400 unsafe_callback_url` / `503 callback_dns_unavailable`).
 
-**201 response**
+**200 response**
 
 ```json
 {
   "id": "clbbb",
-  "name": "CI integration",
+  "name": "Menara Prod",
   "key": "nrk_<base64url>",
-  "keyPrefix": "nrk_abc",
-  "scopes": ["read"]
+  "keyPrefix": "nrk_abc12345",
+  "scopes": ["read", "write"],
+  "appCode": "menara",
+  "appLabel": "MENARA",
+  "defaultCallbackUrl": "https://menara.example.com/webhooks/new-reminder",
+  "hasWebhookSecret": true,
+  "webhookSecret": "whsec_<base64url>",
+  "webhookSecretUpdatedAt": "2026-12-20T00:00:00.000Z",
+  "createdAt": "2026-12-20T00:00:00.000Z"
 }
 ```
 
-```bash
-curl -b cookies.txt -X POST http://localhost:3000/api/v1/api-keys \
-  -H "Content-Type: application/json" \
-  -H "X-CSRF-Token: <csrf-value>" \
-  -d '{"name":"CI integration","scopes":["read"]}'
+---
+
+### PATCH /api/v1/api-keys/:id
+
+Updates profile metadata (`name`, `scopes`, `appCode`, `appLabel`, `defaultCallbackUrl`) on an active API key. SSRF-validates `defaultCallbackUrl` when non-empty. Writes an `api_key_update` audit entry.
+
+Requires a cookie session and `X-CSRF-Token`.
+
+**200 response**
+
+```json
+{ "ok": true, "key": { "id": "clbbb", "appCode": "menara", "appLabel": "MENARA", "...": "..." } }
+```
+
+---
+
+### POST /api/v1/api-keys/:id/rotate-webhook-secret
+
+Generates and stores a new encrypted per-application `webhookSecret` (`whsec_...`), revealed once in the response. Writes an `api_key_rotate_webhook_secret` audit entry. Subsequent terminal webhooks for notifications created by this key immediately sign with the new secret.
+
+Requires a cookie session and `X-CSRF-Token`.
+
+**200 response**
+
+```json
+{
+  "ok": true,
+  "id": "clbbb",
+  "webhookSecret": "whsec_<base64url>",
+  "webhookSecretUpdatedAt": "2026-12-20T01:00:00.000Z"
+}
 ```
 
 ---
@@ -913,28 +960,31 @@ Ad hoc WhatsApp text messages are available only for registered users. BullMQ qu
 
 ### POST /api/v1/notifications
 
-Queues a notification.
+Queues a single transactional notification to a registered internal employee.
 
 Requires an API key with `write` scope or a cookie session with CSRF protection.
 
-**Request body**
+**Request body (standardized thin envelope)**
 
 ```json
 {
-  "phone": "628120000001",
-  "message": "Pengajuan Anda telah disetujui.",
-  "idempotencyKey": "my-app:req-123:approved",
-  "callbackUrl": "https://your-app.example/webhooks/whatsapp"
+  "recipient": { "menaraPegawaiId": "peg_123" },
+  "message": "Tiket KONS-2026-001 telah dijawab. Silakan buka Menara.",
+  "topic": "Konsultasi SDM",
+  "priority": "urgent",
+  "idempotencyKey": "menara:konsultasi:KONS-2026-001:replied",
+  "callbackUrl": "https://menara.example.com/webhooks/new-reminder"
 }
 ```
 
 | Field | Required | Description |
 | --- | --- | --- |
-| `phone` | Yes | Recipient number (08…, 62…, or +62…) |
-| `message` | Yes | Plain text, limited by `NOTIFY_MESSAGE_MAX_LENGTH` (default 4096) |
+| `recipient` | Yes (or legacy `phone`) | Mutually exclusive selector: `{ "menaraPegawaiId": "..." }`, `{ "nip": "..." }`, or `{ "phone": "..." }`. Legacy top-level `phone` remains supported for backward compatibility. On local cache miss when Menara sync is configured, the gateway runs a single-flight, 30-second-cooldown incremental Menara sync once before rejecting |
+| `message` | Yes | Caller-rendered plain text, limited by `gateway.maxMessageLength` (default 4096) |
+| `topic` | No | Optional short label (max 80 chars). Combined with the API key profile's `appLabel` into `*[APP_LABEL · topic]*` (or `*[APP_LABEL]*` when omitted) |
 | `priority` | No | Outbound lane: `urgent` (zero wave delay, high BullMQ priority) or `normal` (default; routed through 5-minute Wave pools). Invalid values return `400 invalid_priority` |
-| `idempotencyKey` | No | Deduplicates within the API key scope. A duplicate returns the existing notification. Admin sessions use a null scope |
-| `callbackUrl` | No | Validated HTTP(S) callback. Defaults to `NOTIFY_DEFAULT_CALLBACK_URL` if configured |
+| `idempotencyKey` | No | Deduplicates within the API key scope (`{app}:{module}:{entityId}:{event}` recommended). A duplicate returns the existing notification with `deduplicated: true` |
+| `callbackUrl` | No | Validated HTTP(S) callback override. Defaults to the API key profile's `defaultCallbackUrl`, then `NOTIFY_DEFAULT_CALLBACK_URL` |
 
 **200 response**
 
@@ -944,33 +994,71 @@ Requires an API key with `write` scope or a cookie session with CSRF protection.
   "notification": {
     "id": "clxxx",
     "phone": "628120000001",
-    "message": "Pengajuan Anda telah disetujui.",
+    "message": "*[MENARA · Konsultasi SDM]*\nTiket KONS-2026-001 telah dijawab. Silakan buka Menara.",
+    "topic": "Konsultasi SDM",
     "status": "QUEUED",
     "sentAt": null,
     "lastError": null,
-    "idempotencyKey": "my-app:req-123:approved",
-    "callbackUrl": "https://your-app.example/webhooks/whatsapp",
+    "idempotencyKey": "menara:konsultasi:KONS-2026-001:replied",
+    "callbackUrl": "https://menara.example.com/webhooks/new-reminder",
     "callbackStatus": null,
     "callbackAttempts": 0,
     "callbackedAt": null,
-    "createdAt": "2026-06-20T04:00:00.000Z",
-    "updatedAt": "2026-06-20T04:00:00.000Z"
+    "createdAt": "2026-12-20T04:00:00.000Z",
+    "updatedAt": "2026-12-20T04:00:00.000Z"
   }
 }
 ```
 
-**Error:** `400 phone_message_wajib`, `message_too_long`, `invalid_phone`, `unknown_user`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`, `callback_dns_unavailable`
+**Errors:** `400 phone_message_required`, `invalid_recipient`, `invalid_priority`, `invalid_topic`, `message_too_long`, `invalid_phone`, `unknown_user`, `recipient_missing_phone`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`, `callback_dns_unavailable`.
 
 `unsafe_callback_url` indicates a loopback, private, link-local, or metadata IP, a hostname missing from DNS, or embedded credentials. The request rejects it, and the worker repeats the SSRF checks before delivery.
 
 `callback_dns_unavailable` indicates the callback host failed DNS resolution temporarily or took more than 3 seconds. Retry the request because no notification was stored. If temporary DNS failure occurs in the worker, it records `callbackStatus: failed` and retries the webhook job.
 
-```bash
-curl -X POST http://localhost:3000/api/v1/notifications \
-  -H "Authorization: Bearer nrk_<key>" \
-  -H "Content-Type: application/json" \
-  -d '{"phone":"628120000001","message":"Halo dari integrasi."}'
+---
+
+### POST /api/v1/notifications/batch
+
+Queues up to 100 transactional notifications in one request, defaulting to the `normal` 5-minute `Wave pool` lane. Every item **must** provide a per-application `idempotencyKey`.
+
+Requires an API key with `write` scope or a cookie session with CSRF protection.
+
+**Request body**
+
+```json
+{
+  "topic": "Penugasan Baru",
+  "priority": "normal",
+  "items": [
+    {
+      "recipient": { "menaraPegawaiId": "peg_123" },
+      "message": "Anda ditugaskan pada kegiatan Sensus Ekonomi.",
+      "idempotencyKey": "kinara:assignment:441:assigned"
+    },
+    {
+      "recipient": { "nip": "199001012015031001" },
+      "message": "Anda ditugaskan pada kegiatan Sensus Ekonomi.",
+      "idempotencyKey": "kinara:assignment:442:assigned"
+    }
+  ]
+}
 ```
+
+**200 response**
+
+```json
+{
+  "ok": true,
+  "summary": { "total": 2, "queued": 2, "deduplicated": 0, "failed": 0 },
+  "results": [
+    { "index": 0, "ok": true, "deduplicated": false, "notification": { "id": "clx1", "status": "QUEUED" } },
+    { "index": 1, "ok": true, "deduplicated": false, "notification": { "id": "clx2", "status": "QUEUED" } }
+  ]
+}
+```
+
+Per-item failures (such as `idempotency_key_required`, `unknown_user`, `recipient_missing_phone`, `unsafe_callback_url`) are returned in `results[i]` without aborting valid sibling items.
 
 ---
 
@@ -1051,7 +1139,7 @@ Returns the typed operational settings map, write-only secret metadata (`configu
 
 ### PATCH /api/v1/settings
 
-Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
+Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `trustGate.coldContactFooter`, `gateway.notificationSlaMinutes`, `gateway.maxMessageLength`, `gateway.webhookMaxAttempts`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
 
 ### GET /api/v1/users/menara-anomalies
 
@@ -1097,7 +1185,7 @@ X-Notification-Id: <notification id>
 }
 ```
 
-Verify `X-Signature` by computing the HMAC-SHA256 of the raw JSON body with `NOTIFY_WEBHOOK_SECRET`. The [integration guide](notification-integration-guide.md) includes a complete example.
+Verify `X-Signature` by computing the HMAC-SHA256 of the raw JSON body with the owning `ApiKey` profile's `webhookSecret` (legacy API keys without a dedicated secret fall back to `NOTIFY_WEBHOOK_SECRET`). The [integration guide](notification-integration-guide.md) includes complete examples for Menara, Kinara, and Suaraku.
 
 ## References
 

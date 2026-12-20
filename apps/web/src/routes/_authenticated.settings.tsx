@@ -18,7 +18,7 @@ import { TablePagination } from '@/components/ui/table-pagination'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { FormSheet } from '@/components/form-sheet'
 import { useToast } from '@/hooks/use-toast'
-import { Check, Copy, Plus, RefreshCw } from 'lucide-react'
+import { Check, Copy, KeyRound, Pencil, Plus, RefreshCw } from 'lucide-react'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
@@ -28,8 +28,10 @@ import {
   useCreateApiKey,
   useOperationalSettings,
   useRevokeApiKey,
+  useRotateApiKeyWebhookSecret,
   useSyncHolidaysNow,
   useSyncMenaraNow,
+  useUpdateApiKey,
   useUpdateOperationalSettings,
 } from '../queries'
 import type { OperationalSettingsResponse } from '../queries'
@@ -41,6 +43,11 @@ type KeyRow = {
   name: string
   keyPrefix: string
   scopes: unknown
+  appCode?: string | null
+  appLabel?: string | null
+  defaultCallbackUrl?: string | null
+  hasWebhookSecret?: boolean
+  webhookSecretUpdatedAt?: string | null
   createdAt: string
 }
 
@@ -522,12 +529,14 @@ function TrustGateTab({
 
   const [vcardDisplayName, setVcardDisplayName] = useState('BPS Reminder Bot')
   const [vcardOrg, setVcardOrg] = useState('Badan Pusat Statistik')
+  const [coldContactFooter, setColdContactFooter] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!data) return
     setVcardDisplayName(data.settings['trustGate.vcardDisplayName'])
     setVcardOrg(data.settings['trustGate.vcardOrg'])
+    setColdContactFooter(data.settings['trustGate.coldContactFooter'])
   }, [data])
 
   async function onSubmit(e: FormEvent) {
@@ -541,6 +550,7 @@ function TrustGateTab({
       await updateSettings.mutateAsync({
         'trustGate.vcardDisplayName': vcardDisplayName.trim(),
         'trustGate.vcardOrg': vcardOrg.trim(),
+        'trustGate.coldContactFooter': coldContactFooter.trim(),
       })
       showToast({ title: 'Pengaturan Trust Gate & vCard tersimpan.' })
     } catch (err) {
@@ -553,7 +563,7 @@ function TrustGateTab({
       <form onSubmit={(e) => void onSubmit(e)} className="space-y-6">
         <FormSection
           title="Trust Gate & Kartu Kontak Resmi (vCard)"
-          description="Identitas vCard yang dikirim otomatis saat Cold contact mengirim pesan pertama atau menerima undangan aktivasi."
+          description="Identitas vCard yang dikirim otomatis saat Cold contact mengirim pesan pertama atau menerima undangan aktivasi, serta footer onboarding untuk notifikasi transaksional."
         >
           {formError ? (
             <p className="text-sm text-destructive" role="alert">
@@ -590,6 +600,19 @@ function TrustGateTab({
             </FormField>
           </div>
 
+          <FormField
+            id="trust-cold-contact-footer"
+            label="Footer onboarding Cold contact"
+            hint="Otomatis ditambahkan pada notifikasi transaksional aplikasi ke pegawai yang belum terverifikasi. Kosongkan untuk menonaktifkan."
+          >
+            <Input
+              id="trust-cold-contact-footer"
+              value={coldContactFooter}
+              onChange={(ev) => setColdContactFooter(ev.target.value)}
+              maxLength={500}
+            />
+          </FormField>
+
           <div className="flex justify-end">
             <Button type="submit" disabled={updateSettings.isPending}>
               {updateSettings.isPending ? 'Menyimpan...' : 'Simpan Trust Gate'}
@@ -601,28 +624,80 @@ function TrustGateTab({
   )
 }
 
-function ApiKeysTab() {
+function ApiKeysTab({
+  data,
+  loading,
+}: {
+  data: OperationalSettingsResponse | undefined
+  loading: boolean
+}) {
   const [error, setError] = useState<string | null>(null)
   const [newName, setNewName] = useState('')
+  const [newAppCode, setNewAppCode] = useState('')
+  const [newAppLabel, setNewAppLabel] = useState('')
+  const [newCallbackUrl, setNewCallbackUrl] = useState('')
+  const [newGenSecret, setNewGenSecret] = useState(true)
   const [scopeRead, setScopeRead] = useState(true)
-  const [scopeWrite, setScopeWrite] = useState(false)
-  const [revealed, setRevealed] = useState<string | null>(null)
+  const [scopeWrite, setScopeWrite] = useState(true)
+  const [revealed, setRevealed] = useState<{
+    key?: string
+    webhookSecret?: string
+    title: string
+  } | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
-  const [copied, setCopied] = useState(false)
+  const [editTarget, setEditTarget] = useState<KeyRow | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editAppCode, setEditAppCode] = useState('')
+  const [editAppLabel, setEditAppLabel] = useState('')
+  const [editCallbackUrl, setEditCallbackUrl] = useState('')
+  const [editScopeRead, setEditScopeRead] = useState(true)
+  const [editScopeWrite, setEditScopeWrite] = useState(true)
+  const [rotateTarget, setRotateTarget] = useState<KeyRow | null>(null)
+  const [copiedField, setCopiedField] = useState<'key' | 'secret' | null>(null)
   const [page, setPage] = useState(0)
   const [revokeTarget, setRevokeTarget] = useState<KeyRow | null>(null)
+
+  // Gateway operational settings
+  const [notifySlaMinutes, setNotifySlaMinutes] = useState('15')
+  const [maxMessageLength, setMaxMessageLength] = useState('4096')
+  const [webhookMaxAttempts, setWebhookMaxAttempts] = useState('5')
+  const [gwError, setGwError] = useState<string | null>(null)
+
   const { toast: showToast } = useToast()
   const keysQuery = useApiKeys<{ keys?: KeyRow[] }>()
   const createKey = useCreateApiKey()
+  const updateKey = useUpdateApiKey(editTarget?.id ?? '')
+  const rotateSecret = useRotateApiKeyWebhookSecret(rotateTarget?.id ?? '')
   const revokeKey = useRevokeApiKey(revokeTarget?.id ?? '')
+  const updateSettings = useUpdateOperationalSettings()
+
   const keys = keysQuery.data?.keys ?? []
   const listBusy = keysQuery.isFetching
   const loadError = error ?? keysQuery.error?.message ?? null
-  const sheetError = sheetOpen ? error : null
+  const sheetError = sheetOpen || Boolean(editTarget) ? error : null
+
+  useEffect(() => {
+    if (!data) return
+    setNotifySlaMinutes(String(data.settings['gateway.notificationSlaMinutes']))
+    setMaxMessageLength(String(data.settings['gateway.maxMessageLength']))
+    setWebhookMaxAttempts(String(data.settings['gateway.webhookMaxAttempts']))
+  }, [data])
 
   function handleSheetOpenChange(open: boolean) {
     setSheetOpen(open)
     if (!open) setError(null)
+  }
+
+  function openEditSheet(k: KeyRow) {
+    const scopes = Array.isArray(k.scopes) ? k.scopes.map(String) : []
+    setEditTarget(k)
+    setEditName(k.name)
+    setEditAppCode(k.appCode ?? '')
+    setEditAppLabel(k.appLabel ?? '')
+    setEditCallbackUrl(k.defaultCallbackUrl ?? '')
+    setEditScopeRead(scopes.includes('read'))
+    setEditScopeWrite(scopes.includes('write'))
+    setError(null)
   }
 
   useEffect(() => {
@@ -637,6 +712,40 @@ function ApiKeysTab() {
   const columns: DataTableColumn<KeyRow>[] = useMemo(
     () => [
       { key: 'name', header: 'Nama', cell: (k) => k.name },
+      {
+        key: 'app',
+        header: 'Aplikasi',
+        cell: (k) =>
+          k.appCode ? (
+            <span className="font-mono text-xs">
+              {k.appCode}
+              {k.appLabel ? ` (${k.appLabel})` : ''}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">Legacy</span>
+          ),
+      },
+      {
+        key: 'callback',
+        header: 'Default Callback',
+        cell: (k) =>
+          k.defaultCallbackUrl ? (
+            <span className="block max-w-[200px] truncate font-mono text-xs" title={k.defaultCallbackUrl}>
+              {k.defaultCallbackUrl}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          ),
+      },
+      {
+        key: 'webhookSecret',
+        header: 'Webhook Secret',
+        cell: (k) => (
+          <StatusBadge variant={k.hasWebhookSecret ? 'approved' : 'draft'}>
+            {k.hasWebhookSecret ? 'Khusus Aplikasi' : 'Fallback Global'}
+          </StatusBadge>
+        ),
+      },
       {
         key: 'prefix',
         header: 'Prefix',
@@ -660,7 +769,7 @@ function ApiKeysTab() {
   )
 
   useEffect(() => {
-    setCopied(false)
+    setCopiedField(null)
   }, [revealed])
 
   async function onCreate(e: FormEvent) {
@@ -674,10 +783,66 @@ function ApiKeysTab() {
     }
     setError(null)
     try {
-      const res = await createKey.mutateAsync({ name: newName.trim(), scopes })
-      setRevealed(res.key)
+      const res = await createKey.mutateAsync({
+        name: newName.trim(),
+        scopes,
+        appCode: newAppCode.trim() || null,
+        appLabel: newAppLabel.trim() || null,
+        defaultCallbackUrl: newCallbackUrl.trim() || null,
+        generateWebhookSecret: newGenSecret,
+      })
+      setRevealed({
+        key: res.key,
+        webhookSecret: res.webhookSecret,
+        title: 'Simpan sekarang — hanya ditampilkan sekali',
+      })
       setNewName('')
+      setNewAppCode('')
+      setNewAppLabel('')
+      setNewCallbackUrl('')
       setSheetOpen(false)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function onEdit(e: FormEvent) {
+    e.preventDefault()
+    if (!editTarget) return
+    const scopes: string[] = []
+    if (editScopeRead) scopes.push('read')
+    if (editScopeWrite) scopes.push('write')
+    if (!scopes.length) {
+      setError('Pilih minimal satu scope.')
+      return
+    }
+    setError(null)
+    try {
+      await updateKey.mutateAsync({
+        name: editName.trim(),
+        scopes,
+        appCode: editAppCode.trim() || null,
+        appLabel: editAppLabel.trim() || null,
+        defaultCallbackUrl: editCallbackUrl.trim() || null,
+      })
+      setEditTarget(null)
+      showToast({ title: 'Profil aplikasi API key diperbarui.' })
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function confirmRotateSecret() {
+    if (!rotateTarget) return
+    setError(null)
+    try {
+      const res = await rotateSecret.mutateAsync()
+      setRevealed({
+        webhookSecret: res.webhookSecret,
+        title: `Webhook secret baru untuk ${rotateTarget.name} — hanya ditampilkan sekali`,
+      })
+      setRotateTarget(null)
+      showToast({ title: 'Webhook secret berhasil dirotasi.' })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -694,136 +859,251 @@ function ApiKeysTab() {
     }
   }
 
-  async function copyRevealedKey() {
-    if (!revealed) return
+  async function copySecretValue(value: string, field: 'key' | 'secret') {
     try {
-      await navigator.clipboard.writeText(revealed)
-      setCopied(true)
-      showToast({ title: 'API key disalin.' })
+      await navigator.clipboard.writeText(value)
+      setCopiedField(field)
+      showToast({
+        title: field === 'key' ? 'API key disalin.' : 'Webhook secret disalin.',
+      })
     } catch {
       showToast({
-        title: 'Gagal menyalin API key.',
+        title: 'Gagal menyalin.',
         description: 'Salin manual dari blok teks di bawah.',
       })
     }
   }
 
+  async function onSaveGatewaySettings(e: FormEvent) {
+    e.preventDefault()
+    setGwError(null)
+    const slaNum = Number(notifySlaMinutes)
+    const maxLenNum = Number(maxMessageLength)
+    const maxAttemptsNum = Number(webhookMaxAttempts)
+    if (!Number.isInteger(slaNum) || slaNum < 1 || slaNum > 1440) {
+      setGwError('SLA notifikasi harus bilangan bulat antara 1 dan 1440 menit.')
+      return
+    }
+    if (!Number.isInteger(maxLenNum) || maxLenNum < 100 || maxLenNum > 4096) {
+      setGwError('Panjang pesan maksimum harus antara 100 dan 4096 karakter.')
+      return
+    }
+    if (!Number.isInteger(maxAttemptsNum) || maxAttemptsNum < 1 || maxAttemptsNum > 20) {
+      setGwError('Maksimal percobaan ulang webhook harus antara 1 dan 20.')
+      return
+    }
+    try {
+      await updateSettings.mutateAsync({
+        'gateway.notificationSlaMinutes': slaNum,
+        'gateway.maxMessageLength': maxLenNum,
+        'gateway.webhookMaxAttempts': maxAttemptsNum,
+      })
+      showToast({ title: 'Pengaturan gateway notifikasi tersimpan.' })
+    } catch (err) {
+      setGwError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm font-medium text-muted-foreground">
-          Key aktif ({keys.length})
-        </p>
-        <div className="flex items-center gap-2">
-          <RefreshButton
-            onClick={() => void keysQuery.refetch()}
-            busy={listBusy}
-          />
-          <FormSheet
-            open={sheetOpen}
-            onOpenChange={handleSheetOpenChange}
-            trigger={
-              <Button type="button">
-                <Plus className="mr-2 h-4 w-4" />
-                Buat API Key
-              </Button>
-            }
-            title="Buat API key baru"
-            description="Nilai penuh key hanya ditampilkan sekali setelah dibuat."
-            error={sheetError}
-            busy={createKey.isPending}
-            submitLabel="Buat"
-            onSubmit={(e) => void onCreate(e)}
-          >
-            <FormField id="api-key-name" label="Nama">
-              <Input
-                id="api-key-name"
-                value={newName}
-                onChange={(ev) => setNewName(ev.target.value)}
-                required
-              />
-            </FormField>
-            <FormField
-              label="Scopes"
-              hint="Pilih minimal satu scope untuk key ini."
+    <div className="space-y-6">
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-medium text-muted-foreground">
+            Profil aplikasi & API key aktif ({keys.length})
+          </p>
+          <div className="flex items-center gap-2">
+            <RefreshButton
+              onClick={() => void keysQuery.refetch()}
+              busy={listBusy}
+            />
+            <FormSheet
+              open={sheetOpen}
+              onOpenChange={handleSheetOpenChange}
+              trigger={
+                <Button type="button">
+                  <Plus className="mr-2 h-4 w-4" />
+                  Buat API Key
+                </Button>
+              }
+              title="Buat profil aplikasi & API key baru"
+              description="Nilai penuh API key dan webhook secret hanya ditampilkan sekali setelah dibuat."
+              error={sheetError}
+              busy={createKey.isPending}
+              submitLabel="Buat"
+              onSubmit={(e) => void onCreate(e)}
             >
-              <div
-                role="group"
-                aria-label="Scopes API key"
-                className="space-y-2"
-              >
-                <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
-                  <Checkbox
-                    id="api-key-scope-read"
-                    checked={scopeRead}
-                    onCheckedChange={(checked) =>
-                      setScopeRead(checked === true)
-                    }
+              <FormField id="api-key-name" label="Nama">
+                <Input
+                  id="api-key-name"
+                  placeholder="Menara Produksi"
+                  value={newName}
+                  onChange={(ev) => setNewName(ev.target.value)}
+                  required
+                />
+              </FormField>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <FormField
+                  id="api-key-app-code"
+                  label="Kode aplikasi (opsional)"
+                  hint="Contoh: menara, kinara, suaraku"
+                >
+                  <Input
+                    id="api-key-app-code"
+                    placeholder="menara"
+                    value={newAppCode}
+                    onChange={(ev) => setNewAppCode(ev.target.value)}
                   />
-                  <Label
-                    htmlFor="api-key-scope-read"
-                    className="cursor-pointer font-normal"
-                  >
-                    read — baca data lewat API
-                  </Label>
-                </div>
-                <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
-                  <Checkbox
-                    id="api-key-scope-write"
-                    checked={scopeWrite}
-                    onCheckedChange={(checked) =>
-                      setScopeWrite(checked === true)
-                    }
+                </FormField>
+                <FormField
+                  id="api-key-app-label"
+                  label="Label header (opsional)"
+                  hint="Default: huruf kapital kode aplikasi"
+                >
+                  <Input
+                    id="api-key-app-label"
+                    placeholder="MENARA"
+                    value={newAppLabel}
+                    onChange={(ev) => setNewAppLabel(ev.target.value)}
                   />
-                  <Label
-                    htmlFor="api-key-scope-write"
-                    className="cursor-pointer font-normal"
-                  >
-                    write — kirim notifikasi / mutasi
-                  </Label>
-                </div>
+                </FormField>
               </div>
-            </FormField>
-          </FormSheet>
-        </div>
-      </div>
-
-      {loadError && !sheetOpen ? (
-        <p className="text-sm text-destructive" role="alert">
-          {loadError}
-        </p>
-      ) : null}
-
-      {revealed ? (
-        <Alert variant="warning">
-          <AlertTitle>Simpan sekarang — hanya ditampilkan sekali</AlertTitle>
-          <AlertDescription className="space-y-4">
-            <p className="text-sm leading-6">
-              Gunakan key ini untuk integrasi eksternal. Setelah pesan ini
-              ditutup, nilai penuh key tidak akan ditampilkan lagi.
-            </p>
-            <div className="rounded-lg border border-border bg-background p-3">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-                API Key Baru
-              </p>
-              <code className="block break-all font-mono text-sm leading-6 text-foreground">
-                {revealed}
-              </code>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => void copyRevealedKey()}
+              <FormField
+                id="api-key-callback-url"
+                label="Default Callback URL (opsional)"
+                hint="URL webhook HTTPS tujuan status SENT/FAILED/EXPIRED."
               >
-                {copied ? (
-                  <Check className="mr-2 h-4 w-4" />
-                ) : (
-                  <Copy className="mr-2 h-4 w-4" />
-                )}
-                {copied ? 'Tersalin' : 'Salin key'}
-              </Button>
+                <Input
+                  id="api-key-callback-url"
+                  type="url"
+                  placeholder="https://menara.example.com/webhooks/new-reminder"
+                  value={newCallbackUrl}
+                  onChange={(ev) => setNewCallbackUrl(ev.target.value)}
+                />
+              </FormField>
+              <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                <Checkbox
+                  id="api-key-gen-webhook-secret"
+                  checked={newGenSecret}
+                  onCheckedChange={(checked) =>
+                    setNewGenSecret(checked === true)
+                  }
+                />
+                <Label
+                  htmlFor="api-key-gen-webhook-secret"
+                  className="cursor-pointer font-normal"
+                >
+                  Buat webhook secret khusus aplikasi (terisolasi per key)
+                </Label>
+              </div>
+              <FormField
+                label="Scopes"
+                hint="Pilih minimal satu scope untuk key ini."
+              >
+                <div
+                  role="group"
+                  aria-label="Scopes API key"
+                  className="space-y-2"
+                >
+                  <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                    <Checkbox
+                      id="api-key-scope-read"
+                      checked={scopeRead}
+                      onCheckedChange={(checked) =>
+                        setScopeRead(checked === true)
+                      }
+                    />
+                    <Label
+                      htmlFor="api-key-scope-read"
+                      className="cursor-pointer font-normal"
+                    >
+                      read — baca data lewat API
+                    </Label>
+                  </div>
+                  <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                    <Checkbox
+                      id="api-key-scope-write"
+                      checked={scopeWrite}
+                      onCheckedChange={(checked) =>
+                        setScopeWrite(checked === true)
+                      }
+                    />
+                    <Label
+                      htmlFor="api-key-scope-write"
+                      className="cursor-pointer font-normal"
+                    >
+                      write — kirim notifikasi / mutasi
+                    </Label>
+                  </div>
+                </div>
+              </FormField>
+            </FormSheet>
+          </div>
+        </div>
+
+        {loadError && !sheetOpen && !editTarget ? (
+          <p className="text-sm text-destructive" role="alert">
+            {loadError}
+          </p>
+        ) : null}
+
+        {revealed ? (
+          <Alert variant="warning">
+            <AlertTitle>{revealed.title}</AlertTitle>
+            <AlertDescription className="space-y-4">
+              <p className="text-sm leading-6">
+                Simpan kredensial ini di environment aplikasi klien Anda. Setelah
+                pesan ini ditutup, nilai penuh tidak akan ditampilkan lagi.
+              </p>
+              {revealed.key ? (
+                <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                    API Key Baru
+                  </p>
+                  <code className="block break-all font-mono text-sm leading-6 text-foreground">
+                    {revealed.key}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void copySecretValue(revealed.key!, 'key')}
+                  >
+                    {copiedField === 'key' ? (
+                      <Check className="mr-2 h-4 w-4" />
+                    ) : (
+                      <Copy className="mr-2 h-4 w-4" />
+                    )}
+                    {copiedField === 'key' ? 'Tersalin' : 'Salin API key'}
+                  </Button>
+                </div>
+              ) : null}
+              {revealed.webhookSecret ? (
+                <div className="space-y-2 rounded-lg border border-border bg-background p-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                    Webhook Secret (HMAC-SHA256)
+                  </p>
+                  <code className="block break-all font-mono text-sm leading-6 text-foreground">
+                    {revealed.webhookSecret}
+                  </code>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      void copySecretValue(revealed.webhookSecret!, 'secret')
+                    }
+                  >
+                    {copiedField === 'secret' ? (
+                      <Check className="mr-2 h-4 w-4" />
+                    ) : (
+                      <Copy className="mr-2 h-4 w-4" />
+                    )}
+                    {copiedField === 'secret'
+                      ? 'Tersalin'
+                      : 'Salin webhook secret'}
+                  </Button>
+                </div>
+              ) : null}
               <Button
                 type="button"
                 variant="ghost"
@@ -832,64 +1112,257 @@ function ApiKeysTab() {
               >
                 Tutup
               </Button>
-            </div>
-          </AlertDescription>
-        </Alert>
-      ) : null}
+            </AlertDescription>
+          </Alert>
+        ) : null}
 
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <DataStatePanel
-            state={listBusy && keys.length === 0 ? 'loading' : 'ready'}
-            title=""
-          >
-            <DataTable<KeyRow>
-              columns={columns}
-              rows={pageRows}
-              loading={listBusy}
-              getRowKey={(k) => k.id}
-              rowActions={(k) => (
-                <RowActionDelete
-                  onClick={() => setRevokeTarget(k)}
-                  disabled={listBusy}
-                  label="Cabut"
-                />
-              )}
-              footer={
-                usePager ? (
-                  <TablePagination
-                    page={page + 1}
-                    pageSize={PAGE_SIZE}
-                    total={keys.length}
-                    onPageChange={(next) => setPage(next - 1)}
-                  />
-                ) : null
-              }
+        <Card className="overflow-hidden">
+          <CardContent className="p-0">
+            <DataStatePanel
+              state={listBusy && keys.length === 0 ? 'loading' : 'ready'}
+              title=""
+            >
+              <DataTable<KeyRow>
+                columns={columns}
+                rows={pageRows}
+                loading={listBusy}
+                getRowKey={(k) => k.id}
+                rowActions={(k) => (
+                  <div className="flex items-center justify-end gap-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={listBusy}
+                      onClick={() => openEditSheet(k)}
+                      aria-label={`Ubah profil ${k.name}`}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={listBusy}
+                      onClick={() => setRotateTarget(k)}
+                      aria-label={`Rotasi webhook secret ${k.name}`}
+                    >
+                      <KeyRound className="h-4 w-4" />
+                    </Button>
+                    <RowActionDelete
+                      onClick={() => setRevokeTarget(k)}
+                      disabled={listBusy}
+                      label="Cabut"
+                    />
+                  </div>
+                )}
+                footer={
+                  usePager ? (
+                    <TablePagination
+                      page={page + 1}
+                      pageSize={PAGE_SIZE}
+                      total={keys.length}
+                      onPageChange={(next) => setPage(next - 1)}
+                    />
+                  ) : null
+                }
+              />
+            </DataStatePanel>
+          </CardContent>
+        </Card>
+
+        <FormSheet
+          open={Boolean(editTarget)}
+          onOpenChange={(open) => {
+            if (!open) {
+              setEditTarget(null)
+              setError(null)
+            }
+          }}
+          title="Ubah profil aplikasi"
+          description="Perbarui kode aplikasi, label header, default callback URL, atau scope API key."
+          error={sheetError}
+          busy={updateKey.isPending}
+          submitLabel="Simpan Profil"
+          onSubmit={(e) => void onEdit(e)}
+        >
+          <FormField id="edit-api-key-name" label="Nama">
+            <Input
+              id="edit-api-key-name"
+              value={editName}
+              onChange={(ev) => setEditName(ev.target.value)}
+              required
             />
-          </DataStatePanel>
-        </CardContent>
-      </Card>
+          </FormField>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField id="edit-api-key-app-code" label="Kode aplikasi">
+              <Input
+                id="edit-api-key-app-code"
+                value={editAppCode}
+                onChange={(ev) => setEditAppCode(ev.target.value)}
+              />
+            </FormField>
+            <FormField id="edit-api-key-app-label" label="Label header">
+              <Input
+                id="edit-api-key-app-label"
+                value={editAppLabel}
+                onChange={(ev) => setEditAppLabel(ev.target.value)}
+              />
+            </FormField>
+          </div>
+          <FormField id="edit-api-key-callback-url" label="Default Callback URL">
+            <Input
+              id="edit-api-key-callback-url"
+              type="url"
+              value={editCallbackUrl}
+              onChange={(ev) => setEditCallbackUrl(ev.target.value)}
+            />
+          </FormField>
+          <FormField label="Scopes">
+            <div className="space-y-2">
+              <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                <Checkbox
+                  id="edit-api-key-scope-read"
+                  checked={editScopeRead}
+                  onCheckedChange={(checked) =>
+                    setEditScopeRead(checked === true)
+                  }
+                />
+                <Label htmlFor="edit-api-key-scope-read" className="cursor-pointer font-normal">
+                  read
+                </Label>
+              </div>
+              <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                <Checkbox
+                  id="edit-api-key-scope-write"
+                  checked={editScopeWrite}
+                  onCheckedChange={(checked) =>
+                    setEditScopeWrite(checked === true)
+                  }
+                />
+                <Label htmlFor="edit-api-key-scope-write" className="cursor-pointer font-normal">
+                  write
+                </Label>
+              </div>
+            </div>
+          </FormField>
+        </FormSheet>
 
-      <ConfirmDialog
-        open={Boolean(revokeTarget)}
-        title="Cabut API key?"
-        description={
-          revokeTarget ? (
-            <>
-              Key <strong>{revokeTarget.name}</strong> (
-              <span className="font-mono">{revokeTarget.keyPrefix}</span>) akan
-              dicabut dan tidak bisa dipakai lagi.
-            </>
-          ) : null
-        }
-        confirmLabel="Cabut"
-        busy={revokeKey.isPending}
-        showReason={false}
-        onConfirm={confirmRevoke}
-        onCancel={() =>
-          !revokeKey.isPending ? setRevokeTarget(null) : undefined
-        }
-      />
+        <ConfirmDialog
+          open={Boolean(rotateTarget)}
+          title="Rotasi webhook secret?"
+          description={
+            rotateTarget ? (
+              <>
+                Webhook secret baru akan dibuat untuk{' '}
+                <strong>{rotateTarget.name}</strong>. Secret lama segera tidak
+                berlaku untuk penandatanganan webhook berikutnya.
+              </>
+            ) : null
+          }
+          confirmLabel="Rotasi Secret"
+          busy={rotateSecret.isPending}
+          showReason={false}
+          onConfirm={confirmRotateSecret}
+          onCancel={() =>
+            !rotateSecret.isPending ? setRotateTarget(null) : undefined
+          }
+        />
+
+        <ConfirmDialog
+          open={Boolean(revokeTarget)}
+          title="Cabut API key?"
+          description={
+            revokeTarget ? (
+              <>
+                Key <strong>{revokeTarget.name}</strong> (
+                <span className="font-mono">{revokeTarget.keyPrefix}</span>) akan
+                dicabut dan tidak bisa dipakai lagi.
+              </>
+            ) : null
+          }
+          confirmLabel="Cabut"
+          busy={revokeKey.isPending}
+          showReason={false}
+          onConfirm={confirmRevoke}
+          onCancel={() =>
+            !revokeKey.isPending ? setRevokeTarget(null) : undefined
+          }
+        />
+      </div>
+
+      <DataStatePanel state={loading && !data ? 'loading' : 'ready'} title="">
+        <form onSubmit={(e) => void onSaveGatewaySettings(e)}>
+          <FormSection
+            title="Kebijakan Gateway Notifikasi"
+            description="Atur SLA pengiriman notifikasi aplikasi, panjang pesan maksimum, dan batas percobaan ulang webhook secara langsung."
+          >
+            {gwError ? (
+              <p className="text-sm text-destructive" role="alert">
+                {gwError}
+              </p>
+            ) : null}
+
+            <div className="grid gap-4 sm:grid-cols-3">
+              <FormField
+                id="gateway-notify-sla"
+                label="SLA notifikasi (menit)"
+                hint="Dihitung relatif terhadap jadwal rilis wave (default 15 menit)."
+              >
+                <Input
+                  id="gateway-notify-sla"
+                  type="number"
+                  min={1}
+                  max={1440}
+                  value={notifySlaMinutes}
+                  onChange={(ev) => setNotifySlaMinutes(ev.target.value)}
+                  required
+                />
+              </FormField>
+
+              <FormField
+                id="gateway-max-message-length"
+                label="Panjang pesan maksimum"
+                hint="Rentang 100–4096 karakter (default 4096)."
+              >
+                <Input
+                  id="gateway-max-message-length"
+                  type="number"
+                  min={100}
+                  max={4096}
+                  value={maxMessageLength}
+                  onChange={(ev) => setMaxMessageLength(ev.target.value)}
+                  required
+                />
+              </FormField>
+
+              <FormField
+                id="gateway-webhook-max-attempts"
+                label="Maks. percobaan ulang webhook"
+                hint="Exponential backoff, rentang 1–20 (default 5)."
+              >
+                <Input
+                  id="gateway-webhook-max-attempts"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={webhookMaxAttempts}
+                  onChange={(ev) => setWebhookMaxAttempts(ev.target.value)}
+                  required
+                />
+              </FormField>
+            </div>
+
+            <div className="flex justify-end">
+              <Button type="submit" disabled={updateSettings.isPending}>
+                {updateSettings.isPending
+                  ? 'Menyimpan...'
+                  : 'Simpan Kebijakan Gateway'}
+              </Button>
+            </div>
+          </FormSection>
+        </form>
+      </DataStatePanel>
     </div>
   )
 }
@@ -1225,7 +1698,7 @@ export function SettingsPage() {
         <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="bot-health">Kesehatan Bot & Alert</TabsTrigger>
           <TabsTrigger value="external-sync">Sinkronisasi Eksternal</TabsTrigger>
-          <TabsTrigger value="api-keys">API Keys</TabsTrigger>
+          <TabsTrigger value="api-keys">Profil Aplikasi & API Keys</TabsTrigger>
           <TabsTrigger value="schedules">Jadwal & Mute</TabsTrigger>
           <TabsTrigger value="anti-ban">Anti-Ban & Wave</TabsTrigger>
           <TabsTrigger value="personal">Personal & Trust</TabsTrigger>
@@ -1246,7 +1719,10 @@ export function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="api-keys">
-          <ApiKeysTab />
+          <ApiKeysTab
+            data={settingsQuery.data}
+            loading={settingsQuery.isLoading}
+          />
         </TabsContent>
 
         <TabsContent value="schedules">

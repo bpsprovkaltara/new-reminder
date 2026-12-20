@@ -4,6 +4,7 @@ export type Notification = {
   id: string;
   phone: string;
   message: string;
+  topic: string | null;
   status: NotificationStatus;
   lastError: string | null;
   sentAt: string | null;

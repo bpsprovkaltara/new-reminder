@@ -11,7 +11,14 @@ export const COOKIE_CSRF = 'web_csrf';
 
 export type WebAuth =
   | { kind: 'admin'; adminId: string; email: string }
-  | { kind: 'apiKey'; keyId: string; scopes: string[] };
+  | {
+      kind: 'apiKey';
+      keyId: string;
+      scopes: string[];
+      appCode?: string | null;
+      appLabel?: string | null;
+      defaultCallbackUrl?: string | null;
+    };
 
 export type WebRequest = FastifyRequest & { webAuth?: WebAuth };
 
@@ -111,6 +118,9 @@ export async function requireAuth(
       kind: 'apiKey',
       keyId: row.id,
       scopes: parseScopes(row.scopes),
+      appCode: row.appCode ?? null,
+      appLabel: row.appLabel ?? null,
+      defaultCallbackUrl: row.defaultCallbackUrl ?? null,
     };
     return;
   }

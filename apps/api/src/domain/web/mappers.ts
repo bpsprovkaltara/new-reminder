@@ -93,6 +93,7 @@ export function mapNotificationOut(row: {
   id: string;
   phone: string;
   message: string;
+  topic?: string | null;
   status: NotificationStatus;
   lastError: string | null;
   sentAt: Date | null;
@@ -108,6 +109,7 @@ export function mapNotificationOut(row: {
     id: row.id,
     phone: row.phone,
     message: row.message,
+    topic: row.topic ?? null,
     status: row.status,
     lastError: row.lastError,
     sentAt: row.sentAt?.toISOString() ?? null,

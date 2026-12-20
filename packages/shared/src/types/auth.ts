@@ -7,5 +7,10 @@ export type ApiKey = {
   name: string;
   keyPrefix: string;
   scopes: string[];
+  appCode: string | null;
+  appLabel: string | null;
+  defaultCallbackUrl: string | null;
+  hasWebhookSecret: boolean;
+  webhookSecretUpdatedAt: string | null;
   createdAt: string;
 };

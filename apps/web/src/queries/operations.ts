@@ -146,11 +146,59 @@ export function useApiKeys<T = unknown>() {
 export function useCreateApiKey() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { name: string; scopes: string[] }) =>
-      api<{ key: string }>('/api/v1/api-keys', {
+    mutationFn: (input: {
+      name: string
+      scopes: string[]
+      appCode?: string | null
+      appLabel?: string | null
+      defaultCallbackUrl?: string | null
+      generateWebhookSecret?: boolean
+    }) =>
+      api<{
+        id: string
+        key: string
+        webhookSecret?: string
+      }>('/api/v1/api-keys', {
         method: 'POST',
         body: JSON.stringify(input),
       }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
+    },
+  })
+}
+
+export function useUpdateApiKey(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: {
+      name?: string
+      scopes?: string[]
+      appCode?: string | null
+      appLabel?: string | null
+      defaultCallbackUrl?: string | null
+    }) =>
+      api(`/api/v1/api-keys/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
+    },
+  })
+}
+
+export function useRotateApiKeyWebhookSecret(id: string) {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: () =>
+      api<{ ok: boolean; id: string; webhookSecret: string; webhookSecretUpdatedAt: string }>(
+        `/api/v1/api-keys/${encodeURIComponent(id)}/rotate-webhook-secret`,
+        {
+          method: 'POST',
+          body: '{}',
+        },
+      ),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.apiKeys })
     },
@@ -236,6 +284,10 @@ export type OperationalSettingsResponse = {
     'externalSync.menaraSyncIntervalMinutes': number
     'trustGate.vcardDisplayName': string
     'trustGate.vcardOrg': string
+    'trustGate.coldContactFooter': string
+    'gateway.notificationSlaMinutes': number
+    'gateway.maxMessageLength': number
+    'gateway.webhookMaxAttempts': number
     'antiBan.waveCapacity': number
     'antiBan.globalMinDelayMs': number
     'antiBan.globalMaxDelayMs': number
