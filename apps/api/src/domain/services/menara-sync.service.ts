@@ -1,5 +1,6 @@
 import type { Prisma } from '@prisma/client';
 import { env } from '../config/env';
+import { getCurrentDate } from '../config/time';
 import { logger as rootLogger } from '../logger';
 import { getPrisma } from '../infra/prisma';
 import { normalizePhone } from './user-import.service';
@@ -197,6 +198,37 @@ export async function fetchSnapshotPage(input: { afterId?: string; snapshotCurso
 // ---------- Apply ----------
 
 const ACTIVE = 'AKTIF';
+const MENARA_MUTE_OPEN_END = '9999-12-31';
+
+async function ensureMenaraMute(tx: Prisma.TransactionClient, phone: string, status: string): Promise<void> {
+  if (!tx.leaveRequest) return;
+  const existing = await tx.leaveRequest.findFirst({
+    where: { phone, source: 'menara_sync', status: 'approved' },
+  });
+  if (!existing) {
+    await tx.leaveRequest.create({
+      data: {
+        phone,
+        startDate: getCurrentDate(),
+        endDate: MENARA_MUTE_OPEN_END,
+        reason: `Menara: ${status}`,
+        status: 'approved',
+        source: 'menara_sync',
+      },
+    });
+  }
+  if (tx.autoResendState) {
+    await tx.autoResendState.deleteMany({ where: { phone } });
+  }
+}
+
+async function liftMenaraMute(tx: Prisma.TransactionClient, phone: string): Promise<void> {
+  if (!tx.leaveRequest) return;
+  await tx.leaveRequest.updateMany({
+    where: { phone, source: 'menara_sync', status: 'approved' },
+    data: { status: 'cancelled' },
+  });
+}
 
 /** Writes the roster row for every pegawai, so later syncs only need to attach a phone. */
 async function upsertRoster(tx: Prisma.TransactionClient, rec: MenaraPegawai): Promise<void> {
@@ -234,6 +266,9 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
   if (!active || !phone) {
     if (!linked) return active ? 'missingPhone' : 'ignored';
     if (linked.isActive) await tx.user.update({ where: { phone: linked.phone }, data: { isActive: false } });
+    if (!rec.deleted && rec.status !== ACTIVE) {
+      await ensureMenaraMute(tx, linked.phone, rec.status);
+    }
     if (active) return 'missingPhone';
     return linked.isActive ? 'deactivated' : 'unchanged';
   }
@@ -241,6 +276,7 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
   const becameEligible = !isEligible(previous);
 
   if (linked && linked.phone === phone) {
+    await liftMenaraMute(tx, phone);
     const reactivate = becameEligible && !linked.isActive;
     if (linked.name === rec.namaLengkap && !reactivate) return 'unchanged';
     await tx.user.update({ where: { phone }, data: { name: rec.namaLengkap, ...(reactivate ? { isActive: true } : {}) } });
@@ -253,9 +289,11 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
   const wasActive = linked?.isActive ?? true;
   if (linked) {
     // Phone changed: history stays on the old number (phone is the PK), the old row goes inactive.
+    await liftMenaraMute(tx, linked.phone);
     await tx.user.update({ where: { phone: linked.phone }, data: { menaraPegawaiId: null, isActive: false } });
   }
   if (byPhone) {
+    await liftMenaraMute(tx, phone);
     await tx.user.update({
       where: { phone },
       data: { name: rec.namaLengkap, menaraPegawaiId: rec.id, ...(linked && wasActive ? { isActive: true } : {}) },

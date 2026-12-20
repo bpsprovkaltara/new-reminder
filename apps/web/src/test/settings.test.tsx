@@ -53,6 +53,9 @@ const INITIAL_SETTINGS = {
     'antiBan.blastMaxRecipients': 100,
     'antiBan.blastSkipColdContacts': true,
     'antiBan.reachoutBlockTtlHours': 24,
+    'schedules.muteApprovalPolicy': 'auto_approve',
+    'schedules.maxSelfServiceMuteDays': 14,
+    'schedules.reminderSlaMinutes': 15,
   },
   secrets: {
     'botHealth.alertWebhookUrl': { configured: true, hint: 'https://hooks.example.com/…' },
@@ -198,12 +201,72 @@ describe('settings route (/settings)', () => {
     fireEvent.mouseDown(keysTab)
     fireEvent.click(keysTab)
     expect((await findAllByText('Suaraku Prod')).length).toBeGreaterThanOrEqual(1)
+  })
 
-    // Switch to an upcoming scaffolded tab.
+  it('loads, validates, and saves Schedules & Mute Policy settings', async () => {
+    const patches: Array<Record<string, unknown>> = []
+    let currentSettings = structuredClone(INITIAL_SETTINGS)
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        const method = init?.method ?? 'GET'
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url === '/api/v1/api-keys') return jsonResponse(API_KEYS)
+        if (url === '/api/v1/settings' && method === 'GET') {
+          return jsonResponse(currentSettings)
+        }
+        if (url === '/api/v1/settings' && method === 'PATCH') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            settings: Record<string, unknown>
+          }
+          patches.push(parsed.settings)
+          currentSettings = {
+            ...currentSettings,
+            settings: { ...currentSettings.settings, ...parsed.settings },
+          }
+          return jsonResponse({ ...currentSettings, changedKeys: Object.keys(parsed.settings) })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findByLabelText } = renderWithRouter({
+      initialEntries: ['/settings'],
+    })
+
     const scheduleTab = await findByRole('tab', { name: /Jadwal & Mute/i })
     fireEvent.mouseDown(scheduleTab)
     fireEvent.click(scheduleTab)
-    expect(await findByText(/Segera hadir/i)).toBeTruthy()
+
+    const policySelect = (await findByLabelText(/Kebijakan persetujuan #cuti/i)) as HTMLSelectElement
+    expect(policySelect.value).toBe('auto_approve')
+    const maxDaysInput = (await findByLabelText(/Maksimal durasi mute mandiri/i)) as HTMLInputElement
+    expect(maxDaysInput.value).toBe('14')
+    const slaInput = (await findByLabelText(/SLA pengiriman reminder/i)) as HTMLInputElement
+    expect(slaInput.value).toBe('15')
+
+    fireEvent.change(policySelect, { target: { value: 'admin_approval' } })
+    fireEvent.change(maxDaysInput, { target: { value: '7' } })
+    fireEvent.change(slaInput, { target: { value: '30' } })
+
+    const saveBtn = await findByRole('button', { name: /Simpan Kebijakan Mute/i })
+    fireEvent.click(saveBtn)
+
+    await waitFor(() => expect(patches.length).toBe(1))
+    expect(patches[0]).toMatchObject({
+      'schedules.muteApprovalPolicy': 'admin_approval',
+      'schedules.maxSelfServiceMuteDays': 7,
+      'schedules.reminderSlaMinutes': 30,
+    })
+    await waitFor(() =>
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Pengaturan jadwal & kebijakan mute tersimpan.' }),
+      ),
+    )
   })
 
   it('loads, validates, and saves Anti-Ban & Wave Pool settings', async () => {

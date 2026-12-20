@@ -47,6 +47,7 @@ describe('Wave pool, priority lanes, blast policy, and queue observability (inte
     app = await buildWebApp();
     await app.ready();
     await db.upsertUser(ADMIN_PHONE, 'Admin Wave', 'admin');
+    await db.promoteUserToVerified(ADMIN_PHONE);
   });
 
   beforeEach(async () => {

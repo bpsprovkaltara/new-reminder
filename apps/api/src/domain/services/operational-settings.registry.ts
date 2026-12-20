@@ -162,6 +162,13 @@ export const SETTING_DEFS = {
   'externalSync.holidaySyncTime': timeDef('externalSync', () => hhmm(env.HOLIDAY_SYNC_HOUR, env.HOLIDAY_SYNC_MINUTE)),
   'externalSync.menaraAuthorityEnabled': boolDef('externalSync', () => true),
   'externalSync.menaraSyncIntervalMinutes': intDef('externalSync', 1, 1440, () => env.MENARA_SYNC_INTERVAL_MINUTES),
+  // --- Schedules & Mute Policy ---
+  /** Self-service `#cuti` approval policy: `auto_approve` (default) or `admin_approval`. */
+  'schedules.muteApprovalPolicy': enumDef('schedules', ['auto_approve', 'admin_approval'] as const, () => 'auto_approve' as const),
+  /** Max duration (days) allowed for employee self-service `#cuti` Mute windows. */
+  'schedules.maxSelfServiceMuteDays': intDef('schedules', 1, 90, () => 14),
+  /** Reminder SLA window (minutes) measured from wave release time. */
+  'schedules.reminderSlaMinutes': intDef('schedules', 1, 1440, () => env.REMINDER_SLA_MINUTES),
   // --- Personal Reminders & Trust Gate ---
   'trustGate.vcardDisplayName': stringDef('trustGate', 1, 80, () => 'BPS Reminder Bot'),
   'trustGate.vcardOrg': stringDef('trustGate', 0, 80, () => 'Badan Pusat Statistik'),

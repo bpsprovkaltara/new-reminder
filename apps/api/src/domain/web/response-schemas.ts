@@ -72,7 +72,8 @@ export const leaveResponseSchema = {
     startDate: { type: 'string' },
     endDate: { type: 'string' },
     reason: { type: 'string' },
-    status: { type: 'string', enum: ['approved', 'pending', 'cancelled'] },
+    status: { type: 'string', enum: ['approved', 'pending', 'cancelled', 'rejected'] },
+    source: { type: 'string', enum: ['self_service', 'menara_sync', 'admin'] },
   },
   additionalProperties: false,
 } as const;

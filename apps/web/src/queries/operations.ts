@@ -246,6 +246,9 @@ export type OperationalSettingsResponse = {
     'antiBan.blastMaxRecipients': number
     'antiBan.blastSkipColdContacts': boolean
     'antiBan.reachoutBlockTtlHours': number
+    'schedules.muteApprovalPolicy': 'auto_approve' | 'admin_approval'
+    'schedules.maxSelfServiceMuteDays': number
+    'schedules.reminderSlaMinutes': number
     [key: string]: unknown
   }
   secrets: Record<string, { configured: boolean; hint: string }>

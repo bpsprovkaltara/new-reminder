@@ -238,4 +238,50 @@ describe('/api/v1/leaves routes (integration)', () => {
     });
     assert.equal(audit?.actorAdminId, ADMIN_ID);
   });
+
+  test('POST /leaves sets source=admin, rejects endDate < startDate, stops active Follow-ups, and GET returns source', async () => {
+    const phone = await seedUser();
+    const invalidRange = await adminWrite('/api/v1/leaves', {
+      phone,
+      startDate: '2098-09-10',
+      endDate: '2098-09-05',
+      reason: 'bad range',
+    });
+    assert.equal(invalidRange.statusCode, 400);
+    assert.equal(invalidRange.json().error, 'invalid_date_range');
+
+    await getPrisma().autoResendState.create({
+      data: {
+        phone,
+        date: '2098-09-12',
+        reminderId: 'absen_pagi',
+        followupCount: 0,
+        maxFollowups: 3,
+        nextRunAt: '2098-09-12T08:00:00.000Z',
+        name: 'Leave Test User',
+        reminderTitle: 'Absen Pagi',
+      },
+    });
+
+    const created = await adminWrite('/api/v1/leaves', {
+      phone,
+      startDate: '2098-09-10',
+      endDate: '2098-09-15',
+      reason: 'Admin mute',
+    });
+    assert.equal(created.statusCode, 200, created.body);
+    leaveIds.push(BigInt(created.json().id as number));
+
+    assert.equal(await getPrisma().autoResendState.count({ where: { phone } }), 0);
+
+    const listRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/leaves?phone=${encodeURIComponent(phone)}`,
+      headers: { 'x-api-key': KEY_READ },
+    });
+    assert.equal(listRes.statusCode, 200);
+    const leaves = listRes.json().leaves as Array<{ id: number; source: string }>;
+    assert.equal(leaves.length, 1);
+    assert.equal(leaves[0]!.source, 'admin');
+  });
 });

@@ -215,7 +215,7 @@ erDiagram
 | `flow_state` | `FlowState` | Conversation state by phone; JSON data follows kind. |
 | `pending_reminder_context` | `PendingReminderContext` | Multiple pending contexts; phone/date/reminder PK for quick reply routing. |
 | `auto_resend_state` | `AutoResendState` | Follow-up state and next slot; phone/date/reminder PK. |
-| `leave_requests` | `LeaveRequest` | Employee leave and eligibility status. |
+| `leave_requests` | `LeaveRequest` | Time-bounded employee Mute windows (`source`: `self_service` \| `menara_sync` \| `admin`) and status. |
 | `holidays` | `Holiday` | National/manual holidays and cuti bersama. Preferred load path is `bun run holidays:seed`; HTTP sync (`HOLIDAY_SYNC_ENABLED`) is off by default because the old `libur.deno.dev` host no longer resolves. |
 | `rate_limit` | `RateLimit` | Inbound rate-limit records; runtime limiting also uses Redis. |
 | `settings` | `Setting` | Runtime key/value configuration, including live operational settings under the `ops.*` key prefix (coordinated across roles via Redis cache invalidation). |
@@ -230,11 +230,11 @@ The schema and migrations define complete primary keys, uniqueness and indexes. 
 
 ## Enums
 
-`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. Callback status and target values follow the domain source.
+`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. `ContactTrust`: cold/verified. `MuteSource`: self_service/menara_sync/admin. Callback status and target values follow the domain source.
 
 ## Indexing strategy
 
-Operational indexes include `reminder_deliveries(phone, date, reminder_id)` and `(status, created_at)`, `reminder_participants(phone)`, `leave_requests(phone, status, start_date, end_date)`, `admin_refresh_tokens(admin_user_id)` and `(token_hash)`, `api_keys(key_prefix)`, `admin_audit_logs(created_at)`, and `rate_limit(phone, timestamp)`.
+Operational indexes include `reminder_deliveries(phone, date, reminder_id)` and `(status, created_at)`, `reminder_participants(phone)`, `leave_requests(phone, status, start_date, end_date)` and `(phone, source, status)`, `admin_refresh_tokens(admin_user_id)` and `(token_hash)`, `api_keys(key_prefix)`, `admin_audit_logs(created_at)`, and `rate_limit(phone, timestamp)`.
 
 A partial unique index guards scheduled initial delivery per phone/date/reminder; test slots and failed rows are excluded. Notification idempotency uses `(created_by_api_key_id, idempotency_key)`; migration SQL also handles null scope. Pending context and auth sessions have composite primary keys.
 

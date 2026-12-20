@@ -45,6 +45,7 @@ type KeyRow = {
 }
 
 type ReportMode = 'off' | 'daily' | 'interval_hours'
+type MuteApprovalPolicy = 'auto_approve' | 'admin_approval'
 
 export const Route = createFileRoute('/_authenticated/settings')({
   staticData: { label: 'Pengaturan' },
@@ -54,24 +55,136 @@ export const Route = createFileRoute('/_authenticated/settings')({
   component: SettingsPage,
 })
 
-function UpcomingTabPanel({
-  title,
-  description,
+function SchedulesMuteTab({
+  data,
+  loading,
 }: {
-  title: string
-  description: string
+  data: OperationalSettingsResponse | undefined
+  loading: boolean
 }) {
+  const { toast: showToast } = useToast()
+  const updateSettings = useUpdateOperationalSettings()
+
+  const [muteApprovalPolicy, setMuteApprovalPolicy] =
+    useState<MuteApprovalPolicy>('auto_approve')
+  const [maxSelfServiceMuteDays, setMaxSelfServiceMuteDays] = useState('14')
+  const [reminderSlaMinutes, setReminderSlaMinutes] = useState('15')
+  const [formError, setFormError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!data) return
+    setMuteApprovalPolicy(data.settings['schedules.muteApprovalPolicy'])
+    setMaxSelfServiceMuteDays(
+      String(data.settings['schedules.maxSelfServiceMuteDays']),
+    )
+    setReminderSlaMinutes(
+      String(data.settings['schedules.reminderSlaMinutes']),
+    )
+  }, [data])
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    setFormError(null)
+    const maxDaysNum = Number(maxSelfServiceMuteDays)
+    const slaNum = Number(reminderSlaMinutes)
+    if (!Number.isInteger(maxDaysNum) || maxDaysNum < 1 || maxDaysNum > 90) {
+      setFormError('Maksimal durasi mute mandiri harus bilangan bulat antara 1 dan 90 hari.')
+      return
+    }
+    if (!Number.isInteger(slaNum) || slaNum < 1 || slaNum > 1440) {
+      setFormError('SLA pengiriman reminder harus bilangan bulat antara 1 dan 1440 menit.')
+      return
+    }
+
+    try {
+      await updateSettings.mutateAsync({
+        'schedules.muteApprovalPolicy': muteApprovalPolicy,
+        'schedules.maxSelfServiceMuteDays': maxDaysNum,
+        'schedules.reminderSlaMinutes': slaNum,
+      })
+      showToast({ title: 'Pengaturan jadwal & kebijakan mute tersimpan.' })
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
   return (
-    <FormSection
-      title={title}
-      description={description}
-      action={<StatusBadge variant="draft">Segera hadir</StatusBadge>}
-    >
-      <p className="text-sm text-muted-foreground">
-        Pengaturan untuk bagian ini sedang disiapkan dan akan aktif pada
-        pembaruan berikutnya tanpa memerlukan perubahan variabel lingkungan.
-      </p>
-    </FormSection>
+    <DataStatePanel state={loading && !data ? 'loading' : 'ready'} title="">
+      <form onSubmit={(e) => void onSubmit(e)} className="space-y-6">
+        <FormSection
+          title="Jadwal & Kebijakan Mute"
+          description="Atur kebijakan mute mandiri (#cuti / #izin / #jeda), batas durasi mute pegawai, dan SLA pengiriman reminder."
+        >
+          {formError ? (
+            <p className="text-sm text-destructive" role="alert">
+              {formError}
+            </p>
+          ) : null}
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormField
+              id="schedules-mute-approval"
+              label="Kebijakan persetujuan #cuti mandiri"
+              hint="Default auto_approve langsung mengaktifkan mute tanpa mengirim kode persetujuan ke WhatsApp admin."
+            >
+              <select
+                id="schedules-mute-approval"
+                value={muteApprovalPolicy}
+                onChange={(ev) =>
+                  setMuteApprovalPolicy(ev.target.value as MuteApprovalPolicy)
+                }
+                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <option value="auto_approve">
+                  Otomatis aktif (auto_approve)
+                </option>
+                <option value="admin_approval">
+                  Persetujuan admin (admin_approval)
+                </option>
+              </select>
+            </FormField>
+
+            <FormField
+              id="schedules-max-mute-days"
+              label="Maksimal durasi mute mandiri (hari)"
+              hint="Batas hari maksimal yang dapat diajukan pegawai via #cuti (1–90 hari, default 14)."
+            >
+              <Input
+                id="schedules-max-mute-days"
+                type="number"
+                min={1}
+                max={90}
+                value={maxSelfServiceMuteDays}
+                onChange={(ev) => setMaxSelfServiceMuteDays(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="schedules-reminder-sla"
+              label="SLA pengiriman reminder (menit)"
+              hint="Batas waktu kedaluwarsa dihitung sejak jadwal rilis gelombang (1–1440 menit, default 15)."
+            >
+              <Input
+                id="schedules-reminder-sla"
+                type="number"
+                min={1}
+                max={1440}
+                value={reminderSlaMinutes}
+                onChange={(ev) => setReminderSlaMinutes(ev.target.value)}
+                required
+              />
+            </FormField>
+          </div>
+
+          <div className="flex justify-end">
+            <Button type="submit" disabled={updateSettings.isPending}>
+              {updateSettings.isPending ? 'Menyimpan...' : 'Simpan Kebijakan Mute'}
+            </Button>
+          </div>
+        </FormSection>
+      </form>
+    </DataStatePanel>
   )
 }
 
@@ -1250,9 +1363,9 @@ export function SettingsPage() {
         </TabsContent>
 
         <TabsContent value="schedules">
-          <UpcomingTabPanel
-            title="Jadwal & Kebijakan Mute"
-            description="Pengaturan default jadwal reminder organisasi, SLA reminder, dan kebijakan #cuti mandiri."
+          <SchedulesMuteTab
+            data={settingsQuery.data}
+            loading={settingsQuery.isLoading}
           />
         </TabsContent>
 

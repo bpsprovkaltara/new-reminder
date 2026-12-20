@@ -280,4 +280,35 @@ describe('/api/v1/settings routes (integration)', () => {
     assert.equal(after['antiBan.blastSkipColdContacts'], false);
     assert.equal(after['antiBan.reachoutBlockTtlHours'], 48);
   });
+
+  test('GET/PATCH supports Schedules & Mute Policy settings and validates values', async () => {
+    const initial = await app.inject({ method: 'GET', url: '/api/v1/settings', cookies: cookies() });
+    assert.equal(initial.statusCode, 200, initial.body);
+    const s = (initial.json() as { settings: Record<string, unknown> }).settings;
+    assert.equal(s['schedules.muteApprovalPolicy'], 'auto_approve');
+    assert.equal(s['schedules.maxSelfServiceMuteDays'], 14);
+    assert.equal(s['schedules.reminderSlaMinutes'], env.REMINDER_SLA_MINUTES);
+
+    for (const bad of [
+      { 'schedules.muteApprovalPolicy': 'manual' },
+      { 'schedules.maxSelfServiceMuteDays': 0 },
+      { 'schedules.maxSelfServiceMuteDays': 91 },
+      { 'schedules.reminderSlaMinutes': 0 },
+    ]) {
+      const res = await patch(bad);
+      assert.equal(res.statusCode, 400, JSON.stringify(bad));
+      assert.equal(res.json().error, 'invalid_setting');
+    }
+
+    const updated = await patch({
+      'schedules.muteApprovalPolicy': 'admin_approval',
+      'schedules.maxSelfServiceMuteDays': 7,
+      'schedules.reminderSlaMinutes': 30,
+    });
+    assert.equal(updated.statusCode, 200, updated.body);
+    const after = (updated.json() as { settings: Record<string, unknown> }).settings;
+    assert.equal(after['schedules.muteApprovalPolicy'], 'admin_approval');
+    assert.equal(after['schedules.maxSelfServiceMuteDays'], 7);
+    assert.equal(after['schedules.reminderSlaMinutes'], 30);
+  });
 });

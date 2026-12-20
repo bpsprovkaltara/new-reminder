@@ -32,6 +32,12 @@ enum ContactTrust {
   verified
 }
 
+enum MuteSource {
+  self_service
+  menara_sync
+  admin
+}
+
 model User {
   phone             String       @id @map("phone")
   name              String       @map("name")
@@ -285,18 +291,20 @@ model AutoResendState {
 }
 
 model LeaveRequest {
-  id        BigInt   @id @default(autoincrement()) @map("id")
-  phone     String   @map("phone")
-  startDate String   @map("start_date")
-  endDate   String   @map("end_date")
-  reason    String   @map("reason")
-  status    String   @map("status")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id        BigInt     @id @default(autoincrement()) @map("id")
+  phone     String     @map("phone")
+  startDate String     @map("start_date")
+  endDate   String     @map("end_date")
+  reason    String     @map("reason")
+  status    String     @map("status")
+  source    MuteSource @default(admin) @map("source")
+  createdAt DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime   @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([phone, status, startDate, endDate], map: "idx_leave_requests_phone_status_dates")
+  @@index([phone, source, status], map: "idx_leave_requests_phone_source_status")
   @@map("leave_requests")
 }
 

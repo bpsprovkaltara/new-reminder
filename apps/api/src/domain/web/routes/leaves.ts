@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
+import { stopFollowups } from '../../modules/reminder-delivery';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 import type { LeaveRecord } from '../../db/types';
 import { leaveResponseSchema } from '../response-schemas';
@@ -75,6 +76,12 @@ export async function registerLeavesRoutes(
             return;
           }
           const phone = body.phone.trim();
+          const startDate = body.startDate.trim();
+          const endDate = body.endDate.trim();
+          if (endDate < startDate) {
+            reply.code(400).send({ error: 'invalid_date_range' });
+            return;
+          }
           const user = await db.getUser(phone);
           if (!user) {
             reply.code(400).send({ error: 'unknown_user' });
@@ -82,8 +89,8 @@ export async function registerLeavesRoutes(
           }
           const overlap = await db.findOverlappingLeave(
             phone,
-            body.startDate.trim(),
-            body.endDate.trim(),
+            startDate,
+            endDate,
           );
           if (overlap) {
             reply.code(409).send({ error: 'overlap', leave: overlap });
@@ -91,11 +98,13 @@ export async function registerLeavesRoutes(
           }
           const id = await db.addLeaveRequest(
             phone,
-            body.startDate.trim(),
-            body.endDate.trim(),
+            startDate,
+            endDate,
             body.reason?.trim() || 'Cuti',
             'approved',
+            'admin',
           );
+          await stopFollowups('on_leave', { phone, from: startDate, to: endDate });
           await db.writeAdminAudit({
             actorAdminId: r.webAuth.adminId,
             action: 'leave_create',

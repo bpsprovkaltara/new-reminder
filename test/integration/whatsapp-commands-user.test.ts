@@ -310,12 +310,13 @@ describe('WhatsApp user commands', () => {
     assert.equal(user?.name, 'Nama Baru');
   });
 
-  test('#pause dan #resume mengubah isActive', async () => {
+  test('#pause memetakan ke mute berbatas waktu dan #resume mengakhirinya', async () => {
     const phone = await seedUser('user');
     await send(phone, '#pause');
-    assert.equal((await getPrisma().user.findUnique({ where: { phone } }))?.isActive, false);
-    await send(phone, '#resume');
     assert.equal((await getPrisma().user.findUnique({ where: { phone } }))?.isActive, true);
+    assert.equal(await getPrisma().leaveRequest.count({ where: { phone, status: 'approved', source: 'self_service' } }), 1);
+    await send(phone, '#resume');
+    assert.equal(await getPrisma().leaveRequest.count({ where: { phone, status: 'approved', source: 'self_service' } }), 0);
   });
 
   test('#riwayat: kosong dan berisi', async () => {
@@ -327,67 +328,50 @@ describe('WhatsApp user commands', () => {
     assert.ok(rows.some((r) => r.includes('2026-05-01')), rows.join(' | '));
   });
 
-  test('#izin: daftar, validasi, overlap, rentang ..DD, sukses + notify admin', async () => {
+  test('#izin (alias #cuti): 0-arg mute hari ini, validasi, rentang ..DD, auto_approve tanpa spam admin', async () => {
     const admin = await seedUser('admin', 'Admin Izin');
     const phone = await seedUser('user', 'Pemohon');
+    const today = getCurrentDate();
 
-    assert.ok((await send(phone, '#izin'))[0]?.includes('Belum ada izin'));
-    await getPrisma().leaveRequest.create({
-      data: {
-        phone,
-        startDate: '2026-08-01',
-        endDate: '2026-08-02',
-        reason: 'Ada',
-        status: 'approved',
-      },
-    });
-    const listed = await send(phone, '#izin');
-    assert.ok(listed.some((r) => r.includes('Riwayat Izin')), listed.join(' | '));
+    const zeroArg = await send(phone, '#izin');
+    assert.ok(zeroArg.some((r) => r.includes('#aktif')), zeroArg.join(' | '));
+    const todayRow = await getPrisma().leaveRequest.findFirst({ where: { phone, status: 'approved' } });
+    assert.equal(todayRow?.startDate, today);
+    assert.equal(todayRow?.endDate, today);
+    assert.equal(todayRow?.source, 'self_service');
 
-    assert.ok((await send(phone, '#izin 2026-08-10'))[0]?.includes('Alasan'));
-    assert.ok((await send(phone, '#izin bukan-tanggal Sakit'))[0]?.includes('Format tanggal'));
+    assert.ok((await send(phone, '#izin bukan-tanggal Sakit'))[0]?.includes('Format tidak valid'));
     assert.ok((await send(phone, '#izin 2026-08-20..10 Sakit'))[0]?.includes('tidak boleh sebelum'));
 
-    await getPrisma().leaveRequest.create({
-      data: {
-        phone,
-        startDate: '2026-09-01',
-        endDate: '2026-09-05',
-        reason: 'Overlap uji',
-        status: 'pending',
-      },
-    });
-    assert.ok((await send(phone, '#izin 2026-09-03 Libur'))[0]?.includes('overlap'));
-
     const ok = await send(phone, '#izin 2026-11-01..05 Training');
-    assert.ok(ok.some((r) => r.includes('terkirim')), ok.join(' | '));
-    const pending = await getPrisma().leaveRequest.findMany({
-      where: { phone, reason: 'Training', status: 'pending' },
+    assert.ok(ok.some((r) => r.includes('Mute window aktif')), ok.join(' | '));
+    const approved = await getPrisma().leaveRequest.findMany({
+      where: { phone, reason: 'Training', status: 'approved' },
     });
-    assert.equal(pending.length, 1);
-    assert.equal(pending[0]!.startDate, '2026-11-01');
-    assert.equal(pending[0]!.endDate, '2026-11-05');
-    assert.ok(sendTextSpy.mock.calls.some(([to]) => to === admin));
+    assert.equal(approved.length, 1);
+    assert.equal(approved[0]!.startDate, '2026-11-01');
+    assert.equal(approved[0]!.endDate, '2026-11-05');
+    assert.equal(sendTextSpy.mock.calls.some(([to]) => to === admin), false);
   });
 
-  test("#izin batal: daftar, nomor invalid, sukses", async () => {
+  test('#izin batal mengakhiri mute window mandiri aktif', async () => {
     const phone = await seedUser('user');
-    assert.ok((await send(phone, '#izin batal'))[0]?.includes('Tidak ada izin aktif'));
+    const today = getCurrentDate();
+    assert.ok((await send(phone, '#izin batal'))[0]?.includes('sudah aktif'));
     await getPrisma().leaveRequest.create({
       data: {
         phone,
-        startDate: '2026-12-01',
-        endDate: '2026-12-02',
-        reason: 'Pending uji',
-        status: 'pending',
+        startDate: today,
+        endDate: today,
+        reason: 'Mandiri uji',
+        status: 'approved',
+        source: 'self_service',
       },
     });
-    const list = await send(phone, '#izin batal');
-    assert.ok(list.some((r) => r.includes('Pilih izin')), list.join(' | '));
-    assert.ok((await send(phone, '#izin batal 9'))[0]?.includes('tidak valid'));
-    await send(phone, '#izin batal 1');
+    const cancelled = await send(phone, '#izin batal');
+    assert.ok(cancelled.some((r) => r.includes('diakhiri')), cancelled.join(' | '));
     const row = await getPrisma().leaveRequest.findFirst({
-      where: { phone, reason: 'Pending uji' },
+      where: { phone, reason: 'Mandiri uji' },
     });
     assert.equal(row?.status, 'cancelled');
   });
