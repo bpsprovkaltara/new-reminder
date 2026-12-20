@@ -305,7 +305,15 @@ A logged-out bot cannot warn anyone over WhatsApp, so point `ALERT_WEBHOOK_URL` 
 
 1. Create a bot with [@BotFather](https://t.me/BotFather) and copy its token. Send the bot any message (or add it to a group).
 2. Read the chat ID from `https://api.telegram.org/bot<TOKEN>/getUpdates` (`message.chat.id`; groups are negative).
-3. Set `ALERT_WEBHOOK_URL=https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` on the `worker` or `all` role and restart it.
+3. Set `ALERT_WEBHOOK_URL=https://api.telegram.org/bot<TOKEN>/sendMessage?chat_id=<CHAT_ID>` on the `worker` or `all` role and restart it, or configure `botHealth.alertWebhookUrl` live in **Settings → Kesehatan Bot & Alert** (SSRF-guarded on both save and delivery).
+
+### Live operational settings, outage recovery, and queued health reports
+
+Non-secret operational thresholds can be tuned live in the Web Admin **Settings** page (`GET`/`PATCH /api/v1/settings`), persisted in PostgreSQL and propagated across `web`, `scheduler`, and `worker` via Redis version invalidation without container restarts:
+
+- **Outage-gated recovery notices:** Routine WhatsApp WebSocket reconnections stay silent on admin phones. A WhatsApp recovery message is sent only when the preceding disconnect lasted at least `botHealth.minOutageMinutes` (default `30`; set `0` to disable recovery notices completely). Disconnect and ready timestamps are stored in Redis so outages spanning restarts are still measured.
+- **Queued scheduled health reports:** Supports `off`, `daily` at `HH:MM` (default `daily` at `06:00`), or `interval_hours` every `N` hours. The `scheduler` role enqueues `health_report` jobs onto `reminder-outbound` so the `worker` role delivers them on WhatsApp in both single-process and split-role deployments.
+- **Immediate incident alerts:** Actionable incidents (`logged_out`, `reconnect_exhausted`, `pairing_wait`, `reachout_restricted`, and cooldown-gated delivery failure bursts) continue alerting immediately with Redis-backed cooldowns (`botHealth.failureAlertCooldownMinutes`).
 
 The URL contains the bot token: keep it in the secret store, not in Git. Alerts are rate-limited per kind by `FAILURE_ALERT_COOLDOWN_MS`.
 

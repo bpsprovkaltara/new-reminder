@@ -8,10 +8,10 @@ import {
   CalendarOff,
   ClipboardList,
   Clock3,
-  KeyRound,
   LayoutDashboard,
   ListChecks,
   LogOut,
+  Settings,
   ShieldCheck,
   Users,
 } from 'lucide-react'
@@ -134,8 +134,8 @@ const ADMIN_OPERATIONAL_ITEMS: NavItem[] = [
   {
     key: 'settings',
     href: '/settings',
-    label: 'API Keys',
-    icon: <KeyRound className="size-4" />,
+    label: 'Pengaturan',
+    icon: <Settings className="size-4" />,
   },
 ]
 
