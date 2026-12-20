@@ -203,6 +203,30 @@ function optionalUrlDef(group: string, fallback: () => string): SettingDef<strin
   };
 }
 
+/** Non-secret public HTTP(S) URL setting, guarded against SSRF on write. */
+function publicUrlDef(group: string, fallback: () => string): SettingDef<string> {
+  return {
+    group,
+    default: fallback,
+    parse: (key, input) => {
+      if (typeof input !== 'string') throw new SettingValidationError(key, 'must be a string');
+      const trimmed = input.trim();
+      if (trimmed.length === 0) throw new SettingValidationError(key, 'must not be empty');
+      if (trimmed.length > 2048) throw new SettingValidationError(key, 'is too long');
+      return trimmed;
+    },
+    validateAsync: async (key, value) => {
+      try {
+        await assertPublicHttpUrl(value, env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS);
+      } catch (error) {
+        if (error instanceof UnsafeCallbackUrlError) throw new SettingValidationError(key, `unsafe_url:${error.reason}`);
+        if (error instanceof CallbackDnsUnavailableError) throw new SettingValidationError(key, 'dns_unavailable');
+        throw error;
+      }
+    },
+  };
+}
+
 export const SETTING_DEFS = {
   // --- Bot Health & Admin Alerts ---
   /** `off` | `daily` at `reportTime` | `interval_hours` every `reportIntervalHours` hours from 00:00. */
@@ -218,6 +242,7 @@ export const SETTING_DEFS = {
   // --- External Synchronization ---
   'externalSync.holidaySyncEnabled': boolDef('externalSync', () => env.HOLIDAY_SYNC_ENABLED),
   'externalSync.holidaySyncTime': timeDef('externalSync', () => hhmm(env.HOLIDAY_SYNC_HOUR, env.HOLIDAY_SYNC_MINUTE)),
+  'externalSync.holidayApiUrl': publicUrlDef('externalSync', () => env.HOLIDAY_API_URL.trim()),
   'externalSync.menaraAuthorityEnabled': boolDef('externalSync', () => true),
   'externalSync.menaraSyncIntervalMinutes': intDef('externalSync', 1, 1440, () => env.MENARA_SYNC_INTERVAL_MINUTES),
   // --- Schedules & Mute Policy ---

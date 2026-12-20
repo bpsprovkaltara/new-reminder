@@ -5,6 +5,8 @@ vi.mock('../../src/infra/outbound-throttle', () => ({
   throttleOutboundPerPhone: vi.fn(async () => {}),
   throttleOutboundForRecipient: vi.fn(async () => 0),
   isVerifiedContact: vi.fn(() => false),
+  resolveTrustedRecipient: vi.fn(async () => false),
+  throttleSend: vi.fn(async () => {}),
 }));
 
 vi.mock('../../src/infra/reachout-suppression', () => ({

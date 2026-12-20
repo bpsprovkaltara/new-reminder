@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
-import { isVerifiedContact, throttleOutboundForRecipient } from '../infra/outbound-throttle';
+import { throttleSend } from '../infra/outbound-throttle';
 import {
   PRIORITY_URGENT,
   allocateWaveSlot,
@@ -85,26 +85,6 @@ export type ReminderJobPayload =
       streak: number;
       expiresAtMs: number;
     };
-
-async function resolveTrustedRecipient(phone: string, explicit?: boolean): Promise<boolean> {
-  if (explicit !== undefined) return explicit;
-  if (env.THROTTLE_PROFILE === 'trusted') return true;
-  try {
-    const user = await db.getUser(phone);
-    if (user && typeof (user as { contactTrust?: string }).contactTrust === 'string') {
-      return isVerifiedContact(user as { contactTrust?: string });
-    }
-    const warm = await db.getPhonesWithInteraction([phone]);
-    return warm.has(phone);
-  } catch {
-    return false;
-  }
-}
-
-async function throttleSend(phone: string, explicitTrusted?: boolean): Promise<void> {
-  const trusted = await resolveTrustedRecipient(phone, explicitTrusted);
-  await throttleOutboundForRecipient(phone, { trusted });
-}
 
 function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFollowups: number): string {
   return reminder.messageTemplate

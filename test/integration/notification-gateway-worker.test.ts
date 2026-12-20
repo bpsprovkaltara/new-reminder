@@ -312,4 +312,62 @@ describe('Multi-app gateway worker & webhook signing (integration)', () => {
       mutableEnv.NOTIFY_WEBHOOK_SECRET = prevSecret;
     }
   });
+
+  test('Per-app webhook secret decryption failure rejects the webhook job without falling back to global NOTIFY_WEBHOOK_SECRET', async () => {
+    vi.mocked(lookup).mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+    const mutableEnv = env as { NOTIFY_WEBHOOK_SECRET: string };
+    const prevSecret = mutableEnv.NOTIFY_WEBHOOK_SECRET;
+    mutableEnv.NOTIFY_WEBHOOK_SECRET = 'global-secret-must-not-be-used';
+
+    const prisma = getPrisma();
+    const corruptKey = await prisma.apiKey.create({
+      data: {
+        name: 'Corrupt Secret App',
+        keyPrefix: `nrk_cr_${String(RUN).slice(-5)}`,
+        keyHash: hashApiKey(`nrk_cr_${RUN}_full_secret_value`),
+        scopes: ['read', 'write'],
+        appCode: 'corrupt',
+        appLabel: 'CORRUPT',
+        webhookSecretEnc: 'v1:invalid-iv:invalid-tag:invalid-ciphertext',
+        webhookSecretUpdatedAt: new Date(),
+      },
+    });
+    createdKeyIds.push(corruptKey.id);
+
+    const notif = await db.createNotificationQueued({
+      phone: VERIFIED_PHONE,
+      message: 'Should fail webhook signing',
+      callbackUrl: 'https://corrupt.example.com/hook',
+      createdByApiKeyId: corruptKey.id,
+    });
+    createdNotifIds.push(notif.id);
+
+    let fetchCalls = 0;
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      fetchCalls += 1;
+      return new Response('ok', { status: 200 });
+    }) as typeof fetch;
+
+    try {
+      await assert.rejects(
+        () =>
+          queueTest.processNotificationWebhookJob({
+            id: 'wh-corrupt',
+            attemptsMade: 0,
+            data: {
+              notificationId: notif.id,
+              phone: VERIFIED_PHONE,
+              status: 'SENT',
+              callbackUrl: 'https://corrupt.example.com/hook',
+              sentAtIso: new Date().toISOString(),
+            },
+          } as unknown as Job<NotificationWebhookJobPayload>),
+      );
+      assert.equal(fetchCalls, 0, 'Webhook must never be sent with global fallback secret on decrypt error');
+    } finally {
+      globalThis.fetch = origFetch;
+      mutableEnv.NOTIFY_WEBHOOK_SECRET = prevSecret;
+    }
+  });
 });

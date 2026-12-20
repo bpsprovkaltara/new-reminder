@@ -105,6 +105,7 @@ const INITIAL_SETTINGS = {
     'botHealth.failureAlertCooldownMinutes': 10,
     'externalSync.holidaySyncEnabled': false,
     'externalSync.holidaySyncTime': '03:00',
+    'externalSync.holidayApiUrl': 'https://libur.deno.dev/api',
     'externalSync.menaraAuthorityEnabled': true,
     'externalSync.menaraSyncIntervalMinutes': 15,
     'personalReminders.enabled': true,
@@ -247,6 +248,8 @@ describe('settings route (/settings)', () => {
 
   it('supports External Sync controls, manual holiday sync, preserved API Keys tab, and upcoming tab placeholders', async () => {
     let holidaySyncCalls = 0
+    const patches: Array<Record<string, unknown>> = []
+    let currentSettings = structuredClone(INITIAL_SETTINGS)
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
@@ -256,7 +259,18 @@ describe('settings route (/settings)', () => {
         if (url === '/api/v1/status') return jsonResponse(STATUS)
         if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
         if (url === '/api/v1/api-keys') return jsonResponse(API_KEYS)
-        if (url === '/api/v1/settings' && method === 'GET') return jsonResponse(INITIAL_SETTINGS)
+        if (url === '/api/v1/settings' && method === 'GET') return jsonResponse(currentSettings)
+        if (url === '/api/v1/settings' && method === 'PATCH') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            settings: Record<string, unknown>
+          }
+          patches.push(parsed.settings)
+          currentSettings = {
+            ...currentSettings,
+            settings: { ...currentSettings.settings, ...parsed.settings },
+          }
+          return jsonResponse({ ...currentSettings, changedKeys: Object.keys(parsed.settings) })
+        }
         if (url === '/api/v1/holidays/sync' && method === 'POST') {
           holidaySyncCalls += 1
           return jsonResponse({ ok: true, count: 16, years: [2026, 2027] })
@@ -265,7 +279,7 @@ describe('settings route (/settings)', () => {
       }),
     )
 
-    const { findAllByText, findByRole, findByText } = renderWithRouter({
+    const { findAllByText, findByLabelText, findByRole, findByText } = renderWithRouter({
       initialEntries: ['/settings'],
     })
 
@@ -276,6 +290,18 @@ describe('settings route (/settings)', () => {
 
     expect(await findByText(/Menara Sync/i)).toBeTruthy()
     expect(await findByText(/Terkonfigurasi/i)).toBeTruthy()
+
+    // Edit holidayApiUrl and save External Sync settings.
+    const holidayUrlInput = (await findByLabelText(/URL API Hari Libur/i)) as HTMLInputElement
+    expect(holidayUrlInput.value).toBe('https://libur.deno.dev/api')
+    fireEvent.change(holidayUrlInput, {
+      target: { value: 'https://api-harilibur.vercel.app/api' },
+    })
+    fireEvent.click(await findByRole('button', { name: /Simpan Sinkronisasi/i }))
+    await waitFor(() => expect(patches.length).toBe(1))
+    expect(patches[0]).toMatchObject({
+      'externalSync.holidayApiUrl': 'https://api-harilibur.vercel.app/api',
+    })
 
     const manualSyncBtn = await findByRole('button', { name: /Sinkronisasi Hari Libur Sekarang/i })
     fireEvent.click(manualSyncBtn)

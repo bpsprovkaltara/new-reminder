@@ -280,6 +280,7 @@ export type OperationalSettingsResponse = {
     'botHealth.failureAlertCooldownMinutes': number
     'externalSync.holidaySyncEnabled': boolean
     'externalSync.holidaySyncTime': string
+    'externalSync.holidayApiUrl': string
     'externalSync.menaraAuthorityEnabled': boolean
     'externalSync.menaraSyncIntervalMinutes': number
     'personalReminders.enabled': boolean

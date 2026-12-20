@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
-import { isVerifiedContact, throttleOutboundForRecipient } from '../infra/outbound-throttle';
+import { throttleSend } from '../infra/outbound-throttle';
 import {
   allocateWaveSlot,
   computeWaveRelativeExpiresAt,
@@ -48,26 +48,6 @@ export type NotificationWebhookJobPayload = {
   sentAtIso?: string | null;
   error?: string | null;
 };
-
-async function resolveTrustedRecipient(phone: string, explicit?: boolean): Promise<boolean> {
-  if (explicit !== undefined) return explicit;
-  if (env.THROTTLE_PROFILE === 'trusted') return true;
-  try {
-    const user = await db.getUser(phone);
-    if (user && typeof (user as { contactTrust?: string }).contactTrust === 'string') {
-      return isVerifiedContact(user as { contactTrust?: string });
-    }
-    const warm = await db.getPhonesWithInteraction([phone]);
-    return warm.has(phone);
-  } catch {
-    return false;
-  }
-}
-
-async function throttleSend(phone: string, explicitTrusted?: boolean): Promise<void> {
-  const trusted = await resolveTrustedRecipient(phone, explicitTrusted);
-  await throttleOutboundForRecipient(phone, { trusted });
-}
 
 async function touchNotification(
   notificationId: string,
@@ -270,19 +250,20 @@ async function processNotificationJob(
 }
 
 async function resolveWebhookSigningSecret(notificationId: string): Promise<string> {
-  try {
-    const notif = await db.getNotification(notificationId);
-    if (notif?.createdByApiKeyId) {
-      const keyRow = await db.findApiKeyForWebhook(notif.createdByApiKeyId);
-      if (keyRow?.webhookSecretEnc) {
+  const notif = await db.getNotification(notificationId);
+  if (notif?.createdByApiKeyId) {
+    const keyRow = await db.findApiKeyForWebhook(notif.createdByApiKeyId);
+    if (keyRow?.webhookSecretEnc) {
+      try {
         return decryptWebhookSecret(keyRow.webhookSecretEnc);
+      } catch (err) {
+        logger.error(
+          { err, notificationId, apiKeyId: notif.createdByApiKeyId },
+          '[NotificationWebhook] Failed to decrypt per-app webhook secret; refusing fallback to global secret',
+        );
+        throw err;
       }
     }
-  } catch (err) {
-    logger.warn(
-      { err, notificationId },
-      '[NotificationWebhook] Failed to load per-app webhook secret',
-    );
   }
   return env.NOTIFY_WEBHOOK_SECRET.trim();
 }

@@ -621,6 +621,7 @@ function ExternalSyncTab({
 
   const [holidayEnabled, setHolidayEnabled] = useState(false)
   const [holidayTime, setHolidayTime] = useState('03:00')
+  const [holidayApiUrl, setHolidayApiUrl] = useState('')
   const [menaraAuthorityEnabled, setMenaraAuthorityEnabled] = useState(true)
   const [menaraSyncInterval, setMenaraSyncInterval] = useState('15')
   const [formError, setFormError] = useState<string | null>(null)
@@ -629,6 +630,7 @@ function ExternalSyncTab({
     if (!data) return
     setHolidayEnabled(data.settings['externalSync.holidaySyncEnabled'])
     setHolidayTime(data.settings['externalSync.holidaySyncTime'])
+    setHolidayApiUrl(data.settings['externalSync.holidayApiUrl'])
     setMenaraAuthorityEnabled(data.settings['externalSync.menaraAuthorityEnabled'])
     setMenaraSyncInterval(
       String(data.settings['externalSync.menaraSyncIntervalMinutes']),
@@ -643,10 +645,16 @@ function ExternalSyncTab({
       setFormError('Interval sinkronisasi Menara harus bilangan bulat antara 1 dan 1440 menit.')
       return
     }
+    const trimmedHolidayUrl = holidayApiUrl.trim()
+    if (!trimmedHolidayUrl) {
+      setFormError('URL API hari libur tidak boleh kosong.')
+      return
+    }
     try {
       await updateSettings.mutateAsync({
         'externalSync.holidaySyncEnabled': holidayEnabled,
         'externalSync.holidaySyncTime': holidayTime,
+        'externalSync.holidayApiUrl': trimmedHolidayUrl,
         'externalSync.menaraAuthorityEnabled': menaraAuthorityEnabled,
         'externalSync.menaraSyncIntervalMinutes': intervalNum,
       })
@@ -799,6 +807,21 @@ function ExternalSyncTab({
                 type="time"
                 value={holidayTime}
                 onChange={(ev) => setHolidayTime(ev.target.value)}
+                required
+              />
+            </FormField>
+
+            <FormField
+              id="holiday-api-url"
+              label="URL API Hari Libur"
+              hint="Endpoint HTTP(S) publik sumber hari libur nasional (divalidasi SSRF; default dari HOLIDAY_API_URL)."
+            >
+              <Input
+                id="holiday-api-url"
+                type="url"
+                placeholder="https://api-harilibur.vercel.app/api"
+                value={holidayApiUrl}
+                onChange={(ev) => setHolidayApiUrl(ev.target.value)}
                 required
               />
             </FormField>

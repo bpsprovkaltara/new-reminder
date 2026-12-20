@@ -67,7 +67,16 @@ async function fetchOnce(url: string, timeoutMs: number): Promise<Response> {
 }
 
 export async function fetchHolidaysForYear(year: number): Promise<Array<{ date: string; name: string }>> {
-  const url = `${env.HOLIDAY_API_URL}?year=${year}`;
+  let baseUrl = env.HOLIDAY_API_URL;
+  try {
+    const liveUrl = await operationalSettings.get('externalSync.holidayApiUrl');
+    if (liveUrl && liveUrl.trim()) {
+      baseUrl = liveUrl.trim();
+    }
+  } catch {
+    // Fall back to environment default when settings store is unavailable.
+  }
+  const url = `${baseUrl}?year=${year}`;
   const maxAttempts = Math.max(1, env.HOLIDAY_API_RETRY_MAX);
   let lastErr: unknown = null;
 
