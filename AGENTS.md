@@ -28,6 +28,7 @@ bun run start:web
 bun run prisma:generate
 bun run prisma:migrate
 bun run users:import
+bun run users:sync-menara
 bun run web:bootstrap-admin -- <email> '<password>'
 bun run check
 bun run test:unit

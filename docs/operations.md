@@ -142,8 +142,8 @@ bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'Stron
 The scheduler syncs employees from Menara (`/api/sync/v1/pegawai/{snapshot,changes}`, the contract Kinara uses) every `MENARA_SYNC_INTERVAL_MINUTES` when `MENARA_BASE_URL` and `MENARA_API_KEY` (scope `pegawai:read`) are set. Run the snapshot once before that; incremental sync refuses to start without its cursor (`settings.menara_sync_cursor`).
 
 ```bash
-bun apps/api/dist/domain/scripts/sync-menara.js --snapshot --dry-run   # report only, rolled back
-bun apps/api/dist/domain/scripts/sync-menara.js --snapshot             # apply and store cursor
+bun run users:sync-menara -- --snapshot --dry-run   # report only, rolled back
+bun run users:sync-menara -- --snapshot             # apply and store cursor
 ```
 
 - Every pegawai is stored in `menara_pegawai` (NIP, name, unit, position, status, raw `nomorHp`), phone or not. Menara is the only place to enter or change phone numbers; a `users` row is created or linked once Menara has a valid `nomorHp`.
@@ -581,7 +581,7 @@ If the logs show acknowledgement 463, wait without restarting.
 
 Some accounts, including ones that ever created a passkey or reserved a username, answer every QR or pairing-code link with "Continue on WhatsApp Web… you may need to scan another QR code to use your passkey". Baileys cannot complete that step ([WhiskeySockets/Baileys#2672](https://github.com/WhiskeySockets/Baileys/issues/2672)): the logs show `failed to ack notification` after the scan and the link never finishes. Use a separate bot number without a passkey when you can. Otherwise, log in through real WhatsApp Web and import that linked device:
 
-You need a computer whose Chrome can complete the passkey, with Node.js 22 or newer and SSH access to the bot host. The passkey usually lives on the phone, so that computer needs Bluetooth: a Mac works, while a desktop PC without Bluetooth only offers a USB security key.
+You need a computer whose Chrome can complete the passkey, with Node.js 22+ (Node 24 supported for `wa-browser-capture.cjs`) and SSH access to the bot host. The passkey usually lives on the phone, so that computer needs Bluetooth: a Mac works, while a desktop PC without Bluetooth only offers a USB security key.
 
 **One command (recommended).** Add this once to the computer's shell profile, using your SSH host and the repository path on it:
 

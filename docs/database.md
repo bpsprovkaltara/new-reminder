@@ -216,7 +216,7 @@ erDiagram
 | `pending_reminder_context` | `PendingReminderContext` | Multiple pending contexts; phone/date/reminder PK for quick reply routing. |
 | `auto_resend_state` | `AutoResendState` | Follow-up state and next slot; phone/date/reminder PK. |
 | `leave_requests` | `LeaveRequest` | Employee leave and eligibility status. |
-| `holidays` | `Holiday` | National/manual holidays; holiday sync source is libur.deno.dev. |
+| `holidays` | `Holiday` | National/manual holidays and cuti bersama. Preferred load path is `bun run holidays:seed`; HTTP sync (`HOLIDAY_SYNC_ENABLED`) is off by default because the old `libur.deno.dev` host no longer resolves. |
 | `rate_limit` | `RateLimit` | Inbound rate-limit records; runtime limiting also uses Redis. |
 | `settings` | `Setting` | Runtime key/value configuration. |
 | `admin_users` | `AdminUser` | Admin accounts with unique email and Argon2 hash. |

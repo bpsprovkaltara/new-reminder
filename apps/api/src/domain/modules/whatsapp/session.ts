@@ -284,9 +284,9 @@ export async function connectSocket(): Promise<WASocket> {
   waState.sock.ev.on('contacts.upsert', (contacts) => {
     if (generation !== waState.socketGeneration) return;
     waState.lastEventAt = Date.now();
-    const withLid = contacts.filter((c) => c.lid);
+    const withLid = contacts.filter((c) => c.lid).length;
     logger.info(
-      { total: contacts.length, withLid: withLid.length, sample: withLid.slice(0, 3).map((c) => ({ id: c.id, lid: c.lid })) },
+      { total: contacts.length, withLid },
       '[WhatsApp] contacts.upsert',
     );
     ingestContacts(contacts);

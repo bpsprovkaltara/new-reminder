@@ -147,8 +147,9 @@ export function LeavesPage() {
               />
             </FormField>
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField label="Mulai">
+              <FormField id="leave-start" label="Mulai">
                 <DatePicker
+                  id="leave-start"
                   date={isoDateToDate(startDate)}
                   onChange={(value) =>
                     setStartDate(value ? dateToIsoDate(value) : '')
@@ -165,8 +166,9 @@ export function LeavesPage() {
                   aria-hidden
                 />
               </FormField>
-              <FormField label="Selesai">
+              <FormField id="leave-end" label="Selesai">
                 <DatePicker
+                  id="leave-end"
                   date={isoDateToDate(endDate)}
                   onChange={(value) =>
                     setEndDate(value ? dateToIsoDate(value) : '')
