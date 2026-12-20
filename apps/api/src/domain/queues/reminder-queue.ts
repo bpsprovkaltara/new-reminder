@@ -76,6 +76,14 @@ export type ReminderJobPayload =
       phone: string;
       name: string;
       expiresAtMs: number;
+    }
+  | {
+      kind: 'personal_autopause_notice';
+      phone: string;
+      reminderId: string;
+      title: string;
+      streak: number;
+      expiresAtMs: number;
     };
 
 async function resolveTrustedRecipient(phone: string, explicit?: boolean): Promise<boolean> {
@@ -196,6 +204,36 @@ async function processActivationInviteJob(
   logger.info({ phone: payload.phone }, '[Queue] Activation invite + vCard sent');
 }
 
+async function processPersonalAutoPauseNoticeJob(
+  job: Job<ReminderJobPayload>,
+  payload: Extract<ReminderJobPayload, { kind: 'personal_autopause_notice' }>,
+): Promise<void> {
+  if (Date.now() > payload.expiresAtMs) {
+    logger.warn({ jobId: job.id, reminderId: payload.reminderId }, '[Queue] Personal auto-pause notice expired (SLA), skipping');
+    return;
+  }
+  if (!wa.getIsReady()) {
+    throw new Error('WhatsApp not ready');
+  }
+  if (await isReachOutBlocked(payload.phone)) {
+    logger.warn({ reminderId: payload.reminderId }, '[Queue] Personal auto-pause notice skipped: phone reachout-blocked');
+    return;
+  }
+  const text = [
+    '⏸️ *Pengingat Pribadi Dijeda Otomatis*',
+    '',
+    `Pengingat *"${payload.title}"* dijeda otomatis karena tidak ada balasan selama *${payload.streak} kali* berturut-turut.`,
+    '',
+    'Ketik *#ingatanku* untuk melihat daftar atau *#aktif* untuk mengaktifkannya kembali.',
+  ].join('\n');
+  await throttleSend(payload.phone, true);
+  const sent = await wa.sendMessage(payload.phone, text, { lane: 'normal' });
+  if (!sent) {
+    throw new Error('WhatsApp send failed');
+  }
+  logger.info({ reminderId: payload.reminderId, streak: payload.streak }, '[Queue] Personal auto-pause notice sent');
+}
+
 async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const payload = job.data;
   if (payload.kind === 'health_report') {
@@ -204,6 +242,10 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   }
   if (payload.kind === 'activation_invite') {
     await processActivationInviteJob(job, payload);
+    return;
+  }
+  if (payload.kind === 'personal_autopause_notice') {
+    await processPersonalAutoPauseNoticeJob(job, payload);
     return;
   }
   const { deliveryId } = payload;
@@ -347,6 +389,7 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
       name: payload.name,
       reminderTitle,
       sentCount,
+      ...(payload.kind === 'initial' && payload.adhoc ? { adhoc: true } : {}),
     },
   });
 }
@@ -611,6 +654,27 @@ export async function enqueueActivationInvite(params: {
   };
   const jobId = `activation_invite|${params.phone.replace(/:/g, '_')}|${randomBytes(6).toString('hex')}`;
   await getReminderQueue().add('activation_invite', payload, { jobId });
+}
+
+export const PERSONAL_AUTOPAUSE_NOTICE_TTL_MS = 60 * 60 * 1000;
+
+export async function enqueuePersonalAutoPauseNotice(params: {
+  phone: string;
+  reminderId: string;
+  title: string;
+  streak: number;
+  expiresAtMs?: number;
+}): Promise<void> {
+  const payload: ReminderJobPayload = {
+    kind: 'personal_autopause_notice',
+    phone: params.phone,
+    reminderId: params.reminderId,
+    title: params.title,
+    streak: params.streak,
+    expiresAtMs: params.expiresAtMs ?? Date.now() + PERSONAL_AUTOPAUSE_NOTICE_TTL_MS,
+  };
+  const jobId = `personal_autopause|${params.reminderId}|${params.streak}|${randomBytes(4).toString('hex')}`;
+  await getReminderQueue().add('personal_autopause_notice', payload, { jobId });
 }
 
 /** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */

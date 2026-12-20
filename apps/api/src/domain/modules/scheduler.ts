@@ -112,8 +112,15 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
     // Fall back to definition defaults if settings store is temporarily unavailable.
   }
 
-  const hasAllActive = dueDefinitions.some((def) => def.target === 'all_active');
-  const customIds = dueDefinitions.filter((def) => def.target === 'custom').map((def) => def.id);
+  const hasAllActive = dueDefinitions.some(
+    (def) => def.scope !== 'personal' && def.target === 'all_active',
+  );
+  const customIds = dueDefinitions
+    .filter((def) => def.scope !== 'personal' && def.target === 'custom')
+    .map((def) => def.id);
+  const personalOwnerPhones = dueDefinitions
+    .filter((def) => def.scope === 'personal' && Boolean(def.ownerPhone))
+    .map((def) => def.ownerPhone!);
   const customParticipantsById =
     customIds.length > 0
       ? await db.listReminderParticipantPhonesForIds(customIds)
@@ -123,11 +130,11 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
   if (hasAllActive) {
     users = await db.listActiveVerifiedUsers();
   } else {
-    const customPhones = new Set<string>();
+    const targetPhones = new Set<string>(personalOwnerPhones);
     for (const phones of customParticipantsById.values()) {
-      for (const phone of phones) customPhones.add(phone);
+      for (const phone of phones) targetPhones.add(phone);
     }
-    users = await db.listUsersByPhones([...customPhones]);
+    users = await db.listUsersByPhones([...targetPhones]);
   }
 
   const verifiedUsers = users.filter(
@@ -144,12 +151,17 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
 
   for (const reminder of dueDefinitions) {
     const policy = resolveEffectiveReminderPolicy(reminder, ops);
-    const pool: db.UserRow[] =
-      reminder.target === 'custom'
-        ? (customParticipantsById.get(reminder.id) ?? [])
-            .map((phone) => userByPhone.get(phone))
-            .filter((u): u is db.UserRow => Boolean(u))
-        : verifiedUsers;
+    let pool: db.UserRow[];
+    if (reminder.scope === 'personal') {
+      const owner = reminder.ownerPhone ? userByPhone.get(reminder.ownerPhone) : undefined;
+      pool = owner ? [owner] : [];
+    } else if (reminder.target === 'custom') {
+      pool = (customParticipantsById.get(reminder.id) ?? [])
+        .map((phone) => userByPhone.get(phone))
+        .filter((u): u is db.UserRow => Boolean(u));
+    } else {
+      pool = verifiedUsers;
+    }
 
     const eligibleForReminder = pool.filter((user) => {
       if (policy.respectWorkingDays && !userHasWorkingDay(user, day)) return false;

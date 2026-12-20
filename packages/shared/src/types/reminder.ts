@@ -4,9 +4,19 @@ export type ReminderScheduleType = 'once' | 'weekly' | 'monthly';
 export type ReminderAckMode = 'any_reply' | 'keyword' | 'none';
 export type ReminderFollowupStrategy = 'none' | 'periodic' | 'progressive';
 
+export type ReminderDeliveryHealth = {
+  sent: number;
+  failed: number;
+  skipped: number;
+  expired: number;
+  completed: number;
+};
+
 export type Reminder = {
   id: string;
   scope?: ReminderScope;
+  ownerPhone?: string | null;
+  ownerName?: string | null;
   title: string;
   time: string;
   scheduleType: ReminderScheduleType;
@@ -26,8 +36,11 @@ export type Reminder = {
   respectHolidays: boolean;
   respectWorkingDays: boolean;
   respectMute: boolean;
+  unansweredStreak?: number;
+  autoPausedAt?: string | null;
   isActive: boolean;
   participantCount?: number;
+  deliverySummary?: ReminderDeliveryHealth;
 };
 
 export type ReminderCreateInput = {

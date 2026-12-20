@@ -150,9 +150,14 @@ export async function getUserStatsForDate(
   );
 
   const titles = await prisma.reminderDefinition.findMany({
-    select: { id: true, title: true },
+    select: { id: true, title: true, scope: true },
   });
-  const titleById = new Map(titles.map((t) => [t.id, t.title]));
+  const titleById = new Map(
+    titles.map((t) => [
+      t.id,
+      t.scope === 'personal' ? '[Pengingat Pribadi — Konten Disamarkan]' : t.title,
+    ]),
+  );
 
   return {
     totalUsers,

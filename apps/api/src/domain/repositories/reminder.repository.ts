@@ -34,6 +34,7 @@ function parseNumberArray(value: unknown): number[] | null {
 export function mapReminderDefinition(row: {
   id: string;
   scope?: string;
+  ownerPhone?: string | null;
   title: string;
   time: string;
   scheduleType?: string;
@@ -53,11 +54,14 @@ export function mapReminderDefinition(row: {
   respectHolidays?: boolean;
   respectWorkingDays?: boolean;
   respectMute?: boolean;
+  unansweredStreak?: number;
+  autoPausedAt?: Date | null;
   isActive: boolean;
 }): ReminderDefinition {
   return {
     id: row.id,
     scope: (row.scope as ReminderScope | undefined) ?? 'organization',
+    ownerPhone: row.ownerPhone ?? null,
     title: row.title,
     time: row.time,
     scheduleType: (row.scheduleType as ReminderScheduleType | undefined) ?? 'weekly',
@@ -77,6 +81,8 @@ export function mapReminderDefinition(row: {
     respectHolidays: row.respectHolidays ?? true,
     respectWorkingDays: row.respectWorkingDays ?? true,
     respectMute: row.respectMute ?? true,
+    unansweredStreak: row.unansweredStreak ?? 0,
+    autoPausedAt: row.autoPausedAt ?? null,
     isActive: row.isActive,
   };
 }
@@ -140,6 +146,7 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
   const daysJson = parseDaysJson(reminder.days);
   const fields = {
     scope: reminder.scope ?? 'organization',
+    ownerPhone: reminder.ownerPhone ?? null,
     title: reminder.title,
     time: reminder.time,
     scheduleType: reminder.scheduleType ?? 'weekly',
@@ -159,6 +166,8 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
     respectHolidays: reminder.respectHolidays ?? true,
     respectWorkingDays: reminder.respectWorkingDays ?? true,
     respectMute: reminder.respectMute ?? true,
+    ...(reminder.unansweredStreak !== undefined ? { unansweredStreak: reminder.unansweredStreak } : {}),
+    ...(reminder.autoPausedAt !== undefined ? { autoPausedAt: reminder.autoPausedAt } : {}),
     isActive: reminder.isActive,
   };
   await prisma.reminderDefinition.upsert({
@@ -189,6 +198,148 @@ export async function deleteDefinition(prisma: PrismaClient, id: string): Promis
     prisma.reminderDefinition.delete({ where: { id } }),
   ]);
   return true;
+}
+
+export async function listPersonalDefinitionsByOwner(
+  prisma: PrismaClient,
+  ownerPhone: string,
+): Promise<ReminderDefinition[]> {
+  const rows = await prisma.reminderDefinition.findMany({
+    where: { scope: 'personal', ownerPhone },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return rows.map(mapReminderDefinition);
+}
+
+export async function countActivePersonalDefinitionsByOwner(
+  prisma: PrismaClient,
+  ownerPhone: string,
+): Promise<number> {
+  return prisma.reminderDefinition.count({
+    where: { scope: 'personal', ownerPhone, isActive: true },
+  });
+}
+
+export async function listAutoPausedPersonalDefinitionsByOwner(
+  prisma: PrismaClient,
+  ownerPhone: string,
+): Promise<ReminderDefinition[]> {
+  const rows = await prisma.reminderDefinition.findMany({
+    where: {
+      scope: 'personal',
+      ownerPhone,
+      isActive: false,
+      autoPausedAt: { not: null },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+  });
+  return rows.map(mapReminderDefinition);
+}
+
+export async function incrementPersonalUnansweredStreak(
+  prisma: PrismaClient,
+  id: string,
+): Promise<{
+  id: string;
+  title: string;
+  ownerPhone: string | null;
+  unansweredStreak: number;
+  isActive: boolean;
+} | null> {
+  const existing = await prisma.reminderDefinition.findUnique({
+    where: { id },
+    select: { id: true, scope: true },
+  });
+  if (!existing || existing.scope !== 'personal') return null;
+  return prisma.reminderDefinition.update({
+    where: { id },
+    data: { unansweredStreak: { increment: 1 } },
+    select: {
+      id: true,
+      title: true,
+      ownerPhone: true,
+      unansweredStreak: true,
+      isActive: true,
+    },
+  });
+}
+
+export async function autoPausePersonalDefinition(
+  prisma: PrismaClient,
+  id: string,
+  pausedAt: Date = new Date(),
+): Promise<boolean> {
+  const result = await prisma.reminderDefinition.updateMany({
+    where: { id, scope: 'personal' },
+    data: { isActive: false, autoPausedAt: pausedAt },
+  });
+  return result.count > 0;
+}
+
+export async function resetPersonalUnansweredStreak(
+  prisma: PrismaClient,
+  id: string,
+): Promise<void> {
+  await prisma.reminderDefinition.updateMany({
+    where: { id, scope: 'personal' },
+    data: { unansweredStreak: 0 },
+  });
+}
+
+export async function reactivatePersonalDefinition(
+  prisma: PrismaClient,
+  id: string,
+): Promise<boolean> {
+  const result = await prisma.reminderDefinition.updateMany({
+    where: { id, scope: 'personal' },
+    data: { isActive: true, autoPausedAt: null, unansweredStreak: 0 },
+  });
+  return result.count > 0;
+}
+
+export type ReminderDeliveryHealthCounts = {
+  sent: number;
+  failed: number;
+  skipped: number;
+  expired: number;
+  completed: number;
+};
+
+export async function getDeliveryHealthByReminderIds(
+  prisma: PrismaClient,
+  reminderIds: string[],
+): Promise<Map<string, ReminderDeliveryHealthCounts>> {
+  const map = new Map<string, ReminderDeliveryHealthCounts>();
+  if (reminderIds.length === 0) return map;
+  for (const id of reminderIds) {
+    map.set(id, { sent: 0, failed: 0, skipped: 0, expired: 0, completed: 0 });
+  }
+  const [deliveryGroups, completionGroups] = await Promise.all([
+    prisma.reminderDelivery.groupBy({
+      by: ['reminderId', 'status'],
+      where: { reminderId: { in: reminderIds } },
+      _count: { id: true },
+    }),
+    prisma.reminderCompletion.groupBy({
+      by: ['reminderId'],
+      where: { reminderId: { in: reminderIds } },
+      _count: { reminderId: true },
+    }),
+  ]);
+  for (const row of deliveryGroups) {
+    const entry = map.get(row.reminderId);
+    if (!entry) continue;
+    if (row.status === 'SENT') entry.sent += row._count.id;
+    else if (row.status === 'FAILED') entry.failed += row._count.id;
+    else if (row.status === 'SKIPPED') entry.skipped += row._count.id;
+    else if (row.status === 'EXPIRED') entry.expired += row._count.id;
+  }
+  for (const row of completionGroups) {
+    const entry = map.get(row.reminderId);
+    if (!entry) continue;
+    entry.completed += row._count.reminderId;
+  }
+  return map;
 }
 
 export async function findCompletion(

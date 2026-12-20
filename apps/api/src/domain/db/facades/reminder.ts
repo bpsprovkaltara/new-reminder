@@ -35,6 +35,38 @@ export async function deleteReminderDefinition(id: string): Promise<boolean> {
   return reminderRepo.deleteDefinition(p(), id);
 }
 
+export async function listPersonalRemindersByOwner(ownerPhone: string) {
+  return reminderRepo.listPersonalDefinitionsByOwner(p(), ownerPhone);
+}
+
+export async function countActivePersonalRemindersByOwner(ownerPhone: string) {
+  return reminderRepo.countActivePersonalDefinitionsByOwner(p(), ownerPhone);
+}
+
+export async function listAutoPausedPersonalRemindersByOwner(ownerPhone: string) {
+  return reminderRepo.listAutoPausedPersonalDefinitionsByOwner(p(), ownerPhone);
+}
+
+export async function incrementPersonalReminderStreak(id: string) {
+  return reminderRepo.incrementPersonalUnansweredStreak(p(), id);
+}
+
+export async function autoPausePersonalReminder(id: string, pausedAt: Date = new Date()) {
+  return reminderRepo.autoPausePersonalDefinition(p(), id, pausedAt);
+}
+
+export async function resetPersonalReminderStreak(id: string) {
+  return reminderRepo.resetPersonalUnansweredStreak(p(), id);
+}
+
+export async function reactivatePersonalReminder(id: string) {
+  return reminderRepo.reactivatePersonalDefinition(p(), id);
+}
+
+export async function getDeliveryHealthByReminderIds(reminderIds: string[]) {
+  return reminderRepo.getDeliveryHealthByReminderIds(p(), reminderIds);
+}
+
 export async function getReminderCompletion(
   phone: string,
   reminderId: string,

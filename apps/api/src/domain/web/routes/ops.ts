@@ -11,7 +11,7 @@ import {
 } from '../../infra/reachout-suppression';
 import { env } from '../../config/env';
 import { metrics } from '../../metrics';
-import { mapAuditLogOut, mapReminderOut } from '../mappers';
+import { mapAuditLogOut, mapReminderOut, PERSONAL_REMINDER_MASKED_TITLE } from '../mappers';
 import {
   auditLogsResponseSchema,
   opsQueuesResponseSchema,
@@ -100,7 +100,7 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
           stats,
           activeReminders: activeList.map((d) => ({
             id: d.id,
-            title: d.title,
+            title: d.scope === 'personal' ? PERSONAL_REMINDER_MASKED_TITLE : d.title,
             time: d.time,
             target: d.target,
           })),

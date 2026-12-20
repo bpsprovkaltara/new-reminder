@@ -255,6 +255,14 @@ export const SETTING_DEFS = {
     () => '✅ *{title}* telah dikonfirmasi · Terima kasih, *{name}*!',
   ),
   // --- Personal Reminders & Trust Gate ---
+  /** Enable or disable employee self-service Personal reminders (#ingatkan). */
+  'personalReminders.enabled': boolDef('trustGate', () => true),
+  /** Maximum active Personal reminders per Verified contact employee. */
+  'personalReminders.maxActivePerUser': intDef('trustGate', 1, 50, () => 5),
+  /** Maximum Follow-ups allowed per Personal reminder. */
+  'personalReminders.maxFollowups': intDef('trustGate', 0, 10, () => 2),
+  /** Consecutive completely unanswered occurrences before auto-pausing a Personal reminder. */
+  'personalReminders.unansweredAutoPauseThreshold': intDef('trustGate', 1, 20, () => 3),
   'trustGate.vcardDisplayName': stringDef('trustGate', 1, 80, () => 'BPS Reminder Bot'),
   'trustGate.vcardOrg': stringDef('trustGate', 0, 80, () => 'Badan Pusat Statistik'),
   /** Concise activation footer appended to transactional Notifications sent to Cold contacts. */

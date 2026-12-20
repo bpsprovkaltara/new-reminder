@@ -217,4 +217,68 @@ describe('Reminders page generic engine UI', () => {
       respectHolidays: false,
     })
   })
+
+  it('displays privacy-masked Personal reminders with owner, auto-paused badge, and aggregate delivery health', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        if (url.endsWith('/api/v1/auth/me')) return jsonResponse(ADMIN_ME)
+        if (url.endsWith('/api/v1/status')) return jsonResponse(STATUS)
+        if (url.endsWith('/api/v1/wa/qr')) return jsonResponse(WA_QR)
+        if (url.endsWith('/api/v1/reminders')) {
+          return jsonResponse({
+            reminders: [
+              {
+                id: 'personal_628123456789_abcd',
+                scope: 'personal',
+                ownerPhone: '628123456789',
+                ownerName: 'Andi Pegawai',
+                title: '[Pengingat Pribadi — Konten Disamarkan]',
+                time: '14:30',
+                scheduleType: 'weekly',
+                onceDate: null,
+                monthlyDayRule: null,
+                days: [1, 3],
+                messageTemplate: '[Konten pengingat pribadi disamarkan demi privasi pegawai]',
+                followupTemplate: null,
+                confirmedTemplate: null,
+                ackMode: 'any_reply',
+                ackKeywords: null,
+                followupStrategy: null,
+                followupIntervalMinutes: null,
+                followupIntervals: null,
+                target: 'custom',
+                maxFollowups: 2,
+                respectHolidays: false,
+                respectWorkingDays: false,
+                respectMute: true,
+                unansweredStreak: 3,
+                autoPausedAt: '2026-12-20T05:00:00.000Z',
+                isActive: false,
+                deliverySummary: {
+                  sent: 5,
+                  failed: 0,
+                  skipped: 1,
+                  expired: 0,
+                  completed: 2,
+                },
+              },
+            ],
+          })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findAllByText } = renderWithRouter({
+      initialEntries: ['/reminders'],
+    })
+
+    expect((await findAllByText('[Pengingat Pribadi — Konten Disamarkan]')).length).toBeGreaterThan(0)
+    expect((await findAllByText('Pribadi')).length).toBeGreaterThan(0)
+    expect((await findAllByText('Dijeda otomatis')).length).toBeGreaterThan(0)
+    expect((await findAllByText(/Andi Pegawai/)).length).toBeGreaterThan(0)
+    expect((await findAllByText(/Terkirim 5 · Selesai 2/)).length).toBeGreaterThan(0)
+  })
 })

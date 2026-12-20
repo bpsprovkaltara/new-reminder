@@ -107,6 +107,10 @@ const INITIAL_SETTINGS = {
     'externalSync.holidaySyncTime': '03:00',
     'externalSync.menaraAuthorityEnabled': true,
     'externalSync.menaraSyncIntervalMinutes': 15,
+    'personalReminders.enabled': true,
+    'personalReminders.maxActivePerUser': 5,
+    'personalReminders.maxFollowups': 2,
+    'personalReminders.unansweredAutoPauseThreshold': 3,
     'trustGate.vcardDisplayName': 'BPS Reminder Bot',
     'trustGate.vcardOrg': 'Badan Pusat Statistik',
     'trustGate.coldContactFooter':
@@ -625,6 +629,68 @@ describe('settings route (/settings)', () => {
       'schedules.defaultFollowupStrategy': 'periodic',
       'schedules.defaultFollowupIntervalMinutes': 12,
       'schedules.defaultMaxFollowups': 2,
+    })
+  })
+
+  it('governs Personal Reminders & Trust Gate settings in Personal & Trust tab', async () => {
+    const patches: Array<Record<string, unknown>> = []
+    let currentSettings = structuredClone(INITIAL_SETTINGS)
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = typeof input === 'string' ? input : input.toString()
+        const method = (init?.method ?? 'GET').toUpperCase()
+        if (url.endsWith('/api/v1/auth/me')) return jsonResponse(ADMIN_ME)
+        if (url.endsWith('/api/v1/status')) return jsonResponse(STATUS)
+        if (url.endsWith('/api/v1/wa/qr')) return jsonResponse(WA_QR)
+        if (url.endsWith('/api/v1/api-keys')) return jsonResponse(API_KEYS)
+        if (url.endsWith('/api/v1/settings') && method === 'GET') {
+          return jsonResponse(currentSettings)
+        }
+        if (url.endsWith('/api/v1/settings') && method === 'PATCH') {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as {
+            settings: Record<string, unknown>
+          }
+          patches.push(parsed.settings)
+          currentSettings = {
+            ...currentSettings,
+            settings: { ...currentSettings.settings, ...parsed.settings },
+          }
+          return jsonResponse({ ...currentSettings, changedKeys: Object.keys(parsed.settings) })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findByLabelText } = renderWithRouter({
+      initialEntries: ['/settings'],
+    })
+
+    const tab = await findByRole('tab', { name: /Personal & Trust/i })
+    fireEvent.mouseDown(tab)
+    fireEvent.click(tab)
+
+    fireEvent.click(await findByLabelText(/Aktifkan fitur Pengingat Pribadi/i))
+    fireEvent.change(await findByLabelText(/Kuota aktif per pegawai/i), {
+      target: { value: '7' },
+    })
+    fireEvent.change(await findByLabelText(/Maks follow-up pribadi/i), {
+      target: { value: '1' },
+    })
+    fireEvent.change(await findByLabelText(/Ambang jeda otomatis/i), {
+      target: { value: '4' },
+    })
+
+    fireEvent.click(
+      await findByRole('button', { name: /Simpan Pengingat Pribadi & Trust Gate/i }),
+    )
+
+    await waitFor(() => expect(patches.length).toBe(1))
+    expect(patches[0]).toMatchObject({
+      'personalReminders.enabled': false,
+      'personalReminders.maxActivePerUser': 7,
+      'personalReminders.maxFollowups': 1,
+      'personalReminders.unansweredAutoPauseThreshold': 4,
     })
   })
 })
