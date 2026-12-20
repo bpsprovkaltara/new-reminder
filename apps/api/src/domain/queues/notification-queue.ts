@@ -1,7 +1,12 @@
 import { randomBytes } from 'node:crypto';
 import { Queue, Worker, type Job } from 'bullmq';
 import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
-import { throttleOutboundPerPhone } from '../infra/outbound-throttle';
+import { isVerifiedContact, throttleOutboundForRecipient } from '../infra/outbound-throttle';
+import {
+  allocateWaveSlot,
+  computeWaveRelativeExpiresAt,
+  type OutboundPriority,
+} from '../infra/wave-pool';
 import { setNotificationMsgId } from '../infra/notification-msgid-map';
 import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { env } from '../config/env';
@@ -26,6 +31,10 @@ export type NotificationJobPayload = {
   message: string;
   expiresAtMs: number;
   callbackUrl?: string | null;
+  priority?: OutboundPriority;
+  waveIndex?: number;
+  scheduledReleaseAtMs?: number;
+  trusted?: boolean;
 };
 
 export type NotificationWebhookJobPayload = {
@@ -37,21 +46,24 @@ export type NotificationWebhookJobPayload = {
   error?: string | null;
 };
 
-function throttleMs(): number {
-  if (env.THROTTLE_PROFILE === 'trusted') {
-    return (
-      env.THROTTLE_MIN_MS_TRUSTED +
-      Math.floor(Math.random() * (env.THROTTLE_JITTER_MS_TRUSTED + 1))
-    );
+async function resolveTrustedRecipient(phone: string, explicit?: boolean): Promise<boolean> {
+  if (explicit !== undefined) return explicit;
+  if (env.THROTTLE_PROFILE === 'trusted') return true;
+  try {
+    const user = await db.getUser(phone);
+    if (user && typeof (user as { contactTrust?: string }).contactTrust === 'string') {
+      return isVerifiedContact(user as { contactTrust?: string });
+    }
+    const warm = await db.getPhonesWithInteraction([phone]);
+    return warm.has(phone);
+  } catch {
+    return false;
   }
-  return (
-    env.THROTTLE_MIN_MS +
-    Math.floor(Math.random() * (env.THROTTLE_JITTER_MS + 1))
-  );
 }
 
-async function throttleSend(phone: string): Promise<void> {
-  await throttleOutboundPerPhone(phone, throttleMs());
+async function throttleSend(phone: string, explicitTrusted?: boolean): Promise<void> {
+  const trusted = await resolveTrustedRecipient(phone, explicitTrusted);
+  await throttleOutboundForRecipient(phone, { trusted });
 }
 
 async function touchNotification(
@@ -177,10 +189,12 @@ async function processNotificationJob(
     return;
   }
 
-  await throttleSend(payload.phone);
+  await throttleSend(payload.phone, payload.trusted);
   let waMsgId: string | null = null;
   try {
-    const sent = (await wa.sendMessage(payload.phone, payload.message)) as {
+    const sent = (await wa.sendMessage(payload.phone, payload.message, {
+      lane: payload.priority ?? 'normal',
+    })) as {
       key?: { id?: string | null };
     } | null;
     if (!sent) throw new Error('WhatsApp send failed');
@@ -443,19 +457,29 @@ export async function enqueueNotification(params: {
   phone: string;
   message: string;
   callbackUrl?: string | null;
+  priority?: OutboundPriority;
+  trusted?: boolean;
 }): Promise<void> {
-  const planned = Date.now();
+  const slot = await allocateWaveSlot({ priority: params.priority ?? 'normal' });
   const payload: NotificationJobPayload = {
     notificationId: params.notificationId,
     phone: params.phone,
     message: params.message,
-    expiresAtMs: planned + notificationSlaMs(),
+    expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, notificationSlaMs()),
     callbackUrl: params.callbackUrl ?? null,
+    priority: slot.lane,
+    waveIndex: slot.waveIndex,
+    scheduledReleaseAtMs: slot.scheduledReleaseAtMs,
+    ...(params.trusted !== undefined ? { trusted: params.trusted } : {}),
   };
   const suffix = randomBytes(8).toString('hex');
   const safePhone = params.phone.replace(/:/g, '_');
   const jobId = `notify|${safePhone}|${params.notificationId}|${suffix}`;
-  await getNotificationQueue().add('send', payload, { jobId });
+  await getNotificationQueue().add('send', payload, {
+    jobId,
+    delay: slot.delayMs,
+    priority: slot.bullPriority,
+  });
 }
 
 /**
@@ -483,6 +507,7 @@ export async function enqueueBroadcast(params: {
       notificationId: row.id,
       phone,
       message: params.message,
+      priority: 'normal',
     });
   }
   return { enqueued: notificationIds.length, notificationIds };

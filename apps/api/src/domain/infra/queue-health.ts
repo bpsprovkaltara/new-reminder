@@ -20,16 +20,16 @@ export type QueueHealth =
  */
 export async function readQueueHealth(queue: Queue): Promise<QueueHealth> {
   try {
-    const counts = await queue.getJobCounts('waiting', 'active', 'delayed', 'failed', 'paused');
+    const counts = await queue.getJobCounts('waiting', 'prioritized', 'active', 'delayed', 'failed', 'paused');
     let oldestWaitingAgeMs: number | null = null;
-    const oldest = await queue.getJobs(['waiting'], 0, 0);
+    const oldest = await queue.getJobs(['waiting', 'prioritized'], 0, 0);
     const oldestJob = oldest[0];
     if (oldestJob && typeof oldestJob.timestamp === 'number') {
-      oldestWaitingAgeMs = Date.now() - oldestJob.timestamp;
+      oldestWaitingAgeMs = Math.max(0, Date.now() - oldestJob.timestamp);
     }
     return {
       status: 'ok',
-      waiting: counts.waiting ?? 0,
+      waiting: (counts.waiting ?? 0) + (counts.prioritized ?? 0),
       active: counts.active ?? 0,
       delayed: counts.delayed ?? 0,
       failed: counts.failed ?? 0,

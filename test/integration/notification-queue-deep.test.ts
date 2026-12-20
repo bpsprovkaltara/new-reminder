@@ -82,7 +82,7 @@ test('enqueueNotification menempatkan job di Redis dengan jobId stabil', async (
     message: 'queue probe',
   });
   const q = getNotificationQueue();
-  const jobs = await q.getJobs(['waiting', 'delayed']);
+  const jobs = await q.getJobs(['waiting', 'delayed', 'prioritized']);
   const match = jobs.find((j) => j.data.notificationId === row.id);
   assert.ok(match, 'job BullMQ harus ada');
   assert.match(String(match?.id), new RegExp(`notify\\|.*\\|${row.id}`));
@@ -326,7 +326,7 @@ test('enqueueBroadcast membuat satu notification per nomor', async () => {
     assert.equal(row?.status, 'QUEUED');
   }
   const q = getNotificationQueue();
-  const jobs = await q.getJobs(['waiting', 'delayed']);
+  const jobs = await q.getJobs(['waiting', 'delayed', 'prioritized']);
   assert.ok(jobs.some((j) => notificationIds.includes(j.data.notificationId)));
 });
 

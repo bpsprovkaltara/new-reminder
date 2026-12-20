@@ -238,4 +238,46 @@ describe('/api/v1/settings routes (integration)', () => {
 
     await getPrisma().holiday.deleteMany({ where: { date: { in: [`${year}-08-17`, `${year + 1}-08-17`] } } });
   });
+
+  test('GET/PATCH supports Anti-Ban & Wave Pool settings and enforces globalMaxDelayMs >= globalMinDelayMs', async () => {
+    const initial = await app.inject({ method: 'GET', url: '/api/v1/settings', cookies: cookies() });
+    assert.equal(initial.statusCode, 200, initial.body);
+    const s = (initial.json() as { settings: Record<string, unknown> }).settings;
+    assert.equal(s['antiBan.waveCapacity'], 20);
+    assert.equal(s['antiBan.globalMinDelayMs'], 4000);
+    assert.equal(s['antiBan.globalMaxDelayMs'], 8000);
+    assert.equal(s['antiBan.reachoutBlockTtlHours'], 24);
+    assert.equal(typeof s['antiBan.blastSkipColdContacts'], 'boolean');
+
+    // Reject max < min without writing anything.
+    const invalidRange = await patch({
+      'antiBan.globalMinDelayMs': 9000,
+      'antiBan.globalMaxDelayMs': 5000,
+    });
+    assert.equal(invalidRange.statusCode, 400, invalidRange.body);
+    assert.equal(invalidRange.json().error, 'invalid_setting');
+    assert.equal(invalidRange.json().key, 'antiBan.globalMaxDelayMs');
+
+    const updated = await patch({
+      'antiBan.waveCapacity': 15,
+      'antiBan.globalMinDelayMs': 5000,
+      'antiBan.globalMaxDelayMs': 9000,
+      'antiBan.perPhoneMinMs': 2500,
+      'antiBan.perPhoneJitterMs': 1500,
+      'antiBan.perPhoneTrustedMinMs': 800,
+      'antiBan.perPhoneTrustedJitterMs': 400,
+      'antiBan.blastMaxRecipients': 60,
+      'antiBan.blastSkipColdContacts': false,
+      'antiBan.reachoutBlockTtlHours': 48,
+    });
+    assert.equal(updated.statusCode, 200, updated.body);
+    const after = (updated.json() as { settings: Record<string, unknown> }).settings;
+    assert.equal(after['antiBan.waveCapacity'], 15);
+    assert.equal(after['antiBan.globalMinDelayMs'], 5000);
+    assert.equal(after['antiBan.globalMaxDelayMs'], 9000);
+    assert.equal(after['antiBan.perPhoneTrustedMinMs'], 800);
+    assert.equal(after['antiBan.blastMaxRecipients'], 60);
+    assert.equal(after['antiBan.blastSkipColdContacts'], false);
+    assert.equal(after['antiBan.reachoutBlockTtlHours'], 48);
+  });
 });

@@ -147,6 +147,13 @@ sequenceDiagram
 
 `SENT` records a successful call to send the message. A later ACK 463 can revise that status. Suppression affects both outbound queues and is cleared by an eligible inbound message from the number. The callback worker validates the URL again, signs the raw JSON body, and retries transient failures within BullMQ limits.
 
+### Dual priority lanes and 5-minute Wave pools
+
+Outbound deliveries use two priority lanes coordinated across Redis (`infra/wave-pool.ts`), BullMQ job priorities/delays, and the WhatsApp outbound socket gate (`modules/whatsapp/outbound.ts`):
+
+- **`urgent` lane:** Interactive replies, `priority: 'urgent'` 1:1 notifications, ad-hoc test reminders, and scheduled health reports bypass wave pooling (`delay = 0`, high BullMQ priority) and jump ahead of normal wave traffic in the outbound gate.
+- **`normal` / bulk wave lane:** Scheduled reminders (ordered daily via deterministic seeded shuffle `hash(date + reminderId + phone)`), `priority: 'normal'` notifications, and `#broadcast` blasts (always individual 1:1 chats, never `@broadcast`) claim atomic slots in 5-minute Redis Wave pools (default 20 recipients/wave) with jittered intra-wave BullMQ delays, 4–8s randomized global inter-message spacing, faster trusted per-number spacing for Verified contacts, and wave-relative SLA deadlines (`scheduledReleaseAtMs + slaMs`).
+
 See the [database ERD](database.md#entity-relationship-diagram) for the relationships among users, reminder definitions, deliveries, completions, follow-up state, and notifications.
 
 ### ReminderDelivery lifecycle module

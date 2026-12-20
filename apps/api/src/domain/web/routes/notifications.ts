@@ -5,6 +5,7 @@ import type { NotificationStatus } from '@prisma/client';
 import { env } from '../../config/env';
 import * as db from '../../db/database';
 import { enqueueNotification } from '../../queues/notification-queue';
+import type { OutboundPriority } from '../../infra/wave-pool';
 import {
   assertPublicHttpUrl,
   CallbackDnsUnavailableError,
@@ -29,6 +30,7 @@ const CreateNotificationBody = {
     message: { type: 'string' },
     callbackUrl: { type: 'string' },
     idempotencyKey: { type: 'string' },
+    priority: { type: 'string' },
   },
 };
 
@@ -49,7 +51,17 @@ export async function registerNotificationsRoutes(
             message?: string;
             callbackUrl?: string;
             idempotencyKey?: string;
+            priority?: string;
           };
+          const rawPriority = body?.priority?.trim();
+          let priority: OutboundPriority = 'normal';
+          if (rawPriority !== undefined && rawPriority !== '') {
+            if (rawPriority !== 'urgent' && rawPriority !== 'normal') {
+              reply.code(400).send({ error: 'invalid_priority' });
+              return;
+            }
+            priority = rawPriority;
+          }
           const rawPhone = body?.phone?.trim();
           const message = body?.message?.trim();
           if (!rawPhone || !message) {
@@ -128,6 +140,7 @@ export async function registerNotificationsRoutes(
               phone,
               message,
               callbackUrl: callbackUrlRaw,
+              priority,
             });
           } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);

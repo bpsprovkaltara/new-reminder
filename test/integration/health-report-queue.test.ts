@@ -54,7 +54,7 @@ describe('scheduled bot health report queue & live sync settings (integration)',
     configure({ date: '2026-09-10', day: '4', time: '06:00' });
 
     await schedulerTest.processDailyOperations('06:00');
-    const jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'active']);
+    const jobs = await getReminderQueue().getJobs(['waiting', 'prioritized', 'delayed', 'active']);
     assert.equal(jobs.filter((j) => j.data.kind === 'health_report').length, 0);
   });
 
@@ -63,7 +63,7 @@ describe('scheduled bot health report queue & live sync settings (integration)',
     configure({ date: '2026-09-10', day: '4', time: '07:14' });
 
     await schedulerTest.processDailyOperations('07:14');
-    let jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'active']);
+    let jobs = await getReminderQueue().getJobs(['waiting', 'prioritized', 'delayed', 'active']);
     assert.equal(jobs.filter((j) => j.data.kind === 'health_report').length, 0);
 
     configure({ date: '2026-09-10', day: '4', time: '07:15' });
@@ -71,7 +71,7 @@ describe('scheduled bot health report queue & live sync settings (integration)',
     // Second tick in the same slot must not duplicate.
     await schedulerTest.processDailyOperations('07:15');
 
-    jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'active']);
+    jobs = await getReminderQueue().getJobs(['waiting', 'prioritized', 'delayed', 'active']);
     const healthJobs = jobs.filter((j) => j.data.kind === 'health_report');
     assert.equal(healthJobs.length, 1);
     const payload = healthJobs[0]!.data;
@@ -94,7 +94,7 @@ describe('scheduled bot health report queue & live sync settings (integration)',
     ] as const) {
       configure({ date: '2026-09-11', day: '5', time });
       await schedulerTest.processDailyOperations(time);
-      const jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'active']);
+      const jobs = await getReminderQueue().getJobs(['waiting', 'prioritized', 'delayed', 'active']);
       const healthJobs = jobs.filter((j) => j.data.kind === 'health_report');
       if (shouldEnqueue) {
         assert.ok(
@@ -123,7 +123,7 @@ describe('scheduled bot health report queue & live sync settings (integration)',
     configure({ date: '2026-09-12', day: '6', time: '06:00' });
     await schedulerTest.processDailyOperations('06:00');
 
-    const jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'active']);
+    const jobs = await getReminderQueue().getJobs(['waiting', 'prioritized', 'delayed', 'active']);
     const job = jobs.find((j) => j.data.kind === 'health_report');
     assert.ok(job, 'expected queued health_report job');
 

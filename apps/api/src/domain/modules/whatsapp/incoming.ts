@@ -112,7 +112,7 @@ export async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMe
       number: fromPhone,
       id: { user: fromPhone },
     }),
-    reply: async (text: string) => sendMessage(replyJid, text, { quoted: m }),
+    reply: async (text: string) => sendMessage(replyJid, text, { quoted: m, lane: 'urgent' }),
   };
 }
 

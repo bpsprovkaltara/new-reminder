@@ -1,7 +1,9 @@
 import type { AnyMessageContent, WAMessage } from '@whiskeysockets/baileys';
 import { env } from '../../config/env';
+import type { OutboundPriority } from '../../infra/wave-pool';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
+import { operationalSettings } from '../../services/operational-settings.service';
 import { classifySendFailure, extractSendFailureStatusCode, isRetryableSendFailure } from './send-failure';
 import { waState } from './state';
 import { outboundJitterMs, phoneToJid, sleep } from './util';
@@ -10,41 +12,95 @@ export function reserveOutboundSlot(now: number, nextSendAt: number, delayMs: nu
   return Math.max(now, nextSendAt) + Math.max(0, delayMs);
 }
 
+/**
+ * Computes global inter-message spacing for the WhatsApp outbound gate.
+ * - `urgent`: fast interactive lane (`OUTBOUND_MIN_DELAY_MS + jitter`).
+ * - `normal`: randomized human-like spacing within `[globalMinDelayMs, globalMaxDelayMs]` (default 4–8s).
+ */
+export function computeGlobalOutboundDelayMs(params: {
+  lane: OutboundPriority;
+  globalMinDelayMs: number;
+  globalMaxDelayMs: number;
+  random?: () => number;
+}): number {
+  if (params.lane === 'urgent') {
+    return Math.max(0, env.OUTBOUND_MIN_DELAY_MS) + outboundJitterMs();
+  }
+  const min = Math.max(0, params.globalMinDelayMs);
+  const max = Math.max(min, params.globalMaxDelayMs);
+  if (max === min) return min;
+  const rand = Math.min(0.999999, Math.max(0, (params.random ?? Math.random)()));
+  return min + Math.floor(rand * (max - min + 1));
+}
+
+async function resolveGlobalDelayMs(lane: OutboundPriority): Promise<number> {
+  if (lane === 'urgent') {
+    return computeGlobalOutboundDelayMs({ lane: 'urgent', globalMinDelayMs: 0, globalMaxDelayMs: 0 });
+  }
+  let globalMinDelayMs = 4_000;
+  let globalMaxDelayMs = 8_000;
+  try {
+    const ops = await operationalSettings.getAll();
+    globalMinDelayMs = ops['antiBan.globalMinDelayMs'];
+    globalMaxDelayMs = ops['antiBan.globalMaxDelayMs'];
+  } catch {
+    // Fall back to safe 4–8s defaults if settings store is unreachable.
+  }
+  return computeGlobalOutboundDelayMs({ lane: 'normal', globalMinDelayMs, globalMaxDelayMs });
+}
+
+function totalOutboundDepth(): number {
+  return waState.outboundUrgentQueue.length + waState.outboundQueue.length;
+}
+
 export function runOutboundQueue(): void {
-  while (waState.outboundActive < Math.max(1, env.OUTBOUND_CONCURRENCY) && waState.outboundQueue.length > 0) {
-    const next = waState.outboundQueue.shift();
+  while (waState.outboundActive < Math.max(1, env.OUTBOUND_CONCURRENCY) && totalOutboundDepth() > 0) {
+    // Always drain urgent interactive / fast-lane tasks ahead of normal wave traffic.
+    const next = waState.outboundUrgentQueue.shift() ?? waState.outboundQueue.shift();
     if (!next) break;
     waState.outboundActive += 1;
-    metrics.outboundQueueDepth.set(waState.outboundQueue.length);
+    metrics.outboundQueueDepth.set(totalOutboundDepth());
     next();
   }
 }
 
-export function enqueueOutbound<T>(task: () => Promise<T>): Promise<T> {
+export type EnqueueOutboundOptions = {
+  lane?: OutboundPriority;
+  /** Explicit delay override for deterministic tests. */
+  delayOverrideMs?: number;
+};
+
+export function enqueueOutbound<T>(
+  task: () => Promise<T>,
+  options: EnqueueOutboundOptions = {},
+): Promise<T> {
+  const lane: OutboundPriority = options.lane ?? 'urgent';
   return new Promise<T>((resolve, reject) => {
-    waState.outboundQueue.push(() => {
-      const now = Date.now();
-      const delayMs = env.OUTBOUND_MIN_DELAY_MS + outboundJitterMs();
-      const reservedSendAt = reserveOutboundSlot(now, waState.outboundLastRunAt, delayMs);
-      waState.outboundLastRunAt = reservedSendAt;
-      const gapMs = Math.max(0, reservedSendAt - now);
-      const run = () => {
-        task()
-          .then(resolve)
-          .catch(reject)
-          .finally(() => {
-            waState.outboundActive = Math.max(0, waState.outboundActive - 1);
-            metrics.outboundQueueDepth.set(waState.outboundQueue.length);
-            runOutboundQueue();
-          });
+    const targetQueue = lane === 'urgent' ? waState.outboundUrgentQueue : waState.outboundQueue;
+    targetQueue.push(() => {
+      const execute = async () => {
+        const delayMs = options.delayOverrideMs !== undefined
+          ? Math.max(0, options.delayOverrideMs)
+          : await resolveGlobalDelayMs(lane);
+        const now = Date.now();
+        const reservedSendAt = reserveOutboundSlot(now, waState.outboundLastRunAt, delayMs);
+        waState.outboundLastRunAt = reservedSendAt;
+        const gapMs = Math.max(0, reservedSendAt - now);
+        if (gapMs > 0) {
+          await sleep(gapMs);
+        }
+        return task();
       };
-      if (gapMs > 0) {
-        setTimeout(run, gapMs);
-      } else {
-        run();
-      }
+      execute()
+        .then(resolve)
+        .catch(reject)
+        .finally(() => {
+          waState.outboundActive = Math.max(0, waState.outboundActive - 1);
+          metrics.outboundQueueDepth.set(totalOutboundDepth());
+          runOutboundQueue();
+        });
     });
-    metrics.outboundQueueDepth.set(waState.outboundQueue.length);
+    metrics.outboundQueueDepth.set(totalOutboundDepth());
     runOutboundQueue();
   });
 }
@@ -53,7 +109,11 @@ export function enqueueOutbound<T>(task: () => Promise<T>): Promise<T> {
  * Test seam (audit C2): queue integration tests stub the WhatsApp transport
  * through here instead of connecting a real Baileys session.
  */
-type SendOptions = { quoted?: WAMessage; beforeSend?: () => Promise<boolean> };
+export type SendOptions = {
+  quoted?: WAMessage;
+  beforeSend?: () => Promise<boolean>;
+  lane?: OutboundPriority;
+};
 
 type SendOverride = (
   phone: string,
@@ -112,6 +172,5 @@ export async function sendMessage(
     logger.error({ jid, error: lastError }, '[WhatsApp] sendMessage exhausted retries');
     metrics.messagesFailed.inc({ stage: 'send' });
     return null;
-  });
+  }, { lane: options.lane ?? 'urgent' });
 }
-

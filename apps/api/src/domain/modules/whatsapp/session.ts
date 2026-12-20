@@ -366,7 +366,11 @@ export async function connectSocket(): Promise<WASocket> {
 
       // Suppress further outreach to this phone until the user replies.
       const blockedPhone = jidToPhone(key.remoteJid ?? '');
-      void blockReachOut(blockedPhone, env.REACHOUT_BLOCK_TTL_MS)
+      void operationalSettings
+        .get('antiBan.reachoutBlockTtlHours')
+        .then((hours) => hours * 3_600_000)
+        .catch(() => env.REACHOUT_BLOCK_TTL_MS)
+        .then((ttlMs) => blockReachOut(blockedPhone, ttlMs))
         .then(() =>
           postAlert(
             'reachout_restricted',
