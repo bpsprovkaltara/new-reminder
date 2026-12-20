@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { FilterBar } from '@/components/ui/filter-bar'
@@ -49,6 +49,7 @@ import {
   useSyncMenaraNow,
   useUpdateUser,
   useUsers,
+  useUsersBulkAction,
 } from '../queries'
 
 export const Route = createFileRoute('/_authenticated/users')({
@@ -157,6 +158,8 @@ export function UsersPage() {
   const [newPhone, setNewPhone] = useState('')
   const [newName, setNewName] = useState('')
   const [invitingPhone, setInvitingPhone] = useState<string | null>(null)
+  const [selectedPhones, setSelectedPhones] = useState<Set<string>>(new Set())
+  const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false)
   const { toast } = useToast()
   const search = new URLSearchParams({ take: String(take), skip: String(skip) })
   if (q.trim()) search.set('q', q.trim())
@@ -167,6 +170,7 @@ export function UsersPage() {
   )
   const createUser = useCreateUser()
   const deleteUser = useDeleteUser(deleteTarget?.phone ?? '')
+  const bulkAction = useUsersBulkAction()
   const syncMenara = useSyncMenaraNow()
   const sendInvite = useSendActivationInvite()
   const users = usersQuery.data ?? []
@@ -175,6 +179,10 @@ export function UsersPage() {
   const totalAnomalies = anomalyCounts.missingPhone + anomalyCounts.phoneConflict
   const listBusy = usersQuery.isFetching
   const loadError = error ?? usersQuery.error?.message ?? null
+
+  useEffect(() => {
+    setSelectedPhones(new Set())
+  }, [skip, q, trustFilter])
 
   async function onSyncMenaraNow() {
     setError(null)
@@ -224,6 +232,37 @@ export function UsersPage() {
       setNewName('')
       setSheetOpen(false)
       toast({ title: 'Pengguna ditambahkan.' })
+      await usersQuery.refetch()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function runBulkAction(action: 'activate' | 'deactivate') {
+    const phones = Array.from(selectedPhones)
+    if (phones.length === 0) return
+    setError(null)
+    try {
+      const result = await bulkAction.mutateAsync({ action, phones })
+      const skippedLabel =
+        result.skipped.length === 0
+          ? undefined
+          : result.skipped
+              .map((row) => row.reason)
+              .reduce<Record<string, number>>((acc, reason) => {
+                acc[reason] = (acc[reason] ?? 0) + 1
+                return acc
+              }, {})
+      toast({
+        title: `${result.succeeded.length} berhasil, ${result.skipped.length} dilewati`,
+        description: skippedLabel
+          ? Object.entries(skippedLabel)
+              .map(([reason, count]) => `${reason}: ${count}`)
+              .join(', ')
+          : undefined,
+      })
+      setSelectedPhones(new Set())
+      setBulkDeactivateOpen(false)
       await usersQuery.refetch()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -357,6 +396,31 @@ export function UsersPage() {
             </FormField>
           </FilterBar>
 
+          {selectedPhones.size > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
+              <p className="text-sm">{selectedPhones.size} dipilih</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={bulkAction.isPending}
+                  onClick={() => void runBulkAction('activate')}
+                >
+                  Aktifkan
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkAction.isPending}
+                  onClick={() => setBulkDeactivateOpen(true)}
+                >
+                  Nonaktifkan
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           <Card className="overflow-hidden">
             <CardContent className="p-0">
               <DataStatePanel
@@ -368,6 +432,9 @@ export function UsersPage() {
                   rows={users}
                   loading={listBusy}
                   getRowKey={(u) => u.phone}
+                  getRowLabel={(u) => u.name}
+                  selectedKeys={selectedPhones}
+                  onSelectedKeysChange={setSelectedPhones}
                   rowActions={(u) => (
                     <>
                       {u.contactTrust === 'cold' && u.isActive ? (
@@ -476,6 +543,25 @@ export function UsersPage() {
           }}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={bulkDeactivateOpen}
+        title="Nonaktifkan pengguna terpilih?"
+        description={
+          <>
+            {selectedPhones.size} pengguna akan dinonaktifkan. Admin dilewati.
+            {error ? <p className="mt-2 text-destructive">{error}</p> : null}
+          </>
+        }
+        confirmLabel="Nonaktifkan"
+        variant="destructive"
+        busy={bulkAction.isPending}
+        showReason={false}
+        onConfirm={() => runBulkAction('deactivate')}
+        onCancel={() =>
+          !bulkAction.isPending ? setBulkDeactivateOpen(false) : undefined
+        }
+      />
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

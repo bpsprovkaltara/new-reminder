@@ -115,6 +115,61 @@ const BulkUsersBody = {
   },
 };
 
+const BULK_USER_ACTIONS = ['activate', 'deactivate'] as const;
+type BulkUserAction = (typeof BULK_USER_ACTIONS)[number];
+type BulkSkipReason = 'not_found' | 'admin' | 'already_in_state';
+
+const BulkActionBody = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['action', 'phones'],
+  properties: {
+    action: { type: 'string', enum: [...BULK_USER_ACTIONS] },
+    phones: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 100,
+      uniqueItems: true,
+      items: { type: 'string', minLength: 1 },
+    },
+  },
+};
+
+type BulkActionHandler = {
+  auditAction: string;
+  skip: (user: UserRow) => BulkSkipReason | null;
+  apply: (phone: string) => Promise<void>;
+};
+
+const bulkActionHandlers: Record<BulkUserAction, BulkActionHandler> = {
+  activate: {
+    auditAction: 'user_patch',
+    skip: (user) => (user.isActive ? 'already_in_state' : null),
+    apply: (phone) => db.updateUserSetting(phone, 'isActive', true),
+  },
+  deactivate: {
+    auditAction: 'user_patch',
+    skip: (user) => {
+      if (user.role === 'admin') return 'admin';
+      if (!user.isActive) return 'already_in_state';
+      return null;
+    },
+    apply: (phone) => db.updateUserSetting(phone, 'isActive', false),
+  },
+};
+
+function uniqueNormalizedPhones(rawPhones: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of rawPhones) {
+    const key = normalizePhone(raw) || raw;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
 export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
   await app.register(
     async (scope) => {
@@ -305,6 +360,50 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
         });
         reply.send({ ok: true });
       });
+
+      scope.post(
+        '/users/bulk-action',
+        { schema: { body: BulkActionBody } },
+        async (req, reply) => {
+          const r = req as WebRequest;
+          if (r.webAuth?.kind !== 'admin') {
+            reply.code(403).send({ error: 'forbidden' });
+            return;
+          }
+          const body = req.body as { action: BulkUserAction; phones: string[] };
+          const handler = bulkActionHandlers[body.action];
+          const lookupPhones = uniqueNormalizedPhones(body.phones);
+          const found = await db.listUsersByPhones(lookupPhones);
+          const byPhone = new Map(found.map((user) => [user.phone, user]));
+          const succeeded: string[] = [];
+          const skipped: Array<{ phone: string; reason: BulkSkipReason }> = [];
+
+          for (const phone of lookupPhones) {
+            const existing = byPhone.get(phone) ?? (await findUserByParam(phone));
+            if (!existing) {
+              skipped.push({ phone, reason: 'not_found' });
+              continue;
+            }
+            const skipReason = handler.skip(existing);
+            if (skipReason) {
+              skipped.push({ phone: existing.phone, reason: skipReason });
+              continue;
+            }
+            await handler.apply(existing.phone);
+            await db.writeAdminAudit({
+              actorAdminId: r.webAuth.adminId,
+              actorApiKeyId: null,
+              action: handler.auditAction,
+              targetType: 'user',
+              targetId: existing.phone,
+              metadata: { bulk: true, action: body.action },
+            });
+            succeeded.push(existing.phone);
+          }
+
+          reply.send({ succeeded, skipped });
+        },
+      );
 
       scope.post('/users/:phone/activation-invite', async (req, reply) => {
         const r = req as WebRequest;

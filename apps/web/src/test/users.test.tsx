@@ -164,4 +164,72 @@ describe('users route (/users)', () => {
     expect((await findAllByText('missingPhone')).length).toBeGreaterThanOrEqual(1)
     expect((await findAllByText('phoneConflict')).length).toBeGreaterThanOrEqual(1)
   })
+
+  it('selects users on the current page and bulk-activates them', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        const method = init?.method ?? 'GET'
+        let body: unknown
+        if (typeof init?.body === 'string') {
+          try {
+            body = JSON.parse(init.body)
+          } catch {
+            body = init.body
+          }
+        }
+        calls.push({ method, url, body })
+
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url.startsWith('/api/v1/users/menara-anomalies')) {
+          return jsonResponse(ANOMALIES_FIXTURE)
+        }
+        if (url.startsWith('/api/v1/users?')) {
+          return jsonResponse({ users: USERS_FIXTURE })
+        }
+        if (url === '/api/v1/users/bulk-action' && method === 'POST') {
+          return jsonResponse({
+            succeeded: ['628111111111'],
+            skipped: [{ phone: '628222222222', reason: 'already_in_state' }],
+          })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findAllByLabelText } = renderWithRouter({
+      initialEntries: ['/users'],
+    })
+
+    const selectSiti = await findAllByLabelText('Pilih Siti Terverifikasi')
+    expect(selectSiti.length).toBeGreaterThanOrEqual(1)
+    fireEvent.click(selectSiti[0])
+
+    const activateBtn = await findByRole('button', { name: 'Aktifkan' })
+    fireEvent.click(activateBtn)
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url === '/api/v1/users/bulk-action' &&
+            JSON.stringify(c.body).includes('activate'),
+        ),
+      ).toBe(true)
+    })
+
+    await waitFor(() => {
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: '1 berhasil, 1 dilewati',
+        }),
+      )
+    })
+  })
 })

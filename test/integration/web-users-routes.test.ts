@@ -54,10 +54,10 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
     await disconnectPrisma();
   });
 
-  async function seedUser(name = 'Users Route'): Promise<string> {
+  async function seedUser(name = 'Users Route', role: 'user' | 'admin' = 'user'): Promise<string> {
     const phone = uniquePhone();
     phones.push(phone);
-    await userRepo.upsertUserRow(getPrisma(), phone, name, 'user');
+    await userRepo.upsertUserRow(getPrisma(), phone, name, role);
     return phone;
   }
 
@@ -311,5 +311,143 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
     assert.ok(audit);
     const meta = audit!.metadata as { unique?: number };
     assert.equal(meta.unique, 2);
+  });
+
+  describe('POST /users/bulk-action', () => {
+    test('activate and deactivate succeed and write one user_patch audit per affected user', async () => {
+      const inactive = await seedUser('Bulk Inactive');
+      await getPrisma().user.update({
+        where: { phone: inactive },
+        data: { isActive: false },
+      });
+      const active = await seedUser('Bulk Active');
+
+      const activateRes = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'activate',
+        phones: [inactive],
+      });
+      assert.equal(activateRes.statusCode, 200, activateRes.body);
+      assert.deepEqual(activateRes.json(), { succeeded: [inactive], skipped: [] });
+      assert.equal(
+        (await getPrisma().user.findUnique({ where: { phone: inactive } }))?.isActive,
+        true,
+      );
+
+      const deactivateRes = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'deactivate',
+        phones: [active],
+      });
+      assert.equal(deactivateRes.statusCode, 200, deactivateRes.body);
+      assert.deepEqual(deactivateRes.json(), { succeeded: [active], skipped: [] });
+      assert.equal(
+        (await getPrisma().user.findUnique({ where: { phone: active } }))?.isActive,
+        false,
+      );
+
+      const audits = await getPrisma().adminAuditLog.findMany({
+        where: {
+          action: 'user_patch',
+          actorAdminId: ADMIN_ID,
+          targetId: { in: [inactive, active] },
+        },
+      });
+      assert.equal(audits.length, 2);
+      for (const row of audits) {
+        assert.deepEqual(row.metadata, { bulk: true, action: row.targetId === inactive ? 'activate' : 'deactivate' });
+      }
+    });
+
+    test('skips not_found, admin, and already_in_state without audit', async () => {
+      const missing = uniquePhone();
+      const adminPhone = await seedUser('Bulk Admin', 'admin');
+      const alreadyActive = await seedUser('Bulk Already Active');
+      const alreadyInactive = await seedUser('Bulk Already Inactive');
+      await getPrisma().user.update({
+        where: { phone: alreadyInactive },
+        data: { isActive: false },
+      });
+
+      const deactivateRes = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'deactivate',
+        phones: [missing, adminPhone, alreadyInactive],
+      });
+      assert.equal(deactivateRes.statusCode, 200, deactivateRes.body);
+      assert.deepEqual(deactivateRes.json(), {
+        succeeded: [],
+        skipped: [
+          { phone: missing, reason: 'not_found' },
+          { phone: adminPhone, reason: 'admin' },
+          { phone: alreadyInactive, reason: 'already_in_state' },
+        ],
+      });
+
+      const activateRes = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'activate',
+        phones: [alreadyActive],
+      });
+      assert.equal(activateRes.statusCode, 200, activateRes.body);
+      assert.deepEqual(activateRes.json().skipped, [
+        { phone: alreadyActive, reason: 'already_in_state' },
+      ]);
+
+      const bulkAudits = await getPrisma().adminAuditLog.findMany({
+        where: {
+          actorAdminId: ADMIN_ID,
+          action: 'user_patch',
+          targetId: { in: [missing, adminPhone, alreadyInactive, alreadyActive] },
+        },
+      });
+      assert.equal(bulkAudits.length, 0);
+      assert.equal(
+        (await getPrisma().user.findUnique({ where: { phone: adminPhone } }))?.isActive,
+        true,
+      );
+    });
+
+    test('schema rejects empty list, more than 100 phones, and unknown action', async () => {
+      const empty = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'activate',
+        phones: [],
+      });
+      assert.equal(empty.statusCode, 400);
+      assert.equal(empty.json().error, 'validation_error');
+
+      const tooMany = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'activate',
+        phones: Array.from({ length: 101 }, (_, i) => uniquePhone() + String(i)),
+      });
+      assert.equal(tooMany.statusCode, 400);
+      assert.equal(tooMany.json().error, 'validation_error');
+
+      const unknown = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'invite',
+        phones: [uniquePhone()],
+      });
+      assert.equal(unknown.statusCode, 400);
+      assert.equal(unknown.json().error, 'validation_error');
+    });
+
+    test('API key gets 403', async () => {
+      const phone = await seedUser();
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/users/bulk-action',
+        headers: { 'x-api-key': KEY_WRITE },
+        payload: { action: 'activate', phones: [phone] },
+      });
+      assert.equal(res.statusCode, 403);
+      assert.equal(res.json().error, 'forbidden');
+    });
+
+    test('admin cookie session requires CSRF', async () => {
+      const res = await app.inject({
+        method: 'POST',
+        url: '/api/v1/users/bulk-action',
+        cookies: adminCookies(),
+        payload: { action: 'activate', phones: [uniquePhone()] },
+      });
+      assert.equal(res.statusCode, 403);
+      assert.equal(res.json().error, 'csrf_required');
+    });
   });
 });

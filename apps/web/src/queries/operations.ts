@@ -107,6 +107,27 @@ export function useBulkUsers() {
   })
 }
 
+export type UserBulkAction = 'activate' | 'deactivate'
+
+export type UserBulkActionResult = {
+  succeeded: string[]
+  skipped: Array<{ phone: string; reason: string }>
+}
+
+export function useUsersBulkAction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { action: UserBulkAction; phones: string[] }) =>
+      api<UserBulkActionResult>('/api/v1/users/bulk-action', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
+    },
+  })
+}
+
 export function useHolidays<T = unknown>() {
   return useQuery({
     queryKey: queryKeys.holidays,

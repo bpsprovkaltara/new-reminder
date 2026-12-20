@@ -563,6 +563,49 @@ curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/users/628120000001 \
 
 ---
 
+### POST /api/v1/users/bulk-action
+
+Applies one action to up to 100 unique phone numbers. Admin cookie session only (API keys receive `403 forbidden`). Mutations require CSRF (`X-CSRF-Token`) and the existing write rate limit.
+
+**Request body**
+
+```json
+{
+  "action": "activate",
+  "phones": ["628120000001", "628120000002"]
+}
+```
+
+`action` is `activate` or `deactivate`. `phones` must contain 1–100 unique non-empty strings. Numbers are normalized the same way as the single-user routes. The schema rejects an empty list, more than 100 numbers, or an unknown action.
+
+Each number is processed independently. `activate` and `deactivate` follow the same `isActive` rules as `PATCH /api/v1/users/:phone`. Skip reasons:
+
+| Reason | When |
+| ------ | ---- |
+| `not_found` | No user exists for the number |
+| `admin` | `deactivate` skipped an admin |
+| `already_in_state` | The user already has the target `isActive` value |
+
+**200 response**
+
+```json
+{
+  "succeeded": ["628120000001"],
+  "skipped": [{ "phone": "628120000002", "reason": "already_in_state" }]
+}
+```
+
+Each succeeded user writes one `user_patch` admin audit row with metadata `{ "bulk": true, "action": "activate" | "deactivate" }`. Skipped users are not audited.
+
+```bash
+curl -b cookies.txt -X POST http://localhost:3000/api/v1/users/bulk-action \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-value>" \
+  -d '{"action":"deactivate","phones":["628120000001"]}'
+```
+
+---
+
 <a id="pengiriman"></a>
 ## Deliveries
 
