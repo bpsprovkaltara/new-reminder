@@ -37,6 +37,26 @@ export async function listActiveForDate(
   return rows.map(mapLeave);
 }
 
+/** Batch lookup of phones with an active approved mute window on `date` (avoids N+1 queries). */
+export async function listActiveMutedPhones(
+  prisma: PrismaClient,
+  phones: string[],
+  date: string,
+): Promise<Set<string>> {
+  if (phones.length === 0) return new Set();
+  const rows = await prisma.leaveRequest.findMany({
+    where: {
+      phone: { in: phones },
+      status: 'approved',
+      startDate: { lte: date },
+      endDate: { gte: date },
+    },
+    select: { phone: true },
+    distinct: ['phone'],
+  });
+  return new Set(rows.map((r) => r.phone));
+}
+
 export async function createLeave(
   prisma: PrismaClient,
   phone: string,

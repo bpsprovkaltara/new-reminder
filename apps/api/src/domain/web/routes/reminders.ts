@@ -1,9 +1,18 @@
 import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
-import type { ReminderDefinition } from '../../db/types';
+import type {
+  ReminderAckMode,
+  ReminderDefinition,
+  ReminderFollowupStrategy,
+  ReminderScheduleType,
+} from '../../db/types';
 import { getCurrentDate } from '../../config/time';
 import { dispatchInitial } from '../../modules/reminder-delivery';
+import {
+  isValidMonthlyDayRule,
+  isValidOnceDate,
+} from '../../services/reminder-schedule.service';
 import { mapReminderOut, normalizeTarget } from '../mappers';
 import { reminderResponseSchema, reminderParticipantsResponseSchema } from '../response-schemas';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
@@ -37,13 +46,69 @@ const ReminderBodySchema = {
     id: { type: 'string' },
     title: { type: 'string' },
     time: { type: 'string', pattern: TIME_PATTERN },
+    scheduleType: { type: 'string', enum: ['once', 'weekly', 'monthly'] },
+    onceDate: { type: ['string', 'null'] },
+    monthlyDayRule: { type: ['string', 'null'] },
     days: DAYS_SCHEMA,
     messageTemplate: { type: 'string' },
+    followupTemplate: { type: ['string', 'null'] },
+    confirmedTemplate: { type: ['string', 'null'] },
+    ackMode: { type: ['string', 'null'], enum: ['any_reply', 'keyword', 'none', null] },
+    ackKeywords: { type: ['array', 'null'], items: { type: 'string' } },
+    followupStrategy: { type: ['string', 'null'], enum: ['none', 'periodic', 'progressive', null] },
+    followupIntervalMinutes: { type: ['integer', 'null'], minimum: 1, maximum: 1440 },
+    followupIntervals: { type: ['array', 'null'], items: { type: 'integer', minimum: 1, maximum: 1440 } },
     target: { type: 'string', enum: ['all_active', 'custom'] },
     maxFollowups: { type: 'integer', minimum: 0, maximum: 100 },
+    respectHolidays: { type: 'boolean' },
+    respectWorkingDays: { type: 'boolean' },
+    respectMute: { type: 'boolean' },
     isActive: { type: 'boolean' },
   },
 };
+
+function validateReminderConfig(rem: ReminderDefinition): string | null {
+  const scheduleType: ReminderScheduleType = rem.scheduleType ?? 'weekly';
+  if (scheduleType === 'once') {
+    if (!isValidOnceDate(rem.onceDate)) return 'invalid_once_date';
+  } else if (scheduleType === 'monthly') {
+    if (!isValidMonthlyDayRule(rem.monthlyDayRule)) return 'invalid_monthly_day_rule';
+  } else {
+    try {
+      const parsed = JSON.parse(rem.days) as unknown;
+      if (!Array.isArray(parsed) || parsed.length === 0) return 'invalid_days';
+    } catch {
+      return 'invalid_days';
+    }
+  }
+
+  if (rem.ackMode === 'keyword' && rem.ackKeywords !== null && rem.ackKeywords !== undefined) {
+    const cleaned = rem.ackKeywords.map((k) => k.trim()).filter(Boolean);
+    if (cleaned.length === 0) return 'invalid_ack_keywords';
+  }
+
+  if (
+    rem.followupStrategy === 'progressive'
+    && rem.followupIntervals !== null
+    && rem.followupIntervals !== undefined
+    && rem.followupIntervals.length === 0
+  ) {
+    return 'invalid_followup_intervals';
+  }
+
+  return null;
+}
+
+function normalizeOptionalString(value: string | null | undefined): string | null {
+  if (value === null || value === undefined) return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function normalizeKeywords(value: string[] | null | undefined): string[] | null {
+  if (value === null || value === undefined) return null;
+  return value.map((k) => k.trim()).filter(Boolean);
+}
 
 // `phones` items are validated as strings when the value IS an array; if the
 // caller sends something other than an array, `items` is a no-op and the
@@ -122,31 +187,56 @@ export async function registerRemindersRoutes(
           const r = req as WebRequest;
           const body = req.body as Partial<ReminderDefinition> & {
             id?: string;
+            days?: string | number[];
           };
+          const scheduleType: ReminderScheduleType = body?.scheduleType ?? 'weekly';
           if (
             !body?.id ||
             !body.title ||
             !body.time ||
-            !body.days ||
-             !body.messageTemplate
+            !body.messageTemplate ||
+            (scheduleType === 'weekly' && !body.days)
           ) {
             reply.code(400).send({ error: 'missing_fields' });
             return;
           }
           const target = normalizeTarget(body.target) ?? 'all_active';
+          const daysStr =
+            body.days != null
+              ? typeof body.days === 'string'
+                ? body.days
+                : JSON.stringify(body.days)
+              : JSON.stringify([1, 2, 3, 4, 5]);
+          const ackKeywords = normalizeKeywords(body.ackKeywords);
           const rem: ReminderDefinition = {
             id: body.id,
+            scope: 'organization',
             title: body.title,
             time: body.time,
-            days:
-              typeof body.days === 'string'
-                ? body.days
-                : JSON.stringify(body.days),
+            scheduleType,
+            onceDate: scheduleType === 'once' ? (body.onceDate ?? null) : null,
+            monthlyDayRule: scheduleType === 'monthly' ? (body.monthlyDayRule ?? null) : null,
+            days: daysStr,
             messageTemplate: body.messageTemplate,
+            followupTemplate: normalizeOptionalString(body.followupTemplate),
+            confirmedTemplate: normalizeOptionalString(body.confirmedTemplate),
+            ackMode: (body.ackMode ?? null) as ReminderAckMode | null,
+            ackKeywords,
+            followupStrategy: (body.followupStrategy ?? null) as ReminderFollowupStrategy | null,
+            followupIntervalMinutes: body.followupIntervalMinutes ?? null,
+            followupIntervals: body.followupIntervals ?? null,
             target,
             maxFollowups: body.maxFollowups ?? 1,
+            respectHolidays: body.respectHolidays ?? true,
+            respectWorkingDays: body.respectWorkingDays ?? true,
+            respectMute: body.respectMute ?? true,
             isActive: body.isActive !== false,
           };
+          const validationError = validateReminderConfig(rem);
+          if (validationError) {
+            reply.code(400).send({ error: validationError });
+            return;
+          }
           await db.upsertReminderDefinition(rem);
           await db.writeAdminAudit({
             actorAdminId:
@@ -173,12 +263,29 @@ export async function registerRemindersRoutes(
             reply.code(404).send({ error: 'not_found' });
             return;
           }
-          const body = req.body as Partial<ReminderDefinition>;
+          const body = req.body as Partial<ReminderDefinition> & {
+            days?: string | number[];
+          };
           const nextTarget = normalizeTarget(body.target) ?? existing.target;
+          const nextScheduleType: ReminderScheduleType =
+            body.scheduleType ?? existing.scheduleType ?? 'weekly';
           const merged: ReminderDefinition = {
             ...existing,
             title: body.title ?? existing.title,
             time: body.time ?? existing.time,
+            scheduleType: nextScheduleType,
+            onceDate:
+              body.onceDate !== undefined
+                ? body.onceDate
+                : nextScheduleType === 'once'
+                  ? existing.onceDate ?? null
+                  : null,
+            monthlyDayRule:
+              body.monthlyDayRule !== undefined
+                ? body.monthlyDayRule
+                : nextScheduleType === 'monthly'
+                  ? existing.monthlyDayRule ?? null
+                  : null,
             days:
               body.days != null
                 ? typeof body.days === 'string'
@@ -186,10 +293,46 @@ export async function registerRemindersRoutes(
                   : JSON.stringify(body.days)
                 : existing.days,
             messageTemplate: body.messageTemplate ?? existing.messageTemplate,
+            followupTemplate:
+              body.followupTemplate !== undefined
+                ? normalizeOptionalString(body.followupTemplate)
+                : existing.followupTemplate ?? null,
+            confirmedTemplate:
+              body.confirmedTemplate !== undefined
+                ? normalizeOptionalString(body.confirmedTemplate)
+                : existing.confirmedTemplate ?? null,
+            ackMode:
+              body.ackMode !== undefined
+                ? (body.ackMode as ReminderAckMode | null)
+                : existing.ackMode ?? null,
+            ackKeywords:
+              body.ackKeywords !== undefined
+                ? normalizeKeywords(body.ackKeywords)
+                : existing.ackKeywords ?? null,
+            followupStrategy:
+              body.followupStrategy !== undefined
+                ? (body.followupStrategy as ReminderFollowupStrategy | null)
+                : existing.followupStrategy ?? null,
+            followupIntervalMinutes:
+              body.followupIntervalMinutes !== undefined
+                ? body.followupIntervalMinutes
+                : existing.followupIntervalMinutes ?? null,
+            followupIntervals:
+              body.followupIntervals !== undefined
+                ? body.followupIntervals
+                : existing.followupIntervals ?? null,
             target: nextTarget,
             maxFollowups: body.maxFollowups ?? existing.maxFollowups,
+            respectHolidays: body.respectHolidays ?? existing.respectHolidays ?? true,
+            respectWorkingDays: body.respectWorkingDays ?? existing.respectWorkingDays ?? true,
+            respectMute: body.respectMute ?? existing.respectMute ?? true,
             isActive: body.isActive ?? existing.isActive,
           };
+          const validationError = validateReminderConfig(merged);
+          if (validationError) {
+            reply.code(400).send({ error: validationError });
+            return;
+          }
           await db.upsertReminderDefinition(merged);
           await db.writeAdminAudit({
             actorAdminId:

@@ -162,12 +162,12 @@ describe('WhatsApp quick reply (1–4) dan setPendingReminder', () => {
     assert.equal(stopFollowupsSpy.mock.calls[0]![1].reminderId, 'absen_pagi');
   });
 
-  test('balasan 1 tanpa pending: pesan graceful tanpa completion baru', async () => {
+  test('balasan 1 tanpa pending: pesan panduan tanpa completion baru', async () => {
     const phone = await seedUser('user');
     const date = getCurrentDate();
     const before = await getPrisma().reminderCompletion.count({ where: { phone, date } });
     const replies = await send(phone, '1');
-    assert.ok(replies.some((r) => r.includes('Tidak ada reminder')), replies.join(' | '));
+    assert.ok(replies.some((r) => r.includes('#help')), replies.join(' | '));
     const after = await getPrisma().reminderCompletion.count({ where: { phone, date } });
     assert.equal(after, before);
     assert.equal(stopFollowupsSpy.mock.calls.length, 0);
@@ -209,27 +209,21 @@ describe('WhatsApp quick reply (1–4) dan setPendingReminder', () => {
     assert.equal(stopFollowupsSpy.mock.calls.length, 1);
   });
 
-  test('balasan 2 snooze dan 3 cuti tanpa mutasi completion', async () => {
-    const phone = await seedUser('user', 'Snooze User');
+  test('kode quick-reply lama 2, 3, 4 pensiun: tanpa pending tidak memicu snooze/cuti/perjadin maupun completion', async () => {
+    const phone = await seedUser('user', 'Retired Codes User');
     const date = getCurrentDate();
     const before = await getPrisma().reminderCompletion.count({ where: { phone, date } });
-    const snooze = await send(phone, '2');
-    assert.ok(snooze.some((r) => r.includes('diingatkan kembali')), snooze.join(' | '));
-    const leave = await send(phone, '3');
-    assert.ok(leave.some((r) => r.includes('Cuti dicatat')), leave.join(' | '));
+    for (const code of ['2', '3', '4']) {
+      const replies = await send(phone, code);
+      const out = replies.join(' | ');
+      assert.ok(!out.includes('diingatkan kembali'), out);
+      assert.ok(!out.includes('Cuti dicatat'), out);
+      assert.ok(!out.includes('Perjadin dicatat'), out);
+    }
     assert.equal(await getPrisma().reminderCompletion.count({ where: { phone, date } }), before);
   });
 
-  test('balasan 4 perjadin tanpa mutasi completion', async () => {
-    const phone = await seedUser('user');
-    const date = getCurrentDate();
-    const before = await getPrisma().reminderCompletion.count({ where: { phone, date } });
-    const replies = await send(phone, '4');
-    assert.ok(replies.some((r) => r.includes('Perjadin dicatat')), replies.join(' | '));
-    assert.equal(await getPrisma().reminderCompletion.count({ where: { phone, date } }), before);
-  });
-
-  test('selectedButtonId qr_1 dan selectedRowId qr_3 sebagai quick reply', async () => {
+  test('selectedButtonId qr_1 tetap mengonfirmasi pending reminder', async () => {
     const phone = await seedUser('user', 'Interactive');
     const date = getCurrentDate();
     await setPendingReminder(phone, 'absen_pagi');
@@ -238,8 +232,6 @@ describe('WhatsApp quick reply (1–4) dan setPendingReminder', () => {
       fakeMsg(jid(phone), '', buttonReplies, { body: '', selectedButtonId: 'qr_1' }),
     );
     assert.ok(buttonReplies.some((r) => r.includes('dikonfirmasi')), buttonReplies.join(' | '));
-    const rowReplies = await send(phone, '', { body: '', selectedRowId: 'qr_3' });
-    assert.ok(rowReplies.some((r) => r.includes('Cuti dicatat')), rowReplies.join(' | '));
     assert.equal(
       await getPrisma().reminderCompletion.count({ where: { phone, date, reminderId: 'absen_pagi' } }),
       1,
@@ -285,8 +277,8 @@ describe('WhatsApp quick reply (1–4) dan setPendingReminder', () => {
     const phone = await seedUser('user', 'ReachOut');
     await blockReachOut(phone, 60_000);
     assert.equal(await isReachOutBlocked(phone), true);
-    const replies = await send(phone, '2');
-    assert.ok(replies.some((r) => r.includes('diingatkan kembali')), replies.join(' | '));
+    const replies = await send(phone, 'halo');
+    assert.ok(replies.length > 0);
     await expectReachOutCleared(phone);
     const audits = await getPrisma().adminAuditLog.count({ where: { targetId: phone } });
     assert.equal(audits, 0, 'handleMessage tidak merekonsiliasi notifikasi ack-463');

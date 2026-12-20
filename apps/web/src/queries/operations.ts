@@ -301,6 +301,14 @@ export type OperationalSettingsResponse = {
     'schedules.muteApprovalPolicy': 'auto_approve' | 'admin_approval'
     'schedules.maxSelfServiceMuteDays': number
     'schedules.reminderSlaMinutes': number
+    'schedules.defaultAckMode': 'any_reply' | 'keyword' | 'none'
+    'schedules.defaultAckKeywords': string[]
+    'schedules.defaultFollowupStrategy': 'none' | 'periodic' | 'progressive'
+    'schedules.defaultFollowupIntervalMinutes': number
+    'schedules.defaultFollowupIntervals': number[]
+    'schedules.defaultMaxFollowups': number
+    'schedules.defaultFollowupTemplate': string
+    'schedules.defaultConfirmedTemplate': string
     [key: string]: unknown
   }
   secrets: Record<string, { configured: boolean; hint: string }>

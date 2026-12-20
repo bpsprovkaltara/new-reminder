@@ -180,7 +180,7 @@ describe('WhatsApp user commands', () => {
     const admin = await seedUser('admin', 'Admin Help');
 
     const userHelp = await send(user, '#help');
-    assert.ok(userHelp.some((r) => r.includes('Perintah Pengguna')), userHelp.join(' | '));
+    assert.ok(userHelp.some((r) => r.includes('Konfirmasi Pengingat')), userHelp.join(' | '));
     assert.ok(!userHelp.some((r) => r.includes('Perintah Admin')), userHelp.join(' | '));
 
     const adminHelp = await send(admin, '#help');
@@ -245,31 +245,16 @@ describe('WhatsApp user commands', () => {
     assert.ok(body.includes('Sen'), body);
   });
 
-  test('#setwaktu: format, tipe, jam, reminder hilang, sukses', async () => {
+  test('#setwaktu dihapus dari perintah pengguna biasa agar tidak memutasi jadwal global', async () => {
     const phone = await seedUser('user');
     const prisma = getPrisma();
+    const before = await prisma.reminderDefinition.findUnique({ where: { id: 'absen_pagi' } });
 
-    assert.ok((await send(phone, '#setwaktu'))[0]?.includes('Format'));
-    assert.ok((await send(phone, '#setwaktu tengahari 08:00'))[0]?.includes('pagi atau sore'));
-    assert.ok((await send(phone, '#setwaktu pagi 99:99'))[0]?.includes('tidak valid'));
+    const res = await send(phone, '#setwaktu pagi 07:40');
+    assert.ok(res.some((r) => r.includes('belum tersedia')), res.join(' | '));
 
-    await prisma.reminderDefinition.delete({ where: { id: 'absen_pagi' } });
-    assert.ok((await send(phone, '#setwaktu pagi 07:30'))[0]?.includes('tidak ditemukan'));
-    await db.upsertReminderDefinition({
-      id: 'absen_pagi',
-      title: 'Absen Pagi',
-      time: '07:25',
-      days: JSON.stringify([1, 2, 3, 4, 5]),
-      messageTemplate: 'tpl',
-      target: 'all_active',
-      maxFollowups: 3,
-      isActive: true,
-    });
-
-    const ok = await send(phone, '#setwaktu pagi 07:40');
-    assert.ok(ok.some((r) => r.includes('07:40')), ok.join(' | '));
-    const row = await prisma.reminderDefinition.findUnique({ where: { id: 'absen_pagi' } });
-    assert.equal(row?.time, '07:40');
+    const after = await prisma.reminderDefinition.findUnique({ where: { id: 'absen_pagi' } });
+    assert.equal(after?.time, before?.time);
   });
 
   test('#hari: tampil, invalid, 7→0, sukses', async () => {
@@ -413,12 +398,13 @@ describe('WhatsApp user commands', () => {
     assert.ok(tooLong.some((r) => r.includes('tidak valid')), tooLong.join(' | '));
   });
 
-  test('#setwaktu sore sukses', async () => {
+  test('#setwaktu sore juga ditolak untuk pengguna biasa', async () => {
     const phone = await seedUser('user');
-    const ok = await send(phone, '#setwaktu sore 16:10');
-    assert.ok(ok.some((r) => r.includes('16:10')), ok.join(' | '));
-    const row = await getPrisma().reminderDefinition.findUnique({ where: { id: 'absen_sore' } });
-    assert.equal(row?.time, '16:10');
+    const before = await getPrisma().reminderDefinition.findUnique({ where: { id: 'absen_sore' } });
+    const res = await send(phone, '#setwaktu sore 16:10');
+    assert.ok(res.some((r) => r.includes('belum tersedia')), res.join(' | '));
+    const after = await getPrisma().reminderDefinition.findUnique({ where: { id: 'absen_sore' } });
+    assert.equal(after?.time, before?.time);
   });
 
   test('#maxpengingat default sama dengan reset', async () => {
@@ -455,7 +441,7 @@ describe('WhatsApp user commands', () => {
     );
   });
 
-  test('rate limiting dan pengecualian 1–4, leave_ok_, pending reminder', async () => {
+  test('rate limiting dan pengecualian leave_ok_ serta pending reminder', async () => {
     const phone = await seedUser('user', 'Rate User');
     const admin = await seedUser('admin');
     for (let i = 0; i < defaults.RATE_LIMIT_MAX_MESSAGES; i += 1) {
@@ -465,10 +451,10 @@ describe('WhatsApp user commands', () => {
     const limited = await send(phone, 'ping-limit');
     assert.ok(limited.some((r) => r.includes('Terlalu banyak')), limited.join(' | '));
 
-    for (const digit of ['1', '2', '3', '4'] as const) {
-      const replies = await send(phone, digit);
-      assert.ok(!replies.some((r) => r.includes('Terlalu banyak')), digit + ': ' + replies.join(' | '));
-    }
+    await db.setPendingReminderContext(phone, 'absen_pagi', getCurrentDate());
+    const pendingAck = await send(phone, 'siap');
+    assert.ok(!pendingAck.some((r) => r.includes('Terlalu banyak')), pendingAck.join(' | '));
+    assert.ok(pendingAck.some((r) => r.includes('dikonfirmasi')), pendingAck.join(' | '));
 
     const requester = await seedUser('user', 'Leave Req');
     const leaveOk = await getPrisma().leaveRequest.create({

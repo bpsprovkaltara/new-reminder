@@ -173,7 +173,7 @@ test('setDefinitionActive reports whether a row was updated', async () => {
   assert.equal(await setDefinitionActive(none, 'r1', true), false);
 });
 
-test('findCompletion returns the modern row, then a pagi/sore legacy attendance log', async () => {
+test('findCompletion reads exclusively from ReminderCompletion (consolidated)', async () => {
   const modern = {
     reminderCompletion: {
       findUnique: async () => ({
@@ -184,49 +184,14 @@ test('findCompletion returns the modern row, then a pagi/sore legacy attendance 
         method: 'manual',
       }),
     },
-    attendanceLog: { findUnique: async () => null },
   } as PrismaClient;
   const modernRow = await findCompletion(modern, '6281', 'custom', '2026-01-01');
   assert.equal(modernRow?.reminderId, 'custom');
 
-  const seen: unknown[] = [];
-  const legacy = {
+  const missing = {
     reminderCompletion: { findUnique: async () => null },
-    attendanceLog: {
-      findUnique: async (input: unknown) => {
-        seen.push(input);
-        return {
-          phone: '6281',
-          date: '2026-01-01',
-          type: 'pagi',
-          confirmedAt: '07:10',
-          method: 'auto',
-        };
-      },
-    },
   } as PrismaClient;
-  const pagi = await findCompletion(legacy, '6281', 'absen_pagi', '2026-01-01');
-  assert.equal(pagi?.method, 'auto');
-  assert.equal(
-    (seen[0] as { where: { phone_date_type: { type: string } } }).where.phone_date_type.type,
-    'pagi',
-  );
-
-  const soreSeen: unknown[] = [];
-  const sorePrisma = {
-    reminderCompletion: { findUnique: async () => null },
-    attendanceLog: {
-      findUnique: async (input: unknown) => {
-        soreSeen.push(input);
-        return null;
-      },
-    },
-  } as PrismaClient;
-  assert.equal(await findCompletion(sorePrisma, '6281', 'absen_sore', '2026-01-01'), null);
-  assert.equal(
-    (soreSeen[0] as { where: { phone_date_type: { type: string } } }).where.phone_date_type.type,
-    'sore',
-  );
+  assert.equal(await findCompletion(missing, '6281', 'absen_pagi', '2026-01-01'), null);
 });
 
 test('reminderIdFromType and getAttendanceToday map pagi/sore and miss', async () => {

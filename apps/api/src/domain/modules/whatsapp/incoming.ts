@@ -48,6 +48,19 @@ export function extractInteractiveIdFromBaileysMessage(m: WAMessage): string | n
   );
 }
 
+export function extractQuotedMessageIdFromBaileysMessage(m: WAMessage): string | null {
+  const msg = m.message;
+  if (!msg) return null;
+  return (
+    msg.extendedTextMessage?.contextInfo?.stanzaId
+    ?? msg.imageMessage?.contextInfo?.stanzaId
+    ?? msg.videoMessage?.contextInfo?.stanzaId
+    ?? msg.buttonsResponseMessage?.contextInfo?.stanzaId
+    ?? msg.listResponseMessage?.contextInfo?.stanzaId
+    ?? null
+  );
+}
+
 export function mapMessageType(m: WAMessage): string {
   if (!m.message) return 'unknown';
   if (m.message.buttonsResponseMessage) return 'buttons_response';
@@ -107,6 +120,7 @@ export async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMe
     type: mapMessageType(m),
     selectedButtonId: m.message?.buttonsResponseMessage?.selectedButtonId ?? null,
     selectedRowId: m.message?.listResponseMessage?.singleSelectReply?.selectedRowId ?? null,
+    quotedMessageId: extractQuotedMessageIdFromBaileysMessage(m),
     raw: m,
     getContact: async () => ({
       number: fromPhone,

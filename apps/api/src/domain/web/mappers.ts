@@ -12,12 +12,26 @@ import type {
 export function mapReminderOut(d: ReminderDefinition): Reminder {
   return {
     id: d.id,
+    scope: d.scope ?? 'organization',
     title: d.title,
     time: d.time,
+    scheduleType: d.scheduleType ?? 'weekly',
+    onceDate: d.onceDate ?? null,
+    monthlyDayRule: d.monthlyDayRule ?? null,
     days: parseDays(d.days),
     messageTemplate: d.messageTemplate,
+    followupTemplate: d.followupTemplate ?? null,
+    confirmedTemplate: d.confirmedTemplate ?? null,
+    ackMode: d.ackMode ?? null,
+    ackKeywords: d.ackKeywords ?? null,
+    followupStrategy: d.followupStrategy ?? null,
+    followupIntervalMinutes: d.followupIntervalMinutes ?? null,
+    followupIntervals: d.followupIntervals ?? null,
     target: normalizeTarget(d.target) ?? 'all_active',
     maxFollowups: d.maxFollowups,
+    respectHolidays: d.respectHolidays ?? true,
+    respectWorkingDays: d.respectWorkingDays ?? true,
+    respectMute: d.respectMute ?? true,
     isActive: d.isActive,
   };
 }

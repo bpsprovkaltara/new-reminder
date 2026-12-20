@@ -1,5 +1,6 @@
 import { defaults } from '../config/defaults';
 import type { AutoResendRecord } from '../db/types';
+import { renderReminderTemplate } from './reminder-schedule.service';
 
 export function pickFollowupTemplate(count: number): string {
   if (count <= 2) return defaults.MESSAGES.FOLLOWUP_TIER1;
@@ -7,12 +8,16 @@ export function pickFollowupTemplate(count: number): string {
   return defaults.MESSAGES.FOLLOWUP_TIER3;
 }
 
-export function buildFollowupMessage(row: AutoResendRecord): string {
+export function buildFollowupMessage(
+  row: AutoResendRecord,
+  opts?: { template?: string | null },
+): string {
   const count = row.followupCount + 1;
-  const template = pickFollowupTemplate(count);
-  return template
-    .replace(/\{count\}/g, String(count))
-    .replace(/\{max\}/g, String(row.maxFollowups))
-    .replace(/\{type\}/g, row.reminderTitle ?? row.reminderId ?? 'reminder')
-    .replace(/\{name\}/g, row.name);
+  const template = opts?.template?.trim() || pickFollowupTemplate(count);
+  return renderReminderTemplate(template, {
+    count,
+    max: row.maxFollowups,
+    title: row.reminderTitle ?? row.reminderId ?? 'reminder',
+    name: row.name,
+  });
 }
