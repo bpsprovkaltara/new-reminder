@@ -23,6 +23,14 @@ import { blockReachOut } from '../../infra/reachout-suppression';
 import { startOwnerHeartbeat, waitForSessionOwner } from '../../infra/wa-owner';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
+import {
+  formatOutageDuration,
+  noteDisconnected,
+  noteReady,
+  restoreDisconnected,
+  touchReady,
+} from '../../infra/wa-connection-state';
+import { operationalSettings } from '../../services/operational-settings.service';
 import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
 import { normalizeIncomingMessage } from './incoming';
 import { ingestContacts, prefetchLidMappingsForKnownUsers } from './lid-map';
@@ -74,7 +82,10 @@ function startZombieWatchdog(generation: number): void {
       waState.sock?.ws.isOpen ?? false,
       waState.lastEventAt,
     );
-    if (!reason) return;
+    if (!reason) {
+      void touchReady();
+      return;
+    }
     metrics.zombieConnections.inc({ reason });
     logger.warn({ reason }, '[WhatsApp] Ready connection appears unresponsive');
   }, WA_ZOMBIE_WATCHDOG_INTERVAL_MS);
@@ -141,11 +152,15 @@ export function getDisconnectStatusCode(error: unknown): number | undefined {
     : (error as { output?: { statusCode?: number } } | undefined)?.output?.statusCode;
 }
 
-export async function notifyAdmins(type: keyof typeof defaults.MESSAGES): Promise<void> {
+export async function notifyAdmins(
+  type: keyof typeof defaults.MESSAGES,
+  vars: Record<string, string> = {},
+): Promise<void> {
   const template = defaults.MESSAGES[type];
   if (!template) return;
 
-  const message = template.replace('{time}', getCurrentTime());
+  let message = template.replace('{time}', getCurrentTime());
+  for (const [name, value] of Object.entries(vars)) message = message.replaceAll(`{${name}}`, value);
   await sleep(1500);
 
   const targets = new Set<string>();
@@ -162,6 +177,34 @@ export async function notifyAdmins(type: keyof typeof defaults.MESSAGES): Promis
   for (const phone of targets) {
     await sendMessage(phone, message);
   }
+}
+
+/**
+ * A routine reconnect (the WebSocket rotates about hourly) stays silent. Only a recovery that
+ * follows an outage of at least `botHealth.minOutageMinutes` messages the administrators;
+ * 0 disables recovery notices entirely.
+ */
+async function announceRecoveryIfOutage(generation: number): Promise<void> {
+  const { outageMs, startedAt } = await noteReady(Date.now());
+  if (outageMs === null || startedAt === null) return;
+  let minOutageMinutes: number;
+  try {
+    minOutageMinutes = await operationalSettings.get('botHealth.minOutageMinutes');
+  } catch {
+    minOutageMinutes = 30;
+  }
+  const routine = minOutageMinutes <= 0 || outageMs < minOutageMinutes * 60_000;
+  if (routine) {
+    logger.info({ outageMs }, '[WhatsApp] Reconnected after a short interruption; admins not notified');
+    return;
+  }
+  await sleep(POST_CONNECT_SYNC_DELAY_MS);
+  if (generation !== waState.socketGeneration || !waState.isReady) {
+    // Dropped again before the notice could go out: the outage is still the original one.
+    await restoreDisconnected(startedAt);
+    return;
+  }
+  await notifyAdmins('BOT_RECOVERED', { duration: formatOutageDuration(outageMs) });
 }
 
 const WA_VERSION_CACHE_KEY = `${REDIS_KEY_PREFIX}whatsapp:wa-web-version`;
@@ -244,6 +287,15 @@ export async function connectSocket(): Promise<WASocket> {
   waState.socketGeneration = generation;
 
   const previousSock = waState.sock;
+  if (waState.reconnectTimer) {
+    clearTimeout(waState.reconnectTimer);
+    waState.reconnectTimer = null;
+  }
+  if (waState.isReady && previousSock) {
+    // Replacing a socket that never reported `close` (e.g. the owner lock moved): still a drop.
+    waState.isReady = false;
+    await noteDisconnected(Date.now());
+  }
   if (waState.zombieWatchdog) {
     clearInterval(waState.zombieWatchdog);
     waState.zombieWatchdog = null;
@@ -384,6 +436,10 @@ export async function connectSocket(): Promise<WASocket> {
       waState.reconnectAttempts = 0;
       waState.reconnectBusy = false;
       waState.reconnectCooldown = false;
+      if (waState.reconnectTimer) {
+        clearTimeout(waState.reconnectTimer);
+        waState.reconnectTimer = null;
+      }
       clearPairingWaitTimer();
       metrics.reconnectSuccess.inc();
       const userJid = waState.sock?.user?.id;
@@ -403,11 +459,9 @@ export async function connectSocket(): Promise<WASocket> {
       if (waState.sock) {
         void prefetchLidMappingsForKnownUsers(waState.sock);
       }
-      void (async () => {
-        await sleep(POST_CONNECT_SYNC_DELAY_MS);
-        if (generation !== waState.socketGeneration || !waState.isReady) return;
-        await notifyAdmins('BOT_STARTED');
-      })();
+      void announceRecoveryIfOutage(generation).catch((error: unknown) => {
+        logger.warn({ error }, '[WhatsApp] recovery notice skipped');
+      });
       for (const callback of waState.readyCallbacks) {
         await callback();
       }
@@ -423,7 +477,8 @@ export async function connectSocket(): Promise<WASocket> {
         clearInterval(waState.zombieWatchdog);
         waState.zombieWatchdog = null;
       }
-      if (wasReady) await notifyAdmins('BOT_STOPPED');
+      // Record the drop; nothing is sent now (the socket is down and a routine reconnect is silent).
+      if (wasReady) await noteDisconnected(Date.now());
 
       try {
         const { pauseReminderWorker } = await import('../../queues/reminder-queue');

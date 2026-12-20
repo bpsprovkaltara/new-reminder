@@ -10,6 +10,12 @@ import { SettingValidationError } from '../../services/operational-settings.regi
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 
 const FORBIDDEN = { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } as const;
+const BAD_REQUEST = {
+  type: 'object',
+  properties: { error: { type: 'string' }, key: { type: 'string' }, reason: { type: 'string' } },
+  required: ['error'],
+  additionalProperties: false,
+} as const;
 
 const settingsResponseSchema = {
   type: 'object',
@@ -80,7 +86,7 @@ export async function registerSettingsRoutes(app: FastifyInstance): Promise<void
               properties: { settings: { type: 'object' } },
               required: ['settings'],
             },
-            response: { 200: settingsResponseSchema, 403: FORBIDDEN },
+            response: { 200: settingsResponseSchema, 400: BAD_REQUEST, 403: FORBIDDEN },
           },
         },
         async (req, reply) => {

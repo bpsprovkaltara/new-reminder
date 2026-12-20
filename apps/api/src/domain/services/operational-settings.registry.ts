@@ -133,7 +133,7 @@ function optionalUrlDef(group: string, fallback: () => string): SettingDef<strin
 export const SETTING_DEFS = {
   // --- Bot Health & Admin Alerts ---
   /** `off` | `daily` at `reportTime` | `interval_hours` every `reportIntervalHours` hours from 00:00. */
-  'botHealth.reportMode': enumDef('botHealth', ['off', 'daily', 'interval_hours'], () => 'daily'),
+  'botHealth.reportMode': enumDef('botHealth', ['off', 'daily', 'interval_hours'] as const, () => 'daily' as const),
   'botHealth.reportTime': timeDef('botHealth', () => hhmm(env.HEALTH_REPORT_HOUR, env.HEALTH_REPORT_MINUTE)),
   'botHealth.reportIntervalHours': intDef('botHealth', 1, 24, () => 6),
   /** Outage length before a recovery notice is sent to admins; 0 disables recovery notices. */
@@ -145,7 +145,7 @@ export const SETTING_DEFS = {
   // --- External Synchronization ---
   'externalSync.holidaySyncEnabled': boolDef('externalSync', () => env.HOLIDAY_SYNC_ENABLED),
   'externalSync.holidaySyncTime': timeDef('externalSync', () => hhmm(env.HOLIDAY_SYNC_HOUR, env.HOLIDAY_SYNC_MINUTE)),
-} satisfies Record<string, SettingDef<never> | SettingDef<string> | SettingDef<number> | SettingDef<boolean>>;
+} satisfies Record<string, { group: string; default: () => unknown; parse: (key: string, input: unknown) => unknown }>;
 
 export type SettingKey = keyof typeof SETTING_DEFS;
 export type SettingValue<K extends SettingKey> = ReturnType<(typeof SETTING_DEFS)[K]['default']>;

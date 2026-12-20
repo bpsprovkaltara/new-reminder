@@ -29,9 +29,7 @@ export const defaults = {
   HOLIDAY_SYNC_HOUR: 3,
   HOLIDAY_SYNC_MINUTE: 0,
   MESSAGES: {
-    BOT_STARTED: '✅ *Bot Reminder* aktif · {time}',
-    BOT_STOPPED: '🔴 *Bot Reminder* terhenti · {time}',
-    BOT_RECONNECTED: '🔄 *Bot Reminder* tersambung kembali · {time}',
+    BOT_RECOVERED: '🔄 *Bot Reminder* tersambung kembali setelah terputus {duration} · {time}',
     REGISTRATION_WELCOME: [
       '👋 *Halo! Selamat datang di Reminder Absensi.*',
       '',

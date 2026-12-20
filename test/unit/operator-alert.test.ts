@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { afterEach, describe, it } from 'vitest';
+import { afterEach, describe, it, vi } from 'vitest';
+import { operationalSettings } from '../../src/services/operational-settings.service';
 import {
   tryAcquireOperatorAlertCooldown,
   _test as cooldownTest,
@@ -178,6 +179,47 @@ describe('postAlert', () => {
 
     await postAlert('reachout_restricted', 'suppression active again');
     assert.equal(calls, 2);
+  });
+
+  it('reads alertWebhookUrl and cooldown from live operationalSettings and enforces SSRF guard on delivery', async () => {
+    cooldownTest.setRedisOverride(createMemoryRedis());
+    const calls: Array<{ url: string; redirect?: RequestRedirect }> = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        calls.push({ url: String(url), redirect: init?.redirect });
+        return new Response(null, { status: 204 });
+      }),
+    );
+
+    const getSpy = vi.spyOn(operationalSettings, 'get').mockImplementation((async (key: string) => {
+      if (key === 'botHealth.alertWebhookUrl') return 'http://169.254.169.254/latest/meta-data';
+      if (key === 'botHealth.failureAlertCooldownMinutes') return 10;
+      throw new Error(`unexpected key ${key}`);
+    }) as never);
+
+    try {
+      await postAlert('logged_out', 'blocked by ssrf');
+      assert.equal(calls.length, 0, 'SSRF-unsafe operator webhook must not be fetched');
+
+      getSpy.mockImplementation((async (key: string) => {
+        if (key === 'botHealth.alertWebhookUrl') return 'https://8.8.8.8/operator-hook';
+        if (key === 'botHealth.failureAlertCooldownMinutes') return 10;
+        throw new Error(`unexpected key ${key}`);
+      }) as never);
+
+      await postAlert('logged_out', 'session ended');
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0]?.url, 'https://8.8.8.8/operator-hook');
+      assert.equal(calls[0]?.redirect, 'manual');
+
+      // Cooldown prevents immediate duplicate alert of same kind.
+      await postAlert('logged_out', 'session ended again');
+      assert.equal(calls.length, 1);
+    } finally {
+      getSpy.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
 });
 

@@ -12,6 +12,7 @@ import type { ReminderDefinition } from '../db/types';
 import { wa } from '../modules/whatsapp';
 import { emitReminderSent } from '../modules/reminder-events';
 import { isDeliveryFinal, recordDeliveryOutcome } from '../modules/reminder-delivery';
+import { operationalSettings } from '../services/operational-settings.service';
 import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
 
@@ -43,6 +44,13 @@ export type ReminderJobPayload =
       reminderTitle: string;
       prevFollowupCount: number;
       deliveryId?: string;
+    }
+  | {
+      kind: 'health_report';
+      date: string;
+      slotKey: string;
+      report: string;
+      expiresAtMs: number;
     };
 
 function throttleMs(): number {
@@ -77,8 +85,41 @@ export function getReminderPreSendOutcome(
   return undefined;
 }
 
+async function processHealthReportJob(
+  job: Job<ReminderJobPayload>,
+  payload: Extract<ReminderJobPayload, { kind: 'health_report' }>,
+): Promise<void> {
+  if (Date.now() > payload.expiresAtMs) {
+    logger.warn({ jobId: job.id, slotKey: payload.slotKey }, '[Queue] Health report expired (SLA), skipping send');
+    return;
+  }
+  if (!wa.getIsReady()) {
+    throw new Error('WhatsApp not ready');
+  }
+  const admins = await db.getAllAdmins();
+  const targets = new Set<string>();
+  if (defaults.PRIMARY_ADMIN) targets.add(defaults.PRIMARY_ADMIN);
+  for (const admin of admins) {
+    if (admin.phone) targets.add(admin.phone);
+  }
+  if (targets.size === 0) {
+    logger.warn({ slotKey: payload.slotKey }, '[Queue] Health report skipped: no admin targets');
+    return;
+  }
+  const text = payload.report.replace('{wa_status}', wa.getIsReady() ? 'connected' : 'disconnected');
+  for (const to of targets) {
+    await throttleSend(to);
+    await wa.sendMessage(to, text);
+  }
+  logger.info({ slotKey: payload.slotKey, targetCount: targets.size }, '[Queue] Scheduled health report sent');
+}
+
 async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const payload = job.data;
+  if (payload.kind === 'health_report') {
+    await processHealthReportJob(job, payload);
+    return;
+  }
   const { deliveryId } = payload;
   // A retry or re-run that finds a final delivery stops without sending. This is a read, not a
   // claim: two jobs for one deliveryId running at once could both pass (BullMQ job IDs prevent that).
@@ -198,12 +239,21 @@ export function getReminderQueue(): Queue<ReminderJobPayload> {
   return queueInstance;
 }
 
+async function failureAlertCooldownMs(): Promise<number> {
+  try {
+    const minutes = await operationalSettings.get('botHealth.failureAlertCooldownMinutes');
+    return Math.max(0, minutes * 60_000);
+  } catch {
+    return env.FAILURE_ALERT_COOLDOWN_MS;
+  }
+}
+
 async function notifyAdminDeliveryFailure(
   job: Job<ReminderJobPayload> | undefined,
   err: unknown,
 ): Promise<void> {
   if (!wa.getIsReady()) return;
-  const acquired = await tryAcquireFailureAlertCooldown(env.FAILURE_ALERT_COOLDOWN_MS);
+  const acquired = await tryAcquireFailureAlertCooldown(await failureAlertCooldownMs());
   if (!acquired) return;
 
   const admins = await db.getAllAdmins();
@@ -256,7 +306,7 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
   );
   workerInstance.on('failed', (job, err) => {
     logger.error({ err, jobId: job?.id }, '[Queue] Job failed');
-    const deliveryId = job?.data?.deliveryId;
+    const deliveryId = job?.data && 'deliveryId' in job.data ? job.data.deliveryId : undefined;
     if (deliveryId) {
       const msg = err instanceof Error ? err.message : String(err);
       void markDeliveryTerminalOnRetryExhaustion(deliveryId, job?.data?.expiresAtMs, msg).catch((e: unknown) => {
@@ -363,6 +413,25 @@ export async function enqueueFollowupReminder(params: {
   };
   const jobId = params.idempotencyKey.replace(/:/g, '_');
   await getReminderQueue().add('send', payload, { jobId });
+}
+
+export const HEALTH_REPORT_TTL_MS = 60 * 60 * 1000;
+
+export async function enqueueHealthReport(params: {
+  date: string;
+  slotKey: string;
+  report: string;
+  expiresAtMs?: number;
+}): Promise<void> {
+  const payload: ReminderJobPayload = {
+    kind: 'health_report',
+    date: params.date,
+    slotKey: params.slotKey,
+    report: params.report,
+    expiresAtMs: params.expiresAtMs ?? Date.now() + HEALTH_REPORT_TTL_MS,
+  };
+  const jobId = `health_report|${params.slotKey.replace(/:/g, '_')}`;
+  await getReminderQueue().add('health_report', payload, { jobId });
 }
 
 /** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */
