@@ -311,4 +311,24 @@ describe('/api/v1/settings routes (integration)', () => {
     assert.equal(after['schedules.maxSelfServiceMuteDays'], 7);
     assert.equal(after['schedules.reminderSlaMinutes'], 30);
   });
+
+  test('externalSync.holidayApiUrl returns default, enforces SSRF guard, and persists live changes', async () => {
+    const initial = await app.inject({ method: 'GET', url: '/api/v1/settings', cookies: cookies() });
+    assert.equal(initial.statusCode, 200);
+    assert.equal(initial.json().settings['externalSync.holidayApiUrl'], env.HOLIDAY_API_URL.trim());
+
+    for (const badUrl of ['', 'http://127.0.0.1/api', 'http://169.254.169.254/latest', 'ftp://8.8.8.8/api']) {
+      const bad = await patch({ 'externalSync.holidayApiUrl': badUrl });
+      assert.equal(bad.statusCode, 400, badUrl);
+      assert.equal(bad.json().error, 'invalid_setting');
+    }
+
+    const validUrl = 'https://8.8.8.8/holidays/api';
+    const updated = await patch({ 'externalSync.holidayApiUrl': validUrl });
+    assert.equal(updated.statusCode, 200, updated.body);
+    assert.equal(updated.json().settings['externalSync.holidayApiUrl'], validUrl);
+
+    const get = await app.inject({ method: 'GET', url: '/api/v1/settings', cookies: cookies() });
+    assert.equal(get.json().settings['externalSync.holidayApiUrl'], validUrl);
+  });
 });

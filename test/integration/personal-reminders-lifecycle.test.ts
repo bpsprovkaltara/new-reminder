@@ -296,4 +296,63 @@ describe('Personal Reminders lifecycle — WhatsApp, Scheduler, Worker & Auto-Pa
     assert.ok(!deliveredIds.includes(recurring.id), 'Recurring personal reminder must be muted during #cuti');
     assert.ok(deliveredIds.includes(once.id), 'Explicit once personal reminder must still fire during #cuti');
   });
+
+  test('admin WhatsApp commands cannot list, test, edit, overwrite, or toggle employee personal reminders', async () => {
+    const ownerPhone = await seedUser('Pegawai Rahasia', true);
+    const adminPhone = uniquePhone();
+    phones.push(adminPhone);
+    await db.upsertUser(adminPhone, 'Admin WA', 'admin');
+    await db.promoteUserToVerified(adminPhone);
+
+    const secretText = 'Jadwal konsultasi medis rahasia';
+    await handleMessage(fakeIncoming(ownerPhone, `#ingatkan 15:30 ${secretText}`).msg);
+    const [personal] = await db.listPersonalRemindersByOwner(ownerPhone);
+    assert.ok(personal);
+
+    // #reminderlist excludes personal reminders completely
+    const listReq = fakeIncoming(adminPhone, '#reminderlist');
+    await handleMessage(listReq.msg);
+    assert.ok(!listReq.replies.join('\n').includes(personal.id));
+    assert.ok(!listReq.replies.join('\n').includes(secretText));
+
+    // #test and #remindertest reject personal reminders without enqueueing
+    const testReq = fakeIncoming(adminPhone, `#test ${personal.id}`);
+    await handleMessage(testReq.msg);
+    assert.ok(testReq.replies[0]?.includes('read-only'));
+
+    const remTestReq = fakeIncoming(adminPhone, `#remindertest ${personal.id}`);
+    await handleMessage(remTestReq.msg);
+    assert.ok(remTestReq.replies[0]?.includes('read-only'));
+
+    // #reminderedit rejects personal reminders
+    const editReq = fakeIncoming(
+      adminPhone,
+      `#reminderedit ${personal.id}|Diubah|09:00|1,2,3|Teks baru`,
+    );
+    await handleMessage(editReq.msg);
+    assert.ok(editReq.replies[0]?.includes('read-only'));
+
+    // #reminderadd with colliding personal ID rejects overwrite
+    const addReq = fakeIncoming(
+      adminPhone,
+      `#reminderadd ${personal.id}|Ditumpuk|09:00|1,2,3|Teks baru`,
+    );
+    await handleMessage(addReq.msg);
+    assert.ok(addReq.replies[0]?.includes('read-only'));
+
+    // #reminderoff and #reminderon reject personal reminders
+    const offReq = fakeIncoming(adminPhone, `#reminderoff ${personal.id}`);
+    await handleMessage(offReq.msg);
+    assert.ok(offReq.replies[0]?.includes('read-only'));
+
+    const onReq = fakeIncoming(adminPhone, `#reminderon ${personal.id}`);
+    await handleMessage(onReq.msg);
+    assert.ok(onReq.replies[0]?.includes('read-only'));
+
+    // Personal reminder remains intact and active
+    const unchanged = await db.getReminderDefinitionById(personal.id);
+    assert.equal(unchanged?.scope, 'personal');
+    assert.equal(unchanged?.isActive, true);
+    assert.equal(unchanged?.title, personal.title);
+  });
 });

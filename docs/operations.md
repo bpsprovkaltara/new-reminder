@@ -258,7 +258,7 @@ Perform these checks monthly and before large deployments or schema changes.
   - Load the yearly SKB 3 Menteri data with `bun run holidays:seed` (sources and years in `apps/api/src/domain/data/holiday-seed.ts`; currently 2026 and 2027). It is idempotent and only inserts missing dates, so admin edits on the "Hari Libur" page are never overwritten. Run it once per deployment database and again after the data file gains a new year.
   - Each year after the SKB is published (usually September), add the new block to the data file in a PR, deploy, and re-run the seed.
   - Cuti bersama rows are stored with `is_national = false` and a "Cuti Bersama" name prefix, so a sync never deletes them.
-  - To use HTTP sync again, set `HOLIDAY_SYNC_ENABLED=true` and a working `HOLIDAY_API_URL`. Readiness and health do not depend on sync state, so a disabled sync is not a failure; `HOLIDAY_SYNC_MAX_AGE_HOURS` and `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` apply only when sync is enabled.
+  - To use HTTP sync again, set `HOLIDAY_SYNC_ENABLED=true` and a working `HOLIDAY_API_URL` (or update `externalSync.holidaySyncEnabled` and `externalSync.holidayApiUrl` live in **Settings → External Sync**; URLs are SSRF-validated on save). Readiness and health do not depend on sync state, so a disabled sync is not a failure; `HOLIDAY_SYNC_MAX_AGE_HOURS` and `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` apply only when sync is enabled.
 - Use `bun outdated` to plan dependency updates. See [development](development.md).
 - Pull the latest base image for security patches and rebuild.
 - Check host disk space with `df -h`.

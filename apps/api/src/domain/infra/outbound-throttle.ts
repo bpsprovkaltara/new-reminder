@@ -1,4 +1,5 @@
 import { env } from '../config/env';
+import * as db from '../db/database';
 import { getRedisConnection, REDIS_KEY_PREFIX } from './redis';
 import { operationalSettings } from '../services/operational-settings.service';
 
@@ -119,4 +120,35 @@ export async function throttleOutboundForRecipient(
   const gapMs = computePerPhoneThrottleMs({ trusted, config });
   await throttleOutboundPerPhone(phone, gapMs);
   return gapMs;
+}
+
+/**
+ * Resolves whether an outbound recipient qualifies for the faster trusted
+ * per-number spacing profile (`Verified contact` or prior inbound interaction).
+ */
+export async function resolveTrustedRecipient(
+  phone: string,
+  explicit?: boolean,
+): Promise<boolean> {
+  if (explicit !== undefined) return explicit;
+  if (env.THROTTLE_PROFILE === 'trusted') return true;
+  try {
+    const user = await db.getUser(phone);
+    if (user && typeof (user as { contactTrust?: string }).contactTrust === 'string') {
+      return isVerifiedContact(user as { contactTrust?: string });
+    }
+    const warm = await db.getPhonesWithInteraction([phone]);
+    return warm.has(phone);
+  } catch {
+    return false;
+  }
+}
+
+/** Resolves recipient trust and applies live per-phone Redis spacing. */
+export async function throttleSend(
+  phone: string,
+  explicitTrusted?: boolean,
+): Promise<void> {
+  const trusted = await resolveTrustedRecipient(phone, explicitTrusted);
+  await throttleOutboundForRecipient(phone, { trusted });
 }

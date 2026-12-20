@@ -14,3 +14,6 @@ process.env.REMINDER_ROLE = 'all';
 // Unit tests must not inherit operator .env outbound spacing.
 process.env.OUTBOUND_MIN_DELAY_MS = '0';
 process.env.OUTBOUND_JITTER_MS = '0';
+// Isolate admin phone configuration from any local developer `.env`.
+process.env.PRIMARY_ADMIN = '';
+process.env.ADMIN_NUMBERS = '';

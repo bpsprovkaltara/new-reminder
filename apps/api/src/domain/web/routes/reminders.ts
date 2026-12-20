@@ -219,6 +219,11 @@ export async function registerRemindersRoutes(
             reply.code(400).send({ error: 'missing_fields' });
             return;
           }
+          const existing = await db.getReminderDefinitionById(body.id);
+          if (existing?.scope === 'personal') {
+            reply.code(403).send({ error: 'personal_reminder_readonly' });
+            return;
+          }
           const target = normalizeTarget(body.target) ?? 'all_active';
           const daysStr =
             body.days != null
@@ -379,6 +384,15 @@ export async function registerRemindersRoutes(
           reply.code(400).send({ error: 'isActive_required' });
           return;
         }
+        const existing = await db.getReminderDefinitionById(id);
+        if (!existing) {
+          reply.code(404).send({ error: 'not_found' });
+          return;
+        }
+        if (existing.scope === 'personal') {
+          reply.code(403).send({ error: 'personal_reminder_readonly' });
+          return;
+        }
         const ok = await db.setReminderDefinitionActive(id, body.isActive);
         if (!ok) {
           reply.code(404).send({ error: 'not_found' });
@@ -456,6 +470,10 @@ export async function registerRemindersRoutes(
             reply.code(404).send({ error: 'not_found' });
             return;
           }
+          if (reminder.scope === 'personal') {
+            reply.code(403).send({ error: 'personal_reminder_readonly' });
+            return;
+          }
           const adminId =
             r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null;
           // Validate every phone before writing so an unknown one leaves no partial set.
@@ -489,6 +507,10 @@ export async function registerRemindersRoutes(
         const reminder = await db.getReminderDefinitionById(id);
         if (!reminder) {
           reply.code(404).send({ error: 'not_found' });
+          return;
+        }
+        if (reminder.scope === 'personal') {
+          reply.code(403).send({ error: 'personal_reminder_readonly' });
           return;
         }
         const ok = await db.removeReminderParticipant(id, decodedPhone);

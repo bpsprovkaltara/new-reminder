@@ -20,6 +20,8 @@ type FakeSocket = {
 };
 
 const hoisted = vi.hoisted(() => {
+  process.env.PRIMARY_ADMIN = '';
+  process.env.ADMIN_NUMBERS = '';
   const sockets: FakeSocket[] = [];
   const redisStore = new Map<string, string>();
   const settings = { minOutageMinutes: 30 };

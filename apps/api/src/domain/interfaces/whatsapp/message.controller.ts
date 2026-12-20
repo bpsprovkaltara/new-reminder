@@ -1312,6 +1312,12 @@ async function cmdTest(
     await msg.reply(`Reminder tidak ditemukan: ${reminderId}`);
     return;
   }
+  if (reminder.scope === 'personal') {
+    await msg.reply(
+      '🔒 Pengingat pribadi bersifat privat dan hanya dapat dikelola oleh pemiliknya (read-only bagi admin).',
+    );
+    return;
+  }
   const user = await db.getUser(phone);
   const name = user?.name ?? phone;
   const max = reminder.maxFollowups ?? user?.maxFollowups ?? 1;
@@ -1344,27 +1350,25 @@ function parseReminderDays(daysRaw: string): number[] | null {
 }
 
 async function cmdReminderList(msg: IncomingMessage): Promise<void> {
-  const reminders = await db.listReminderDefinitions(true);
+  const reminders = (await db.listReminderDefinitions(true)).filter(
+    (reminder) => reminder.scope !== 'personal',
+  );
   if (reminders.length === 0) {
     await msg.reply('Belum ada reminder terdaftar.');
     return;
   }
   const lines = ['📋 *Daftar Reminder*', '─────────────────────'];
   reminders.forEach((reminder) => {
-    const isPersonal = reminder.scope === 'personal';
-    const title = isPersonal ? '[Pengingat Pribadi — Konten Disamarkan]' : reminder.title;
-    let daysLabel = isPersonal ? formatPersonalScheduleLabel(reminder) : reminder.days;
-    if (!isPersonal) {
-      try {
-        const days = JSON.parse(reminder.days) as number[];
-        daysLabel = days.map((day) => defaults.HARI_NAMES[day]).join(', ');
-      } catch {
-        // keep raw label
-      }
+    let daysLabel = reminder.days;
+    try {
+      const days = JSON.parse(reminder.days) as number[];
+      daysLabel = days.map((day) => defaults.HARI_NAMES[day]).join(', ');
+    } catch {
+      // keep raw label
     }
     const status = reminder.isActive ? '🟢' : '🔴';
     lines.push(
-      `${status} *${title}* · \`${reminder.id}\`\n   ⏰ ${reminder.time} · 📅 ${daysLabel}`,
+      `${status} *${reminder.title}* · \`${reminder.id}\`\n   ⏰ ${reminder.time} · 📅 ${daysLabel}`,
     );
   });
   await msg.reply(lines.join('\n'));
@@ -1395,6 +1399,13 @@ async function cmdReminderAdd(
   const days = parseReminderDays(daysRaw);
   if (!days) {
     await msg.reply('Format hari tidak valid. Gunakan 0..6, contoh 1,2,3,4,5');
+    return;
+  }
+  const existingPersonal = await db.getReminderDefinitionById(id);
+  if (existingPersonal?.scope === 'personal') {
+    await msg.reply(
+      '🔒 Pengingat pribadi bersifat privat dan tidak dapat ditimpa oleh admin (read-only).',
+    );
     return;
   }
   const template = templateParts.join('|');
@@ -1432,6 +1443,12 @@ async function cmdReminderEdit(
     await msg.reply(`Reminder ${id} tidak ditemukan.`);
     return;
   }
+  if (existing.scope === 'personal') {
+    await msg.reply(
+      '🔒 Pengingat pribadi bersifat privat dan tidak dapat diubah oleh admin (read-only).',
+    );
+    return;
+  }
   if (!isValidTime(time)) {
     await msg.reply('Format waktu tidak valid, gunakan HH:MM.');
     return;
@@ -1462,6 +1479,17 @@ async function cmdReminderToggle(
   if (parts.length < 2) {
     await msg.reply(
       `Format: ${isActive ? '#reminderon' : '#reminderoff'} <id>`,
+    );
+    return;
+  }
+  const existing = await db.getReminderDefinitionById(parts[1]);
+  if (!existing) {
+    await msg.reply(`Reminder ${parts[1]} tidak ditemukan.`);
+    return;
+  }
+  if (existing.scope === 'personal') {
+    await msg.reply(
+      '🔒 Pengingat pribadi bersifat privat dan statusnya tidak dapat diubah oleh admin (read-only).',
     );
     return;
   }

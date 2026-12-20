@@ -151,10 +151,42 @@ describe('Personal Reminders privacy masking & Settings HTTP API (integration)',
       assert.ok(!res.body.includes(secretBody), `Secret body leaked in ${url}`);
     }
 
-    // 4. PATCH /api/v1/reminders/:id and POST /api/v1/reminders/:id/test are blocked for personal reminders
+    // 4. All mutation & test endpoints are blocked for personal reminders
     const patchRes = await adminReq('PATCH', `/api/v1/reminders/${personalId}`, { title: 'Hacked' });
     assert.equal(patchRes.statusCode, 403);
     assert.equal(patchRes.json().error, 'personal_reminder_readonly');
+
+    const postOverwriteRes = await adminReq('POST', '/api/v1/reminders', {
+      id: personalId,
+      title: 'Overwritten Org',
+      time: '09:00',
+      days: [1, 2, 3, 4, 5],
+      messageTemplate: 'Hijacked body',
+    });
+    assert.equal(postOverwriteRes.statusCode, 403);
+    assert.equal(postOverwriteRes.json().error, 'personal_reminder_readonly');
+    const stillPersonal = await db.getReminderDefinitionById(personalId);
+    assert.equal(stillPersonal?.scope, 'personal');
+    assert.equal(stillPersonal?.title, secretTitle);
+
+    const activeRes = await adminReq('PATCH', `/api/v1/reminders/${personalId}/active`, {
+      isActive: false,
+    });
+    assert.equal(activeRes.statusCode, 403);
+    assert.equal(activeRes.json().error, 'personal_reminder_readonly');
+
+    const addPartRes = await adminReq('POST', `/api/v1/reminders/${personalId}/participants`, {
+      phones: [phone],
+    });
+    assert.equal(addPartRes.statusCode, 403);
+    assert.equal(addPartRes.json().error, 'personal_reminder_readonly');
+
+    const delPartRes = await adminReq(
+      'DELETE',
+      `/api/v1/reminders/${personalId}/participants/${encodeURIComponent(phone)}`,
+    );
+    assert.equal(delPartRes.statusCode, 403);
+    assert.equal(delPartRes.json().error, 'personal_reminder_readonly');
 
     const testRes = await adminReq('POST', `/api/v1/reminders/${personalId}/test`, { phone });
     assert.equal(testRes.statusCode, 403);
