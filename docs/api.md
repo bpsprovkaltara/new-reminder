@@ -576,15 +576,24 @@ Applies one action to up to 100 unique phone numbers. Admin cookie session only 
 }
 ```
 
-`action` is `activate` or `deactivate`. `phones` must contain 1–100 unique non-empty strings. Numbers are normalized the same way as the single-user routes. The schema rejects an empty list, more than 100 numbers, or an unknown action.
+`action` is `activate`, `deactivate`, `invite`, or `delete`. `phones` must contain 1–100 unique non-empty strings. Numbers are normalized the same way as the single-user routes. The schema rejects an empty list, more than 100 numbers, or an unknown action.
 
-Each number is processed independently. `activate` and `deactivate` follow the same `isActive` rules as `PATCH /api/v1/users/:phone`. Skip reasons:
+Each number is processed independently. Rules match the corresponding single-user route:
+
+- `activate` / `deactivate` follow the same `isActive` rules as `PATCH /api/v1/users/:phone`.
+- `invite` follows the same preconditions as `POST /api/v1/users/:phone/activation-invite` (active and not Verified). The invite is enqueued on the existing activation-invite queue (`enqueueActivationInvite`); it is never sent directly, so Redis per-number throttling and the global outbound gate still apply.
+- `delete` follows the same guards as `DELETE /api/v1/users/:phone` (no hard-delete of Menara-linked users, ADR 0004) and also skips admins.
+
+Skip reasons:
 
 | Reason | When |
 | ------ | ---- |
 | `not_found` | No user exists for the number |
-| `admin` | `deactivate` skipped an admin |
+| `admin` | `deactivate` or `delete` skipped an admin |
 | `already_in_state` | The user already has the target `isActive` value |
+| `user_inactive` | `invite` skipped an inactive user |
+| `already_verified` | `invite` skipped a Verified contact |
+| `menara_linked` | `delete` skipped a Menara-linked user |
 
 **200 response**
 
@@ -595,7 +604,7 @@ Each number is processed independently. `activate` and `deactivate` follow the s
 }
 ```
 
-Each succeeded user writes one `user_patch` admin audit row with metadata `{ "bulk": true, "action": "activate" | "deactivate" }`. Skipped users are not audited.
+Each succeeded user writes one admin audit row with metadata `{ "bulk": true, "action": "<action>" }`. Audit actions: `user_patch` (`activate` / `deactivate`), `user_activation_invite` (`invite`), `user_delete` (`delete`). Skipped users are not audited.
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/users/bulk-action \

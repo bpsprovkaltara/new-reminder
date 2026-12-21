@@ -9,6 +9,7 @@ import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
 import * as userRepo from '../../src/repositories/user.repository';
 import { signAccess, COOKIE_ACCESS, COOKIE_CSRF } from '../../src/web/auth';
+import { closeReminderQueue, getReminderQueue } from '../../src/queues/reminder-queue';
 
 const RUN = Date.now();
 const KEY_WRITE = `nrk_users_routes_w_${RUN}_000000000000000`;
@@ -17,6 +18,7 @@ const ADMIN_ID = `web-users-routes-admin-${RUN}`;
 const CSRF = `csrf-users-routes-${RUN}`;
 
 const phones: string[] = [];
+const menaraIds: string[] = [];
 let keyWriteId: string;
 let keyReadId: string;
 
@@ -43,12 +45,16 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
       await prisma.adminAuditLog.deleteMany({ where: { targetId: phone } });
       await prisma.user.deleteMany({ where: { phone } });
     }
+    for (const id of menaraIds.splice(0)) {
+      await prisma.menaraPegawai.deleteMany({ where: { id } });
+    }
     await prisma.adminAuditLog.deleteMany({ where: { actorAdminId: ADMIN_ID } });
     await prisma.adminAuditLog.deleteMany({ where: { actorApiKeyId: keyWriteId } });
   });
 
   afterAll(async () => {
     await getPrisma().apiKey.deleteMany({ where: { id: { in: [keyWriteId, keyReadId] } } });
+    await closeReminderQueue();
     await app.close();
     await closeRedis();
     await disconnectPrisma();
@@ -420,11 +426,132 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
       assert.equal(tooMany.json().error, 'validation_error');
 
       const unknown = await adminWrite('POST', '/api/v1/users/bulk-action', {
-        action: 'invite',
+        action: 'rename',
         phones: [uniquePhone()],
       });
       assert.equal(unknown.statusCode, 400);
       assert.equal(unknown.json().error, 'validation_error');
+    });
+
+    test('invite enqueues activation_invite for active Cold user and writes audit', async () => {
+      const phone = await seedUser('Bulk Invite Cold');
+      const res = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'invite',
+        phones: [phone],
+      });
+      assert.equal(res.statusCode, 200, res.body);
+      assert.deepEqual(res.json(), { succeeded: [phone], skipped: [] });
+
+      const jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'prioritized', 'active']);
+      const inviteJobs = jobs.filter(
+        (job) => job.data.kind === 'activation_invite' && job.data.phone === phone,
+      );
+      assert.equal(inviteJobs.length, 1);
+      assert.equal(inviteJobs[0]!.data.kind, 'activation_invite');
+      await Promise.all(inviteJobs.map((job) => job.remove()));
+
+      const audit = await getPrisma().adminAuditLog.findFirst({
+        where: { action: 'user_activation_invite', actorAdminId: ADMIN_ID, targetId: phone },
+      });
+      assert.ok(audit);
+      assert.deepEqual(audit!.metadata, { bulk: true, action: 'invite' });
+    });
+
+    test('invite skips inactive and already verified users without enqueue or audit', async () => {
+      const inactive = await seedUser('Bulk Invite Inactive');
+      await getPrisma().user.update({
+        where: { phone: inactive },
+        data: { isActive: false },
+      });
+      const verified = await seedUser('Bulk Invite Verified');
+      await getPrisma().user.update({
+        where: { phone: verified },
+        data: { contactTrust: 'verified', verifiedAt: new Date() },
+      });
+
+      const res = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'invite',
+        phones: [inactive, verified],
+      });
+      assert.equal(res.statusCode, 200, res.body);
+      assert.deepEqual(res.json(), {
+        succeeded: [],
+        skipped: [
+          { phone: inactive, reason: 'user_inactive' },
+          { phone: verified, reason: 'already_verified' },
+        ],
+      });
+
+      const jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'prioritized', 'active']);
+      assert.equal(
+        jobs.filter(
+          (job) =>
+            job.data.kind === 'activation_invite' &&
+            (job.data.phone === inactive || job.data.phone === verified),
+        ).length,
+        0,
+      );
+
+      const audits = await getPrisma().adminAuditLog.findMany({
+        where: {
+          actorAdminId: ADMIN_ID,
+          action: 'user_activation_invite',
+          targetId: { in: [inactive, verified] },
+        },
+      });
+      assert.equal(audits.length, 0);
+    });
+
+    test('delete removes plain users and skips Menara-linked and admin', async () => {
+      const plain = await seedUser('Bulk Delete Plain');
+      const adminPhone = await seedUser('Bulk Delete Admin', 'admin');
+      const menaraPhone = uniquePhone();
+      phones.push(menaraPhone);
+      const pegId = `bulk76-${menaraPhone}`;
+      menaraIds.push(pegId);
+      await getPrisma().menaraPegawai.create({
+        data: {
+          id: pegId,
+          nip: `nip-${menaraPhone}`,
+          namaLengkap: 'Bulk Delete Menara',
+          status: 'AKTIF',
+          nomorHp: menaraPhone,
+        },
+      });
+      await getPrisma().user.create({
+        data: {
+          phone: menaraPhone,
+          name: 'Bulk Delete Menara',
+          role: 'user',
+          isActive: true,
+          contactTrust: 'cold',
+          menaraPegawaiId: pegId,
+        },
+      });
+
+      const res = await adminWrite('POST', '/api/v1/users/bulk-action', {
+        action: 'delete',
+        phones: [plain, menaraPhone, adminPhone],
+      });
+      assert.equal(res.statusCode, 200, res.body);
+      assert.deepEqual(res.json(), {
+        succeeded: [plain],
+        skipped: [
+          { phone: menaraPhone, reason: 'menara_linked' },
+          { phone: adminPhone, reason: 'admin' },
+        ],
+      });
+
+      assert.equal(await getPrisma().user.findUnique({ where: { phone: plain } }), null);
+      assert.ok(await getPrisma().user.findUnique({ where: { phone: menaraPhone } }));
+      assert.ok(await getPrisma().user.findUnique({ where: { phone: adminPhone } }));
+
+      const audits = await getPrisma().adminAuditLog.findMany({
+        where: { action: 'user_delete', actorAdminId: ADMIN_ID, targetId: { in: [plain, menaraPhone, adminPhone] } },
+      });
+      assert.equal(audits.length, 1);
+      assert.equal(audits[0]!.targetId, plain);
+      assert.deepEqual(audits[0]!.metadata, { bulk: true, action: 'delete' });
     });
 
     test('API key gets 403', async () => {

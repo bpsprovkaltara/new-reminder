@@ -51,6 +51,7 @@ import {
   useUsers,
   useUsersBulkAction,
 } from '../queries'
+import type { UserBulkAction } from '../queries'
 
 export const Route = createFileRoute('/_authenticated/users')({
   staticData: { label: 'Pengguna' },
@@ -148,6 +149,9 @@ const BULK_SKIP_LABELS: Record<string, string> = {
   not_found: 'tidak ditemukan',
   admin: 'admin',
   already_in_state: 'sudah dalam status itu',
+  user_inactive: 'pengguna tidak aktif',
+  already_verified: 'sudah terverifikasi',
+  menara_linked: 'tertaut Menara',
 }
 
 export function UsersPage() {
@@ -166,6 +170,7 @@ export function UsersPage() {
   const [invitingPhone, setInvitingPhone] = useState<string | null>(null)
   const [selectedPhones, setSelectedPhones] = useState<Set<string>>(new Set())
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false)
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const { toast } = useToast()
   const search = new URLSearchParams({ take: String(take), skip: String(skip) })
   if (q.trim()) search.set('q', q.trim())
@@ -244,7 +249,7 @@ export function UsersPage() {
     }
   }
 
-  async function runBulkAction(action: 'activate' | 'deactivate') {
+  async function runBulkAction(action: UserBulkAction) {
     const phones = Array.from(selectedPhones)
     if (phones.length === 0) return
     setError(null)
@@ -269,6 +274,7 @@ export function UsersPage() {
       })
       setSelectedPhones(new Set())
       setBulkDeactivateOpen(false)
+      setBulkDeleteOpen(false)
       await usersQuery.refetch()
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -423,6 +429,24 @@ export function UsersPage() {
                 >
                   Nonaktifkan
                 </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkAction.isPending}
+                  onClick={() => void runBulkAction('invite')}
+                >
+                  Kirim ulang undangan
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={bulkAction.isPending}
+                  onClick={() => setBulkDeleteOpen(true)}
+                >
+                  Hapus
+                </Button>
               </div>
             </div>
           ) : null}
@@ -566,6 +590,26 @@ export function UsersPage() {
         onConfirm={() => runBulkAction('deactivate')}
         onCancel={() =>
           !bulkAction.isPending ? setBulkDeactivateOpen(false) : undefined
+        }
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        title="Hapus pengguna terpilih?"
+        description={
+          <>
+            {selectedPhones.size} pengguna akan dihapus permanen. Admin dan
+            pengguna tertaut Menara dilewati.
+            {error ? <p className="mt-2 text-destructive">{error}</p> : null}
+          </>
+        }
+        confirmLabel="Hapus"
+        variant="destructive"
+        busy={bulkAction.isPending}
+        showReason={false}
+        onConfirm={() => runBulkAction('delete')}
+        onCancel={() =>
+          !bulkAction.isPending ? setBulkDeleteOpen(false) : undefined
         }
       />
 

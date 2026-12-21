@@ -107,7 +107,7 @@ export function useBulkUsers() {
   })
 }
 
-export type UserBulkAction = 'activate' | 'deactivate'
+export type UserBulkAction = 'activate' | 'deactivate' | 'invite' | 'delete'
 
 export type UserBulkActionResult = {
   succeeded: string[]

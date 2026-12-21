@@ -115,9 +115,15 @@ const BulkUsersBody = {
   },
 };
 
-const BULK_USER_ACTIONS = ['activate', 'deactivate'] as const;
+const BULK_USER_ACTIONS = ['activate', 'deactivate', 'invite', 'delete'] as const;
 type BulkUserAction = (typeof BULK_USER_ACTIONS)[number];
-type BulkSkipReason = 'not_found' | 'admin' | 'already_in_state';
+type BulkSkipReason =
+  | 'not_found'
+  | 'admin'
+  | 'already_in_state'
+  | 'user_inactive'
+  | 'already_verified'
+  | 'menara_linked';
 
 const BulkActionBody = {
   type: 'object',
@@ -138,14 +144,14 @@ const BulkActionBody = {
 type BulkActionHandler = {
   auditAction: string;
   skip: (user: UserRow) => BulkSkipReason | null;
-  apply: (phone: string) => Promise<void>;
+  apply: (user: UserRow) => Promise<void>;
 };
 
 const bulkActionHandlers: Record<BulkUserAction, BulkActionHandler> = {
   activate: {
     auditAction: 'user_patch',
     skip: (user) => (user.isActive ? 'already_in_state' : null),
-    apply: (phone) => db.updateUserSetting(phone, 'isActive', true),
+    apply: (user) => db.updateUserSetting(user.phone, 'isActive', true),
   },
   deactivate: {
     auditAction: 'user_patch',
@@ -154,7 +160,27 @@ const bulkActionHandlers: Record<BulkUserAction, BulkActionHandler> = {
       if (!user.isActive) return 'already_in_state';
       return null;
     },
-    apply: (phone) => db.updateUserSetting(phone, 'isActive', false),
+    apply: (user) => db.updateUserSetting(user.phone, 'isActive', false),
+  },
+  invite: {
+    auditAction: 'user_activation_invite',
+    skip: (user) => {
+      if (!user.isActive) return 'user_inactive';
+      if (user.contactTrust === 'verified') return 'already_verified';
+      return null;
+    },
+    apply: (user) => enqueueActivationInvite({ phone: user.phone, name: user.name }),
+  },
+  delete: {
+    auditAction: 'user_delete',
+    skip: (user) => {
+      if (user.menaraPegawaiId) return 'menara_linked';
+      if (user.role === 'admin') return 'admin';
+      return null;
+    },
+    apply: async (user) => {
+      await db.removeUser(user.phone);
+    },
   },
 };
 
@@ -389,7 +415,7 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
               skipped.push({ phone: existing.phone, reason: skipReason });
               continue;
             }
-            await handler.apply(existing.phone);
+            await handler.apply(existing);
             await db.writeAdminAudit({
               actorAdminId: r.webAuth.adminId,
               actorApiKeyId: null,
