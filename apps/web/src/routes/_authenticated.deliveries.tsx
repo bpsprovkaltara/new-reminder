@@ -3,18 +3,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { FilterBar } from '@/components/ui/filter-bar'
-import { FormField } from '@/components/ui/form-field'
 import { PageHeader } from '@/components/ui/page-header'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { StatusBadge } from '@/components/ui/status-badge'
+import { FilterChips } from '../components/FilterChips'
 import { DashboardDatePicker } from '../components/DashboardDatePicker'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
@@ -143,6 +135,8 @@ export function DeliveriesPage() {
     applyFilters()
   }, [resetVersion, applyFilters])
 
+  const hasFilters = Boolean(date || status || reminderId || phone.trim())
+
   function resetFilters() {
     resetPending.current = true
     setPhone('')
@@ -161,72 +155,61 @@ export function DeliveriesPage() {
         }
       />
       <FilterBar
+        variant="surface"
+        columns={3}
         onSubmit={submitFilters}
-        onReset={resetFilters}
+        onReset={hasFilters ? resetFilters : undefined}
         resetLabel="Reset filter"
         submitLabel="Terapkan"
         submitDisabled={busy}
         aria-label="Filter pengiriman"
+        filters={[
+          {
+            type: 'custom',
+            id: 'deliveries-date',
+            content: (
+              <DashboardDatePicker
+                label="Tanggal"
+                value={date ?? ''}
+                onChange={(v) => setSearch({ date: v || undefined })}
+                disabled={busy}
+              />
+            ),
+          },
+          {
+            type: 'select',
+            id: 'deliveries-reminder',
+            label: 'Reminder',
+            value: reminderId || 'all',
+            onChange: (v) =>
+              setSearch({ reminderId: v === 'all' ? undefined : v }),
+            options: [
+              { value: 'all', label: 'Semua' },
+              ...reminderIds.map((id) => ({ value: id, label: id })),
+            ],
+          },
+          {
+            type: 'search',
+            id: 'deliveries-phone',
+            label: 'Nomor',
+            value: phone,
+            onChange: setPhone,
+            placeholder: 'Opsional',
+          },
+        ]}
       >
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <DashboardDatePicker
-            label="Tanggal"
-            value={date ?? ''}
-            onChange={(v) => setSearch({ date: v || undefined })}
-            disabled={busy}
-          />
-          <FormField id="deliveries-status" label="Status">
-            <Select
-              value={status || '__all'}
-              onValueChange={(v) =>
-                setSearch({ status: v === '__all' ? undefined : v })
-              }
-            >
-              <SelectTrigger id="deliveries-status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all">Semua</SelectItem>
-                <SelectItem value="QUEUED">Antrian</SelectItem>
-                <SelectItem value="SENT">Terkirim</SelectItem>
-                <SelectItem value="FAILED">Gagal</SelectItem>
-                <SelectItem value="SKIPPED">Dilewati</SelectItem>
-                <SelectItem value="EXPIRED">Kadaluarsa</SelectItem>
-              </SelectContent>
-            </Select>
-          </FormField>
-          <FormField id="deliveries-reminder" label="Reminder">
-            <Select
-              value={reminderId || '__all'}
-              onValueChange={(v) =>
-                setSearch({ reminderId: v === '__all' ? undefined : v })
-              }
-            >
-              <SelectTrigger id="deliveries-reminder">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__all">Semua</SelectItem>
-                {reminderIds.map((id) => (
-                  <SelectItem key={id} value={id}>
-                    {id}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </FormField>
-          <FormField id="deliveries-phone" label="Nomor">
-            <Input
-              id="deliveries-phone"
-              type="tel"
-              inputMode="numeric"
-              value={phone}
-              onChange={(ev) => setPhone(ev.target.value)}
-              placeholder="Opsional"
-              autoComplete="tel"
-            />
-          </FormField>
-        </div>
+        <FilterChips
+          label="Status pengiriman"
+          value={status || 'all'}
+          onChange={(v) => setSearch({ status: v === 'all' ? undefined : v })}
+          options={[
+            { value: 'all', label: 'Semua' },
+            ...Object.entries(STATUS_LABEL).map(([value, label]) => ({
+              value,
+              label,
+            })),
+          ]}
+        />
       </FilterBar>
       <Card className="overflow-hidden">
         <CardContent className="p-0">

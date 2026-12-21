@@ -70,12 +70,14 @@ afterEach(() => {
 describe('deliveries route', () => {
   it('parses the search params from the URL', async () => {
     const fetchMock = stubRoutes(BASE_ROUTES)
-    const { router, findAllByText } = renderWithRouter({
+    const { router, findAllByText, getAllByText } = renderWithRouter({
       initialEntries: ['/deliveries?status=SKIPPED&foo=bar'],
     })
 
-    const matches = await findAllByText('Dilewati')
-    expect(matches.length).toBeGreaterThanOrEqual(2)
+    await findAllByText('Dilewati')
+    await waitFor(() =>
+      expect(getAllByText('Dilewati').length).toBeGreaterThanOrEqual(2),
+    )
     await waitFor(() =>
       expect(router.state.location.search.status).toBe('SKIPPED'),
     )
@@ -140,5 +142,19 @@ describe('deliveries route', () => {
         ),
       ).toBe(true),
     )
+  })
+
+  // Clicking on this page hangs jsdom (also at base HEAD), so the controls are checked from the URL state.
+  it('hides Reset without filters and shows it with the status chip pressed from the URL', async () => {
+    stubRoutes(BASE_ROUTES)
+    const none = renderWithRouter({ initialEntries: ['/deliveries'] })
+    await none.findByText('1 catatan')
+    expect(none.queryByText('Reset filter') === null).toBe(true)
+    expect(none.getByText('Semua', { selector: 'button' }).getAttribute('aria-pressed')).toBe('true')
+    none.unmount()
+
+    const active = renderWithRouter({ initialEntries: ['/deliveries?status=FAILED'] })
+    await active.findByText('Reset filter')
+    expect(active.getByText('Gagal', { selector: 'button' }).getAttribute('aria-pressed')).toBe('true')
   })
 })

@@ -4,6 +4,7 @@ import type { FormEvent } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { FilterBar } from '@/components/ui/filter-bar'
+import { FilterChips } from '../components/FilterChips'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -311,6 +312,15 @@ export function UsersPage() {
     }
   }
 
+  const hasFilters = q !== '' || trustFilter !== 'all' || pendingInviteView
+
+  function resetFilters() {
+    setQ('')
+    setTrustFilter('all')
+    setPendingInviteView(false)
+    setSkip(0)
+  }
+
   function showPendingInviteUsers() {
     setPendingInviteView(true)
     setTrustFilter('cold')
@@ -460,41 +470,38 @@ export function UsersPage() {
           ) : null}
 
           <FilterBar
-            onSubmit={() => setSkip(0)}
-            onReset={() => {
-              setQ('')
-              setTrustFilter('all')
-              setPendingInviteView(false)
-              setSkip(0)
-            }}
-            submitLabel="Cari"
-            submitDisabled={listBusy}
+            variant="surface"
+            columns={2}
+            onReset={hasFilters ? resetFilters : undefined}
             aria-label="Filter pengguna"
-          >
-            <FormField id="users-search" label="Cari nama / nomor">
-              <Input
-                id="users-search"
-                value={q}
-                onChange={(ev) => setQ(ev.target.value)}
-                placeholder="Opsional"
-              />
-            </FormField>
-            <FormField id="users-trust-filter" label="Status Kontak">
-              <select
-                id="users-trust-filter"
-                value={trustFilter}
-                onChange={(ev) => {
-                  setPendingInviteView(false)
-                  setTrustFilter(ev.target.value as 'all' | 'verified' | 'cold')
+            filters={[
+              {
+                type: 'search',
+                id: 'users-search',
+                label: 'Cari nama / nomor',
+                value: q,
+                onChange: (v) => {
+                  setQ(v)
                   setSkip(0)
-                }}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-              >
-                <option value="all">Semua</option>
-                <option value="verified">Verified contact</option>
-                <option value="cold">Cold contact</option>
-              </select>
-            </FormField>
+                },
+                placeholder: 'Opsional',
+              },
+            ]}
+          >
+            <FilterChips
+              label="Status kontak"
+              value={trustFilter}
+              onChange={(v) => {
+                setPendingInviteView(false)
+                setTrustFilter(v as 'all' | 'verified' | 'cold')
+                setSkip(0)
+              }}
+              options={[
+                { value: 'all', label: 'Semua' },
+                { value: 'verified', label: 'Verified contact' },
+                { value: 'cold', label: 'Cold contact' },
+              ]}
+            />
           </FilterBar>
 
           {selectedPhones.size > 0 ? (
