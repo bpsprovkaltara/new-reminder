@@ -112,6 +112,9 @@ describe('users route (/users)', () => {
         if (url.startsWith('/api/v1/users/menara-anomalies')) {
           return jsonResponse(ANOMALIES_FIXTURE)
         }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
         if (url.startsWith('/api/v1/users?')) {
           return jsonResponse({ users: USERS_FIXTURE })
         }
@@ -189,6 +192,9 @@ describe('users route (/users)', () => {
         if (url.startsWith('/api/v1/users/menara-anomalies')) {
           return jsonResponse(ANOMALIES_FIXTURE)
         }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
         if (url.startsWith('/api/v1/users?')) {
           return jsonResponse({ users: USERS_FIXTURE })
         }
@@ -257,6 +263,9 @@ describe('users route (/users)', () => {
         if (url.startsWith('/api/v1/users/menara-anomalies')) {
           return jsonResponse(ANOMALIES_FIXTURE)
         }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
         if (url.startsWith('/api/v1/users?')) {
           return jsonResponse({ users: USERS_FIXTURE })
         }
@@ -315,6 +324,9 @@ describe('users route (/users)', () => {
         if (url.startsWith('/api/v1/users/menara-anomalies')) {
           return jsonResponse(ANOMALIES_FIXTURE)
         }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
         if (url.startsWith('/api/v1/users?')) {
           return jsonResponse({ users: USERS_FIXTURE })
         }
@@ -359,5 +371,38 @@ describe('users route (/users)', () => {
         ),
       ).toBe(true)
     })
+  })
+
+  it('shows the pending-invite banner when count is above zero', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url.startsWith('/api/v1/users/menara-anomalies')) {
+          return jsonResponse(ANOMALIES_FIXTURE)
+        }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 2 })
+        }
+        if (url.startsWith('/api/v1/users?')) {
+          return jsonResponse({ users: USERS_FIXTURE })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findByText } = renderWithRouter({
+      initialEntries: ['/users'],
+    })
+
+    expect(
+      await findByText(
+        '2 pengguna Menara belum Verified dan belum bisa menerima reminder terjadwal.',
+      ),
+    ).toBeTruthy()
+    expect(await findByRole('button', { name: 'Tampilkan' })).toBeTruthy()
   })
 })

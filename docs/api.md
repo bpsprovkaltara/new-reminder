@@ -475,6 +475,9 @@ Requires a cookie session or an API key with `read` scope.
 | `q` | string | Search by name or phone number (optional) |
 | `take` | integer | Page size, up to 200 (default 50) |
 | `skip` | integer | Pagination offset (default 0) |
+| `trust` | string | `cold` or `verified`; any other value is ignored (optional) |
+| `menara` | string | `linked` returns only users with `menaraPegawaiId` set; any other value is ignored (optional) |
+| `active` | string | `true` returns only active users; any other value is ignored (optional) |
 
 
 **200 response**
@@ -1207,6 +1210,10 @@ Returns the typed operational settings map, write-only secret metadata (`configu
 
 Accepts `{"settings": { ... }}` with registered operational keys (`botHealth.reportMode`, `botHealth.reportTime`, `botHealth.reportIntervalHours`, `botHealth.minOutageMinutes`, `botHealth.failureAlertCooldownMinutes`, `botHealth.alertWebhookUrl`, `externalSync.holidaySyncEnabled`, `externalSync.holidaySyncTime`, `externalSync.holidayApiUrl`, `externalSync.menaraAuthorityEnabled`, `externalSync.menaraSyncIntervalMinutes`, `trustGate.vcardDisplayName`, `trustGate.vcardOrg`, `trustGate.coldContactFooter`, `gateway.notificationSlaMinutes`, `gateway.maxMessageLength`, `gateway.webhookMaxAttempts`, `antiBan.waveCapacity`, `antiBan.globalMinDelayMs`, `antiBan.globalMaxDelayMs`, `antiBan.perPhoneMinMs`, `antiBan.perPhoneJitterMs`, `antiBan.perPhoneTrustedMinMs`, `antiBan.perPhoneTrustedJitterMs`, `antiBan.blastMaxRecipients`, `antiBan.blastSkipColdContacts`, `antiBan.reachoutBlockTtlHours`, `schedules.muteApprovalPolicy`, `schedules.maxSelfServiceMuteDays`, `schedules.reminderSlaMinutes`, `schedules.defaultAckMode`, `schedules.defaultAckKeywords`, `schedules.defaultFollowupStrategy`, `schedules.defaultFollowupIntervalMinutes`, `schedules.defaultFollowupIntervals`, `schedules.defaultMaxFollowups`, `schedules.defaultFollowupTemplate`, `schedules.defaultConfirmedTemplate`). Unknown keys (including infrastructure secret names) return `400 unknown_setting`; invalid values (including `antiBan.globalMaxDelayMs < antiBan.globalMinDelayMs`) or SSRF-blocked webhook URLs return `400 invalid_setting`. Saved changes persist in PostgreSQL (`settings` with `ops.` prefix) and invalidate cached snapshots across `web`, `scheduler`, and `worker` via Redis within seconds.
 
+### GET /api/v1/users/menara-pending-invite-count
+
+Requires a cookie session or an API key with `read` scope. Returns `{ count }` — the number of Menara-linked, active users whose `contactTrust` is not `verified`. The body contains no PII. After Menara sync, admins use this count (and `GET /api/v1/users?menara=linked&active=true&trust=cold`) to select Cold contacts and send activation invites through `POST /api/v1/users/bulk-action` (`invite`). Sync never enqueues invites.
+
 ### GET /api/v1/users/menara-anomalies
 
 Returns active, non-deleted `menara_pegawai` roster anomalies (`missingPhone` and `phoneConflict`) alongside total counts (`{ anomalies, counts: { missingPhone, phoneConflict } }`). Supports optional `?reason=missingPhone|phoneConflict`.
@@ -1219,7 +1226,7 @@ Admin cookie session + CSRF. Triggers an immediate Menara incremental sync (fall
 
 Admin cookie session + CSRF. Enqueues a one-time onboarding greeting and official bot `vCard` for an active `Cold contact` (`user_activation_invite` audit log). Returns `409 already_verified` if the user is already a `Verified contact`, or `400 user_inactive` if inactive.
 
-> **Menara identity locks & normalization:** `POST /api/v1/users` and `POST /api/v1/users/bulk` normalize Indonesian phone numbers to canonical `628...` (`400 invalid_phone` on invalid input). For users with `menaraPegawaiId`, `PATCH /api/v1/users/:phone` rejects `name`/`phone` mutations (`409 menara_managed_field`) and `DELETE /api/v1/users/:phone` rejects hard-deletion (`409 menara_user_delete_forbidden`) in favor of `isActive: false`. `GET /api/v1/users` includes `contactTrust`, `verifiedAt`, and `menaraPegawaiId` and supports `?trust=cold|verified`.
+> **Menara identity locks & normalization:** `POST /api/v1/users` and `POST /api/v1/users/bulk` normalize Indonesian phone numbers to canonical `628...` (`400 invalid_phone` on invalid input). For users with `menaraPegawaiId`, `PATCH /api/v1/users/:phone` rejects `name`/`phone` mutations (`409 menara_managed_field`) and `DELETE /api/v1/users/:phone` rejects hard-deletion (`409 menara_user_delete_forbidden`) in favor of `isActive: false`. `GET /api/v1/users` includes `contactTrust`, `verifiedAt`, and `menaraPegawaiId` and supports `?trust=cold|verified`, `?menara=linked`, and `?active=true`.
 
 ### POST /api/v1/holidays/sync
 

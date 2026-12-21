@@ -97,6 +97,15 @@ const menaraAnomaliesResponseSchema = {
   additionalProperties: false,
 } as const;
 
+const menaraPendingInviteCountResponseSchema = {
+  type: 'object',
+  properties: {
+    count: { type: 'integer', minimum: 0 },
+  },
+  required: ['count'],
+  additionalProperties: false,
+} as const;
+
 async function findUserByParam(rawParam: string): Promise<UserRow | null> {
   const decoded = decodeURIComponent(rawParam);
   const normalized = normalizePhone(decoded);
@@ -202,7 +211,14 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
       scope.addHook('preHandler', requireReadHook);
 
       scope.get('/users', { schema: { response: { 200: { type: 'object', properties: { users: { type: 'array', items: userResponseSchema } }, additionalProperties: false } } } }, async (req, reply) => {
-        const q = req.query as { q?: string; trust?: string; take?: string; skip?: string };
+        const q = req.query as {
+          q?: string;
+          trust?: string;
+          take?: string;
+          skip?: string;
+          menara?: string;
+          active?: string;
+        };
         const take = Math.min(
           200,
           Math.max(1, Number.parseInt(q.take ?? '50', 10) || 50),
@@ -210,9 +226,20 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
         const skip = Math.max(0, Number.parseInt(q.skip ?? '0', 10) || 0);
         const trust: ContactTrust | undefined =
           q.trust === 'cold' || q.trust === 'verified' ? q.trust : undefined;
-        const users = await db.listUsersSearchWeb(q.q, take, skip, trust);
+        const menara = q.menara === 'linked' ? 'linked' : undefined;
+        const active = q.active === 'true' ? true : undefined;
+        const users = await db.listUsersSearchWeb(q.q, take, skip, trust, menara, active);
         reply.send({ users: users.map(mapUserOut) });
       });
+
+      scope.get(
+        '/users/menara-pending-invite-count',
+        { schema: { response: { 200: menaraPendingInviteCountResponseSchema } } },
+        async (_req, reply) => {
+          const count = await db.countMenaraPendingInviteWeb();
+          reply.send({ count });
+        },
+      );
 
       scope.get(
         '/users/menara-anomalies',

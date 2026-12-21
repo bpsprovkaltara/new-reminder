@@ -362,6 +362,14 @@ export function useMenaraAnomalies(reason?: 'missingPhone' | 'phoneConflict') {
   })
 }
 
+export function useMenaraPendingInviteCount() {
+  return useQuery({
+    queryKey: queryKeys.users.menaraPendingInviteCount,
+    queryFn: () =>
+      api<{ count: number }>('/api/v1/users/menara-pending-invite-count'),
+  })
+}
+
 export function useSyncMenaraNow() {
   const queryClient = useQueryClient()
   return useMutation({

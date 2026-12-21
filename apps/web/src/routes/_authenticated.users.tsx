@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { FilterBar } from '@/components/ui/filter-bar'
 import { PageHeader } from '@/components/ui/page-header'
@@ -45,6 +46,7 @@ import {
   useCreateUser,
   useDeleteUser,
   useMenaraAnomalies,
+  useMenaraPendingInviteCount,
   useSendActivationInvite,
   useSyncMenaraNow,
   useUpdateUser,
@@ -157,6 +159,7 @@ const BULK_SKIP_LABELS: Record<string, string> = {
 export function UsersPage() {
   const [q, setQ] = useState('')
   const [trustFilter, setTrustFilter] = useState<'all' | 'verified' | 'cold'>('all')
+  const [pendingInviteView, setPendingInviteView] = useState(false)
   const [anomalyFilter, setAnomalyFilter] = useState<'all' | 'missingPhone' | 'phoneConflict'>('all')
   const [skip, setSkip] = useState(0)
   const take = 50
@@ -174,8 +177,15 @@ export function UsersPage() {
   const { toast } = useToast()
   const search = new URLSearchParams({ take: String(take), skip: String(skip) })
   if (q.trim()) search.set('q', q.trim())
-  if (trustFilter !== 'all') search.set('trust', trustFilter)
+  if (pendingInviteView) {
+    search.set('menara', 'linked')
+    search.set('active', 'true')
+    search.set('trust', 'cold')
+  } else if (trustFilter !== 'all') {
+    search.set('trust', trustFilter)
+  }
   const usersQuery = useUsers(search.toString())
+  const pendingInviteQuery = useMenaraPendingInviteCount()
   const anomaliesQuery = useMenaraAnomalies(
     anomalyFilter === 'all' ? undefined : anomalyFilter,
   )
@@ -185,15 +195,25 @@ export function UsersPage() {
   const syncMenara = useSyncMenaraNow()
   const sendInvite = useSendActivationInvite()
   const users = usersQuery.data ?? []
+  const pendingInviteCount = pendingInviteQuery.data?.count ?? 0
   const anomalies = anomaliesQuery.data?.anomalies ?? []
   const anomalyCounts = anomaliesQuery.data?.counts ?? { missingPhone: 0, phoneConflict: 0 }
   const totalAnomalies = anomalyCounts.missingPhone + anomalyCounts.phoneConflict
   const listBusy = usersQuery.isFetching
   const loadError = error ?? usersQuery.error?.message ?? null
 
+  function replaceSelection(next: Set<string>) {
+    setSelectedPhones((prev) => {
+      if (prev.size === next.size && [...prev].every((key) => next.has(key))) {
+        return prev
+      }
+      return next
+    })
+  }
+
   useEffect(() => {
-    setSelectedPhones(new Set())
-  }, [skip, q, trustFilter, anomalyFilter])
+    replaceSelection(new Set())
+  }, [skip, q, trustFilter, pendingInviteView, anomalyFilter])
 
   async function onSyncMenaraNow() {
     setError(null)
@@ -203,7 +223,11 @@ export function UsersPage() {
         title: 'Sinkronisasi Menara selesai.',
         description: `${res.summary?.roster ?? 0} pegawai diproses.`,
       })
-      await Promise.all([usersQuery.refetch(), anomaliesQuery.refetch()])
+      await Promise.all([
+        usersQuery.refetch(),
+        anomaliesQuery.refetch(),
+        pendingInviteQuery.refetch(),
+      ])
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -275,10 +299,17 @@ export function UsersPage() {
       setSelectedPhones(new Set())
       setBulkDeactivateOpen(false)
       setBulkDeleteOpen(false)
-      await usersQuery.refetch()
+      await Promise.all([usersQuery.refetch(), pendingInviteQuery.refetch()])
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
+  }
+
+  function showPendingInviteUsers() {
+    setPendingInviteView(true)
+    setTrustFilter('cold')
+    setSkip(0)
+    replaceSelection(new Set())
   }
 
   async function handleDelete() {
@@ -372,11 +403,30 @@ export function UsersPage() {
         </TabsList>
 
         <TabsContent value="users" className="space-y-4">
+          {pendingInviteCount > 0 ? (
+            <Alert variant="warning">
+              <AlertTitle>
+                {pendingInviteCount} pengguna Menara belum Verified dan belum bisa menerima reminder terjadwal.
+              </AlertTitle>
+              <AlertDescription>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-2"
+                  onClick={showPendingInviteUsers}
+                >
+                  Tampilkan
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
           <FilterBar
             onSubmit={() => setSkip(0)}
             onReset={() => {
               setQ('')
               setTrustFilter('all')
+              setPendingInviteView(false)
               setSkip(0)
             }}
             submitLabel="Cari"
@@ -396,6 +446,7 @@ export function UsersPage() {
                 id="users-trust-filter"
                 value={trustFilter}
                 onChange={(ev) => {
+                  setPendingInviteView(false)
                   setTrustFilter(ev.target.value as 'all' | 'verified' | 'cold')
                   setSkip(0)
                 }}
@@ -464,7 +515,7 @@ export function UsersPage() {
                   getRowKey={(u) => u.phone}
                   getRowLabel={(u) => u.name}
                   selectedKeys={selectedPhones}
-                  onSelectedKeysChange={setSelectedPhones}
+                  onSelectedKeysChange={replaceSelection}
                   rowActions={(u) => (
                     <>
                       {u.contactTrust === 'cold' && u.isActive ? (

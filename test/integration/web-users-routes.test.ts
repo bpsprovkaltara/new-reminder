@@ -577,4 +577,146 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
       assert.equal(res.json().error, 'csrf_required');
     });
   });
+
+  async function seedMenaraUser(opts: {
+    name: string;
+    isActive: boolean;
+    contactTrust: 'cold' | 'verified';
+    linked: boolean;
+  }): Promise<string> {
+    const phone = uniquePhone();
+    phones.push(phone);
+    let pegId: string | null = null;
+    if (opts.linked) {
+      pegId = `pend77-${phone}`;
+      menaraIds.push(pegId);
+      await getPrisma().menaraPegawai.create({
+        data: {
+          id: pegId,
+          nip: `nip-${phone}`,
+          namaLengkap: opts.name,
+          status: 'AKTIF',
+          nomorHp: phone,
+        },
+      });
+    }
+    await getPrisma().user.create({
+      data: {
+        phone,
+        name: opts.name,
+        role: 'user',
+        isActive: opts.isActive,
+        contactTrust: opts.contactTrust,
+        verifiedAt: opts.contactTrust === 'verified' ? new Date() : null,
+        menaraPegawaiId: pegId,
+      },
+    });
+    return phone;
+  }
+
+  test('GET /users?menara=linked&active=true&trust=cold returns only matching users', async () => {
+    const tag = `Pend77 ${RUN}`;
+    const matchA = await seedMenaraUser({
+      name: `${tag} linked-active-cold-a`,
+      isActive: true,
+      contactTrust: 'cold',
+      linked: true,
+    });
+    const matchB = await seedMenaraUser({
+      name: `${tag} linked-active-cold-b`,
+      isActive: true,
+      contactTrust: 'cold',
+      linked: true,
+    });
+    await seedMenaraUser({
+      name: `${tag} linked-active-verified`,
+      isActive: true,
+      contactTrust: 'verified',
+      linked: true,
+    });
+    await seedMenaraUser({
+      name: `${tag} linked-inactive-cold`,
+      isActive: false,
+      contactTrust: 'cold',
+      linked: true,
+    });
+    await seedMenaraUser({
+      name: `${tag} unlinked-active-cold`,
+      isActive: true,
+      contactTrust: 'cold',
+      linked: false,
+    });
+
+    const res = await app.inject({
+      method: 'GET',
+      url: `/api/v1/users?menara=linked&active=true&trust=cold&q=${encodeURIComponent(tag)}`,
+      headers: { 'x-api-key': KEY_READ },
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const users = res.json().users as Array<{ phone: string }>;
+    assert.deepEqual(
+      users.map((u) => u.phone).sort(),
+      [matchA, matchB].sort(),
+    );
+
+    const ignored = await app.inject({
+      method: 'GET',
+      url: `/api/v1/users?menara=all&active=false&trust=nope&q=${encodeURIComponent(tag)}`,
+      headers: { 'x-api-key': KEY_READ },
+    });
+    assert.equal(ignored.statusCode, 200);
+    assert.equal((ignored.json().users as unknown[]).length, 5);
+  });
+
+  test('GET /users/menara-pending-invite-count counts linked active non-verified users', async () => {
+    const before = await app.inject({
+      method: 'GET',
+      url: '/api/v1/users/menara-pending-invite-count',
+      headers: { 'x-api-key': KEY_READ },
+    });
+    assert.equal(before.statusCode, 200, before.body);
+    const beforeCount = before.json().count as number;
+    assert.equal(typeof beforeCount, 'number');
+
+    const tag = `Pend77c ${RUN}`;
+    await seedMenaraUser({
+      name: `${tag} linked-active-cold`,
+      isActive: true,
+      contactTrust: 'cold',
+      linked: true,
+    });
+    await seedMenaraUser({
+      name: `${tag} linked-active-cold-2`,
+      isActive: true,
+      contactTrust: 'cold',
+      linked: true,
+    });
+    await seedMenaraUser({
+      name: `${tag} linked-active-verified`,
+      isActive: true,
+      contactTrust: 'verified',
+      linked: true,
+    });
+    await seedMenaraUser({
+      name: `${tag} linked-inactive-cold`,
+      isActive: false,
+      contactTrust: 'cold',
+      linked: true,
+    });
+    await seedMenaraUser({
+      name: `${tag} unlinked-active-cold`,
+      isActive: true,
+      contactTrust: 'cold',
+      linked: false,
+    });
+
+    const after = await app.inject({
+      method: 'GET',
+      url: '/api/v1/users/menara-pending-invite-count',
+      headers: { 'x-api-key': KEY_READ },
+    });
+    assert.equal(after.statusCode, 200, after.body);
+    assert.deepEqual(Object.keys(after.json()).sort(), ['count']);
+    assert.equal(after.json().count, beforeCount + 2);
+  });
 });
