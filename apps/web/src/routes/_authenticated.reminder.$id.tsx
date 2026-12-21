@@ -524,7 +524,7 @@ export function ReminderDetailPage() {
                       <SelectContent>
                         <SelectItem value="all_active">
                           Semua user aktif
-                          </SelectItem>
+                        </SelectItem>
                         <SelectItem value="custom">Kustom (peserta)</SelectItem>
                       </SelectContent>
                     </Select>
@@ -623,7 +623,7 @@ export function ReminderDetailPage() {
                   </FormField>
                 ) : null}
                 {scheduleType === 'once' ? (
-                  <FormField id="reminder-once-date" label="Tanggal (YYYY-MM-DD)">
+                  <FormField id="reminder-once-date" label="Tanggal">
                     <DatePicker
                       id="reminder-once-date"
                       date={parseYmd(onceDate)}
@@ -644,7 +644,7 @@ export function ReminderDetailPage() {
                         {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
                           <SelectItem key={d} value={d}>
                             Tanggal {d}
-                          </SelectItem>
+                        </SelectItem>
                         ))}
                       </SelectContent>
                     </Select>

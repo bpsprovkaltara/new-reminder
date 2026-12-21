@@ -97,7 +97,7 @@ describe('reminder detail BPS controls', () => {
     })
 
     // Date trigger is a labelled button showing the loaded day (no timezone shift).
-    const date = await findByLabelText(/Tanggal \(YYYY-MM-DD\)/i)
+    const date = await findByLabelText(/^Tanggal$/i)
     expect(date.tagName).toBe('BUTTON')
     expect(date.textContent).toContain('01 Januari 2026')
     expect(((await findByLabelText(/Mode Konfirmasi/i)) as HTMLSelectElement).value).toBe('inherit')
