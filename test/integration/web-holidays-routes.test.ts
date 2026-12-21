@@ -96,9 +96,9 @@ describe('/api/v1/holidays routes (integration)', () => {
     const body = res.json() as { holidays: unknown[]; counts: Record<string, unknown> };
     assert.ok(Array.isArray(body.holidays));
     assert.ok(body.counts && typeof body.counts === 'object');
+    assert.equal(typeof body.counts.national, 'number');
+    assert.equal(typeof body.counts.manual, 'number');
   });
-
-  test.todo('GET /holidays counts.national/manual may be stripped — response schema declares counts as bare object');
 
   test('POST /holidays -> 403 with write API key (admin-only)', async () => {
     const res = await app.inject({

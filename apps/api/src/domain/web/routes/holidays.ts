@@ -26,7 +26,7 @@ export async function registerHolidaysRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/holidays', { schema: { response: { 200: { type: 'object', properties: { holidays: { type: 'array', items: holidayResponseSchema }, counts: { type: 'object' } }, additionalProperties: false } } } }, async (req, reply) => {
+      scope.get('/holidays', { schema: { response: { 200: { type: 'object', properties: { holidays: { type: 'array', items: holidayResponseSchema }, counts: { type: 'object', properties: { national: { type: 'integer' }, manual: { type: 'integer' } }, required: ['national', 'manual'], additionalProperties: false } }, additionalProperties: false } } } }, async (req, reply) => {
         const q = req.query as { limit?: string };
         const limit = Math.min(
           100,
