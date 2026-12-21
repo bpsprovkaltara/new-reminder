@@ -125,6 +125,35 @@ describe('Generic Reminder Engine — Scheduler, Worker & Follow-ups (integratio
     assert.equal(updated?.isActive, false, 'once reminder must auto-deactivate after dispatch');
   });
 
+  test('never schedules a reminder with deletedAt set', async () => {
+    const phone = await seedVerifiedUser('Deleted Def User');
+    const id = remId('deleted');
+    await db.upsertReminderDefinition({
+      id,
+      title: 'Should Not Fire',
+      time: '09:00',
+      scheduleType: 'weekly',
+      days: JSON.stringify([1, 2, 3, 4, 5]),
+      messageTemplate: 'Halo *{name}*',
+      target: 'custom',
+      maxFollowups: 0,
+      ackMode: 'none',
+      followupStrategy: 'none',
+      isActive: true,
+    });
+    await db.addReminderParticipant(id, phone);
+    await getPrisma().reminderDefinition.update({
+      where: { id },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+
+    await schedulerTest.dispatchRemindersForMinute('09:00');
+
+    const deliveries = await getPrisma().reminderDelivery.findMany({ where: { reminderId: id } });
+    assert.equal(deliveries.length, 0);
+    assert.equal(await db.getReminderDefinitionById(id), null);
+  });
+
   test('evaluates monthly first_workday (skipping holiday) and per-reminder respectHolidays/respectWorkingDays/respectMute flags', async () => {
     // 2026-01-01 is Thursday (holiday); 2026-01-02 is Friday (first workday of Jan 2026!)
     holidayDates.push('2026-01-01', '2026-01-02');

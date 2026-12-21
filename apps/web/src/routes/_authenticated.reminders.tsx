@@ -191,7 +191,7 @@ export function RemindersPage() {
       setDeleteTarget(null)
       toast({
         title: res.softDeleted
-          ? 'Reminder dinonaktifkan (punya riwayat pengiriman).'
+          ? 'Reminder dihapus. Riwayat pengiriman tetap disimpan.'
           : 'Reminder dihapus.',
       })
     } catch (err) {
@@ -697,9 +697,8 @@ export function RemindersPage() {
         description={
           deleteTarget ? (
             <>
-              Reminder <strong>{deleteTarget.title}</strong> akan dihapus jika
-              belum punya riwayat, atau dinonaktifkan (soft-delete) jika sudah
-              pernah dikirim.
+              Reminder <strong>{deleteTarget.title}</strong> akan dihapus dari
+              daftar. Riwayat pengiriman, jika ada, tetap disimpan.
             </>
           ) : null
         }

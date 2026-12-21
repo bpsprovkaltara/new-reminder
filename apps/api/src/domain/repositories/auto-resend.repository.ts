@@ -89,6 +89,17 @@ export async function removeAutoResend(
   return count;
 }
 
+export async function removeAutoResendForReminder(
+  prisma: PrismaClient,
+  reminderId: string,
+): Promise<number> {
+  const rid = normalizeReminderId(reminderId);
+  const { count } = await prisma.autoResendState.deleteMany({
+    where: { reminderId: rid },
+  });
+  return count;
+}
+
 export async function deleteAutoResendOlderThan(prisma: PrismaClient, currentDate: string): Promise<number> {
   const { count } = await prisma.autoResendState.deleteMany({
     where: { date: { lt: currentDate } },

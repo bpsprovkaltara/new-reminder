@@ -5,6 +5,7 @@ import {
   deleteDefinition,
   findCompletion,
   findDefinitionById,
+  softDeleteDefinition,
   getAttendanceToday,
   listDefinitions,
   mapReminderDefinition,
@@ -100,7 +101,7 @@ test('mapReminderDefinition keeps string days', () => {
   assert.equal(mapped.days, '[0,6]');
 });
 
-test('listDefinitions omits inactive unless asked', async () => {
+test('listDefinitions omits inactive unless asked and always excludes deleted', async () => {
   const filters: unknown[] = [];
   const prisma = {
     reminderDefinition: {
@@ -112,14 +113,51 @@ test('listDefinitions omits inactive unless asked', async () => {
   } as PrismaClient;
   await listDefinitions(prisma, false);
   await listDefinitions(prisma, true);
-  assert.deepEqual(filters, [{ isActive: true }, undefined]);
+  assert.deepEqual(filters, [
+    { isActive: true, deletedAt: null },
+    { deletedAt: null },
+  ]);
 });
 
 test('findDefinitionById returns null when missing', async () => {
   const prisma = {
-    reminderDefinition: { findUnique: async () => null },
+    reminderDefinition: { findFirst: async () => null },
   } as PrismaClient;
   assert.equal(await findDefinitionById(prisma, 'x'), null);
+});
+
+test('softDeleteDefinition marks deletedAt and clears pending context', async () => {
+  const operations: unknown[] = [];
+  const prisma = {
+    reminderDefinition: {
+      findFirst: async (input: unknown) => {
+        operations.push(['findFirst', input]);
+        return { id: 'daily_check' };
+      },
+      update: (input: unknown) => {
+        operations.push(['softDelete', input]);
+        return { kind: 'softDelete', input };
+      },
+    },
+    pendingReminderContext: {
+      deleteMany: (input: unknown) => {
+        operations.push(['deletePending', input]);
+        return { kind: 'deletePending', input };
+      },
+    },
+    $transaction: async (items: unknown[]) => {
+      operations.push(['transaction', items]);
+    },
+  } as PrismaClient;
+
+  const ok = await softDeleteDefinition(prisma, 'daily_check');
+  assert.equal(ok, true);
+  assert.equal((operations[0] as unknown[])[0], 'findFirst');
+  assert.equal((operations[1] as unknown[])[0], 'deletePending');
+  assert.equal((operations[2] as unknown[])[0], 'softDelete');
+  const update = operations[2] as [string, { data: { isActive: boolean; deletedAt: Date } }];
+  assert.equal(update[1].data.isActive, false);
+  assert.ok(update[1].data.deletedAt instanceof Date);
 });
 
 test('upsertDefinition falls back to default days when JSON is invalid', async () => {

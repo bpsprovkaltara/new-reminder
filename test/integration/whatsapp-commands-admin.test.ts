@@ -137,6 +137,18 @@ describe('WhatsApp admin commands', () => {
     }
     const pagi = await prisma.reminderDefinition.findUnique({ where: { id: 'absen_pagi' } });
     const sore = await prisma.reminderDefinition.findUnique({ where: { id: 'absen_sore' } });
+    if (pagi?.deletedAt) {
+      await prisma.reminderDefinition.update({
+        where: { id: 'absen_pagi' },
+        data: { deletedAt: null, isActive: true },
+      });
+    }
+    if (sore?.deletedAt) {
+      await prisma.reminderDefinition.update({
+        where: { id: 'absen_sore' },
+        data: { deletedAt: null, isActive: true },
+      });
+    }
     if (pagi && pagi.time !== '07:25') {
       await db.upsertReminderDefinition({
         id: 'absen_pagi',
@@ -431,6 +443,27 @@ describe('WhatsApp admin commands', () => {
     const replies = await send(admin, '#test');
     assert.ok(replies.some((r) => r.includes('antrean')), replies.join(' | '));
     assert.equal(dispatchInitialSpy.mock.calls[0]![0].reminderId, 'absen_pagi');
+  });
+
+  test('#test and #setdefault do not throw after absen_pagi is deleted', async () => {
+    const admin = await seedUser('admin');
+    await getPrisma().reminderDefinition.update({
+      where: { id: 'absen_pagi' },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+    const testReplies = await send(admin, '#test');
+    assert.ok(
+      testReplies.some((r) => r.includes('tidak ditemukan')),
+      testReplies.join(' | '),
+    );
+    const setReplies = await send(admin, '#setdefault pagi 07:40');
+    assert.ok(
+      setReplies.some((r) => r.includes('07:40')),
+      setReplies.join(' | '),
+    );
+    const row = await getPrisma().reminderDefinition.findUnique({ where: { id: 'absen_pagi' } });
+    assert.ok(row?.deletedAt);
+    assert.equal(row?.time, '07:25');
   });
 
   test('#test: reminder tidak ada, adhoc dispatch, #remindertest', async () => {

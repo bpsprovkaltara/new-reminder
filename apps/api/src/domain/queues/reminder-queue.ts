@@ -279,6 +279,11 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     sentCount = 0;
   } else {
     reminderDef = await db.getReminderDefinitionById(payload.reminderId).catch(() => null);
+    if (!reminderDef) {
+      logger.warn({ reminderId: payload.reminderId }, '[Queue] Reminder definition missing');
+      await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'reminder_missing' });
+      return;
+    }
     message = payload.message;
     reminderTitle = payload.reminderTitle;
     sentCount = payload.prevFollowupCount + 1;

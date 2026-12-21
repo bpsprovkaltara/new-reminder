@@ -31,6 +31,10 @@ export async function setReminderDefinitionActive(
   return reminderRepo.setDefinitionActive(p(), id, isActive);
 }
 
+export async function softDeleteReminderDefinition(id: string): Promise<boolean> {
+  return reminderRepo.softDeleteDefinition(p(), id);
+}
+
 export async function deleteReminderDefinition(id: string): Promise<boolean> {
   return reminderRepo.deleteDefinition(p(), id);
 }

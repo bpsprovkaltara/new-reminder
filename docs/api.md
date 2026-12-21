@@ -264,7 +264,7 @@ Requires a cookie session or an API key with `read` scope.
 
 **404 response** if the reminder does not exist.
 
-> **Personal reminder privacy:** Reminders with `scope: "personal"` are masked across all Web Admin endpoints (`/api/v1/reminders`, `/api/v1/reminders/:id`, `/api/v1/overview`, `/api/v1/schedule/today`, `/api/v1/analytics/completions`). `title`, `messageTemplate`, `followupTemplate`, and `confirmedTemplate` are redacted; responses expose only `ownerPhone`, `ownerName`, schedule metadata, active/auto-paused status (`autoPausedAt`, `unansweredStreak`), and aggregate `deliverySummary` counts. `PATCH /api/v1/reminders/:id` and `POST /api/v1/reminders/:id/test` return `403` (`personal_reminder_readonly`) for personal reminders.
+> **Personal reminder privacy:** Reminders with `scope: "personal"` are masked across all Web Admin endpoints (`/api/v1/reminders`, `/api/v1/reminders/:id`, `/api/v1/overview`, `/api/v1/schedule/today`, `/api/v1/analytics/completions`). `title`, `messageTemplate`, `followupTemplate`, and `confirmedTemplate` are redacted; responses expose only `ownerPhone`, `ownerName`, schedule metadata, active/auto-paused status (`autoPausedAt`, `unansweredStreak`), and aggregate `deliverySummary` counts. `PATCH /api/v1/reminders/:id` and `POST /api/v1/reminders/:id/test` return `403` (`personal_reminder_readonly`) for personal reminders. `DELETE /api/v1/reminders/:id` is allowed for personal reminders (audited; no WhatsApp notice to the owner). A reminder with `deletedAt` set is omitted from listings and returns `404 not_found` on get, update, toggle, and participant endpoints.
 
 ```bash
 curl -H "Authorization: Bearer nrk_<key>" http://localhost:3000/api/v1/reminders/pagi
@@ -360,6 +360,32 @@ curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/reminders/sore/active 
   -H "Content-Type: application/json" \
   -H "X-CSRF-Token: <csrf-value>" \
   -d '{"isActive":true}'
+```
+
+`PATCH .../active` with `isActive: false` is **Nonaktifkan** (pause). The reminder stays in listings with `deletedAt` unset.
+
+---
+
+### DELETE /api/v1/reminders/:id
+
+Deletes a reminder definition, including Absen Pagi/Sore and any employee's Personal reminder. There are no system reminders.
+
+Requires a cookie session with `X-CSRF-Token` or an API key with `write` scope. Personal-reminder deletes are audited and send no WhatsApp notice to the owner.
+
+- **With delivery history:** sets `deletedAt` and `isActive=false`, writes `reminder_soft_delete`, stops active Follow-ups, and returns `softDeleted=true` plus `deliveryCount`. The row is omitted from listings and treated as not found on get, update, toggle, and participant endpoints. History rows remain.
+- **Without delivery history:** hard-deletes the definition and returns `softDeleted=false`.
+
+Nonaktifkan does not set `deletedAt`. Use this endpoint to remove a reminder, paused or active.
+
+**200 response**
+
+```json
+{ "ok": true, "softDeleted": true, "deliveryCount": 3 }
+```
+
+```bash
+curl -b cookies.txt -X DELETE http://localhost:3000/api/v1/reminders/absen_pagi \
+  -H "X-CSRF-Token: <csrf-value>"
 ```
 
 ---
@@ -937,8 +963,6 @@ Requires a cookie session or an API key with `read` scope.
 | `GET` | `/api/v1/leaves?take=50` | read | Recent mute windows / leave entries (includes `source`: `self_service` \| `menara_sync` \| `admin`). Filter by user with `?phone=` |
 | `POST` | `/api/v1/leaves` | admin + CSRF | Body `{ phone, startDate, endDate, reason? }` — creates an `admin` mute window and stops active follow-ups for that period |
 | `POST` | `/api/v1/leaves/:id/cancel` | admin + CSRF | Set the mute window / leave status to `cancelled` |
-
-Deleting a reminder with delivery history sets `isActive=false` and returns `softDeleted=true`. Without delivery history, the endpoint deletes the definition and returns `softDeleted=false`.
 
 ---
 

@@ -107,12 +107,19 @@ async function dispatchFollowup(
   }
 }
 
-export type StopReason = 'replied' | 'attendance_recorded' | 'on_leave' | 'limit_reached' | 'daily_cleanup';
+export type StopReason =
+  | 'replied'
+  | 'attendance_recorded'
+  | 'on_leave'
+  | 'limit_reached'
+  | 'daily_cleanup'
+  | 'reminder_deleted';
 
 /** Which Follow-up state a stop removes: one reminder, a leave period, or everything before a date. */
 export type StopScope =
   | { phone: string; date: string; reminderId: string }
   | { phone: string; from: string; to: string }
+  | { reminderId: string }
   | { olderThan: string };
 
 /** The one way to stop Follow-ups: every trigger comes through here and is logged the same way. */
@@ -123,12 +130,15 @@ export async function stopFollowups(reason: StopReason, scope: StopScope): Promi
   if ('olderThan' in scope) {
     removed = await autoResendRepo.deleteAutoResendOlderThan(prisma, scope.olderThan);
     logScope = { olderThan: scope.olderThan };
-  } else if ('reminderId' in scope) {
+  } else if ('from' in scope) {
+    removed = await autoResendRepo.clearForPeriod(prisma, scope.phone, scope.from, scope.to);
+    logScope = { from: scope.from, to: scope.to };
+  } else if ('phone' in scope) {
     removed = await autoResendRepo.removeAutoResend(prisma, scope.phone, scope.date, scope.reminderId);
     logScope = { date: scope.date, reminderId: scope.reminderId };
   } else {
-    removed = await autoResendRepo.clearForPeriod(prisma, scope.phone, scope.from, scope.to);
-    logScope = { from: scope.from, to: scope.to };
+    removed = await autoResendRepo.removeAutoResendForReminder(prisma, scope.reminderId);
+    logScope = { reminderId: scope.reminderId };
   }
   // No phone in the log (PII); reason + scope is enough to see why Follow-ups stopped.
   if (removed > 0) logger.info({ reason, ...logScope, removed }, '[ReminderDelivery] Follow-up stopped');
@@ -267,8 +277,12 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
     }
 
     const def = await db.getReminderDefinitionById(reminderId).catch(() => null);
-    const policy = def ? resolveEffectiveReminderPolicy(def, ops) : null;
-    const respectMute = policy ? policy.respectMute : true;
+    if (!def) {
+      await stopFollowups('reminder_deleted', scope);
+      continue;
+    }
+    const policy = resolveEffectiveReminderPolicy(def, ops);
+    const respectMute = policy.respectMute;
 
     if (respectMute) {
       const onLeave = await db.getActiveLeaves(row.phone, row.date);
