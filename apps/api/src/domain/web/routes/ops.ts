@@ -9,7 +9,6 @@ import {
   clearReachOut,
   listReachOutBlocks,
 } from '../../infra/reachout-suppression';
-import { env } from '../../config/env';
 import { metrics } from '../../metrics';
 import { mapAuditLogOut, mapReminderOut, PERSONAL_REMINDER_MASKED_TITLE } from '../mappers';
 import {
@@ -22,6 +21,11 @@ import {
 } from '../response-schemas';
 import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
 import { queueReadStatus } from '../queue-read';
+import {
+  dashboardStatusDefaults,
+  dashboardWhatsappStatus,
+  readWaSessionSnapshot,
+} from '../wa-status-proxy';
 
 /** Read blast_total Prometheus counter values into a simple summary object. */
 async function readBlastStats(): Promise<Record<string, number>> {
@@ -182,45 +186,11 @@ export async function registerOpsRoutes(app: FastifyInstance): Promise<void> {
       });
 
       scope.get('/status', { schema: { response: { 200: statusResponseSchema } } }, async (_req, reply) => {
-        try {
-          const res = await fetch(`${env.WORKER_HEALTH_URL}/health`, {
-            signal: AbortSignal.timeout(3000),
-          });
-          const body = (await res.json()) as {
-            whatsapp?: string;
-            reconnectAttempts?: number;
-            adminPhone?: string | null;
-            pairing?: {
-              enabled?: boolean;
-              phone?: string | null;
-              code?: string | null;
-              generatedAt?: string | null;
-            };
-          };
-          reply.send({
-            whatsapp: body.whatsapp ?? 'unknown',
-            reconnectAttempts: body.reconnectAttempts ?? 0,
-            adminPhone: body.adminPhone ?? null,
-            pairing: {
-              enabled: body.pairing?.enabled ?? false,
-              phone: body.pairing?.phone ?? null,
-              code: body.pairing?.code ?? null,
-              generatedAt: body.pairing?.generatedAt ?? null,
-            },
-          });
-        } catch {
-          reply.send({
-            whatsapp: 'unreachable',
-            reconnectAttempts: 0,
-            adminPhone: null,
-            pairing: {
-              enabled: false,
-              phone: null,
-              code: null,
-              generatedAt: null,
-            },
-          });
-        }
+        const snapshot = await readWaSessionSnapshot();
+        reply.send({
+          whatsapp: dashboardWhatsappStatus(snapshot),
+          ...dashboardStatusDefaults,
+        });
       });
     },
     { prefix: '/api/v1' },
