@@ -351,7 +351,6 @@ export function UsersPage() {
                   type="button"
                   variant="outline"
                   aria-label="Lainnya"
-                  aria-haspopup="menu"
                 >
                   <MoreHorizontal className="mr-2 h-4 w-4" />
                   Lainnya
@@ -361,7 +360,6 @@ export function UsersPage() {
                 align="end"
                 className="w-72 space-y-1 p-2"
                 onOpenAutoFocus={(event) => event.preventDefault()}
-                onCloseAutoFocus={(event) => event.preventDefault()}
               >
                 <p className="px-2 py-1.5 text-xs leading-5 text-muted-foreground">
                   Untuk akun di luar Menara (layanan/uji). Pegawai dibuat
