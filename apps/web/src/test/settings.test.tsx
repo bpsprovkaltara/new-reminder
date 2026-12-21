@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
-import type { ReactNode } from 'react'
+import { Children, isValidElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { renderWithRouter } from './router-test-utils'
 
 const toastSpy = vi.fn()
@@ -45,6 +46,35 @@ vi.mock('@/components/form-sheet', () => ({
         </div>
       ) : null}
     </div>
+  ),
+}))
+
+// Radix Select content is portalled and unreliable in jsdom; render a native <select>
+// carrying the trigger's id so labels, values and onValueChange stay under test.
+vi.mock('@/components/ui/select', () => ({
+  Select: ({
+    value,
+    onValueChange,
+    children,
+  }: {
+    value?: string
+    onValueChange?: (v: string) => void
+    children: ReactNode
+  }) => {
+    const trigger = Children.toArray(children).find(
+      (c): c is ReactElement<{ id?: string }> => isValidElement(c) && 'id' in (c.props as object),
+    )
+    return (
+      <select id={trigger?.props.id} value={value} onChange={(e) => onValueChange?.(e.target.value)}>
+        {children}
+      </select>
+    )
+  },
+  SelectTrigger: () => null,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
+  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
+    <option value={value}>{children}</option>
   ),
 }))
 
