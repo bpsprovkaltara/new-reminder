@@ -9,6 +9,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
 import { FormSheet } from '@/components/form-sheet'
 import { DatePicker } from '@/components/ui/date-picker'
+import { FilterBar } from '@/components/ui/filter-bar'
+import { FilterChips } from '@/components/FilterChips'
 import { FormField } from '@/components/ui/form-field'
 import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -47,6 +49,9 @@ export const Route = createFileRoute('/_authenticated/leaves')({
 })
 
 export function LeavesPage() {
+  const [search, setSearch] = useState('')
+  const [source, setSource] = useState('all')
+  const [status, setStatus] = useState('all')
   const [sheetOpen, setSheetOpen] = useState(false)
   const [phone, setPhone] = useState('')
   const [startDate, setStartDate] = useState('')
@@ -62,6 +67,20 @@ export function LeavesPage() {
   const listBusy = leavesQuery.isFetching
   const listError = leavesQuery.error?.message ?? null
   const sheetError = formError ?? createLeave.error?.message ?? null
+  const term = search.trim().toLowerCase()
+  const hasFilters = term !== '' || source !== 'all' || status !== 'all'
+  const filtered = rows.filter(
+    (row) =>
+      (source === 'all' || row.source === source) &&
+      (status === 'all' || row.status === status) &&
+      (row.phone.includes(term) || row.reason.toLowerCase().includes(term)),
+  )
+
+  function resetFilters() {
+    setSearch('')
+    setSource('all')
+    setStatus('all')
+  }
 
   function handleSheetOpenChange(open: boolean) {
     setSheetOpen(open)
@@ -221,12 +240,53 @@ export function LeavesPage() {
         }
       />
 
-      <div className="flex justify-end">
-        <RefreshButton
-          onClick={() => void leavesQuery.refetch()}
-          busy={listBusy}
-        />
-      </div>
+      <FilterBar
+        variant="surface"
+        aria-label="Filter cuti"
+        columns={2}
+        onReset={hasFilters ? resetFilters : undefined}
+        filters={[
+          {
+            type: 'search',
+            id: 'leaves-search',
+            label: 'Cari nomor atau alasan',
+            value: search,
+            onChange: setSearch,
+          },
+          {
+            type: 'select',
+            id: 'leaves-source',
+            label: 'Sumber',
+            value: source,
+            onChange: setSource,
+            options: [
+              { value: 'all', label: 'Semua sumber' },
+              { value: 'self_service', label: sourceLabel('self_service') },
+              { value: 'menara_sync', label: sourceLabel('menara_sync') },
+              { value: 'admin', label: sourceLabel('admin') },
+            ],
+          },
+        ]}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FilterChips
+            label="Status cuti"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: 'all', label: 'Semua' },
+              { value: 'approved', label: 'Disetujui' },
+              { value: 'pending', label: 'Menunggu' },
+              { value: 'cancelled', label: 'Dibatalkan' },
+              { value: 'rejected', label: 'Ditolak' },
+            ]}
+          />
+          <RefreshButton
+            onClick={() => void leavesQuery.refetch()}
+            busy={listBusy}
+          />
+        </div>
+      </FilterBar>
       {listError && !sheetOpen ? (
         <p className="text-sm text-destructive" role="alert">
           {listError}
@@ -241,7 +301,7 @@ export function LeavesPage() {
           >
             <DataTable
               columns={columns}
-              rows={rows}
+              rows={filtered}
               loading={listBusy}
               getRowKey={(l) => String(l.id)}
               rowActions={(l) =>

@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
 
+vi.mock('@/components/ui/select', () => import('./inline-select'))
+
 const toastSpy = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toasts: [], toast: toastSpy, dismiss: vi.fn() }),
@@ -87,7 +89,7 @@ describe('leaves / mute windows route (/leaves)', () => {
     expect((await findAllByText(/Mandiri/i)).length).toBeGreaterThanOrEqual(1)
     expect((await findAllByText(/Menara: CUTI/i)).length).toBeGreaterThanOrEqual(1)
 
-    const cancelButtons = await findAllByRole('button', { name: /Batalkan/i })
+    const cancelButtons = await findAllByRole('button', { name: 'Batalkan cuti' })
     fireEvent.click(cancelButtons[0])
 
     const confirmBtn = await findByRole('button', { name: /^Batalkan$/i })
