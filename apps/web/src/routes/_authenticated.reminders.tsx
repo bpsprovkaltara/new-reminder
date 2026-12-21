@@ -2,7 +2,9 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
+import { DatePicker } from '@/components/ui/date-picker'
 import { FilterBar } from '@/components/ui/filter-bar'
+import { FilterChips } from '@/components/FilterChips'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -19,7 +21,7 @@ import {
 } from '@/components/ui/select'
 import { FormSheet } from '@/components/form-sheet'
 import { FormField } from '@/components/ui/form-field'
-import { normalizeTime } from '@/lib/form-date'
+import { dateToIsoDate, isoDateToDate, normalizeTime } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
 import { TablePagination } from '@/components/ui/table-pagination'
@@ -45,6 +47,7 @@ import {
 } from '../queries'
 
 const PAGE_SIZE = 10
+const DEFAULT_FILTER = 'active'
 
 export const Route = createFileRoute('/_authenticated/reminders')({
   staticData: { label: 'Reminder' },
@@ -77,7 +80,8 @@ export function RemindersPage() {
   const navigate = useNavigate()
   const openReminder = (id: string) =>
     void navigate({ to: '/reminder/$id', params: { id } })
-  const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>('all')
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState<'all' | 'active' | 'inactive'>(DEFAULT_FILTER)
   const [page, setPage] = useState(0)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<ReminderRow | null>(null)
@@ -191,7 +195,7 @@ export function RemindersPage() {
       setDeleteTarget(null)
       toast({
         title: res.softDeleted
-          ? 'Reminder dinonaktifkan (punya riwayat pengiriman).'
+          ? 'Reminder dihapus. Riwayat pengiriman tetap disimpan.'
           : 'Reminder dihapus.',
       })
     } catch (err) {
@@ -199,19 +203,26 @@ export function RemindersPage() {
     }
   }
 
+  const term = search.trim().toLowerCase()
+  const hasFilters = term !== '' || filter !== DEFAULT_FILTER
   const filtered = useMemo(
     () =>
       rows.filter((r) => {
-        if (filter === 'active') return r.isActive
-        if (filter === 'inactive') return !r.isActive
-        return true
+        if (filter === 'active' && !r.isActive) return false
+        if (filter === 'inactive' && r.isActive) return false
+        return r.id.toLowerCase().includes(term) || r.title.toLowerCase().includes(term)
       }),
-    [rows, filter],
+    [rows, filter, term],
   )
+
+  function resetFilters() {
+    setSearch('')
+    setFilter(DEFAULT_FILTER)
+  }
 
   useEffect(() => {
     setPage(0)
-  }, [filter, rows])
+  }, [filter, term, rows])
 
   const usePager = filtered.length > PAGE_SIZE
   const pageRows = usePager
@@ -342,18 +353,19 @@ export function RemindersPage() {
                 />
               </FormField>
               <FormField id="reminder-new-schedule-type" label="Tipe Jadwal">
-                <select
-                  id="reminder-new-schedule-type"
+                <Select
                   value={scheduleType}
-                  onChange={(ev) =>
-                    setScheduleType(ev.target.value as ReminderScheduleType)
-                  }
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onValueChange={(v) => setScheduleType(v as ReminderScheduleType)}
                 >
-                  <option value="weekly">Mingguan (weekly)</option>
-                  <option value="once">Sekali (once)</option>
-                  <option value="monthly">Bulanan (monthly)</option>
-                </select>
+                  <SelectTrigger id="reminder-new-schedule-type">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="weekly">Mingguan (weekly)</SelectItem>
+                    <SelectItem value="once">Sekali (once)</SelectItem>
+                    <SelectItem value="monthly">Bulanan (monthly)</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
               <FormField id="reminder-new-time" label="Jam">
                 <Input
@@ -374,13 +386,11 @@ export function RemindersPage() {
             ) : null}
 
             {scheduleType === 'once' ? (
-              <FormField id="reminder-new-once-date" label="Tanggal (YYYY-MM-DD)">
-                <Input
+              <FormField id="reminder-new-once-date" label="Tanggal">
+                <DatePicker
                   id="reminder-new-once-date"
-                  type="date"
-                  value={onceDate}
-                  onChange={(ev) => setOnceDate(ev.target.value)}
-                  required
+                  date={isoDateToDate(onceDate)}
+                  onChange={(value) => setOnceDate(value ? dateToIsoDate(value) : '')}
                 />
               </FormField>
             ) : null}
@@ -391,20 +401,24 @@ export function RemindersPage() {
                 label="Aturan Hari Bulanan"
                 hint="Pilih tanggal 1–31, hari kerja pertama, atau hari kerja terakhir."
               >
-                <select
-                  id="reminder-new-monthly-rule"
-                  value={monthlyDayRule}
-                  onChange={(ev) => setMonthlyDayRule(ev.target.value)}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="first_workday">Hari kerja pertama (first_workday)</option>
-                  <option value="last_workday">Hari kerja terakhir (last_workday)</option>
-                  {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
-                    <option key={d} value={d}>
-                      Tanggal {d}
-                    </option>
-                  ))}
-                </select>
+                <Select value={monthlyDayRule} onValueChange={setMonthlyDayRule}>
+                  <SelectTrigger id="reminder-new-monthly-rule">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="first_workday">
+                      Hari kerja pertama (first_workday)
+                    </SelectItem>
+                    <SelectItem value="last_workday">
+                      Hari kerja terakhir (last_workday)
+                    </SelectItem>
+                    {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
+                      <SelectItem key={d} value={d}>
+                        Tanggal {d}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </FormField>
             ) : null}
 
@@ -429,19 +443,20 @@ export function RemindersPage() {
               </FormField>
 
               <FormField id="reminder-new-ack-mode" label="Mode Konfirmasi">
-                <select
-                  id="reminder-new-ack-mode"
+                <Select
                   value={ackMode}
-                  onChange={(ev) =>
-                    setAckMode(ev.target.value as 'inherit' | ReminderAckMode)
-                  }
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onValueChange={(v) => setAckMode(v as typeof ackMode)}
                 >
-                  <option value="inherit">Ikuti default global</option>
-                  <option value="any_reply">Balasan apa saja (any_reply)</option>
-                  <option value="keyword">Kata kunci (keyword)</option>
-                  <option value="none">Satu arah tanpa konfirmasi (none)</option>
-                </select>
+                  <SelectTrigger id="reminder-new-ack-mode">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="inherit">Ikuti default global</SelectItem>
+                    <SelectItem value="any_reply">Balasan apa saja (any_reply)</SelectItem>
+                    <SelectItem value="keyword">Kata kunci (keyword)</SelectItem>
+                    <SelectItem value="none">Satu arah tanpa konfirmasi (none)</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
 
               {ackMode === 'keyword' ? (
@@ -461,21 +476,20 @@ export function RemindersPage() {
               ) : null}
 
               <FormField id="reminder-new-followup-strategy" label="Strategi Follow-up">
-                <select
-                  id="reminder-new-followup-strategy"
+                <Select
                   value={followupStrategy}
-                  onChange={(ev) =>
-                    setFollowupStrategy(
-                      ev.target.value as 'inherit' | ReminderFollowupStrategy,
-                    )
-                  }
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  onValueChange={(v) => setFollowupStrategy(v as typeof followupStrategy)}
                 >
-                  <option value="inherit">Ikuti default global</option>
-                  <option value="none">Tanpa follow-up (none)</option>
-                  <option value="periodic">Periodik (periodic)</option>
-                  <option value="progressive">Progresif (progressive)</option>
-                </select>
+                  <SelectTrigger id="reminder-new-followup-strategy">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="inherit">Ikuti default global</SelectItem>
+                    <SelectItem value="none">Tanpa follow-up (none)</SelectItem>
+                    <SelectItem value="periodic">Periodik (periodic)</SelectItem>
+                    <SelectItem value="progressive">Progresif (progressive)</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
 
               <FormField id="reminder-new-max-followups" label="Maks Follow-up">
@@ -611,38 +625,31 @@ export function RemindersPage() {
       />
 
       <FilterBar
-        onSubmit={() => {
-          setPage(0)
-          void remindersQuery.refetch()
-        }}
-        onReset={() => {
-          setFilter('all')
-          setPage(0)
-        }}
-        submitLabel="Terapkan"
-        submitDisabled={listBusy}
+        variant="surface"
         aria-label="Filter reminder"
+        columns={2}
+        onReset={hasFilters ? resetFilters : undefined}
+        filters={[
+          {
+            type: 'search',
+            id: 'reminders-search',
+            label: 'Cari ID atau judul',
+            value: search,
+            onChange: setSearch,
+          },
+        ]}
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
-          <FormField
-            id="reminders-filter-status"
-            label="Filter status"
-            className="min-w-0 flex-1"
-          >
-            <Select
-              value={filter}
-              onValueChange={(v) => setFilter(v as typeof filter)}
-            >
-              <SelectTrigger id="reminders-filter-status">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Semua</SelectItem>
-                <SelectItem value="active">Aktif</SelectItem>
-                <SelectItem value="inactive">Nonaktif</SelectItem>
-              </SelectContent>
-            </Select>
-          </FormField>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FilterChips
+            label="Status reminder"
+            value={filter}
+            onChange={(v) => setFilter(v as typeof filter)}
+            options={[
+              { value: 'active', label: 'Aktif' },
+              { value: 'inactive', label: 'Nonaktif' },
+              { value: 'all', label: 'Semua' },
+            ]}
+          />
           <RefreshButton
             onClick={() => void remindersQuery.refetch()}
             busy={listBusy}
@@ -697,9 +704,8 @@ export function RemindersPage() {
         description={
           deleteTarget ? (
             <>
-              Reminder <strong>{deleteTarget.title}</strong> akan dihapus jika
-              belum punya riwayat, atau dinonaktifkan (soft-delete) jika sudah
-              pernah dikirim.
+              Reminder <strong>{deleteTarget.title}</strong> akan dihapus dari
+              daftar. Riwayat pengiriman, jika ada, tetap disimpan.
             </>
           ) : null
         }

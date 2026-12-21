@@ -278,7 +278,7 @@ export function ReminderDetailPage() {
         const res = await deleteReminder.mutateAsync()
         showToast({
           title: res.softDeleted
-            ? 'Reminder dinonaktifkan (punya riwayat pengiriman).'
+            ? 'Reminder dihapus. Riwayat pengiriman tetap disimpan.'
             : 'Reminder dihapus.',
         })
         setConfirm(null)
@@ -390,8 +390,8 @@ export function ReminderDetailPage() {
       </>
     ) : confirm?.kind === 'deleteReminder' ? (
       <>
-        Reminder <strong>{reminder.title}</strong> akan dihapus. Jadwal ini
-        tidak akan berjalan lagi.
+        Reminder <strong>{reminder.title}</strong> akan dihapus dari daftar.
+        Riwayat pengiriman, jika ada, tetap disimpan.
       </>
     ) : null
 

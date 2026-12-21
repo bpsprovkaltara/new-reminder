@@ -12,9 +12,13 @@ Domain terms for new-reminder, with code aliases where the implementation uses a
 
 **Reminder target** is who receives an organizational reminder: all active employees (`all_active`) or a per-reminder participant list (`custom`). There are no reusable groups or teams shared between reminders. In code, use `ReminderDefinition.target`.
 
-**Organizational reminder** is a shared reminder managed by an administrator for `all_active` employees or a `custom` participant list.
+**Organizational reminder** is a shared reminder managed by an administrator for `all_active` employees or a `custom` participant list. There are no system or built-in reminders; Absen Pagi and Absen Sore are ordinary Organizational reminders and can be deleted.
 
-**Personal reminder** is a work-related reminder created and owned by an individual employee for their own phone number. It requires a Verified contact and pauses automatically after repeated unanswered deliveries.
+**Personal reminder** is a work-related reminder created and owned by an individual employee for their own phone number. It requires a Verified contact and pauses automatically after repeated unanswered deliveries. An administrator may delete any employee's Personal reminder from the dashboard; that action is audited and does not notify the owner on WhatsApp.
+
+**Deleted reminder** is a `ReminderDefinition` with `deletedAt` set. It is hidden from listings, treated as not found on get/update/toggle/participant and WhatsApp command paths, and is never scheduled; delivery history and audit rows remain. A reminder without delivery history is hard-deleted instead. _Avoid_: conflating this with **Nonaktifkan**.
+
+**Nonaktifkan** is a reversible pause (`isActive=false`, `deletedAt` null). The reminder stays visible and can be activated again; the scheduler does not dispatch it while it is paused.
 
 **Notification** is a one-off event-driven WhatsApp message sent on behalf of an internal client application (such as Menara, Kinara, or Suaraku) to an internal employee, without Follow-ups. _Avoid_: reminder, broadcast.
 

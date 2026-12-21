@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, waitFor } from '@testing-library/react'
+import { fireEvent, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
+import type { DatePickerProps } from '@/components/ui/date-picker'
 import { renderWithRouter } from './router-test-utils'
 
 const toastSpy = vi.fn()
@@ -48,25 +49,13 @@ vi.mock('@/components/ui/confirm-action-dialog', () => ({
   ConfirmDialog: () => null,
 }))
 
-vi.mock('@/components/ui/select', () => ({
-  Select: ({
-    value,
-    onValueChange,
-    children,
-  }: {
-    value?: string
-    onValueChange?: (v: string) => void
-    children: ReactNode
-  }) => (
-    <select value={value} onChange={(e) => onValueChange?.(e.target.value)}>
-      {children}
-    </select>
-  ),
-  SelectTrigger: () => null,
-  SelectValue: () => null,
-  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
-  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
-    <option value={value}>{children}</option>
+vi.mock('@/components/ui/select', () => import('./inline-select'))
+
+vi.mock('@/components/ui/date-picker', () => ({
+  DatePicker: ({ id, onChange }: DatePickerProps) => (
+    <button type="button" id={id} onClick={() => onChange?.(new Date(2026, 11, 30))}>
+      30 Desember 2026
+    </button>
   ),
 }))
 
@@ -98,7 +87,7 @@ describe('Reminders page generic engine UI', () => {
     toastSpy.mockReset()
   })
 
-  it('displays once/weekly/monthly schedules and submits generic reminder config with neutral template', async () => {
+  function renderReminders() {
     const createdPayloads: Array<Record<string, unknown>> = []
     vi.stubGlobal(
       'fetch',
@@ -157,6 +146,15 @@ describe('Reminders page generic engine UI', () => {
                 respectMute: true,
                 isActive: true,
               },
+              {
+                id: 'evaluasi_tahunan',
+                title: 'Evaluasi Tahunan',
+                time: '10:00',
+                scheduleType: 'weekly',
+                days: [1],
+                target: 'all_active',
+                isActive: false,
+              },
             ],
           })
         }
@@ -172,9 +170,71 @@ describe('Reminders page generic engine UI', () => {
       }),
     )
 
-    const { findAllByText, findByRole, findByLabelText } = renderWithRouter({
-      initialEntries: ['/reminders'],
+    return { ...renderWithRouter({ initialEntries: ['/reminders'] }), createdPayloads }
+  }
+
+  it('shows only active reminders by default and combines status chips with search and reset', async () => {
+    const view = renderReminders()
+    const filters = within(await view.findByRole('search', { name: 'Filter reminder' }))
+    await view.findAllByText('Rapat Khusus')
+    expect(view.queryAllByText('Evaluasi Tahunan')).toHaveLength(0)
+    expect(filters.getByRole('button', { name: 'Aktif', pressed: true })).toBeTruthy()
+    expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
+
+    fireEvent.click(filters.getByRole('button', { name: 'Nonaktif' }))
+    expect(view.getAllByText('Evaluasi Tahunan')).not.toHaveLength(0)
+    expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
+    expect(filters.queryByRole('button', { name: /Reset/ })).not.toBeNull()
+
+    fireEvent.click(filters.getByRole('button', { name: 'Semua' }))
+    expect(view.getAllByText('Rapat Khusus')).not.toHaveLength(0)
+    expect(view.getAllByText('Evaluasi Tahunan')).not.toHaveLength(0)
+
+    const search = filters.getByRole('textbox', { name: 'Cari ID atau judul' })
+    fireEvent.change(search, { target: { value: ' EVALUASI_TAHUNAN ' } })
+    expect(view.getAllByText('Evaluasi Tahunan')).not.toHaveLength(0)
+    expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
+
+    fireEvent.click(filters.getByRole('button', { name: 'Aktif' }))
+    expect(view.queryAllByText('Evaluasi Tahunan')).toHaveLength(0)
+    expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
+
+    fireEvent.click(filters.getByRole('button', { name: 'Nonaktif' }))
+    fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
+    expect(view.getAllByText('Rapat Khusus')).not.toHaveLength(0)
+    expect(view.queryAllByText('Evaluasi Tahunan')).toHaveLength(0)
+    expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
+
+    fireEvent.change(search, { target: { value: 'laporan bulanan' } })
+    expect(view.getAllByText('Laporan Bulanan')).not.toHaveLength(0)
+    expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
+    fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
+    expect(view.getAllByText('Rapat Khusus')).not.toHaveLength(0)
+  })
+
+  it('requires a date for a one-time reminder and submits the selected calendar day', async () => {
+    const { findByRole, getByRole, getByLabelText, createdPayloads } = renderReminders()
+    fireEvent.click(await findByRole('button', { name: 'Buat Reminder' }))
+    fireEvent.change(getByLabelText(/ID \(unik/), { target: { value: 'rapat_akhir' } })
+    fireEvent.change(getByLabelText('Judul'), { target: { value: 'Rapat Akhir' } })
+    fireEvent.change(getByLabelText('Tipe Jadwal'), { target: { value: 'once' } })
+    const save = getByRole('button', { name: 'Simpan reminder' })
+    fireEvent.click(save)
+    expect(getByRole('alert').textContent).toContain('Masukkan tanggal')
+    expect(createdPayloads).toHaveLength(0)
+
+    fireEvent.click(getByLabelText(/Tanggal/))
+    fireEvent.click(save)
+    await waitFor(() => expect(createdPayloads).toHaveLength(1))
+    expect(createdPayloads[0]).toMatchObject({
+      scheduleType: 'once',
+      onceDate: '2026-12-30',
+      monthlyDayRule: null,
     })
+  })
+
+  it('displays once/weekly/monthly schedules and submits generic reminder config with neutral template', async () => {
+    const { findAllByText, findByRole, findByLabelText, createdPayloads } = renderReminders()
 
     expect((await findAllByText('Sekali (2026-12-30)')).length).toBeGreaterThan(0)
     expect((await findAllByText('Bulanan (Hari kerja 1)')).length).toBeGreaterThan(0)
@@ -271,10 +331,11 @@ describe('Reminders page generic engine UI', () => {
       }),
     )
 
-    const { findAllByText } = renderWithRouter({
+    const { findAllByText, findByRole } = renderWithRouter({
       initialEntries: ['/reminders'],
     })
 
+    fireEvent.click(await findByRole('button', { name: 'Nonaktif' }))
     expect((await findAllByText('[Pengingat Pribadi — Konten Disamarkan]')).length).toBeGreaterThan(0)
     expect((await findAllByText('Pribadi')).length).toBeGreaterThan(0)
     expect((await findAllByText('Dijeda otomatis')).length).toBeGreaterThan(0)
