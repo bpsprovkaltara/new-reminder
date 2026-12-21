@@ -376,7 +376,7 @@ describe('users route (/users)', () => {
   it('shows the pending-invite banner when count is above zero', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
         const url = typeof input === 'string' ? input : String(input)
         if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
         if (url === '/api/v1/status') return jsonResponse(STATUS)
@@ -405,4 +405,5 @@ describe('users route (/users)', () => {
     ).toBeTruthy()
     expect(await findByRole('button', { name: 'Tampilkan' })).toBeTruthy()
   })
+
 })
