@@ -276,13 +276,14 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
       continue;
     }
 
-    const def = await db.getReminderDefinitionById(reminderId).catch(() => null);
-    if (!def) {
+    // undefined = lookup failed (keep the Follow-up); null = definition deleted.
+    const def = await db.getReminderDefinitionById(reminderId).catch(() => undefined);
+    if (def === null) {
       await stopFollowups('reminder_deleted', scope);
       continue;
     }
-    const policy = resolveEffectiveReminderPolicy(def, ops);
-    const respectMute = policy.respectMute;
+    const policy = def ? resolveEffectiveReminderPolicy(def, ops) : null;
+    const respectMute = policy ? policy.respectMute : true;
 
     if (respectMute) {
       const onLeave = await db.getActiveLeaves(row.phone, row.date);
