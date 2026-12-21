@@ -26,13 +26,18 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FormSheet } from '@/components/form-sheet'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormField } from '@/components/ui/form-field'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { Plus, RefreshCw, Send, Upload } from 'lucide-react'
+import { MoreHorizontal, Plus, RefreshCw, Send, Upload } from 'lucide-react'
 import { parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
@@ -168,6 +173,7 @@ export function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [newPhone, setNewPhone] = useState('')
   const [newName, setNewName] = useState('')
   const [invitingPhone, setInvitingPhone] = useState<string | null>(null)
@@ -339,25 +345,59 @@ export function UsersPage() {
               <RefreshCw className="mr-2 h-4 w-4" />
               {syncMenara.isPending ? 'Menyinkronkan...' : 'Sync Menara Now'}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setBulkOpen(true)}
-            >
-              <Upload className="mr-2 h-4 w-4" />
-              Bulk Add (CSV)
-            </Button>
+            <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Lainnya"
+                  aria-haspopup="menu"
+                >
+                  <MoreHorizontal className="mr-2 h-4 w-4" />
+                  Lainnya
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="w-72 space-y-1 p-2"
+                onOpenAutoFocus={(event) => event.preventDefault()}
+                onCloseAutoFocus={(event) => event.preventDefault()}
+              >
+                <p className="px-2 py-1.5 text-xs leading-5 text-muted-foreground">
+                  Untuk akun di luar Menara (layanan/uji). Pegawai dibuat
+                  otomatis dari sinkronisasi Menara.
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-start"
+                  onClick={() => {
+                    setMoreOpen(false)
+                    setSheetOpen(true)
+                  }}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Tambah pengguna manual
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-start"
+                  onClick={() => {
+                    setMoreOpen(false)
+                    setBulkOpen(true)
+                  }}
+                >
+                  <Upload className="mr-2 h-4 w-4" />
+                  Impor CSV
+                </Button>
+              </PopoverContent>
+            </Popover>
             <FormSheet
               open={sheetOpen}
               onOpenChange={handleSheetOpenChange}
-              trigger={
-                <Button type="button">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Tambah User
-                </Button>
-              }
               title="Tambah user baru"
-              description="Nomor WhatsApp tanpa tanda +. Role default: user."
+              description="Untuk akun di luar Menara (layanan/uji). Pegawai dibuat otomatis dari sinkronisasi Menara. Nomor WhatsApp tanpa tanda +. Role default: user."
               error={error && sheetOpen ? error : null}
               busy={createUser.isPending}
               submitLabel="Simpan"
@@ -757,6 +797,23 @@ function UserEditModal({
           onChange={(ev) => setName(ev.target.value)}
           disabled={isMenaraManaged}
           required
+        />
+      </FormField>
+      <FormField
+        id="user-edit-phone"
+        label="Nomor"
+        hint={
+          isMenaraManaged
+            ? 'Dikelola oleh Menara (tidak dapat diubah lokal).'
+            : 'Nomor adalah kunci utama dan tidak dapat diubah.'
+        }
+      >
+        <Input
+          id="user-edit-phone"
+          value={user.phone}
+          readOnly
+          disabled
+          autoComplete="off"
         />
       </FormField>
       <FormField id="user-edit-role" label="Role">
