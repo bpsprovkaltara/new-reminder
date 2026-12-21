@@ -505,7 +505,11 @@ export function UsersPage() {
           </FilterBar>
 
           {selectedPhones.size > 0 ? (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2">
+            <div
+              role="region"
+              aria-label="Aksi massal"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2"
+            >
               <p className="text-sm">{selectedPhones.size} dipilih</p>
               <div className="flex flex-wrap gap-2">
                 <Button

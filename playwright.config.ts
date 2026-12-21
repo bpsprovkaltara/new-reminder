@@ -67,6 +67,9 @@ export default defineConfig({
       REDIS_KEY_PREFIX: redisKeyPrefix(`${slug}_e2e`),
       WEB_JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
       WEB_COOKIE_SECURE: 'false',
+      // Semua request E2E datang dari 127.0.0.1 dan counter ada di Redis lintas run;
+      // batas produksi (300/menit) membuat suite penuh kena 429 secara acak.
+      WEB_RATE_LIMIT_MAX: '100000',
     },
   },
 });
