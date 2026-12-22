@@ -26,6 +26,11 @@ export async function getUpcomingHolidays(limit = 10) {
   return holidayRepo.listUpcoming(p(), from, limit);
 }
 
+/** All holidays of one year (YYYY), past dates included. */
+export async function listHolidaysInYear(year: string) {
+  return holidayRepo.listInYear(p(), year);
+}
+
 export async function deleteHoliday(date: string): Promise<boolean> {
   return holidayRepo.deleteByDate(p(), date);
 }

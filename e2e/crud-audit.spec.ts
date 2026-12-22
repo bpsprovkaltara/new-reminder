@@ -162,6 +162,26 @@ test('hari libur: tambah lalu hapus', async ({ page }) => {
   await expect.poll(async () => db.holiday.count({ where: { name: 'Libur Audit' } })).toBe(0);
 });
 
+test('hari libur: filter Tahun menampilkan tanggal yang sudah lewat', async ({ page }) => {
+  const year = String(new Date().getFullYear());
+  const date = `${year}-01-02`;
+  await db.holiday.upsert({
+    where: { date },
+    create: { date, name: 'Libur Lampau Audit', isNational: false },
+    update: { name: 'Libur Lampau Audit' },
+  });
+  try {
+    await page.goto('/holidays');
+    await expect(page.getByText(/Nasional \d+ · Manual \d+/)).toBeVisible();
+    await expect(page.getByRole('cell', { name: 'Libur Lampau Audit' })).toHaveCount(0);
+    await page.getByRole('combobox', { name: 'Tahun' }).click();
+    await page.getByRole('option', { name: year }).click();
+    await expect(page.getByRole('cell', { name: 'Libur Lampau Audit' })).toBeVisible();
+  } finally {
+    await db.holiday.deleteMany({ where: { date, name: 'Libur Lampau Audit' } });
+  }
+});
+
 test('API key: buat lalu cabut', async ({ page }) => {
   await page.goto('/settings');
   await page.getByRole('tab', { name: 'Profil Aplikasi & API Keys' }).click();

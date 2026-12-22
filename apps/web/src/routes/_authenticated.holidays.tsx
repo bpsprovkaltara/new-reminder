@@ -33,9 +33,17 @@ export const Route = createFileRoute('/_authenticated/holidays')({
   component: HolidaysPage,
 })
 
+const UPCOMING = 'upcoming'
+
+/** Last year, this year and next year: holiday data rarely exists beyond that. */
+function yearOptions() {
+  const current = new Date().getFullYear()
+  return [current - 1, current, current + 1].map(String)
+}
+
 export function HolidaysPage() {
   const [search, setSearch] = useState('')
-  const [year, setYear] = useState('all')
+  const [year, setYear] = useState(UPCOMING)
   const [type, setType] = useState('all')
   const [error, setError] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -46,7 +54,7 @@ export function HolidaysPage() {
   const holidaysQuery = useHolidays<{
     holidays?: HolidayRow[]
     counts?: { national: number; manual: number }
-  }>()
+  }>(year === UPCOMING ? undefined : year)
   const createHoliday = useCreateHoliday()
   const deleteHoliday = useDeleteHoliday(deleteTarget?.date ?? '')
   const rows = holidaysQuery.data?.holidays ?? []
@@ -55,18 +63,16 @@ export function HolidaysPage() {
   const queryError = holidaysQuery.error?.message ?? null
   const sheetError = error
   const term = search.trim().toLowerCase()
-  const hasFilters = term !== '' || year !== 'all' || type !== 'all'
-  const years = [...new Set(rows.map((row) => row.date.slice(0, 4)))].sort()
+  const hasFilters = term !== '' || year !== UPCOMING || type !== 'all'
   const filtered = rows.filter(
     (row) =>
-      (year === 'all' || row.date.startsWith(year)) &&
       (type === 'all' || type === (row.is_national ? 'national' : 'manual')) &&
       (row.name.toLowerCase().includes(term) || row.date.includes(term)),
   )
 
   function resetFilters() {
     setSearch('')
-    setYear('all')
+    setYear(UPCOMING)
     setType('all')
   }
 
@@ -202,8 +208,8 @@ export function HolidaysPage() {
             value: year,
             onChange: setYear,
             options: [
-              { value: 'all', label: 'Semua tahun' },
-              ...years.map((value) => ({ value, label: value })),
+              { value: UPCOMING, label: 'Mendatang' },
+              ...yearOptions().map((value) => ({ value, label: value })),
             ],
           },
         ]}

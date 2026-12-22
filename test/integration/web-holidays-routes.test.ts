@@ -100,6 +100,31 @@ describe('/api/v1/holidays routes (integration)', () => {
     assert.equal(typeof body.counts.manual, 'number');
   });
 
+  test('GET /holidays?year= lists every holiday of that year, past dates included', async () => {
+    holidayDates.push('2001-01-01', '2001-12-31', '2002-01-01');
+    await getPrisma().holiday.createMany({
+      data: [
+        { date: '2001-01-01', name: 'Lampau', isNational: false },
+        { date: '2001-12-31', name: 'Akhir lampau', isNational: true },
+        { date: '2002-01-01', name: 'Tahun lain', isNational: false },
+      ],
+      skipDuplicates: true,
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/v1/holidays?year=2001', headers: { 'x-api-key': KEY_READ } });
+    assert.equal(res.statusCode, 200);
+    const body = res.json() as { holidays: Array<{ date: string }> };
+    assert.deepEqual(body.holidays.map((h) => h.date), ['2001-01-01', '2001-12-31']);
+
+    const upcoming = await app.inject({ method: 'GET', url: '/api/v1/holidays', headers: { 'x-api-key': KEY_READ } });
+    assert.ok(!(upcoming.json() as { holidays: Array<{ date: string }> }).holidays.some((h) => h.date.startsWith('2001-')));
+  });
+
+  test('GET /holidays?year= -> 400 validation_error for a malformed year', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/v1/holidays?year=20x1', headers: { 'x-api-key': KEY_READ } });
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.json().error, 'validation_error');
+  });
+
   test('POST /holidays -> 403 with write API key (admin-only)', async () => {
     const res = await app.inject({
       method: 'POST',

@@ -1012,7 +1012,7 @@ Requires a cookie session or an API key with `read` scope.
 
 | Method | Path | Authentication | Description |
 | --- | --- | --- | --- |
-| `GET` | `/api/v1/holidays?limit=30` | read | Upcoming holidays and national and manual totals |
+| `GET` | `/api/v1/holidays?limit=30` or `?year=YYYY` | read | Upcoming holidays (default) or every holiday of one year, past dates included; always with national and manual totals. A malformed `year` returns `400 validation_error` |
 | `POST` | `/api/v1/holidays` | admin + CSRF | Body `{ date, name, isNational? }` |
 | `DELETE` | `/api/v1/holidays/:date` | admin + CSRF | Delete the operational record from the database |
 | `GET` | `/api/v1/leaves?take=50` | read | Recent mute windows / leave entries (includes `source`: `self_service` \| `menara_sync` \| `admin`). Filter by user with `?phone=` |

@@ -128,10 +128,12 @@ export function useUsersBulkAction() {
   })
 }
 
-export function useHolidays<T = unknown>() {
+/** year (YYYY) lists that whole year, past dates included; omitted lists upcoming holidays. */
+export function useHolidays<T = unknown>(year?: string) {
   return useQuery({
-    queryKey: queryKeys.holidays,
-    queryFn: () => api<T>('/api/v1/holidays?limit=60'),
+    queryKey: [...queryKeys.holidays, year ?? 'upcoming'],
+    queryFn: () =>
+      api<T>(year ? `/api/v1/holidays?year=${year}` : '/api/v1/holidays?limit=60'),
   })
 }
 

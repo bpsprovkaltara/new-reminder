@@ -8,8 +8,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-async function renderList(path: string, endpoint: string, data: unknown) {
+async function renderList(
+  path: string,
+  endpoint: string,
+  data: unknown,
+  extra: Record<string, unknown> = {},
+) {
   const responses: Record<string, unknown> = {
+    ...extra,
     '/api/v1/auth/me': { kind: 'admin', email: 'admin@example.com' },
     '/api/v1/status': { whatsapp: 'connected', reconnectAttempts: 0 },
     '/api/v1/wa/qr': { connected: true, qr: null },
@@ -67,34 +73,44 @@ it('filters leave by status and restores all mute windows on reset', async () =>
   expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
 })
 
-it('combines holiday name and type filters and clears both on reset', async () => {
+it('loads a whole year from the server and combines it with name and type filters', async () => {
+  const year = String(new Date().getFullYear())
   const { filters, router } = await renderList(
     '/holidays',
     '/api/v1/holidays?limit=60',
     {
       holidays: [
-        { date: '2026-12-25', name: 'Natal', is_national: true },
-        { date: '2026-12-26', name: 'Cuti Natal', is_national: false },
-        { date: '2026-12-31', name: 'Tutup tahun', is_national: false },
-        { date: '2027-12-26', name: 'Libur Natal', is_national: false },
+        { date: `${year}-12-25`, name: 'Natal', is_national: true },
+        { date: `${year}-12-26`, name: 'Cuti Natal', is_national: false },
+        { date: `${Number(year) + 1}-01-01`, name: 'Tahun Baru depan', is_national: true },
       ],
+    },
+    {
+      [`/api/v1/holidays?year=${year}`]: {
+        holidays: [
+          { date: `${year}-01-01`, name: 'Tahun Baru lampau', is_national: true },
+          { date: `${year}-12-25`, name: 'Natal', is_national: true },
+          { date: `${year}-12-26`, name: 'Cuti Natal', is_national: false },
+        ],
+      },
     },
   )
   await screen.findAllByText('Natal')
-  const year = filters.getByRole('combobox', { name: 'Tahun' })
-  fireEvent.change(year, { target: { value: '2026' } })
-  expect(screen.queryAllByText('Libur Natal')).toHaveLength(0)
-  const search = filters.getByRole('textbox')
-  fireEvent.change(search, { target: { value: 'natal' } })
-  expect(screen.queryAllByText('Tutup tahun')).toHaveLength(0)
+  expect(screen.queryAllByText('Tahun Baru lampau')).toHaveLength(0)
+  fireEvent.change(filters.getByRole('combobox', { name: 'Tahun' }), {
+    target: { value: year },
+  })
+  await screen.findAllByText('Tahun Baru lampau')
+  expect(screen.queryAllByText('Tahun Baru depan')).toHaveLength(0)
+  fireEvent.change(filters.getByRole('textbox'), { target: { value: 'natal' } })
+  expect(screen.queryAllByText('Tahun Baru lampau')).toHaveLength(0)
   fireEvent.click(filters.getByRole('button', { name: 'Manual' }))
   expect(screen.getAllByText('Cuti Natal')).not.toHaveLength(0)
   expect(screen.queryAllByText('Natal')).toHaveLength(0)
   expect(router.state.location.href).toBe('/holidays')
   fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
-  expect(screen.getAllByText('Natal')).not.toHaveLength(0)
-  expect(screen.getAllByText('Libur Natal')).not.toHaveLength(0)
-  expect(screen.getAllByText('Tutup tahun')).not.toHaveLength(0)
+  await screen.findAllByText('Tahun Baru depan')
+  expect(screen.queryAllByText('Tahun Baru lampau')).toHaveLength(0)
   expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
 })
 
