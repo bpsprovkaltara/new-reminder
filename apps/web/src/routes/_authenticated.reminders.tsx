@@ -154,7 +154,7 @@ export function RemindersPage() {
     const createdId = newId.trim()
     setFormError(null)
     try {
-      await createReminder.mutateAsync({
+      const created = await createReminder.mutateAsync({
         id: createdId,
         title: newTitle.trim(),
         time: normalizeTime(newTime) || newTime,
@@ -181,7 +181,11 @@ export function RemindersPage() {
       setNewId('')
       setNewTitle('')
       setSheetOpen(false)
-      toast({ title: 'Reminder dibuat.' })
+      toast({
+        title: created.revived
+          ? 'Reminder dibuat ulang dari ID yang pernah dihapus. Peserta lama dikosongkan; riwayat pengiriman tetap.'
+          : 'Reminder dibuat.',
+      })
       openReminder(createdId)
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err))

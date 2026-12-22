@@ -20,8 +20,8 @@ export async function getReminderDefinitionById(id: string) {
 
 export async function upsertReminderDefinition(
   reminder: import('../types').ReminderDefinition,
-): Promise<void> {
-  await reminderRepo.upsertDefinition(p(), reminder);
+): Promise<boolean> {
+  return reminderRepo.upsertDefinition(p(), reminder);
 }
 
 export async function setReminderDefinitionActive(

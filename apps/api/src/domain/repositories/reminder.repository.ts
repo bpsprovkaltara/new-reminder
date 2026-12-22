@@ -146,7 +146,8 @@ function toNullableJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.D
   return value as Prisma.InputJsonValue;
 }
 
-export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderDefinition): Promise<void> {
+/** Returns true when the call re-created a soft-deleted id. */
+export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderDefinition): Promise<boolean> {
   const daysJson = parseDaysJson(reminder.days);
   const fields = {
     scope: reminder.scope ?? 'organization',
@@ -175,6 +176,24 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
     isActive: reminder.isActive,
     deletedAt: null,
   };
+  // Re-creating a soft-deleted id (ADR 0007): delivery history stays, but the
+  // old participants and follow-up state must not silently come back.
+  const deleted = await prisma.reminderDefinition.findFirst({
+    where: { id: reminder.id, deletedAt: { not: null } },
+    select: { id: true },
+  });
+  if (deleted) {
+    await prisma.$transaction([
+      prisma.reminderParticipant.deleteMany({ where: { reminderId: reminder.id } }),
+      prisma.pendingReminderContext.deleteMany({ where: { reminderId: reminder.id } }),
+      prisma.autoResendState.deleteMany({ where: { reminderId: reminder.id } }),
+      prisma.reminderDefinition.update({
+        where: { id: reminder.id },
+        data: { ...fields, unansweredStreak: 0, autoPausedAt: null },
+      }),
+    ]);
+    return true;
+  }
   await prisma.reminderDefinition.upsert({
     where: { id: reminder.id },
     create: {
@@ -183,6 +202,7 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
     },
     update: fields,
   });
+  return false;
 }
 
 export async function setDefinitionActive(prisma: PrismaClient, id: string, isActive: boolean): Promise<boolean> {

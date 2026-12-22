@@ -307,7 +307,7 @@ Requires a cookie session with `X-CSRF-Token` or an API key with `write` scope.
 
 Schedule types: `weekly` (default, uses `days` 0–6), `once` (requires `onceDate` `YYYY-MM-DD`, auto-deactivates after dispatch), and `monthly` (requires `monthlyDayRule`: `'1'`..`'31'`, `'first_workday'`, or `'last_workday'`). Setting `ackMode` or `followupStrategy` to `null` inherits the global defaults in `/api/v1/settings`. `ackMode: "none"` forces zero follow-ups and creates no pending reply context. The `target`, `maxFollowups`, `respectHolidays`, `respectWorkingDays`, `respectMute`, and `isActive` fields default to `all_active`, `1`, `true`, `true`, `true`, and `true` respectively.
 
-**200 response** with the created or updated definition in the same shape as GET.
+**200 response** `{ "ok": true, "id": "sore", "revived": false }`. `revived: true` means the id belonged to a soft-deleted reminder: the definition is live again with the posted fields, its delivery history stays attached, and its old participants, pending reply context and follow-up state are cleared (ADR 0007). The `reminder_upsert` audit then carries `metadata.revived: true`.
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders \

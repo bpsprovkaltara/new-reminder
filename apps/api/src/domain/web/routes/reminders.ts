@@ -261,7 +261,7 @@ export async function registerRemindersRoutes(
             reply.code(400).send({ error: validationError });
             return;
           }
-          await db.upsertReminderDefinition(rem);
+          const revived = await db.upsertReminderDefinition(rem);
           await db.writeAdminAudit({
             actorAdminId:
               r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
@@ -270,9 +270,9 @@ export async function registerRemindersRoutes(
             action: 'reminder_upsert',
             targetType: 'reminder',
             targetId: rem.id,
-            metadata: {},
+            metadata: revived ? { revived: true } : {},
           });
-          reply.send({ ok: true, id: rem.id });
+          reply.send({ ok: true, id: rem.id, revived });
         },
       );
 

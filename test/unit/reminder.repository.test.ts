@@ -164,6 +164,7 @@ test('upsertDefinition falls back to default days when JSON is invalid', async (
   const writes: unknown[] = [];
   const prisma = {
     reminderDefinition: {
+      findFirst: async () => null,
       upsert: async (input: unknown) => {
         writes.push(input);
       },
