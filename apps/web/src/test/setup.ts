@@ -9,6 +9,11 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   }
 }
 
+// jsdom lacks these; Radix Select calls them when its content opens.
+Element.prototype.scrollIntoView = () => {}
+Element.prototype.hasPointerCapture = () => false
+Element.prototype.releasePointerCapture = () => {}
+
 afterEach(() => {
   cleanup()
 })

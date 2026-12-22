@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
 
-vi.mock('@/components/ui/select', () => import('./inline-select'))
 
 const toastSpy = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({
@@ -101,5 +100,26 @@ describe('leaves / mute windows route (/leaves)', () => {
         expect.objectContaining({ title: 'Mute window dibatalkan.' }),
       ),
     )
+  })
+
+  it('opens the real Radix Select and filters by source', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        urls.push(url)
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url.startsWith('/api/v1/leaves')) return jsonResponse({ leaves: [] })
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+    const { findByRole, findByText } = renderWithRouter({ initialEntries: ['/leaves'] })
+    fireEvent.pointerDown(await findByRole('combobox', { name: /Sumber/ }), { button: 0, ctrlKey: false, pointerType: 'mouse' })
+    const option = await findByRole('option', { name: 'Mandiri (#cuti)' })
+    fireEvent.pointerUp(option, { pointerType: 'mouse' })
+    fireEvent.click(option)
+    expect(await findByText('Mandiri (#cuti)', { selector: '[data-slot="select-value"]' })).toBeTruthy()
   })
 })

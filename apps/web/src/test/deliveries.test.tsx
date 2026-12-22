@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
 
 function jsonResponse(body: unknown, status = 200) {
@@ -144,14 +144,21 @@ describe('deliveries route', () => {
     )
   })
 
-  // Clicking on this page hangs jsdom (also at base HEAD), so the controls are checked from the URL state.
+  it('clicking a status chip updates the URL', async () => {
+    stubRoutes(BASE_ROUTES)
+    const { router, findByText, getByText } = renderWithRouter({ initialEntries: ['/deliveries'] })
+    await findByText('1 catatan')
+    fireEvent.click(getByText('Gagal', { selector: 'button' }))
+    await waitFor(() => expect(router.state.location.search.status).toBe('FAILED'))
+  })
+
   it('hides Reset without filters and shows it with the status chip pressed from the URL', async () => {
     stubRoutes(BASE_ROUTES)
     const none = renderWithRouter({ initialEntries: ['/deliveries'] })
     await none.findByText('1 catatan')
     expect(none.queryByText('Reset filter') === null).toBe(true)
     expect(none.getByText('Semua', { selector: 'button' }).getAttribute('aria-pressed')).toBe('true')
-    none.unmount()
+    cleanup()
 
     const active = renderWithRouter({ initialEntries: ['/deliveries?status=FAILED'] })
     await active.findByText('Reset filter')
