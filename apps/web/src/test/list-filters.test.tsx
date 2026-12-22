@@ -1,8 +1,8 @@
 import { fireEvent, screen, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { renderWithRouter } from './router-test-utils'
+import { chooseOption } from './select-utils'
 
-vi.mock('@/components/ui/select', () => import('./inline-select'))
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -61,7 +61,7 @@ it('filters leave by status and restores all mute windows on reset', async () =>
   )
   await screen.findAllByText('6282222222222')
   const source = filters.getByRole('combobox', { name: 'Sumber' })
-  fireEvent.change(source, { target: { value: 'self_service' } })
+  await chooseOption(source, 'Mandiri (#cuti)')
   expect(screen.queryAllByText('6281111111111')).toHaveLength(0)
   fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
   fireEvent.click(filters.getByRole('button', { name: 'Disetujui' }))
@@ -97,9 +97,7 @@ it('loads a whole year from the server and combines it with name and type filter
   )
   await screen.findAllByText('Natal')
   expect(screen.queryAllByText('Tahun Baru lampau')).toHaveLength(0)
-  fireEvent.change(filters.getByRole('combobox', { name: 'Tahun' }), {
-    target: { value: year },
-  })
+  await chooseOption(filters.getByRole('combobox', { name: 'Tahun' }), year)
   await screen.findAllByText('Tahun Baru lampau')
   expect(screen.queryAllByText('Tahun Baru depan')).toHaveLength(0)
   fireEvent.change(filters.getByRole('textbox'), { target: { value: 'natal' } })
@@ -136,7 +134,7 @@ it('searches audit actions locally and hides reset again after clearing', async 
   })
   await screen.findAllByText('holiday_create')
   const target = filters.getByRole('combobox', { name: 'Target' })
-  fireEvent.change(target, { target: { value: 'holiday' } })
+  await chooseOption(target, 'holiday')
   expect(screen.queryAllByText('leave_cancel')).toHaveLength(0)
   expect(screen.getAllByText('holiday_create')).not.toHaveLength(0)
   fireEvent.click(filters.getByRole('button', { name: /Reset/ }))

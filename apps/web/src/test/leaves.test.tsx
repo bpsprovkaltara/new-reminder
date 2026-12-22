@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
+import { chooseOption } from './select-utils'
 
 
 const toastSpy = vi.fn()
@@ -116,10 +117,7 @@ describe('leaves / mute windows route (/leaves)', () => {
       }),
     )
     const { findByRole, findByText } = renderWithRouter({ initialEntries: ['/leaves'] })
-    fireEvent.pointerDown(await findByRole('combobox', { name: /Sumber/ }), { button: 0, ctrlKey: false, pointerType: 'mouse' })
-    const option = await findByRole('option', { name: 'Mandiri (#cuti)' })
-    fireEvent.pointerUp(option, { pointerType: 'mouse' })
-    fireEvent.click(option)
+    await chooseOption(await findByRole('combobox', { name: /Sumber/ }), 'Mandiri (#cuti)')
     expect(await findByText('Mandiri (#cuti)', { selector: '[data-slot="select-value"]' })).toBeTruthy()
   })
 })

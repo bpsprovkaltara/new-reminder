@@ -3,6 +3,7 @@ import { fireEvent, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { DatePickerProps } from '@/components/ui/date-picker'
 import { renderWithRouter } from './router-test-utils'
+import { chooseOption } from './select-utils'
 
 const toastSpy = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({
@@ -49,7 +50,6 @@ vi.mock('@/components/ui/confirm-action-dialog', () => ({
   ConfirmDialog: () => null,
 }))
 
-vi.mock('@/components/ui/select', () => import('./inline-select'))
 
 vi.mock('@/components/ui/date-picker', () => ({
   DatePicker: ({ id, onChange }: DatePickerProps) => (
@@ -217,7 +217,7 @@ describe('Reminders page generic engine UI', () => {
     fireEvent.click(await findByRole('button', { name: 'Buat Reminder' }))
     fireEvent.change(getByLabelText(/ID \(unik/), { target: { value: 'rapat_akhir' } })
     fireEvent.change(getByLabelText('Judul'), { target: { value: 'Rapat Akhir' } })
-    fireEvent.change(getByLabelText('Tipe Jadwal'), { target: { value: 'once' } })
+    await chooseOption(getByLabelText('Tipe Jadwal'), 'Sekali (once)')
     const save = getByRole('button', { name: 'Simpan reminder' })
     fireEvent.click(save)
     expect(getByRole('alert').textContent).toContain('Masukkan tanggal')
@@ -248,17 +248,13 @@ describe('Reminders page generic engine UI', () => {
 
     fireEvent.change(await findByLabelText(/ID \(unik/i), { target: { value: 'evaluasi_akhir' } })
     fireEvent.change(await findByLabelText(/^Judul$/i), { target: { value: 'Evaluasi Akhir Bulan' } })
-    fireEvent.change(await findByLabelText(/Tipe Jadwal/i), { target: { value: 'monthly' } })
-    fireEvent.change(await findByLabelText(/Aturan Hari Bulanan/i), {
-      target: { value: 'last_workday' },
-    })
-    fireEvent.change(await findByLabelText(/Mode Konfirmasi/i), { target: { value: 'keyword' } })
+    await chooseOption(await findByLabelText(/Tipe Jadwal/i), 'Bulanan (monthly)')
+    await chooseOption(await findByLabelText(/Aturan Hari Bulanan/i), 'Hari kerja terakhir (last_workday)')
+    await chooseOption(await findByLabelText(/Mode Konfirmasi/i), 'Kata kunci (keyword)')
     fireEvent.change(await findByLabelText(/Kata kunci konfirmasi/i), {
       target: { value: 'sudah, beres' },
     })
-    fireEvent.change(await findByLabelText(/Strategi Follow-up/i), {
-      target: { value: 'periodic' },
-    })
+    await chooseOption(await findByLabelText(/Strategi Follow-up/i), 'Periodik (periodic)')
     fireEvent.change(await findByLabelText(/Interval Periodik/i), { target: { value: '20' } })
     fireEvent.click(await findByLabelText(/Lewati hari libur/i))
 

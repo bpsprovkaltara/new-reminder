@@ -1,41 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
-import { Children, isValidElement } from 'react'
-import type { ReactElement, ReactNode } from 'react'
 import { renderWithRouter } from './router-test-utils'
+import { chooseOption } from './select-utils'
 
 vi.mock('@/hooks/use-toast', () => ({
   useToast: () => ({ toasts: [], toast: vi.fn(), dismiss: vi.fn() }),
   toast: vi.fn(),
-}))
-
-// Radix Select content is portalled and unreliable in jsdom; render a native <select>
-// carrying the trigger's id so labels, values and onValueChange stay under test.
-vi.mock('@/components/ui/select', () => ({
-  Select: ({
-    value,
-    onValueChange,
-    children,
-  }: {
-    value?: string
-    onValueChange?: (v: string) => void
-    children: ReactNode
-  }) => {
-    const trigger = Children.toArray(children).find(
-      (c): c is ReactElement<{ id?: string }> => isValidElement(c) && 'id' in (c.props as object),
-    )
-    return (
-      <select id={trigger?.props.id} value={value} onChange={(e) => onValueChange?.(e.target.value)}>
-        {children}
-      </select>
-    )
-  },
-  SelectTrigger: () => null,
-  SelectValue: () => null,
-  SelectContent: ({ children }: { children: ReactNode }) => <>{children}</>,
-  SelectItem: ({ value, children }: { value: string; children: ReactNode }) => (
-    <option value={value}>{children}</option>
-  ),
 }))
 
 
@@ -100,10 +70,10 @@ describe('reminder detail BPS controls', () => {
     const date = await findByLabelText(/^Tanggal$/i)
     expect(date.tagName).toBe('BUTTON')
     expect(date.textContent).toContain('01 Januari 2026')
-    expect(((await findByLabelText(/Mode Konfirmasi/i)) as HTMLSelectElement).value).toBe('inherit')
-    expect(((await findByLabelText(/Strategi Follow-up/i)) as HTMLSelectElement).value).toBe('periodic')
+    expect((await findByLabelText(/Mode Konfirmasi/i)).textContent).toBe('Ikuti default global')
+    expect((await findByLabelText(/Strategi Follow-up/i)).textContent).toBe('Periodik (periodic)')
 
-    fireEvent.change(await findByLabelText(/Mode Konfirmasi/i), { target: { value: 'keyword' } })
+    await chooseOption(await findByLabelText(/Mode Konfirmasi/i), 'Kata kunci (keyword)')
     fireEvent.change(await findByLabelText(/Kata kunci konfirmasi/i), { target: { value: 'ok' } })
     fireEvent.click(await findByRole('button', { name: /Simpan perubahan/i }))
 
