@@ -7,6 +7,8 @@ vi.hoisted(() => {
 });
 
 import { disconnectPrisma, getPrisma } from '../../src/infra/prisma';
+import { closeRedis } from '../../src/infra/redis';
+import { closeReminderQueue, getReminderQueue } from '../../src/queues/reminder-queue';
 import { runMenaraIncremental, runMenaraSnapshot } from '../../src/services/menara-sync.service';
 
 const stamp = String(Date.now()).slice(-8);
@@ -45,6 +47,8 @@ describe('Menara sync against PostgreSQL', () => {
     await prisma.user.deleteMany({ where: { phone: { startsWith: `62899${stamp}` } } });
     await prisma.menaraPegawai.deleteMany({ where: { id: { startsWith: `menara-it-${stamp}` } } });
     await prisma.setting.deleteMany({ where: { key: 'menara_sync_cursor' } });
+    await closeReminderQueue();
+    await closeRedis();
     await disconnectPrisma();
   });
 
@@ -81,6 +85,11 @@ describe('Menara sync against PostgreSQL', () => {
     assert.equal(summary.toCursor, '101');
     const created = await prisma.user.findUniqueOrThrow({ where: { phone: phone(1) } });
     assert.deepEqual([created.menaraPegawaiId, created.isActive], [id(1), true]);
+    const jobs = await getReminderQueue().getJobs(['waiting', 'delayed', 'prioritized', 'active']);
+    assert.equal(
+      jobs.filter((job) => job.data.kind === 'activation_invite' && job.data.phone === phone(1)).length,
+      0,
+    );
     assert.equal((await prisma.setting.findUniqueOrThrow({ where: { key: 'menara_sync_cursor' } })).value, '101');
 
     snapshot = [pegawai(2, { nomorHp: `0899${stamp}2` }), pegawai(3, { status: 'PENSIUN' })];

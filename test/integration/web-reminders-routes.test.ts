@@ -8,6 +8,7 @@ import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
 import * as userRepo from '../../src/repositories/user.repository';
+import * as db from '../../src/db/database';
 import { signAccess, COOKIE_ACCESS, COOKIE_CSRF } from '../../src/web/auth';
 
 const RUN = Date.now();
@@ -45,6 +46,7 @@ describe('/api/v1/reminders routes (integration)', () => {
       await prisma.adminAuditLog.deleteMany({ where: { targetId: id } });
       await prisma.reminderParticipant.deleteMany({ where: { reminderId: id } });
       await prisma.reminderDelivery.deleteMany({ where: { reminderId: id } });
+      await prisma.autoResendState.deleteMany({ where: { reminderId: id } });
       await prisma.reminderDefinition.deleteMany({ where: { id } });
     }
     for (const d of deliveryIds.splice(0)) await prisma.reminderDelivery.deleteMany({ where: { id: d } });
@@ -270,6 +272,18 @@ describe('/api/v1/reminders routes (integration)', () => {
         status: 'SENT',
       },
     });
+    await getPrisma().autoResendState.create({
+      data: {
+        phone,
+        date: '2099-01-01',
+        reminderId: id,
+        followupCount: 0,
+        maxFollowups: 2,
+        nextRunAt: '2099-01-01T08:15:00.000Z',
+        name: 'Route Test User',
+        reminderTitle: 'Route test',
+      },
+    });
     const res = await app.inject({
       method: 'DELETE',
       url: `/api/v1/reminders/${id}`,
@@ -277,10 +291,155 @@ describe('/api/v1/reminders routes (integration)', () => {
     });
     assert.equal(res.statusCode, 200);
     assert.equal(res.json().softDeleted, true);
+    assert.equal(res.json().deliveryCount, 1);
     const def = await getPrisma().reminderDefinition.findUnique({ where: { id } });
     assert.equal(def?.isActive, false);
+    assert.ok(def?.deletedAt);
+    assert.equal(await getPrisma().reminderDelivery.count({ where: { reminderId: id } }), 1);
+    assert.equal(await getPrisma().autoResendState.count({ where: { reminderId: id } }), 0);
     const audit = await getPrisma().adminAuditLog.findFirst({ where: { targetId: id, action: 'reminder_soft_delete' } });
     assert.ok(audit);
+
+    const listed = await app.inject({
+      method: 'GET',
+      url: '/api/v1/reminders',
+      headers: { 'x-api-key': KEY_READ },
+    });
+    assert.equal(
+      listed.json().reminders.some((row: { id: string }) => row.id === id),
+      false,
+    );
+    const getRes = await app.inject({
+      method: 'GET',
+      url: `/api/v1/reminders/${id}`,
+      headers: { 'x-api-key': KEY_READ },
+    });
+    assert.equal(getRes.statusCode, 404);
+    const patchRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/reminders/${id}`,
+      headers: { 'x-api-key': KEY_WRITE },
+      payload: { title: 'Should 404' },
+    });
+    assert.equal(patchRes.statusCode, 404);
+    const partRes = await adminWrite('POST', `/api/v1/reminders/${id}/participants`, {
+      phones: [phone],
+    });
+    assert.equal(partRes.statusCode, 404);
+    const toggleRes = await app.inject({
+      method: 'PATCH',
+      url: `/api/v1/reminders/${id}/active`,
+      headers: { 'x-api-key': KEY_WRITE },
+      payload: { isActive: true },
+    });
+    assert.equal(toggleRes.statusCode, 404);
+  });
+
+  test('POST /reminders re-creating a soft-deleted id keeps history but starts with no participants', async () => {
+    const id = await createReminder(remId('revive'), 'custom');
+    const phone = await seedUser();
+    const added = await adminWrite('POST', `/api/v1/reminders/${id}/participants`, { phones: [phone] });
+    assert.equal(added.statusCode, 200, added.body);
+    const prisma = getPrisma();
+    await prisma.reminderDelivery.create({
+      data: { phone, date: '2099-01-02', reminderId: id, kind: 'INITIAL', slotTime: '08:00', status: 'SENT' },
+    });
+    await prisma.reminderDefinition.update({ where: { id }, data: { unansweredStreak: 3, autoPausedAt: new Date() } });
+    const del = await app.inject({ method: 'DELETE', url: `/api/v1/reminders/${id}`, headers: { 'x-api-key': KEY_WRITE } });
+    assert.equal(del.json().softDeleted, true);
+
+    const again = await app.inject({
+      method: 'POST',
+      url: '/api/v1/reminders',
+      headers: { 'x-api-key': KEY_WRITE },
+      payload: { ...baseBody(id), target: 'custom' },
+    });
+    assert.equal(again.statusCode, 200, again.body);
+    assert.equal(again.json().revived, true);
+
+    const def = await prisma.reminderDefinition.findUnique({ where: { id } });
+    assert.equal(def?.deletedAt, null);
+    assert.equal(def?.isActive, true);
+    assert.equal(def?.unansweredStreak, 0);
+    assert.equal(def?.autoPausedAt, null);
+    assert.equal(await prisma.reminderParticipant.count({ where: { reminderId: id } }), 0);
+    assert.equal(await prisma.reminderDelivery.count({ where: { reminderId: id } }), 1);
+  });
+
+  test('DELETE /reminders/:id can remove absen_pagi; history stays hidden from live reads', async () => {
+    const prisma = getPrisma();
+    const original = await prisma.reminderDefinition.findUnique({ where: { id: 'absen_pagi' } });
+    assert.ok(original);
+    const phone = await seedUser();
+    const delivery = await prisma.reminderDelivery.create({
+      data: {
+        phone,
+        date: '2099-02-01',
+        reminderId: 'absen_pagi',
+        kind: 'INITIAL',
+        slotTime: '07:25',
+        status: 'SENT',
+      },
+    });
+    deliveryIds.push(delivery.id);
+    try {
+      const res = await adminWrite('DELETE', '/api/v1/reminders/absen_pagi');
+      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.json().softDeleted, true);
+      const getRes = await app.inject({
+        method: 'GET',
+        url: '/api/v1/reminders/absen_pagi',
+        headers: { 'x-api-key': KEY_READ },
+      });
+      assert.equal(getRes.statusCode, 404);
+      const listed = await app.inject({
+        method: 'GET',
+        url: '/api/v1/reminders',
+        headers: { 'x-api-key': KEY_READ },
+      });
+      assert.equal(
+        listed.json().reminders.some((row: { id: string }) => row.id === 'absen_pagi'),
+        false,
+      );
+    } finally {
+      await prisma.reminderDefinition.update({
+        where: { id: 'absen_pagi' },
+        data: {
+          deletedAt: null,
+          isActive: original.isActive,
+          time: original.time,
+        },
+      });
+    }
+  });
+
+  test('DELETE /reminders/:id lets admin delete a personal reminder without WhatsApp notice', async () => {
+    const phone = await seedUser();
+    const id = remId('personal_del');
+    await db.upsertReminderDefinition({
+      id,
+      scope: 'personal',
+      ownerPhone: phone,
+      title: 'Catatan pribadi uji',
+      time: '10:00',
+      days: JSON.stringify([1, 2, 3, 4, 5]),
+      messageTemplate: 'ingat {name}',
+      target: 'custom',
+      maxFollowups: 0,
+      isActive: true,
+    });
+    const deliveriesBefore = await getPrisma().reminderDelivery.count({ where: { phone } });
+    const res = await adminWrite('DELETE', `/api/v1/reminders/${id}`);
+    assert.equal(res.statusCode, 200, res.body);
+    assert.equal(res.json().softDeleted, false);
+    assert.equal(await getPrisma().reminderDefinition.count({ where: { id } }), 0);
+    const audit = await getPrisma().adminAuditLog.findFirst({
+      where: { targetId: id, action: 'reminder_delete' },
+    });
+    assert.ok(audit);
+    assert.equal(audit?.actorAdminId, ADMIN_ID);
+    assert.equal(await getPrisma().reminderDelivery.count({ where: { phone } }), deliveriesBefore);
+    reminderIds.splice(reminderIds.indexOf(id), 1);
   });
 
   test('GET /reminders/:id/participants -> 404', async () => {

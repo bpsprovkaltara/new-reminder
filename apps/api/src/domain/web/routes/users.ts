@@ -97,6 +97,15 @@ const menaraAnomaliesResponseSchema = {
   additionalProperties: false,
 } as const;
 
+const menaraPendingInviteCountResponseSchema = {
+  type: 'object',
+  properties: {
+    count: { type: 'integer', minimum: 0 },
+  },
+  required: ['count'],
+  additionalProperties: false,
+} as const;
+
 async function findUserByParam(rawParam: string): Promise<UserRow | null> {
   const decoded = decodeURIComponent(rawParam);
   const normalized = normalizePhone(decoded);
@@ -115,13 +124,101 @@ const BulkUsersBody = {
   },
 };
 
+const BULK_USER_ACTIONS = ['activate', 'deactivate', 'invite', 'delete'] as const;
+type BulkUserAction = (typeof BULK_USER_ACTIONS)[number];
+type BulkSkipReason =
+  | 'not_found'
+  | 'admin'
+  | 'already_in_state'
+  | 'user_inactive'
+  | 'already_verified'
+  | 'menara_linked';
+
+const BulkActionBody = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['action', 'phones'],
+  properties: {
+    action: { type: 'string', enum: [...BULK_USER_ACTIONS] },
+    phones: {
+      type: 'array',
+      minItems: 1,
+      maxItems: 100,
+      uniqueItems: true,
+      items: { type: 'string', minLength: 1 },
+    },
+  },
+};
+
+type BulkActionHandler = {
+  auditAction: string;
+  skip: (user: UserRow) => BulkSkipReason | null;
+  apply: (user: UserRow) => Promise<void>;
+};
+
+const bulkActionHandlers: Record<BulkUserAction, BulkActionHandler> = {
+  activate: {
+    auditAction: 'user_patch',
+    skip: (user) => (user.isActive ? 'already_in_state' : null),
+    apply: (user) => db.updateUserSetting(user.phone, 'isActive', true),
+  },
+  deactivate: {
+    auditAction: 'user_patch',
+    skip: (user) => {
+      if (user.role === 'admin') return 'admin';
+      if (!user.isActive) return 'already_in_state';
+      return null;
+    },
+    apply: (user) => db.updateUserSetting(user.phone, 'isActive', false),
+  },
+  invite: {
+    auditAction: 'user_activation_invite',
+    skip: (user) => {
+      if (!user.isActive) return 'user_inactive';
+      if (user.contactTrust === 'verified') return 'already_verified';
+      return null;
+    },
+    apply: (user) => enqueueActivationInvite({ phone: user.phone, name: user.name }),
+  },
+  delete: {
+    auditAction: 'user_delete',
+    skip: (user) => {
+      if (user.menaraPegawaiId) return 'menara_linked';
+      if (user.role === 'admin') return 'admin';
+      return null;
+    },
+    apply: async (user) => {
+      await db.removeUser(user.phone);
+    },
+  },
+};
+
+function uniqueNormalizedPhones(rawPhones: string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of rawPhones) {
+    const key = normalizePhone(raw) || raw;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(key);
+  }
+  return out;
+}
+
 export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
   await app.register(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
       scope.get('/users', { schema: { response: { 200: { type: 'object', properties: { users: { type: 'array', items: userResponseSchema } }, additionalProperties: false } } } }, async (req, reply) => {
-        const q = req.query as { q?: string; trust?: string; take?: string; skip?: string };
+        const q = req.query as {
+          q?: string;
+          trust?: string;
+          take?: string;
+          skip?: string;
+          menara?: string;
+          active?: string;
+        };
         const take = Math.min(
           200,
           Math.max(1, Number.parseInt(q.take ?? '50', 10) || 50),
@@ -129,9 +226,20 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
         const skip = Math.max(0, Number.parseInt(q.skip ?? '0', 10) || 0);
         const trust: ContactTrust | undefined =
           q.trust === 'cold' || q.trust === 'verified' ? q.trust : undefined;
-        const users = await db.listUsersSearchWeb(q.q, take, skip, trust);
+        const menara = q.menara === 'linked' ? 'linked' : undefined;
+        const active = q.active === 'true' ? true : undefined;
+        const users = await db.listUsersSearchWeb(q.q, take, skip, trust, menara, active);
         reply.send({ users: users.map(mapUserOut) });
       });
+
+      scope.get(
+        '/users/menara-pending-invite-count',
+        { schema: { response: { 200: menaraPendingInviteCountResponseSchema } } },
+        async (_req, reply) => {
+          const count = await db.countMenaraPendingInviteWeb();
+          reply.send({ count });
+        },
+      );
 
       scope.get(
         '/users/menara-anomalies',
@@ -305,6 +413,50 @@ export async function registerUsersRoutes(app: FastifyInstance): Promise<void> {
         });
         reply.send({ ok: true });
       });
+
+      scope.post(
+        '/users/bulk-action',
+        { schema: { body: BulkActionBody } },
+        async (req, reply) => {
+          const r = req as WebRequest;
+          if (r.webAuth?.kind !== 'admin') {
+            reply.code(403).send({ error: 'forbidden' });
+            return;
+          }
+          const body = req.body as { action: BulkUserAction; phones: string[] };
+          const handler = bulkActionHandlers[body.action];
+          const lookupPhones = uniqueNormalizedPhones(body.phones);
+          const found = await db.listUsersByPhones(lookupPhones);
+          const byPhone = new Map(found.map((user) => [user.phone, user]));
+          const succeeded: string[] = [];
+          const skipped: Array<{ phone: string; reason: BulkSkipReason }> = [];
+
+          for (const phone of lookupPhones) {
+            const existing = byPhone.get(phone) ?? (await findUserByParam(phone));
+            if (!existing) {
+              skipped.push({ phone, reason: 'not_found' });
+              continue;
+            }
+            const skipReason = handler.skip(existing);
+            if (skipReason) {
+              skipped.push({ phone: existing.phone, reason: skipReason });
+              continue;
+            }
+            await handler.apply(existing);
+            await db.writeAdminAudit({
+              actorAdminId: r.webAuth.adminId,
+              actorApiKeyId: null,
+              action: handler.auditAction,
+              targetType: 'user',
+              targetId: existing.phone,
+              metadata: { bulk: true, action: body.action },
+            });
+            succeeded.push(existing.phone);
+          }
+
+          reply.send({ succeeded, skipped });
+        },
+      );
 
       scope.post('/users/:phone/activation-invite', async (req, reply) => {
         const r = req as WebRequest;

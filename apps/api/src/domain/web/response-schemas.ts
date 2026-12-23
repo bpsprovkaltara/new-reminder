@@ -391,8 +391,8 @@ export const opsQueuesResponseSchema = {
   additionalProperties: false,
 } as const;
 
-// GET /api/v1/status — worker health summary (whatsapp, pairing). The route
-// always returns 200 and uses 'unreachable' as the sentinel on fetch failure.
+// GET /api/v1/status — dashboard WA readiness from the session snapshot.
+// Always 200; 'unreachable' is the sentinel on worker fetch failure or timeout.
 export const statusResponseSchema = {
   type: 'object',
   properties: {

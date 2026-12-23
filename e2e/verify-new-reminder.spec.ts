@@ -11,7 +11,8 @@ test('admin membuat pengguna pada database uji', async ({ page }) => {
   const phone = '62800000000456';
   const name = 'Fiktif Verifikasi';
   await page.goto('/users');
-  await page.getByRole('button', { name: 'Tambah User' }).click();
+  await page.getByRole('button', { name: 'Lainnya' }).click();
+  await page.getByRole('button', { name: 'Tambah pengguna manual' }).click();
   const dialog = page.getByRole('dialog', { name: 'Tambah user baru' });
   await dialog.locator('input[type="tel"]').fill(phone);
   await dialog.locator('input').nth(1).fill(name);

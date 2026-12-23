@@ -66,6 +66,14 @@ export async function listUpcoming(prisma: PrismaClient, fromDate: string, limit
   return rows.map((r) => ({ date: r.date, name: r.name, is_national: r.isNational }));
 }
 
+export async function listInYear(prisma: PrismaClient, year: string): Promise<Array<{ date: string; name: string; is_national: boolean }>> {
+  const rows = await prisma.holiday.findMany({
+    where: { date: { startsWith: `${year}-` } },
+    orderBy: { date: 'asc' },
+  });
+  return rows.map((r) => ({ date: r.date, name: r.name, is_national: r.isNational }));
+}
+
 export async function deleteByDate(prisma: PrismaClient, date: string): Promise<boolean> {
   const res = await prisma.holiday.deleteMany({ where: { date } });
   return res.count > 0;

@@ -87,12 +87,14 @@ export function mapReminderDefinition(row: {
   };
 }
 
+const notDeleted = { deletedAt: null } as const;
+
 export async function listDefinitions(
   prisma: PrismaClient,
   includeInactive: boolean,
 ): Promise<ReminderDefinition[]> {
   const rows = await prisma.reminderDefinition.findMany({
-    where: includeInactive ? undefined : { isActive: true },
+    where: includeInactive ? notDeleted : { isActive: true, ...notDeleted },
     orderBy: [{ time: 'asc' }, { id: 'asc' }],
   });
   return rows.map(mapReminderDefinition);
@@ -104,7 +106,7 @@ export async function listActiveDefinitionsByTime(
   time: string,
 ): Promise<ReminderDefinition[]> {
   const rows = await prisma.reminderDefinition.findMany({
-    where: { isActive: true, time },
+    where: { isActive: true, time, ...notDeleted },
     orderBy: [{ id: 'asc' }],
   });
   return rows.map(mapReminderDefinition);
@@ -116,7 +118,7 @@ export async function listDefinitionsByIds(
 ): Promise<ReminderDefinition[]> {
   if (ids.length === 0) return [];
   const rows = await prisma.reminderDefinition.findMany({
-    where: { id: { in: ids } },
+    where: { id: { in: ids }, ...notDeleted },
   });
   return rows.map(mapReminderDefinition);
 }
@@ -125,7 +127,9 @@ export async function findDefinitionById(
   prisma: PrismaClient,
   id: string,
 ): Promise<ReminderDefinition | null> {
-  const row = await prisma.reminderDefinition.findUnique({ where: { id } });
+  const row = await prisma.reminderDefinition.findFirst({
+    where: { id, ...notDeleted },
+  });
   return row ? mapReminderDefinition(row) : null;
 }
 
@@ -142,7 +146,8 @@ function toNullableJson(value: unknown): Prisma.InputJsonValue | typeof Prisma.D
   return value as Prisma.InputJsonValue;
 }
 
-export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderDefinition): Promise<void> {
+/** Returns true when the call re-created a soft-deleted id. */
+export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderDefinition): Promise<boolean> {
   const daysJson = parseDaysJson(reminder.days);
   const fields = {
     scope: reminder.scope ?? 'organization',
@@ -169,7 +174,26 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
     ...(reminder.unansweredStreak !== undefined ? { unansweredStreak: reminder.unansweredStreak } : {}),
     ...(reminder.autoPausedAt !== undefined ? { autoPausedAt: reminder.autoPausedAt } : {}),
     isActive: reminder.isActive,
+    deletedAt: null,
   };
+  // Re-creating a soft-deleted id (ADR 0007): delivery history stays, but the
+  // old participants and follow-up state must not silently come back.
+  const deleted = await prisma.reminderDefinition.findFirst({
+    where: { id: reminder.id, deletedAt: { not: null } },
+    select: { id: true },
+  });
+  if (deleted) {
+    await prisma.$transaction([
+      prisma.reminderParticipant.deleteMany({ where: { reminderId: reminder.id } }),
+      prisma.pendingReminderContext.deleteMany({ where: { reminderId: reminder.id } }),
+      prisma.autoResendState.deleteMany({ where: { reminderId: reminder.id } }),
+      prisma.reminderDefinition.update({
+        where: { id: reminder.id },
+        data: { ...fields, unansweredStreak: 0, autoPausedAt: null },
+      }),
+    ]);
+    return true;
+  }
   await prisma.reminderDefinition.upsert({
     where: { id: reminder.id },
     create: {
@@ -178,14 +202,32 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
     },
     update: fields,
   });
+  return false;
 }
 
 export async function setDefinitionActive(prisma: PrismaClient, id: string, isActive: boolean): Promise<boolean> {
   const result = await prisma.reminderDefinition.updateMany({
-    where: { id },
+    where: { id, ...notDeleted },
     data: { isActive },
   });
   return result.count > 0;
+}
+
+export async function softDeleteDefinition(prisma: PrismaClient, id: string): Promise<boolean> {
+  const existing = await prisma.reminderDefinition.findFirst({
+    where: { id, ...notDeleted },
+    select: { id: true },
+  });
+  if (!existing) return false;
+
+  await prisma.$transaction([
+    prisma.pendingReminderContext.deleteMany({ where: { reminderId: id } }),
+    prisma.reminderDefinition.update({
+      where: { id },
+      data: { deletedAt: new Date(), isActive: false },
+    }),
+  ]);
+  return true;
 }
 
 export async function deleteDefinition(prisma: PrismaClient, id: string): Promise<boolean> {
@@ -205,7 +247,7 @@ export async function listPersonalDefinitionsByOwner(
   ownerPhone: string,
 ): Promise<ReminderDefinition[]> {
   const rows = await prisma.reminderDefinition.findMany({
-    where: { scope: 'personal', ownerPhone },
+    where: { scope: 'personal', ownerPhone, ...notDeleted },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
   return rows.map(mapReminderDefinition);
@@ -216,7 +258,7 @@ export async function countActivePersonalDefinitionsByOwner(
   ownerPhone: string,
 ): Promise<number> {
   return prisma.reminderDefinition.count({
-    where: { scope: 'personal', ownerPhone, isActive: true },
+    where: { scope: 'personal', ownerPhone, isActive: true, ...notDeleted },
   });
 }
 
@@ -230,6 +272,7 @@ export async function listAutoPausedPersonalDefinitionsByOwner(
       ownerPhone,
       isActive: false,
       autoPausedAt: { not: null },
+      ...notDeleted,
     },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
@@ -246,8 +289,8 @@ export async function incrementPersonalUnansweredStreak(
   unansweredStreak: number;
   isActive: boolean;
 } | null> {
-  const existing = await prisma.reminderDefinition.findUnique({
-    where: { id },
+  const existing = await prisma.reminderDefinition.findFirst({
+    where: { id, ...notDeleted },
     select: { id: true, scope: true },
   });
   if (!existing || existing.scope !== 'personal') return null;
@@ -270,7 +313,7 @@ export async function autoPausePersonalDefinition(
   pausedAt: Date = new Date(),
 ): Promise<boolean> {
   const result = await prisma.reminderDefinition.updateMany({
-    where: { id, scope: 'personal' },
+    where: { id, scope: 'personal', ...notDeleted },
     data: { isActive: false, autoPausedAt: pausedAt },
   });
   return result.count > 0;
@@ -281,7 +324,7 @@ export async function resetPersonalUnansweredStreak(
   id: string,
 ): Promise<void> {
   await prisma.reminderDefinition.updateMany({
-    where: { id, scope: 'personal' },
+    where: { id, scope: 'personal', ...notDeleted },
     data: { unansweredStreak: 0 },
   });
 }
@@ -291,7 +334,7 @@ export async function reactivatePersonalDefinition(
   id: string,
 ): Promise<boolean> {
   const result = await prisma.reminderDefinition.updateMany({
-    where: { id, scope: 'personal' },
+    where: { id, scope: 'personal', ...notDeleted },
     data: { isActive: true, autoPausedAt: null, unansweredStreak: 0 },
   });
   return result.count > 0;

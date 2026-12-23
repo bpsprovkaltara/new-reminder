@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import { EmptyState } from '@/components/patterns/empty-state'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -33,6 +34,9 @@ export type DataTableProps<T> = {
   footer?: ReactNode
   dense?: boolean
   caption?: string
+  selectedKeys?: ReadonlySet<string>
+  onSelectedKeysChange?: (next: Set<string>) => void
+  getRowLabel?: (row: T, index: number) => string
 }
 
 function joinClasses(...parts: Array<string | undefined | false>) {
@@ -55,11 +59,37 @@ export function DataTable<T>({
   footer,
   dense,
   caption,
+  selectedKeys,
+  onSelectedKeysChange,
+  getRowLabel,
 }: DataTableProps<T>) {
   const cellPad = dense ? 'dt-cell--dense' : 'dt-cell'
   const isEmpty = !loading && rows.length === 0
   const isInitialLoading = loading && rows.length === 0
-  const totalDesktopCols = columns.length + (rowActions ? 1 : 0)
+  const selectable = Boolean(selectedKeys && onSelectedKeysChange)
+  const totalDesktopCols =
+    columns.length + (rowActions ? 1 : 0) + (selectable ? 1 : 0)
+  const pageKeys = rows.map((row, idx) => getRowKey(row, idx))
+  const selectedCount = pageKeys.filter((key) => selectedKeys?.has(key)).length
+  const allPageSelected = rows.length > 0 && selectedCount === rows.length
+  const somePageSelected = selectedCount > 0 && !allPageSelected
+
+  function setPageSelected(on: boolean) {
+    if (!onSelectedKeysChange) return
+    onSelectedKeysChange(on ? new Set(pageKeys) : new Set())
+  }
+
+  function setKeySelected(key: string, on: boolean) {
+    if (!selectedKeys || !onSelectedKeysChange) return
+    const next = new Set(selectedKeys)
+    if (on) next.add(key)
+    else next.delete(key)
+    onSelectedKeysChange(next)
+  }
+
+  function rowLabel(row: T, idx: number) {
+    return getRowLabel?.(row, idx) ?? getRowKey(row, idx)
+  }
 
   const emptyNode = empty ?? <EmptyState title="Tidak ada data." />
 
@@ -71,6 +101,23 @@ export function DataTable<T>({
             {caption ? <caption className="sr-only">{caption}</caption> : null}
             <TableHeader>
               <TableRow>
+                {selectable ? (
+                  <TableHead className="dt-header w-10">
+                    <Checkbox
+                      aria-label="Pilih semua di halaman ini"
+                      checked={
+                        allPageSelected
+                          ? true
+                          : somePageSelected
+                            ? 'indeterminate'
+                            : false
+                      }
+                      indeterminate={somePageSelected}
+                      disabled={rows.length === 0}
+                      onCheckedChange={(value) => setPageSelected(value === true)}
+                    />
+                  </TableHead>
+                ) : null}
                 {columns.map((col) => (
                   <TableHead
                     key={col.key}
@@ -100,15 +147,29 @@ export function DataTable<T>({
               ) : (
                 rows.map((row, idx) => {
                   const clickable = Boolean(onRowClick)
+                  const key = getRowKey(row, idx)
                   return (
                     <TableRow
-                      key={getRowKey(row, idx)}
+                      key={key}
                       className={joinClasses(
                         'dt-row',
                         clickable && 'dt-row--clickable',
                       )}
                       onClick={clickable ? () => onRowClick!(row) : undefined}
                     >
+                      {selectable ? (
+                        <TableCell className={cellPad}>
+                          <div onClick={(e) => e.stopPropagation()}>
+                            <Checkbox
+                              aria-label={`Pilih ${rowLabel(row, idx)}`}
+                              checked={selectedKeys?.has(key) ?? false}
+                              onCheckedChange={(value) =>
+                                setKeySelected(key, value === true)
+                              }
+                            />
+                          </div>
+                        </TableCell>
+                      ) : null}
                       {columns.map((col) => (
                         <TableCell
                           key={col.key}
@@ -143,6 +204,22 @@ export function DataTable<T>({
       </div>
 
       <div className="md:hidden">
+        {selectable && !isInitialLoading && !isEmpty ? (
+          <div className="flex items-center gap-2 px-3 pt-3">
+            <Checkbox
+              aria-label="Pilih semua di halaman ini"
+              checked={
+                allPageSelected
+                  ? true
+                  : somePageSelected
+                    ? 'indeterminate'
+                    : false
+              }
+              indeterminate={somePageSelected}
+              onCheckedChange={(value) => setPageSelected(value === true)}
+            />
+          </div>
+        ) : null}
         {isInitialLoading ? (
           <MobileSkeletonCards cols={columns.length} />
         ) : isEmpty ? (
@@ -151,15 +228,30 @@ export function DataTable<T>({
           <ul className="space-y-2 p-3">
             {rows.map((row, idx) => {
               const clickable = Boolean(onRowClick)
+              const key = getRowKey(row, idx)
               return (
                 <li
-                  key={getRowKey(row, idx)}
+                  key={key}
                   className={joinClasses(
                     'dt-card',
                     clickable && 'dt-row--clickable',
                   )}
                   onClick={clickable ? () => onRowClick!(row) : undefined}
                 >
+                  {selectable ? (
+                    <div
+                      className="mb-2"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Checkbox
+                        aria-label={`Pilih ${rowLabel(row, idx)}`}
+                        checked={selectedKeys?.has(key) ?? false}
+                        onCheckedChange={(value) =>
+                          setKeySelected(key, value === true)
+                        }
+                      />
+                    </div>
+                  ) : null}
                   <dl className="grid grid-cols-1 gap-y-1.5">
                     {columns
                       .filter((col) => !col.hideOnMobile)

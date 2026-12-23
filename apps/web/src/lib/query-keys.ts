@@ -12,6 +12,7 @@ export const queryKeys = {
     all: ['users'] as const,
     search: (search: string) => ['users', search] as const,
     menaraAnomalies: (reason?: string) => ['users', 'menara-anomalies', reason ?? 'all'] as const,
+    menaraPendingInviteCount: ['users', 'menara-pending-invite-count'] as const,
   },
   deliveries: (search: string) => ['deliveries', search] as const,
   schedule: ['schedule', 'today'] as const,

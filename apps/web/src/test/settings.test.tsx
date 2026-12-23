@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { renderWithRouter } from './router-test-utils'
+import { chooseOption } from './select-utils'
 
 const toastSpy = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({
@@ -47,6 +48,9 @@ vi.mock('@/components/form-sheet', () => ({
     </div>
   ),
 }))
+
+// Radix Select content is portalled and unreliable in jsdom; render a native <select>
+// carrying the trigger's id so labels, values and onValueChange stay under test.
 
 vi.mock('@/components/ui/confirm-action-dialog', () => ({
   ConfirmDialog: ({
@@ -220,10 +224,10 @@ describe('settings route (/settings)', () => {
     // Shows redacted hint for configured webhook without exposing raw secret.
     expect(await findByText(/hooks\.example\.com/)).toBeTruthy()
 
-    const modeSelect = (await findByLabelText(/Mode laporan kesehatan/i)) as HTMLSelectElement
-    expect(modeSelect.value).toBe('daily')
+    const modeSelect = (await findByLabelText(/Mode laporan kesehatan/i))
+    expect(modeSelect.textContent).toBe('Harian (daily)')
 
-    fireEvent.change(modeSelect, { target: { value: 'interval_hours' } })
+    await chooseOption(modeSelect, 'Berkala per N jam (interval_hours)')
     const intervalInput = (await findByLabelText(/Interval laporan/i)) as HTMLInputElement
     fireEvent.change(intervalInput, { target: { value: '4' } })
 
@@ -358,14 +362,14 @@ describe('settings route (/settings)', () => {
     fireEvent.mouseDown(scheduleTab)
     fireEvent.click(scheduleTab)
 
-    const policySelect = (await findByLabelText(/Kebijakan persetujuan #cuti/i)) as HTMLSelectElement
-    expect(policySelect.value).toBe('auto_approve')
+    const policySelect = (await findByLabelText(/Kebijakan persetujuan #cuti/i))
+    expect(policySelect.textContent).toBe('Otomatis aktif (auto_approve)')
     const maxDaysInput = (await findByLabelText(/Maksimal durasi mute mandiri/i)) as HTMLInputElement
     expect(maxDaysInput.value).toBe('14')
     const slaInput = (await findByLabelText(/SLA pengiriman reminder/i)) as HTMLInputElement
     expect(slaInput.value).toBe('15')
 
-    fireEvent.change(policySelect, { target: { value: 'admin_approval' } })
+    await chooseOption(policySelect, 'Persetujuan admin (admin_approval)')
     fireEvent.change(maxDaysInput, { target: { value: '7' } })
     fireEvent.change(slaInput, { target: { value: '30' } })
 
@@ -630,15 +634,11 @@ describe('settings route (/settings)', () => {
     fireEvent.mouseDown(tab)
     fireEvent.click(tab)
 
-    fireEvent.change(await findByLabelText(/Default mode konfirmasi/i), {
-      target: { value: 'keyword' },
-    })
+    await chooseOption(await findByLabelText(/Default mode konfirmasi/i), 'Kata kunci tertentu (keyword)')
     fireEvent.change(await findByLabelText(/Default kata kunci konfirmasi/i), {
       target: { value: 'siap, done' },
     })
-    fireEvent.change(await findByLabelText(/Default strategi follow-up/i), {
-      target: { value: 'periodic' },
-    })
+    await chooseOption(await findByLabelText(/Default strategi follow-up/i), 'Periodik interval tetap (periodic)')
     fireEvent.change(await findByLabelText(/Interval periodik \(menit\)/i), {
       target: { value: '12' },
     })

@@ -192,6 +192,7 @@ model ReminderDefinition {
   unansweredStreak        Int                       @default(0) @map("unanswered_streak")
   autoPausedAt            DateTime?                 @map("auto_paused_at") @db.Timestamptz(6)
   isActive                Boolean                   @default(true) @map("is_active")
+  deletedAt               DateTime?                 @map("deleted_at") @db.Timestamptz(6)
   createdAt               DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 

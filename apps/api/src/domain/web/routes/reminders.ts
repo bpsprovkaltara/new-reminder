@@ -8,7 +8,7 @@ import type {
   ReminderScheduleType,
 } from '../../db/types';
 import { getCurrentDate } from '../../config/time';
-import { dispatchInitial } from '../../modules/reminder-delivery';
+import { dispatchInitial, stopFollowups } from '../../modules/reminder-delivery';
 import {
   isValidMonthlyDayRule,
   isValidOnceDate,
@@ -261,7 +261,7 @@ export async function registerRemindersRoutes(
             reply.code(400).send({ error: validationError });
             return;
           }
-          await db.upsertReminderDefinition(rem);
+          const revived = await db.upsertReminderDefinition(rem);
           await db.writeAdminAudit({
             actorAdminId:
               r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
@@ -270,9 +270,9 @@ export async function registerRemindersRoutes(
             action: 'reminder_upsert',
             targetType: 'reminder',
             targetId: rem.id,
-            metadata: {},
+            metadata: revived ? { revived: true } : {},
           });
-          reply.send({ ok: true, id: rem.id });
+          reply.send({ ok: true, id: rem.id, revived });
         },
       );
 
@@ -419,12 +419,12 @@ export async function registerRemindersRoutes(
         }
         const deliveryCount = await db.countDeliveriesForReminder(id);
         if (deliveryCount > 0) {
-          // Soft-delete: reminders with history cannot be hard-deleted (spec MVP).
-          const ok = await db.setReminderDefinitionActive(id, false);
+          const ok = await db.softDeleteReminderDefinition(id);
           if (!ok) {
             reply.code(404).send({ error: 'not_found' });
             return;
           }
+          await stopFollowups('reminder_deleted', { reminderId: id });
           await db.writeAdminAudit({
             actorAdminId:
               r.webAuth?.kind === 'admin' ? r.webAuth.adminId : null,
@@ -433,7 +433,7 @@ export async function registerRemindersRoutes(
             action: 'reminder_soft_delete',
             targetType: 'reminder',
             targetId: id,
-            metadata: { deliveryCount, mode: 'deactivate' },
+            metadata: { deliveryCount, mode: 'deletedAt' },
           });
           reply.send({ ok: true, softDeleted: true, deliveryCount });
           return;

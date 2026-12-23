@@ -9,6 +9,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
 import { FormSheet } from '@/components/form-sheet'
 import { DatePicker } from '@/components/ui/date-picker'
+import { FilterBar } from '@/components/ui/filter-bar'
+import { FilterChips } from '@/components/FilterChips'
 import { FormField } from '@/components/ui/form-field'
 import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
 import { StatusBadge } from '@/components/ui/status-badge'
@@ -31,7 +33,18 @@ export const Route = createFileRoute('/_authenticated/holidays')({
   component: HolidaysPage,
 })
 
+const UPCOMING = 'upcoming'
+
+/** Last year, this year and next year: holiday data rarely exists beyond that. */
+function yearOptions() {
+  const current = new Date().getFullYear()
+  return [current - 1, current, current + 1].map(String)
+}
+
 export function HolidaysPage() {
+  const [search, setSearch] = useState('')
+  const [year, setYear] = useState(UPCOMING)
+  const [type, setType] = useState('all')
   const [error, setError] = useState<string | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [date, setDate] = useState('')
@@ -41,7 +54,7 @@ export function HolidaysPage() {
   const holidaysQuery = useHolidays<{
     holidays?: HolidayRow[]
     counts?: { national: number; manual: number }
-  }>()
+  }>(year === UPCOMING ? undefined : year)
   const createHoliday = useCreateHoliday()
   const deleteHoliday = useDeleteHoliday(deleteTarget?.date ?? '')
   const rows = holidaysQuery.data?.holidays ?? []
@@ -49,6 +62,19 @@ export function HolidaysPage() {
   const listBusy = holidaysQuery.isFetching
   const queryError = holidaysQuery.error?.message ?? null
   const sheetError = error
+  const term = search.trim().toLowerCase()
+  const hasFilters = term !== '' || year !== UPCOMING || type !== 'all'
+  const filtered = rows.filter(
+    (row) =>
+      (type === 'all' || type === (row.is_national ? 'national' : 'manual')) &&
+      (row.name.toLowerCase().includes(term) || row.date.includes(term)),
+  )
+
+  function resetFilters() {
+    setSearch('')
+    setYear(UPCOMING)
+    setType('all')
+  }
 
   function handleSheetOpenChange(open: boolean) {
     setSheetOpen(open)
@@ -162,12 +188,49 @@ export function HolidaysPage() {
         }
       />
 
-      <div className="flex justify-end">
-        <RefreshButton
-          onClick={() => void holidaysQuery.refetch()}
-          busy={listBusy}
-        />
-      </div>
+      <FilterBar
+        variant="surface"
+        aria-label="Filter hari libur"
+        columns={2}
+        onReset={hasFilters ? resetFilters : undefined}
+        filters={[
+          {
+            type: 'search',
+            id: 'holidays-search',
+            label: 'Cari nama atau tanggal',
+            value: search,
+            onChange: setSearch,
+          },
+          {
+            type: 'select',
+            id: 'holidays-year',
+            label: 'Tahun',
+            value: year,
+            onChange: setYear,
+            options: [
+              { value: UPCOMING, label: 'Mendatang' },
+              ...yearOptions().map((value) => ({ value, label: value })),
+            ],
+          },
+        ]}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <FilterChips
+            label="Jenis hari libur"
+            value={type}
+            onChange={setType}
+            options={[
+              { value: 'all', label: 'Semua' },
+              { value: 'national', label: 'Nasional' },
+              { value: 'manual', label: 'Manual' },
+            ]}
+          />
+          <RefreshButton
+            onClick={() => void holidaysQuery.refetch()}
+            busy={listBusy}
+          />
+        </div>
+      </FilterBar>
       {(error ?? queryError) && !sheetOpen ? (
         <p className="text-sm text-destructive" role="alert">
           {error ?? queryError}
@@ -182,7 +245,7 @@ export function HolidaysPage() {
           >
             <DataTable
               columns={columns}
-              rows={rows}
+              rows={filtered}
               loading={listBusy}
               getRowKey={(h) => h.date}
               rowActions={(h) =>

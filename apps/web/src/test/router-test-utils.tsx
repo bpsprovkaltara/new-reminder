@@ -26,6 +26,10 @@ export function renderWithRouter({
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
+    // The root route renders <html><body>; mounting it in a div inside <body> makes React
+    // adopt <body> as a singleton whose root container is its own child, so the event
+    // system loops forever on the first portal/body-level event.
+    { container: document, baseElement: document.body },
   )
 
   return { router, ...view }

@@ -12,6 +12,13 @@ import { FormSection } from '@/components/ui/form-section'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { PageHeader } from '@/components/ui/page-header'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 import { Separator } from '@/components/ui/separator'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { TablePagination } from '@/components/ui/table-pagination'
@@ -194,21 +201,19 @@ function SchedulesMuteTab({
               label="Kebijakan persetujuan #cuti mandiri"
               hint="Default auto_approve langsung mengaktifkan mute tanpa mengirim kode persetujuan ke WhatsApp admin."
             >
-              <select
-                id="schedules-mute-approval"
-                value={muteApprovalPolicy}
-                onChange={(ev) =>
-                  setMuteApprovalPolicy(ev.target.value as MuteApprovalPolicy)
-                }
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="auto_approve">
+              <Select value={muteApprovalPolicy} onValueChange={(v) => setMuteApprovalPolicy(v as MuteApprovalPolicy)}>
+                <SelectTrigger id="schedules-mute-approval">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="auto_approve">
                   Otomatis aktif (auto_approve)
-                </option>
-                <option value="admin_approval">
+                  </SelectItem>
+                  <SelectItem value="admin_approval">
                   Persetujuan admin (admin_approval)
-                </option>
-              </select>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </FormField>
 
             <FormField
@@ -253,16 +258,16 @@ function SchedulesMuteTab({
                 label="Default mode konfirmasi"
                 hint="Dipakai reminder yang tidak menimpa mode konfirmasinya sendiri."
               >
-                <select
-                  id="schedules-default-ack-mode"
-                  value={defaultAckMode}
-                  onChange={(ev) => setDefaultAckMode(ev.target.value as DefaultAckMode)}
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="any_reply">Balasan apa saja (any_reply)</option>
-                  <option value="keyword">Kata kunci tertentu (keyword)</option>
-                  <option value="none">Satu arah tanpa konfirmasi (none)</option>
-                </select>
+                <Select value={defaultAckMode} onValueChange={(v) => setDefaultAckMode(v as DefaultAckMode)}>
+                  <SelectTrigger id="schedules-default-ack-mode">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="any_reply">Balasan apa saja (any_reply)</SelectItem>
+                    <SelectItem value="keyword">Kata kunci tertentu (keyword)</SelectItem>
+                    <SelectItem value="none">Satu arah tanpa konfirmasi (none)</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
 
               <FormField
@@ -282,18 +287,16 @@ function SchedulesMuteTab({
                 id="schedules-default-followup-strategy"
                 label="Default strategi follow-up"
               >
-                <select
-                  id="schedules-default-followup-strategy"
-                  value={defaultFollowupStrategy}
-                  onChange={(ev) =>
-                    setDefaultFollowupStrategy(ev.target.value as DefaultFollowupStrategy)
-                  }
-                  className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <option value="none">Tanpa follow-up (none)</option>
-                  <option value="periodic">Periodik interval tetap (periodic)</option>
-                  <option value="progressive">Progresif / Fibonacci (progressive)</option>
-                </select>
+                <Select value={defaultFollowupStrategy} onValueChange={(v) => setDefaultFollowupStrategy(v as DefaultFollowupStrategy)}>
+                  <SelectTrigger id="schedules-default-followup-strategy">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Tanpa follow-up (none)</SelectItem>
+                    <SelectItem value="periodic">Periodik interval tetap (periodic)</SelectItem>
+                    <SelectItem value="progressive">Progresif / Fibonacci (progressive)</SelectItem>
+                  </SelectContent>
+                </Select>
               </FormField>
 
               <FormField
@@ -480,16 +483,16 @@ function BotHealthTab({
               label="Mode laporan kesehatan"
               hint="Dikirim melalui antrean worker agar andal pada deployment split-role."
             >
-              <select
-                id="bot-health-mode"
-                value={reportMode}
-                onChange={(ev) => setReportMode(ev.target.value as ReportMode)}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <option value="off">Nonaktif (off)</option>
-                <option value="daily">Harian (daily)</option>
-                <option value="interval_hours">Berkala per N jam (interval_hours)</option>
-              </select>
+              <Select value={reportMode} onValueChange={(v) => setReportMode(v as ReportMode)}>
+                <SelectTrigger id="bot-health-mode">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="off">Nonaktif (off)</SelectItem>
+                  <SelectItem value="daily">Harian (daily)</SelectItem>
+                  <SelectItem value="interval_hours">Berkala per N jam (interval_hours)</SelectItem>
+                </SelectContent>
+              </Select>
             </FormField>
 
             {reportMode === 'daily' ? (

@@ -26,13 +26,16 @@ export async function registerHolidaysRoutes(
     async (scope) => {
       scope.addHook('preHandler', requireReadHook);
 
-      scope.get('/holidays', { schema: { response: { 200: { type: 'object', properties: { holidays: { type: 'array', items: holidayResponseSchema }, counts: { type: 'object' } }, additionalProperties: false } } } }, async (req, reply) => {
-        const q = req.query as { limit?: string };
+      scope.get('/holidays', { schema: { querystring: { type: 'object', properties: { limit: { type: 'string' }, year: { type: 'string', pattern: '^\\d{4}$' } } }, response: { 200: { type: 'object', properties: { holidays: { type: 'array', items: holidayResponseSchema }, counts: { type: 'object', properties: { national: { type: 'integer' }, manual: { type: 'integer' } }, required: ['national', 'manual'], additionalProperties: false } }, additionalProperties: false } } } }, async (req, reply) => {
+        const q = req.query as { limit?: string; year?: string };
         const limit = Math.min(
           100,
           Math.max(1, Number.parseInt(q.limit ?? '30', 10) || 30),
         );
-        const holidays = await db.getUpcomingHolidays(limit);
+        // year: the whole year, past dates included; otherwise upcoming only.
+        const holidays = q.year
+          ? await db.listHolidaysInYear(q.year)
+          : await db.getUpcomingHolidays(limit);
         const counts = await db.countHolidays();
         reply.send({ holidays, counts });
       });

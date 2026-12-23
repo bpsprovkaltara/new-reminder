@@ -176,6 +176,12 @@ export async function listUsersSearchWeb(
   take: number,
   skip: number,
   trust?: import('../types').ContactTrust,
+  menara?: 'linked',
+  active?: true,
 ) {
-  return userRepo.listUsersSearch(p(), { q, trust, take, skip });
+  return userRepo.listUsersSearch(p(), { q, trust, take, skip, menara, active });
+}
+
+export async function countMenaraPendingInviteWeb() {
+  return userRepo.countMenaraPendingInvite(p());
 }

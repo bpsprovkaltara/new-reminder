@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ContactTrust, Role, UserRow } from '../db/types';
 
 function jsonToString(value: unknown): string {
@@ -201,10 +201,17 @@ export async function updateDefaultReminderTimes(
 
 export async function listUsersSearch(
   prisma: PrismaClient,
-  params: { q?: string; trust?: ContactTrust; take: number; skip: number },
+  params: {
+    q?: string;
+    trust?: ContactTrust;
+    take: number;
+    skip: number;
+    menara?: 'linked';
+    active?: true;
+  },
 ): Promise<UserRow[]> {
   const q = params.q?.trim();
-  const where: Record<string, unknown> = {};
+  const where: Prisma.UserWhereInput = {};
   if (q && q.length > 0) {
     where.OR = [
       { phone: { contains: q } },
@@ -214,6 +221,12 @@ export async function listUsersSearch(
   if (params.trust === 'cold' || params.trust === 'verified') {
     where.contactTrust = params.trust;
   }
+  if (params.menara === 'linked') {
+    where.menaraPegawaiId = { not: null };
+  }
+  if (params.active === true) {
+    where.isActive = true;
+  }
   const rows = await prisma.user.findMany({
     where,
     select: USER_SELECT,
@@ -222,6 +235,17 @@ export async function listUsersSearch(
     skip: params.skip,
   });
   return rows.map(mapUserRow);
+}
+
+/** Menara-linked, active users who are not yet Verified contacts. */
+export async function countMenaraPendingInvite(prisma: PrismaClient): Promise<number> {
+  return prisma.user.count({
+    where: {
+      menaraPegawaiId: { not: null },
+      isActive: true,
+      contactTrust: { not: 'verified' },
+    },
+  });
 }
 
 /** Batch query of active Verified contacts for definition-first scheduler dispatch. */

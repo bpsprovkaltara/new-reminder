@@ -20,8 +20,8 @@ export async function getReminderDefinitionById(id: string) {
 
 export async function upsertReminderDefinition(
   reminder: import('../types').ReminderDefinition,
-): Promise<void> {
-  await reminderRepo.upsertDefinition(p(), reminder);
+): Promise<boolean> {
+  return reminderRepo.upsertDefinition(p(), reminder);
 }
 
 export async function setReminderDefinitionActive(
@@ -29,6 +29,10 @@ export async function setReminderDefinitionActive(
   isActive: boolean,
 ): Promise<boolean> {
   return reminderRepo.setDefinitionActive(p(), id, isActive);
+}
+
+export async function softDeleteReminderDefinition(id: string): Promise<boolean> {
+  return reminderRepo.softDeleteDefinition(p(), id);
 }
 
 export async function deleteReminderDefinition(id: string): Promise<boolean> {

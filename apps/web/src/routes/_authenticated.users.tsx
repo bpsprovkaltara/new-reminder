@@ -1,8 +1,10 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { FilterBar } from '@/components/ui/filter-bar'
+import { FilterChips } from '../components/FilterChips'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -25,13 +27,18 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { FormSheet } from '@/components/form-sheet'
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from '@/components/ui/popover'
 import { Checkbox } from '@/components/ui/checkbox'
 import { FormField } from '@/components/ui/form-field'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { Plus, RefreshCw, Send, Upload } from 'lucide-react'
+import { MoreHorizontal, Plus, RefreshCw, Send, Upload } from 'lucide-react'
 import { parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
@@ -45,11 +52,14 @@ import {
   useCreateUser,
   useDeleteUser,
   useMenaraAnomalies,
+  useMenaraPendingInviteCount,
   useSendActivationInvite,
   useSyncMenaraNow,
   useUpdateUser,
   useUsers,
+  useUsersBulkAction,
 } from '../queries'
+import type { UserBulkAction } from '../queries'
 
 export const Route = createFileRoute('/_authenticated/users')({
   staticData: { label: 'Pengguna' },
@@ -143,9 +153,19 @@ const ANOMALY_COLUMNS: DataTableColumn<MenaraAnomaly>[] = [
   },
 ]
 
+const BULK_SKIP_LABELS: Record<string, string> = {
+  not_found: 'tidak ditemukan',
+  admin: 'admin',
+  already_in_state: 'sudah dalam status itu',
+  user_inactive: 'pengguna tidak aktif',
+  already_verified: 'sudah terverifikasi',
+  menara_linked: 'tertaut Menara',
+}
+
 export function UsersPage() {
   const [q, setQ] = useState('')
   const [trustFilter, setTrustFilter] = useState<'all' | 'verified' | 'cold'>('all')
+  const [pendingInviteView, setPendingInviteView] = useState(false)
   const [anomalyFilter, setAnomalyFilter] = useState<'all' | 'missingPhone' | 'phoneConflict'>('all')
   const [skip, setSkip] = useState(0)
   const take = 50
@@ -154,27 +174,53 @@ export function UsersPage() {
   const [deleteTarget, setDeleteTarget] = useState<UserRow | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [newPhone, setNewPhone] = useState('')
   const [newName, setNewName] = useState('')
   const [invitingPhone, setInvitingPhone] = useState<string | null>(null)
+  const [selectedPhones, setSelectedPhones] = useState<Set<string>>(new Set())
+  const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false)
+  const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const { toast } = useToast()
   const search = new URLSearchParams({ take: String(take), skip: String(skip) })
   if (q.trim()) search.set('q', q.trim())
-  if (trustFilter !== 'all') search.set('trust', trustFilter)
+  if (pendingInviteView) {
+    search.set('menara', 'linked')
+    search.set('active', 'true')
+    search.set('trust', 'cold')
+  } else if (trustFilter !== 'all') {
+    search.set('trust', trustFilter)
+  }
   const usersQuery = useUsers(search.toString())
+  const pendingInviteQuery = useMenaraPendingInviteCount()
   const anomaliesQuery = useMenaraAnomalies(
     anomalyFilter === 'all' ? undefined : anomalyFilter,
   )
   const createUser = useCreateUser()
   const deleteUser = useDeleteUser(deleteTarget?.phone ?? '')
+  const bulkAction = useUsersBulkAction()
   const syncMenara = useSyncMenaraNow()
   const sendInvite = useSendActivationInvite()
   const users = usersQuery.data ?? []
+  const pendingInviteCount = pendingInviteQuery.data?.count ?? 0
   const anomalies = anomaliesQuery.data?.anomalies ?? []
   const anomalyCounts = anomaliesQuery.data?.counts ?? { missingPhone: 0, phoneConflict: 0 }
   const totalAnomalies = anomalyCounts.missingPhone + anomalyCounts.phoneConflict
   const listBusy = usersQuery.isFetching
   const loadError = error ?? usersQuery.error?.message ?? null
+
+  function replaceSelection(next: Set<string>) {
+    setSelectedPhones((prev) => {
+      if (prev.size === next.size && [...prev].every((key) => next.has(key))) {
+        return prev
+      }
+      return next
+    })
+  }
+
+  useEffect(() => {
+    replaceSelection(new Set())
+  }, [skip, q, trustFilter, pendingInviteView, anomalyFilter])
 
   async function onSyncMenaraNow() {
     setError(null)
@@ -184,7 +230,11 @@ export function UsersPage() {
         title: 'Sinkronisasi Menara selesai.',
         description: `${res.summary?.roster ?? 0} pegawai diproses.`,
       })
-      await Promise.all([usersQuery.refetch(), anomaliesQuery.refetch()])
+      await Promise.all([
+        usersQuery.refetch(),
+        anomaliesQuery.refetch(),
+        pendingInviteQuery.refetch(),
+      ])
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     }
@@ -230,6 +280,54 @@ export function UsersPage() {
     }
   }
 
+  async function runBulkAction(action: UserBulkAction) {
+    const phones = Array.from(selectedPhones)
+    if (phones.length === 0) return
+    setError(null)
+    try {
+      const result = await bulkAction.mutateAsync({ action, phones })
+      const skippedLabel =
+        result.skipped.length === 0
+          ? undefined
+          : result.skipped
+              .map((row) => row.reason)
+              .reduce<Record<string, number>>((acc, reason) => {
+                acc[reason] = (acc[reason] ?? 0) + 1
+                return acc
+              }, {})
+      toast({
+        title: `${result.succeeded.length} berhasil, ${result.skipped.length} dilewati`,
+        description: skippedLabel
+          ? Object.entries(skippedLabel)
+              .map(([reason, count]) => `${BULK_SKIP_LABELS[reason] ?? reason}: ${count}`)
+              .join(', ')
+          : undefined,
+      })
+      setSelectedPhones(new Set())
+      setBulkDeactivateOpen(false)
+      setBulkDeleteOpen(false)
+      await Promise.all([usersQuery.refetch(), pendingInviteQuery.refetch()])
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  const hasFilters = q !== '' || trustFilter !== 'all' || pendingInviteView
+
+  function resetFilters() {
+    setQ('')
+    setTrustFilter('all')
+    setPendingInviteView(false)
+    setSkip(0)
+  }
+
+  function showPendingInviteUsers() {
+    setPendingInviteView(true)
+    setTrustFilter('cold')
+    setSkip(0)
+    replaceSelection(new Set())
+  }
+
   async function handleDelete() {
     setError(null)
     try {
@@ -257,25 +355,57 @@ export function UsersPage() {
               <RefreshCw className="mr-2 h-4 w-4" />
               {syncMenara.isPending ? 'Menyinkronkan...' : 'Sync Menara Now'}
             </Button>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setBulkOpen(true)}
-            >
-              <Upload className="mr-2 h-4 w-4" />
-              Bulk Add (CSV)
-            </Button>
+            <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+              <PopoverTrigger asChild>
+                <Button
+                  type="button"
+                  variant="outline"
+                  aria-label="Lainnya"
+                >
+                  <MoreHorizontal className="mr-2 h-4 w-4" />
+                  Lainnya
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent
+                align="end"
+                className="w-72 space-y-1 p-2"
+                onOpenAutoFocus={(event) => event.preventDefault()}
+              >
+                <p className="px-2 py-1.5 text-xs leading-5 text-muted-foreground">
+                  Untuk akun di luar Menara (layanan/uji). Pegawai dibuat
+                  otomatis dari sinkronisasi Menara.
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-start"
+                  onClick={() => {
+                    setMoreOpen(false)
+                    setSheetOpen(true)
+                  }}
+                >
+                  <Plus className="mr-2 h-4 w-4" />
+                  Tambah pengguna manual
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="w-full justify-start"
+                  onClick={() => {
+                    setMoreOpen(false)
+                    setBulkOpen(true)
+                  }}
+                >
+                  <Upload className="mr-2 h-4 w-4" />
+                  Impor CSV
+                </Button>
+              </PopoverContent>
+            </Popover>
             <FormSheet
               open={sheetOpen}
               onOpenChange={handleSheetOpenChange}
-              trigger={
-                <Button type="button">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Tambah User
-                </Button>
-              }
               title="Tambah user baru"
-              description="Nomor WhatsApp tanpa tanda +. Role default: user."
+              description="Untuk akun di luar Menara (layanan/uji). Pegawai dibuat otomatis dari sinkronisasi Menara. Nomor WhatsApp tanpa tanda +. Role default: user."
               error={error && sheetOpen ? error : null}
               busy={createUser.isPending}
               submitLabel="Simpan"
@@ -321,41 +451,105 @@ export function UsersPage() {
         </TabsList>
 
         <TabsContent value="users" className="space-y-4">
+          {pendingInviteCount > 0 ? (
+            <Alert variant="warning">
+              <AlertTitle>
+                {pendingInviteCount} pengguna Menara belum Verified dan belum bisa menerima reminder terjadwal.
+              </AlertTitle>
+              <AlertDescription>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="mt-2"
+                  onClick={showPendingInviteUsers}
+                >
+                  Tampilkan
+                </Button>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
           <FilterBar
-            onSubmit={() => setSkip(0)}
-            onReset={() => {
-              setQ('')
-              setTrustFilter('all')
-              setSkip(0)
-            }}
-            submitLabel="Cari"
-            submitDisabled={listBusy}
+            variant="surface"
+            columns={2}
+            onReset={hasFilters ? resetFilters : undefined}
             aria-label="Filter pengguna"
-          >
-            <FormField id="users-search" label="Cari nama / nomor">
-              <Input
-                id="users-search"
-                value={q}
-                onChange={(ev) => setQ(ev.target.value)}
-                placeholder="Opsional"
-              />
-            </FormField>
-            <FormField id="users-trust-filter" label="Status Kontak">
-              <select
-                id="users-trust-filter"
-                value={trustFilter}
-                onChange={(ev) => {
-                  setTrustFilter(ev.target.value as 'all' | 'verified' | 'cold')
+            filters={[
+              {
+                type: 'search',
+                id: 'users-search',
+                label: 'Cari nama / nomor',
+                value: q,
+                onChange: (v) => {
+                  setQ(v)
                   setSkip(0)
-                }}
-                className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs"
-              >
-                <option value="all">Semua</option>
-                <option value="verified">Verified contact</option>
-                <option value="cold">Cold contact</option>
-              </select>
-            </FormField>
+                },
+                placeholder: 'Opsional',
+              },
+            ]}
+          >
+            <FilterChips
+              label="Status kontak"
+              value={trustFilter}
+              onChange={(v) => {
+                setPendingInviteView(false)
+                setTrustFilter(v as 'all' | 'verified' | 'cold')
+                setSkip(0)
+              }}
+              options={[
+                { value: 'all', label: 'Semua' },
+                { value: 'verified', label: 'Verified contact' },
+                { value: 'cold', label: 'Cold contact' },
+              ]}
+            />
           </FilterBar>
+
+          {selectedPhones.size > 0 ? (
+            <div
+              role="region"
+              aria-label="Aksi massal"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2"
+            >
+              <p className="text-sm">{selectedPhones.size} dipilih</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={bulkAction.isPending}
+                  onClick={() => void runBulkAction('activate')}
+                >
+                  Aktifkan
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkAction.isPending}
+                  onClick={() => setBulkDeactivateOpen(true)}
+                >
+                  Nonaktifkan
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={bulkAction.isPending}
+                  onClick={() => void runBulkAction('invite')}
+                >
+                  Kirim ulang undangan
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={bulkAction.isPending}
+                  onClick={() => setBulkDeleteOpen(true)}
+                >
+                  Hapus
+                </Button>
+              </div>
+            </div>
+          ) : null}
 
           <Card className="overflow-hidden">
             <CardContent className="p-0">
@@ -368,6 +562,9 @@ export function UsersPage() {
                   rows={users}
                   loading={listBusy}
                   getRowKey={(u) => u.phone}
+                  getRowLabel={(u) => u.name}
+                  selectedKeys={selectedPhones}
+                  onSelectedKeysChange={replaceSelection}
                   rowActions={(u) => (
                     <>
                       {u.contactTrust === 'cold' && u.isActive ? (
@@ -478,6 +675,45 @@ export function UsersPage() {
       ) : null}
 
       <ConfirmDialog
+        open={bulkDeactivateOpen}
+        title="Nonaktifkan pengguna terpilih?"
+        description={
+          <>
+            {selectedPhones.size} pengguna akan dinonaktifkan. Admin dilewati.
+            {error ? <p className="mt-2 text-destructive">{error}</p> : null}
+          </>
+        }
+        confirmLabel="Nonaktifkan"
+        variant="destructive"
+        busy={bulkAction.isPending}
+        showReason={false}
+        onConfirm={() => runBulkAction('deactivate')}
+        onCancel={() =>
+          !bulkAction.isPending ? setBulkDeactivateOpen(false) : undefined
+        }
+      />
+
+      <ConfirmDialog
+        open={bulkDeleteOpen}
+        title="Hapus pengguna terpilih?"
+        description={
+          <>
+            {selectedPhones.size} pengguna akan dihapus permanen. Admin dan
+            pengguna tertaut Menara dilewati.
+            {error ? <p className="mt-2 text-destructive">{error}</p> : null}
+          </>
+        }
+        confirmLabel="Hapus"
+        variant="destructive"
+        busy={bulkAction.isPending}
+        showReason={false}
+        onConfirm={() => runBulkAction('delete')}
+        onCancel={() =>
+          !bulkAction.isPending ? setBulkDeleteOpen(false) : undefined
+        }
+      />
+
+      <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Hapus pengguna?"
         description={
@@ -570,6 +806,23 @@ function UserEditModal({
           onChange={(ev) => setName(ev.target.value)}
           disabled={isMenaraManaged}
           required
+        />
+      </FormField>
+      <FormField
+        id="user-edit-phone"
+        label="Nomor"
+        hint={
+          isMenaraManaged
+            ? 'Dikelola oleh Menara (tidak dapat diubah lokal).'
+            : 'Nomor adalah kunci utama dan tidak dapat diubah.'
+        }
+      >
+        <Input
+          id="user-edit-phone"
+          value={user.phone}
+          readOnly
+          disabled
+          autoComplete="off"
         />
       </FormField>
       <FormField id="user-edit-role" label="Role">

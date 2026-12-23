@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
+import { chooseOption } from './select-utils'
+
 
 const toastSpy = vi.fn()
 vi.mock('@/hooks/use-toast', () => ({
@@ -87,7 +89,7 @@ describe('leaves / mute windows route (/leaves)', () => {
     expect((await findAllByText(/Mandiri/i)).length).toBeGreaterThanOrEqual(1)
     expect((await findAllByText(/Menara: CUTI/i)).length).toBeGreaterThanOrEqual(1)
 
-    const cancelButtons = await findAllByRole('button', { name: /Batalkan/i })
+    const cancelButtons = await findAllByRole('button', { name: 'Batalkan cuti' })
     fireEvent.click(cancelButtons[0])
 
     const confirmBtn = await findByRole('button', { name: /^Batalkan$/i })
@@ -99,5 +101,23 @@ describe('leaves / mute windows route (/leaves)', () => {
         expect.objectContaining({ title: 'Mute window dibatalkan.' }),
       ),
     )
+  })
+
+  it('opens the real Radix Select and filters by source', async () => {
+    const urls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        urls.push(url)
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url.startsWith('/api/v1/leaves')) return jsonResponse({ leaves: [] })
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+    const { findByRole, findByText } = renderWithRouter({ initialEntries: ['/leaves'] })
+    await chooseOption(await findByRole('combobox', { name: /Sumber/ }), 'Mandiri (#cuti)')
+    expect(await findByText('Mandiri (#cuti)', { selector: '[data-slot="select-value"]' })).toBeTruthy()
   })
 })

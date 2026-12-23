@@ -107,7 +107,10 @@ export function useCreateReminder() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (input: ReminderCreateInput) =>
-      api('/api/v1/reminders', { method: 'POST', body: JSON.stringify(input) }),
+      api<{ ok: true; id: string; revived?: boolean }>('/api/v1/reminders', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
     onSuccess: () => invalidateReminders(queryClient),
   })
 }

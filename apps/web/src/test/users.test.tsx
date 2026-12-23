@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, waitFor } from '@testing-library/react'
+import { fireEvent, waitFor, within } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
 
 const toastSpy = vi.fn()
@@ -112,6 +112,9 @@ describe('users route (/users)', () => {
         if (url.startsWith('/api/v1/users/menara-anomalies')) {
           return jsonResponse(ANOMALIES_FIXTURE)
         }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
         if (url.startsWith('/api/v1/users?')) {
           return jsonResponse({ users: USERS_FIXTURE })
         }
@@ -164,4 +167,243 @@ describe('users route (/users)', () => {
     expect((await findAllByText('missingPhone')).length).toBeGreaterThanOrEqual(1)
     expect((await findAllByText('phoneConflict')).length).toBeGreaterThanOrEqual(1)
   })
+
+  it('selects users on the current page and bulk-activates them', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        const method = init?.method ?? 'GET'
+        let body: unknown
+        if (typeof init?.body === 'string') {
+          try {
+            body = JSON.parse(init.body)
+          } catch {
+            body = init.body
+          }
+        }
+        calls.push({ method, url, body })
+
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url.startsWith('/api/v1/users/menara-anomalies')) {
+          return jsonResponse(ANOMALIES_FIXTURE)
+        }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
+        if (url.startsWith('/api/v1/users?')) {
+          return jsonResponse({ users: USERS_FIXTURE })
+        }
+        if (url === '/api/v1/users/bulk-action' && method === 'POST') {
+          return jsonResponse({
+            succeeded: ['628111111111'],
+            skipped: [{ phone: '628222222222', reason: 'already_in_state' }],
+          })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findAllByLabelText } = renderWithRouter({
+      initialEntries: ['/users'],
+    })
+
+    const selectSiti = await findAllByLabelText('Pilih Siti Terverifikasi')
+    expect(selectSiti.length).toBeGreaterThanOrEqual(1)
+    fireEvent.click(selectSiti[0])
+
+    const activateBtn = await findByRole('button', { name: 'Aktifkan' })
+    fireEvent.click(activateBtn)
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url === '/api/v1/users/bulk-action' &&
+            JSON.stringify(c.body).includes('activate'),
+        ),
+      ).toBe(true)
+    })
+
+    await waitFor(() => {
+      expect(toastSpy).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: '1 berhasil, 1 dilewati',
+        }),
+      )
+    })
+  })
+
+  it('bulk-invites selected users from the selection bar', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        const method = init?.method ?? 'GET'
+        let body: unknown
+        if (typeof init?.body === 'string') {
+          try {
+            body = JSON.parse(init.body)
+          } catch {
+            body = init.body
+          }
+        }
+        calls.push({ method, url, body })
+
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url.startsWith('/api/v1/users/menara-anomalies')) {
+          return jsonResponse(ANOMALIES_FIXTURE)
+        }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
+        if (url.startsWith('/api/v1/users?')) {
+          return jsonResponse({ users: USERS_FIXTURE })
+        }
+        if (url === '/api/v1/users/bulk-action' && method === 'POST') {
+          return jsonResponse({
+            succeeded: ['628222222222'],
+            skipped: [{ phone: '628111111111', reason: 'already_verified' }],
+          })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findAllByLabelText } = renderWithRouter({
+      initialEntries: ['/users'],
+    })
+
+    const selectBudi = await findAllByLabelText('Pilih Budi Dingin')
+    fireEvent.click(selectBudi[0])
+
+    fireEvent.click(await findByRole('button', { name: 'Kirim ulang undangan' }))
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url === '/api/v1/users/bulk-action' &&
+            JSON.stringify(c.body).includes('invite'),
+        ),
+      ).toBe(true)
+    })
+  })
+
+  it('confirms before bulk-delete', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        const method = init?.method ?? 'GET'
+        let body: unknown
+        if (typeof init?.body === 'string') {
+          try {
+            body = JSON.parse(init.body)
+          } catch {
+            body = init.body
+          }
+        }
+        calls.push({ method, url, body })
+
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url.startsWith('/api/v1/users/menara-anomalies')) {
+          return jsonResponse(ANOMALIES_FIXTURE)
+        }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 0 })
+        }
+        if (url.startsWith('/api/v1/users?')) {
+          return jsonResponse({ users: USERS_FIXTURE })
+        }
+        if (url === '/api/v1/users/bulk-action' && method === 'POST') {
+          return jsonResponse({
+            succeeded: [],
+            skipped: [
+              { phone: '628111111111', reason: 'menara_linked' },
+              { phone: '628222222222', reason: 'menara_linked' },
+            ],
+          })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findByText, findAllByLabelText } = renderWithRouter({
+      initialEntries: ['/users'],
+    })
+
+    const selectSiti = await findAllByLabelText('Pilih Siti Terverifikasi')
+    fireEvent.click(selectSiti[0])
+
+    fireEvent.click(await findByRole('button', { name: 'Hapus' }))
+    expect(
+      await findByText(/Admin dan pengguna tertaut Menara dilewati/),
+    ).toBeTruthy()
+
+    const dialog = (await findByText('Hapus pengguna terpilih?')).closest(
+      '[role="dialog"]',
+    )
+    expect(dialog).toBeTruthy()
+    fireEvent.click(within(dialog as HTMLElement).getByRole('button', { name: 'Hapus' }))
+
+    await waitFor(() => {
+      expect(
+        calls.some(
+          (c) =>
+            c.method === 'POST' &&
+            c.url === '/api/v1/users/bulk-action' &&
+            JSON.stringify(c.body).includes('delete'),
+        ),
+      ).toBe(true)
+    })
+  })
+
+  it('shows the pending-invite banner when count is above zero', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url.startsWith('/api/v1/users/menara-anomalies')) {
+          return jsonResponse(ANOMALIES_FIXTURE)
+        }
+        if (url.startsWith('/api/v1/users/menara-pending-invite-count')) {
+          return jsonResponse({ count: 2 })
+        }
+        if (url.startsWith('/api/v1/users?')) {
+          return jsonResponse({ users: USERS_FIXTURE })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findByText } = renderWithRouter({
+      initialEntries: ['/users'],
+    })
+
+    expect(
+      await findByText(
+        '2 pengguna Menara belum Verified dan belum bisa menerima reminder terjadwal.',
+      ),
+    ).toBeTruthy()
+    expect(await findByRole('button', { name: 'Tampilkan' })).toBeTruthy()
+  })
+
 })

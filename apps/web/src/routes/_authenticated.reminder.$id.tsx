@@ -9,6 +9,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { EmptyState } from '@/components/patterns/empty-state'
+import { DatePicker } from '@/components/ui/date-picker'
+import { format } from 'date-fns'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import {
@@ -41,6 +43,12 @@ import {
   useToggleReminderActive,
   useUpdateReminderDetail,
 } from '../queries'
+
+// Local-midnight Date from YYYY-MM-DD so the calendar day never shifts with timezone.
+function parseYmd(v: string): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(v)
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null
+}
 
 export const Route = createFileRoute('/_authenticated/reminder/$id')({
   staticData: {
@@ -181,6 +189,10 @@ export function ReminderDetailPage() {
   async function onSave(e: FormEvent) {
     e.preventDefault()
     if (!reminder) return
+    if (scheduleType === 'once' && !onceDate.trim()) {
+      setError('Tanggal wajib diisi untuk jadwal sekali.')
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -278,7 +290,7 @@ export function ReminderDetailPage() {
         const res = await deleteReminder.mutateAsync()
         showToast({
           title: res.softDeleted
-            ? 'Reminder dinonaktifkan (punya riwayat pengiriman).'
+            ? 'Reminder dihapus. Riwayat pengiriman tetap disimpan.'
             : 'Reminder dihapus.',
         })
         setConfirm(null)
@@ -390,8 +402,8 @@ export function ReminderDetailPage() {
       </>
     ) : confirm?.kind === 'deleteReminder' ? (
       <>
-        Reminder <strong>{reminder.title}</strong> akan dihapus. Jadwal ini
-        tidak akan berjalan lagi.
+        Reminder <strong>{reminder.title}</strong> akan dihapus dari daftar.
+        Riwayat pengiriman, jika ada, tetap disimpan.
       </>
     ) : null
 
@@ -533,33 +545,29 @@ export function ReminderDetailPage() {
                 </div>
                 <div className="grid gap-4 md:grid-cols-2">
                   <FormField id="reminder-schedule-type" label="Tipe Jadwal">
-                    <select
-                      id="reminder-schedule-type"
-                      value={scheduleType}
-                      onChange={(ev) =>
-                        setScheduleType(ev.target.value as 'once' | 'weekly' | 'monthly')
-                      }
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="weekly">Mingguan (weekly)</option>
-                      <option value="once">Sekali (once)</option>
-                      <option value="monthly">Bulanan (monthly)</option>
-                    </select>
+                    <Select value={scheduleType} onValueChange={(v) => setScheduleType(v as 'once' | 'weekly' | 'monthly')}>
+                      <SelectTrigger id="reminder-schedule-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="weekly">Mingguan (weekly)</SelectItem>
+                        <SelectItem value="once">Sekali (once)</SelectItem>
+                        <SelectItem value="monthly">Bulanan (monthly)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </FormField>
                   <FormField id="reminder-ack-mode" label="Mode Konfirmasi">
-                    <select
-                      id="reminder-ack-mode"
-                      value={ackMode}
-                      onChange={(ev) =>
-                        setAckMode(ev.target.value as 'inherit' | 'any_reply' | 'keyword' | 'none')
-                      }
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="inherit">Ikuti default global</option>
-                      <option value="any_reply">Balasan apa saja (any_reply)</option>
-                      <option value="keyword">Kata kunci (keyword)</option>
-                      <option value="none">Satu arah (none)</option>
-                    </select>
+                    <Select value={ackMode} onValueChange={(v) => setAckMode(v as 'inherit' | 'any_reply' | 'keyword' | 'none')}>
+                      <SelectTrigger id="reminder-ack-mode">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="inherit">Ikuti default global</SelectItem>
+                        <SelectItem value="any_reply">Balasan apa saja (any_reply)</SelectItem>
+                        <SelectItem value="keyword">Kata kunci (keyword)</SelectItem>
+                        <SelectItem value="none">Satu arah (none)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </FormField>
                   {ackMode === 'keyword' ? (
                     <FormField
@@ -575,21 +583,17 @@ export function ReminderDetailPage() {
                     </FormField>
                   ) : null}
                   <FormField id="reminder-followup-strategy" label="Strategi Follow-up">
-                    <select
-                      id="reminder-followup-strategy"
-                      value={followupStrategy}
-                      onChange={(ev) =>
-                        setFollowupStrategy(
-                          ev.target.value as 'inherit' | 'none' | 'periodic' | 'progressive',
-                        )
-                      }
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="inherit">Ikuti default global</option>
-                      <option value="none">Tanpa follow-up (none)</option>
-                      <option value="periodic">Periodik (periodic)</option>
-                      <option value="progressive">Progresif (progressive)</option>
-                    </select>
+                    <Select value={followupStrategy} onValueChange={(v) => setFollowupStrategy(v as 'inherit' | 'none' | 'periodic' | 'progressive')}>
+                      <SelectTrigger id="reminder-followup-strategy">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="inherit">Ikuti default global</SelectItem>
+                        <SelectItem value="none">Tanpa follow-up (none)</SelectItem>
+                        <SelectItem value="periodic">Periodik (periodic)</SelectItem>
+                        <SelectItem value="progressive">Progresif (progressive)</SelectItem>
+                      </SelectContent>
+                    </Select>
                   </FormField>
                   {followupStrategy === 'periodic' ? (
                     <FormField id="reminder-followup-interval" label="Interval periodik (menit)">
@@ -619,32 +623,31 @@ export function ReminderDetailPage() {
                   </FormField>
                 ) : null}
                 {scheduleType === 'once' ? (
-                  <FormField id="reminder-once-date" label="Tanggal (YYYY-MM-DD)">
-                    <Input
+                  <FormField id="reminder-once-date" label="Tanggal">
+                    <DatePicker
                       id="reminder-once-date"
-                      type="date"
-                      value={onceDate}
-                      onChange={(ev) => setOnceDate(ev.target.value)}
-                      required
+                      date={parseYmd(onceDate)}
+                      onChange={(d) => setOnceDate(d ? format(d, 'yyyy-MM-dd') : '')}
+                      clearable={false}
                     />
                   </FormField>
                 ) : null}
                 {scheduleType === 'monthly' ? (
                   <FormField id="reminder-monthly-rule" label="Aturan Hari Bulanan">
-                    <select
-                      id="reminder-monthly-rule"
-                      value={monthlyDayRule}
-                      onChange={(ev) => setMonthlyDayRule(ev.target.value)}
-                      className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                    >
-                      <option value="first_workday">Hari kerja pertama</option>
-                      <option value="last_workday">Hari kerja terakhir</option>
-                      {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
-                        <option key={d} value={d}>
-                          Tanggal {d}
-                        </option>
-                      ))}
-                    </select>
+                    <Select value={monthlyDayRule} onValueChange={(v) => setMonthlyDayRule(v)}>
+                      <SelectTrigger id="reminder-monthly-rule">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="first_workday">Hari kerja pertama</SelectItem>
+                        <SelectItem value="last_workday">Hari kerja terakhir</SelectItem>
+                        {Array.from({ length: 31 }, (_, i) => String(i + 1)).map((d) => (
+                          <SelectItem key={d} value={d}>
+                            Tanggal {d}
+                        </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </FormField>
                 ) : null}
                 <div className="flex flex-wrap gap-4 rounded-md border p-3">

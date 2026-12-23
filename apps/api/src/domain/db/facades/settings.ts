@@ -34,7 +34,7 @@ export async function setDefaultReminderTime(
   );
   const rid = type === 'pagi' ? 'absen_pagi' : 'absen_sore';
   await p().reminderDefinition.updateMany({
-    where: { id: rid },
+    where: { id: rid, deletedAt: null },
     data: { time: timeValue },
   });
   return {

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
 import { requireAuth, type WebRequest } from '../auth';
-import { waStatusProxyCode } from '../wa-status-proxy';
+import { readWaSessionSnapshot } from '../wa-status-proxy';
 
 
 export async function registerWaRoutes(app: FastifyInstance): Promise<void> {
@@ -15,24 +15,12 @@ export async function registerWaRoutes(app: FastifyInstance): Promise<void> {
       return;
     }
     reply.header('Cache-Control', 'no-store');
-    if (env.REMINDER_ROLE === 'all') {
-      const { getWaSessionSnapshot } = await import('../../modules/whatsapp/session-status');
-      reply.send(await getWaSessionSnapshot());
+    const snapshot = await readWaSessionSnapshot();
+    if (!snapshot) {
+      reply.code(502).send({ error: 'worker_status_unavailable' });
       return;
     }
-    try {
-      const res = await fetch(`${env.WORKER_HEALTH_URL}/wa/status`, {
-        headers: { authorization: `Bearer ${env.HEALTH_TOKEN}` },
-        signal: AbortSignal.timeout(3000),
-      });
-      if (waStatusProxyCode(res.ok) !== 200) {
-        reply.code(502).send({ error: 'worker_status_unavailable' });
-        return;
-      }
-      reply.send(await res.json());
-    } catch {
-      reply.code(502).send({ error: 'worker_status_unavailable' });
-    }
+    reply.send(snapshot);
   });
   app.get('/api/v1/wa/qr', async (req, reply) => {
     const r = req as WebRequest;

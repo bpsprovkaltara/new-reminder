@@ -75,18 +75,20 @@ function mountPrisma(finalStatus: string | null = 'QUEUED') {
       return { count: 1 };
     },
   };
+  const pagiDef = {
+    id: 'absen_pagi',
+    title: 'Absen',
+    messageTemplate: 'Hai {name} — {title}',
+    days: '[1,2,3,4,5]',
+    time: '07:00',
+    target: 'all_active',
+    maxFollowups: 2,
+    isActive: true,
+  };
   prisma.reminderDefinition = {
-    findMany: async () => [
-      {
-        id: 'absen_pagi',
-        title: 'Absen',
-        messageTemplate: 'Hai {name} — {title}',
-        days: '[1,2,3,4,5]',
-        time: '07:00',
-        target: 'all_active',
-        maxFollowups: 2,
-      },
-    ],
+    findMany: async () => [pagiDef],
+    findFirst: async ({ where }: { where?: { id?: string } }) =>
+      !where?.id || where.id === pagiDef.id ? pagiDef : null,
   };
   prisma.leaveRequest = { findMany: async () => [] };
   prisma.reminderCompletion = { findUnique: async () => null };

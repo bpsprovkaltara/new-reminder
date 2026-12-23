@@ -107,10 +107,33 @@ export function useBulkUsers() {
   })
 }
 
-export function useHolidays<T = unknown>() {
+export type UserBulkAction = 'activate' | 'deactivate' | 'invite' | 'delete'
+
+export type UserBulkActionResult = {
+  succeeded: string[]
+  skipped: Array<{ phone: string; reason: string }>
+}
+
+export function useUsersBulkAction() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { action: UserBulkAction; phones: string[] }) =>
+      api<UserBulkActionResult>('/api/v1/users/bulk-action', {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
+    },
+  })
+}
+
+/** year (YYYY) lists that whole year, past dates included; omitted lists upcoming holidays. */
+export function useHolidays<T = unknown>(year?: string) {
   return useQuery({
-    queryKey: queryKeys.holidays,
-    queryFn: () => api<T>('/api/v1/holidays?limit=60'),
+    queryKey: [...queryKeys.holidays, year ?? 'upcoming'],
+    queryFn: () =>
+      api<T>(year ? `/api/v1/holidays?year=${year}` : '/api/v1/holidays?limit=60'),
   })
 }
 
@@ -338,6 +361,14 @@ export function useMenaraAnomalies(reason?: 'missingPhone' | 'phoneConflict') {
       const qs = reason ? `?reason=${encodeURIComponent(reason)}` : ''
       return api<MenaraAnomaliesResponse>(`/api/v1/users/menara-anomalies${qs}`)
     },
+  })
+}
+
+export function useMenaraPendingInviteCount() {
+  return useQuery({
+    queryKey: queryKeys.users.menaraPendingInviteCount,
+    queryFn: () =>
+      api<{ count: number }>('/api/v1/users/menara-pending-invite-count'),
   })
 }
 

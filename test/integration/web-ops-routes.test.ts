@@ -11,6 +11,7 @@ import * as userRepo from '../../src/repositories/user.repository';
 import { getCurrentDate } from '../../src/config/time';
 import { blockReachOut, clearReachOut } from '../../src/infra/reachout-suppression';
 import { signAccess, COOKIE_ACCESS, COOKIE_CSRF } from '../../src/web/auth';
+import { env } from '../../src/config/env';
 
 const RUN = Date.now();
 const KEY_READ = `nrk_ops_routes_r_${RUN}_000000000000000`;
@@ -119,17 +120,58 @@ describe('/api/v1/ops routes (integration)', () => {
     assert.ok(blocks.some((b) => b.phone === phone));
   });
 
-  test('GET /status -> 200 (worker unreachable fallback)', async () => {
+  test('GET /status -> 200 disconnected from in-process snapshot', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/v1/status', headers: { 'x-api-key': KEY_READ } });
     assert.equal(res.statusCode, 200);
-    const body = res.json() as { whatsapp: string };
-    assert.ok(typeof body.whatsapp === 'string');
+    const body = res.json() as {
+      whatsapp: string;
+      reconnectAttempts: number;
+      adminPhone: string | null;
+      pairing: { enabled: boolean; phone: string | null; code: string | null; generatedAt: string | null };
+    };
+    assert.equal(body.whatsapp, 'disconnected');
+    assert.equal(body.reconnectAttempts, 0);
+    assert.equal(body.adminPhone, null);
+    assert.deepEqual(body.pairing, { enabled: false, phone: null, code: null, generatedAt: null });
   });
 
-  test('GET /status maps an empty worker health payload to defaults', async () => {
+  test('GET /status maps a ready worker snapshot to connected', async () => {
+    env.REMINDER_ROLE = 'web';
+    const original = globalThis.fetch;
+    const fetches: Array<{ url: string; authorization: string | null }> = [];
+    globalThis.fetch = (async (input, init) => {
+      const headers = new Headers((init as RequestInit | undefined)?.headers);
+      fetches.push({ url: String(input), authorization: headers.get('authorization') });
+      return new Response(JSON.stringify({ state: 'ready', isReady: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as typeof fetch;
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/v1/status',
+        headers: { 'x-api-key': KEY_READ },
+      });
+      assert.equal(res.statusCode, 200);
+      const body = res.json() as { whatsapp: string; pairing: { code: string | null } };
+      assert.equal(body.whatsapp, 'connected');
+      assert.equal(body.pairing.code, null);
+      assert.equal(fetches.length, 1);
+      assert.equal(fetches[0]?.url, `${env.WORKER_HEALTH_URL}/wa/status`);
+      assert.ok(fetches[0]?.authorization?.startsWith('Bearer'));
+      if (env.HEALTH_TOKEN) assert.equal(res.body.includes(env.HEALTH_TOKEN), false);
+    } finally {
+      globalThis.fetch = original;
+      env.REMINDER_ROLE = 'all';
+    }
+  });
+
+  test('GET /status maps a closed worker snapshot to disconnected', async () => {
+    env.REMINDER_ROLE = 'web';
     const original = globalThis.fetch;
     globalThis.fetch = (async () =>
-      new Response(JSON.stringify({}), {
+      new Response(JSON.stringify({ state: 'logged_out', isReady: false }), {
         status: 200,
         headers: { 'content-type': 'application/json' },
       })) as typeof fetch;
@@ -140,34 +182,19 @@ describe('/api/v1/ops routes (integration)', () => {
         headers: { 'x-api-key': KEY_READ },
       });
       assert.equal(res.statusCode, 200);
-      assert.deepEqual(res.json(), {
-        whatsapp: 'unknown',
-        reconnectAttempts: 0,
-        adminPhone: null,
-        pairing: { enabled: false, phone: null, code: null, generatedAt: null },
-      });
+      assert.equal(res.json().whatsapp, 'disconnected');
     } finally {
       globalThis.fetch = original;
+      env.REMINDER_ROLE = 'all';
     }
   });
 
-  test('GET /status maps a filled worker health payload', async () => {
+  test('GET /status maps worker fetch failure to unreachable', async () => {
+    env.REMINDER_ROLE = 'web';
     const original = globalThis.fetch;
-    globalThis.fetch = (async () =>
-      new Response(
-        JSON.stringify({
-          whatsapp: 'connected',
-          reconnectAttempts: 2,
-          adminPhone: '6281111111111',
-          pairing: {
-            enabled: true,
-            phone: '6281111111111',
-            code: '12-34',
-            generatedAt: '2026-11-25T00:00:00.000Z',
-          },
-        }),
-        { status: 200, headers: { 'content-type': 'application/json' } },
-      )) as typeof fetch;
+    globalThis.fetch = (async () => {
+      throw new Error('worker down');
+    }) as typeof fetch;
     try {
       const res = await app.inject({
         method: 'GET',
@@ -175,17 +202,35 @@ describe('/api/v1/ops routes (integration)', () => {
         headers: { 'x-api-key': KEY_READ },
       });
       assert.equal(res.statusCode, 200);
-      const body = res.json() as {
-        whatsapp: string;
-        reconnectAttempts: number;
-        pairing: { enabled: boolean; code: string };
-      };
-      assert.equal(body.whatsapp, 'connected');
-      assert.equal(body.reconnectAttempts, 2);
-      assert.equal(body.pairing.enabled, true);
-      assert.equal(body.pairing.code, '12-34');
+      assert.deepEqual(res.json(), {
+        whatsapp: 'unreachable',
+        reconnectAttempts: 0,
+        adminPhone: null,
+        pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+      });
     } finally {
       globalThis.fetch = original;
+      env.REMINDER_ROLE = 'all';
+    }
+  });
+
+  test('GET /status maps a worker timeout to unreachable', async () => {
+    env.REMINDER_ROLE = 'web';
+    const original = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw Object.assign(new Error('aborted'), { name: 'TimeoutError' });
+    }) as typeof fetch;
+    try {
+      const res = await app.inject({
+        method: 'GET',
+        url: '/api/v1/status',
+        headers: { 'x-api-key': KEY_READ },
+      });
+      assert.equal(res.statusCode, 200);
+      assert.equal(res.json().whatsapp, 'unreachable');
+    } finally {
+      globalThis.fetch = original;
+      env.REMINDER_ROLE = 'all';
     }
   });
 
