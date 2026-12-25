@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { FormField } from '@/components/ui/form-field'
 import { Input } from '@/components/ui/input'
 import { LoginBrandPanel } from '../components/LoginBrandPanel'
@@ -57,9 +57,9 @@ function LoginPage() {
 
           <Card className="login-card nr-enter w-full rounded-2xl border-border/70 bg-card/80 shadow-xl backdrop-blur-sm">
             <CardHeader className="space-y-1 px-6 pb-4 pt-6 sm:px-8 sm:pb-5 sm:pt-8">
-              <CardTitle className="font-display text-3xl tracking-tight text-foreground">
+              <h2 className="font-display text-3xl font-semibold leading-none tracking-tight text-foreground">
                 Selamat datang
-              </CardTitle>
+              </h2>
               <p className="text-sm leading-5 text-muted-foreground">
                 Masuk untuk mengelola pengingat WhatsApp
               </p>

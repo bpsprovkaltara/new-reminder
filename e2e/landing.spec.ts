@@ -50,7 +50,7 @@ test.describe('landing page', () => {
     await page.goto('/login');
 
     await expect(page.getByRole('complementary', { name: 'Tentang New Reminders' })).toBeHidden();
-    await expect(page.getByText('New Reminders', { exact: true })).toBeVisible();
+    await expect(page.getByRole('main').getByText('New Reminders', { exact: true })).toBeVisible();
     await expect(page.getByRole('heading', { name: 'Selamat datang' })).toBeVisible();
 
     await settle(page);
