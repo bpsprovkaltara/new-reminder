@@ -122,7 +122,8 @@ jobs:
             "nr-ci:${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "NR_CI_CONTAINER_CREATED=1" >> "$GITHUB_ENV"
           port="$(docker port "$name" 3999/tcp | head -n 1 | sed 's/.*://')"
-          for i in $(seq 1 30); do
+          # Normally ready in 6-12 s; a busy runner once needed more than 60 s.
+          for i in $(seq 1 90); do
             if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/readyz")" = 200 ]; then echo "ready after ${i}x2s"; exit 0; fi
             sleep 2
           done

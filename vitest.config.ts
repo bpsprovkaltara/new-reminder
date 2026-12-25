@@ -13,6 +13,8 @@ export default defineConfig({
           include: ['test/unit/**/*.test.ts'],
           // No DB, no Redis: both URLs point at a closed port (test/support/unit-env.ts).
           setupFiles: ['test/support/unit-env.ts'],
+          // The shared CI runner can stall a fast test past Vitest's 5 s default.
+          testTimeout: 30_000,
         },
       },
       {

@@ -1,0 +1,257 @@
+{
+  "items": {
+    "alert": {
+      "hash": "a764e61c2876d6e4",
+      "files": {
+        "src/components/ui/alert.tsx": "5c7aa82aa6916773"
+      }
+    },
+    "app-shell": {
+      "hash": "de4ad88d5d571181",
+      "files": {
+        "src/components/ui/app-shell.tsx": "df1b67032f651747"
+      }
+    },
+    "app-sidebar": {
+      "hash": "20d26d2b7a543156",
+      "files": {
+        "src/components/ui/app-sidebar.tsx": "e511a9f7cd6ec7c8"
+      }
+    },
+    "app-topbar": {
+      "hash": "ae476b25869d8949",
+      "files": {
+        "src/components/ui/app-topbar.tsx": "1a184e7ded7e1201"
+      }
+    },
+    "bps-tokens": {
+      "hash": "485abb345ae71174",
+      "files": {
+        "src/styles/bps-tokens.css": "485abb345ae71174"
+      }
+    },
+    "bps-ui-sync": {
+      "hash": "7b032dc68397b8c0",
+      "files": {
+        "scripts/bps-ui.mjs": "7b032dc68397b8c0"
+      }
+    },
+    "breadcrumb": {
+      "hash": "6cfd77c8283bda28",
+      "files": {
+        "src/components/ui/breadcrumb.tsx": "b5c398476df6c2f2"
+      }
+    },
+    "button": {
+      "hash": "c39ef640a6e5044f",
+      "files": {
+        "src/components/ui/button.tsx": "32fd87e8deea8403"
+      }
+    },
+    "button-variants": {
+      "hash": "cb5b4a0d00aa4f71",
+      "files": {
+        "src/components/ui/button-variants.ts": "cb5b4a0d00aa4f71"
+      }
+    },
+    "calendar": {
+      "hash": "b19db273eb047581",
+      "files": {
+        "src/components/ui/calendar.tsx": "21094ec98cd00068"
+      }
+    },
+    "card": {
+      "hash": "da38a207c2fa2fa3",
+      "files": {
+        "src/components/ui/card.tsx": "da38a207c2fa2fa3"
+      }
+    },
+    "checkbox": {
+      "hash": "a6be3380ad37fef4",
+      "files": {
+        "src/components/ui/checkbox.tsx": "dd3e67872944d7ff"
+      }
+    },
+    "confirm-action-dialog": {
+      "hash": "74a081278ace09ad",
+      "files": {
+        "src/components/ui/confirm-action-dialog.tsx": "f32287d9eee7e25b"
+      }
+    },
+    "data-state-panel": {
+      "hash": "a9793770b8393353",
+      "files": {
+        "src/components/ui/data-state-panel.tsx": "a9793770b8393353"
+      }
+    },
+    "date-picker": {
+      "hash": "f54a2c3b4d506d07",
+      "files": {
+        "src/components/ui/date-picker.tsx": "5d8477dec198e778"
+      }
+    },
+    "dialog": {
+      "hash": "964ed2826fdc4615",
+      "files": {
+        "src/components/ui/dialog.tsx": "42c88f18d4dd6639"
+      }
+    },
+    "dropdown-menu": {
+      "hash": "8ecaaa83d4364864",
+      "files": {
+        "src/components/ui/dropdown-menu.tsx": "4c6b1565855028f8"
+      }
+    },
+    "empty-state": {
+      "hash": "34b8d08cd2bae31f",
+      "files": {
+        "src/components/patterns/empty-state.tsx": "34b8d08cd2bae31f"
+      }
+    },
+    "filter-bar": {
+      "hash": "0d79e0aa5d7df957",
+      "files": {
+        "src/components/ui/filter-bar.tsx": "e7a3b7a5dbf34fad"
+      }
+    },
+    "form-section": {
+      "hash": "9e71fec0c9e9f329",
+      "files": {
+        "src/components/ui/form-section.tsx": "9e71fec0c9e9f329"
+      }
+    },
+    "input": {
+      "hash": "5c1c7d974f0aca6d",
+      "files": {
+        "src/components/ui/input.tsx": "5c1c7d974f0aca6d"
+      }
+    },
+    "kpi-card": {
+      "hash": "61a9c803b03513e3",
+      "files": {
+        "src/components/ui/kpi-card.tsx": "61a9c803b03513e3"
+      }
+    },
+    "label": {
+      "hash": "4e376b31f9830603",
+      "files": {
+        "src/components/ui/label.tsx": "fa36a25ba03394da"
+      }
+    },
+    "page-header": {
+      "hash": "4384510c428fdbc4",
+      "files": {
+        "src/components/ui/page-header.tsx": "4384510c428fdbc4"
+      }
+    },
+    "pagination": {
+      "hash": "55e823baf55f52f2",
+      "files": {
+        "src/components/ui/pagination.tsx": "55e823baf55f52f2"
+      }
+    },
+    "popover": {
+      "hash": "1e9798f004f0b1b7",
+      "files": {
+        "src/components/ui/popover.tsx": "40dad1afac87c49f"
+      }
+    },
+    "select": {
+      "hash": "049dd8f925435452",
+      "files": {
+        "src/components/ui/select.tsx": "79b01dbb93409f18"
+      }
+    },
+    "separator": {
+      "hash": "9d24b5dde28d933f",
+      "files": {
+        "src/components/ui/separator.tsx": "c03ba128bd2c1399"
+      }
+    },
+    "sheet": {
+      "hash": "0c51911c6e51c7d2",
+      "files": {
+        "src/components/ui/sheet.tsx": "923050beb215f2a7"
+      }
+    },
+    "skeleton": {
+      "hash": "ff3236adec875129",
+      "files": {
+        "src/components/ui/skeleton.tsx": "ff3236adec875129"
+      }
+    },
+    "skip-link": {
+      "hash": "40283b49bfddba68",
+      "files": {
+        "src/components/ui/skip-link.tsx": "40283b49bfddba68"
+      }
+    },
+    "spinner": {
+      "hash": "925d41cf5470bf53",
+      "files": {
+        "src/components/ui/spinner.tsx": "925d41cf5470bf53"
+      }
+    },
+    "status-badge": {
+      "hash": "830fa444983dfc22",
+      "files": {
+        "src/components/ui/status-badge.tsx": "830fa444983dfc22"
+      }
+    },
+    "table": {
+      "hash": "972dd315cc57825d",
+      "files": {
+        "src/components/ui/table.tsx": "53dfd814f1f37836"
+      }
+    },
+    "table-pagination": {
+      "hash": "ef932412dcffb11c",
+      "files": {
+        "src/components/ui/table-pagination.tsx": "ef932412dcffb11c"
+      }
+    },
+    "tabs": {
+      "hash": "7ce20b25d63143c0",
+      "files": {
+        "src/components/ui/tabs.tsx": "e46ab05c5464c5ba"
+      }
+    },
+    "textarea": {
+      "hash": "3f0f97cfa3e6f293",
+      "files": {
+        "src/components/ui/textarea.tsx": "5fe4af6baa388633"
+      }
+    },
+    "toast": {
+      "hash": "2abb548f52e31c12",
+      "files": {
+        "src/components/ui/toast.tsx": "40a3b0de87c38321"
+      }
+    },
+    "toaster": {
+      "hash": "3e58534efad69700",
+      "files": {
+        "src/components/ui/toaster.tsx": "647e15ac166ef96d"
+      }
+    },
+    "tooltip": {
+      "hash": "64ad03b95c1c5636",
+      "files": {
+        "src/components/ui/tooltip.tsx": "128f9b5b6bf1a170"
+      }
+    },
+    "use-toast": {
+      "hash": "c772f4532ba5477f",
+      "files": {
+        "src/hooks/use-toast.ts": "1cc1d97b68f9bd38"
+      }
+    },
+    "utils": {
+      "hash": "b9d59fc6d20dff4c",
+      "files": {
+        "src/lib/utils.ts": "b9d59fc6d20dff4c"
+      }
+    }
+  },
+  "forked": {}
+}
