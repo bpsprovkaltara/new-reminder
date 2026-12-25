@@ -8,6 +8,7 @@ import { FormField } from '@/components/ui/form-field'
 import { Input } from '@/components/ui/input'
 import { LoginBrandPanel } from '../components/LoginBrandPanel'
 import { NewRemindersMark } from '../components/NewRemindersMark'
+import { loginErrorMessage } from '../lib/login-error'
 import { useLogin } from '../queries'
 
 const loginSearchSchema = z.object({
@@ -34,7 +35,7 @@ function LoginPage() {
       await login.mutateAsync({ email, password })
       navigate({ href: redirectTo || '/' })
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(loginErrorMessage(err))
     }
   }
 

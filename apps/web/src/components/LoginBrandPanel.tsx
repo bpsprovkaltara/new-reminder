@@ -49,7 +49,7 @@ export function LoginBrandPanel() {
 
       <div className="nr-brand__hero">
         <h1
-          className="nr-enter font-display text-4xl font-semibold leading-[1.15] text-white xl:text-5xl"
+          className="nr-enter font-display text-4xl font-semibold leading-[1.15] text-white xl:text-[2.75rem]"
           style={{ animationDelay: '80ms' }}
         >
           Setiap pengingat <span className="text-brand-accent">sampai</span>,
