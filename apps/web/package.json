@@ -13,6 +13,7 @@
     "test": "vitest run --config vitest.config.ts",
     "test:coverage": "vitest run --config vitest.config.ts --coverage",
     "typecheck": "tsc --noEmit",
+    "ui:check": "node scripts/bps-ui.mjs check",
     "lint": "eslint src vite.config.ts vitest.config.ts",
     "format": "prettier --write . && eslint --fix",
     "check": "prettier --check ."

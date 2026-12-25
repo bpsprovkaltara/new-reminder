@@ -19,6 +19,13 @@ export interface FilterOption {
   label: string
 }
 
+/** @deprecated Prefer composable `FilterBar` with `filters` / children. */
+export interface FilterBarValue {
+  keyword: string
+  status: string
+  unitKerja: string
+}
+
 export type FilterField =
   | {
       type: 'search'
@@ -52,7 +59,7 @@ export interface FilterBarProps {
   onReset?: () => void
   onSubmit?: () => void
   resetLabel?: string
-  /** When set with `onSubmit`, renders a primary submit control in the footer. */
+  /** Teks tombol submit. Isi bersama `onSubmit` bila filter baru berlaku setelah diterapkan. */
   submitLabel?: string
   submitDisabled?: boolean
   className?: string
@@ -64,7 +71,42 @@ export interface FilterBarProps {
   /** Accessible name for the search landmark. */
   'aria-label'?: string
   columns?: 2 | 3 | 4
+
+  /**
+   * @deprecated Domain-locked API. Use `filters` or `DocumentFilterBar`.
+   */
+  value?: FilterBarValue
+  /** @deprecated */
+  onChange?: (value: FilterBarValue) => void
+  /** @deprecated */
+  statusOptions?: FilterOption[]
+  /** @deprecated */
+  unitKerjaOptions?: FilterOption[]
+  /** @deprecated */
+  keywordPlaceholder?: string
+  /** @deprecated */
+  keywordLabel?: string
+  /** @deprecated */
+  statusLabel?: string
+  /** @deprecated */
+  unitKerjaLabel?: string
 }
+
+const DEFAULT_STATUS_OPTIONS: FilterOption[] = [
+  { value: 'all', label: 'Semua status' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'pending', label: 'Menunggu verifikasi' },
+  { value: 'revised', label: 'Perlu revisi' },
+  { value: 'approved', label: 'Disetujui' },
+]
+
+const DEFAULT_UNIT_OPTIONS: FilterOption[] = [
+  { value: 'all', label: 'Semua unit kerja' },
+  { value: 'ipds', label: 'IPDS' },
+  { value: 'sosial', label: 'Statistik Sosial' },
+  { value: 'distribusi', label: 'Statistik Distribusi' },
+  { value: 'produksi', label: 'Statistik Produksi' },
+]
 
 const columnClass: Record<2 | 3 | 4, string> = {
   2: 'md:grid-cols-2',
@@ -127,13 +169,55 @@ export function FilterBar({
   onSubmit,
   resetLabel = 'Reset filter',
   submitLabel,
-  submitDisabled = false,
+  submitDisabled,
   className,
   variant = 'default',
   'aria-label': ariaLabel = 'Filter data',
   columns = 3,
+  value,
+  onChange,
+  statusOptions = DEFAULT_STATUS_OPTIONS,
+  unitKerjaOptions = DEFAULT_UNIT_OPTIONS,
+  keywordPlaceholder = 'Cari judul atau nomor dokumen',
+  keywordLabel = 'Pencarian',
+  statusLabel = 'Status',
+  unitKerjaLabel = 'Unit Kerja',
 }: FilterBarProps) {
+  const isLegacy = Boolean(value && onChange)
   const hasComposable = Boolean(filters?.length || children)
+
+  const legacyFilters: FilterField[] | undefined =
+    isLegacy && value && onChange
+      ? [
+          {
+            type: 'search',
+            id: 'filter-keyword',
+            label: keywordLabel,
+            value: value.keyword,
+            onChange: (keyword) => onChange({ ...value, keyword }),
+            placeholder: keywordPlaceholder,
+          },
+          {
+            type: 'select',
+            id: 'filter-status',
+            label: statusLabel,
+            value: value.status,
+            onChange: (status) => onChange({ ...value, status }),
+            options: statusOptions,
+          },
+          {
+            type: 'select',
+            id: 'filter-unit',
+            label: unitKerjaLabel,
+            value: value.unitKerja,
+            onChange: (unitKerja) => onChange({ ...value, unitKerja }),
+            options: unitKerjaOptions,
+          },
+        ]
+      : undefined
+
+  const resolvedFilters = filters ?? legacyFilters
+  const resetHandler = onReset
 
   return (
     <form
@@ -153,26 +237,19 @@ export function FilterBar({
         onSubmit?.()
       }}
     >
-      {filters?.length ? (
+      {resolvedFilters ? (
         <div className={cn('grid gap-4', columnClass[columns])}>
-          {filters.map((field) => (
+          {resolvedFilters.map((field) => (
             <FilterFieldControl key={field.id} field={field} />
           ))}
         </div>
       ) : null}
-      {children && !filters?.length ? (
-        <div className="space-y-4">{children}</div>
-      ) : null}
-      {children && filters?.length ? <div className="mt-4">{children}</div> : null}
-      {onReset || submitLabel ? (
-        <div
-          className={cn(
-            'flex flex-wrap items-center justify-end gap-2',
-            (filters?.length || children) && 'mt-4 border-t border-border pt-4',
-          )}
-        >
-          {onReset ? (
-            <Button type="button" variant="outline" onClick={onReset}>
+      {children && !resolvedFilters ? <div className="grid gap-4">{children}</div> : null}
+      {children && resolvedFilters ? <div className="mt-4">{children}</div> : null}
+      {resetHandler || submitLabel ? (
+        <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-border pt-4">
+          {resetHandler ? (
+            <Button type="button" variant="outline" onClick={resetHandler}>
               {resetLabel}
             </Button>
           ) : null}
@@ -183,11 +260,56 @@ export function FilterBar({
           ) : null}
         </div>
       ) : null}
-      {!hasComposable ? (
+      {!hasComposable && !isLegacy ? (
         <p className="text-sm text-muted-foreground">
-          Sediakan `filters` atau `children`.
+          Sediakan `filters`, `children`, atau API legacy `value`/`onChange`.
         </p>
       ) : null}
     </form>
+  )
+}
+
+/** Domain preset: keyword + status + unit kerja (BPS document workflow). */
+export interface DocumentFilterBarProps {
+  value: FilterBarValue
+  onChange: (value: FilterBarValue) => void
+  onReset: () => void
+  statusOptions?: FilterOption[]
+  unitKerjaOptions?: FilterOption[]
+  keywordPlaceholder?: string
+  keywordLabel?: string
+  statusLabel?: string
+  unitKerjaLabel?: string
+  resetLabel?: string
+  className?: string
+}
+
+export function DocumentFilterBar({
+  value,
+  onChange,
+  onReset,
+  statusOptions,
+  unitKerjaOptions,
+  keywordPlaceholder,
+  keywordLabel,
+  statusLabel,
+  unitKerjaLabel,
+  resetLabel,
+  className,
+}: DocumentFilterBarProps) {
+  return (
+    <FilterBar
+      className={className}
+      value={value}
+      onChange={onChange}
+      onReset={onReset}
+      statusOptions={statusOptions}
+      unitKerjaOptions={unitKerjaOptions}
+      keywordPlaceholder={keywordPlaceholder}
+      keywordLabel={keywordLabel}
+      statusLabel={statusLabel}
+      unitKerjaLabel={unitKerjaLabel}
+      resetLabel={resetLabel}
+    />
   )
 }
