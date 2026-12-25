@@ -216,15 +216,6 @@ jobs:
         env:
           E2E_SKIP_BUILD: '1'
         run: bun run test:e2e
-      - name: TEMP print landing screenshots to log
-        if: always()
-        run: |
-          for f in test-results/landing-screenshots/*.png; do
-            [ -f "$f" ] || continue
-            echo "SHOT-BEGIN $(basename "$f")"
-            base64 -w 0 "$f"; echo
-            echo "SHOT-END"
-          done
       - name: Upload landing page screenshots
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
