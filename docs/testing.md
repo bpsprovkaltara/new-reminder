@@ -61,7 +61,7 @@ E2E_SKIP_BUILD=1 bun run test:e2e   # reuse existing apps/web/.output
 
 Playwright starts the API in `web` role on a free port and waits for `/readyz`; it does not reuse an existing server. `e2e/setup-db.ts` recreates the worktree's `_e2e_test` database from its template and runs `prisma/seed.ts`. It builds the web app unless `E2E_SKIP_BUILD=1`. Redis uses the separate `<slug>_e2e:` prefix, a fresh `WEB_JWT_ACCESS_SECRET`, and insecure cookies only for local HTTP.
 
-`e2e/auth.setup.ts` logs in through the UI and saves ignored storage state in `e2e/.auth/`. `e2e/role-matrix.spec.ts` checks the admin dashboard and `/users`, anonymous redirect to login, and wrong-password rejection. There is one dashboard role.
+`e2e/auth.setup.ts` logs in through the UI and saves ignored storage state in `e2e/.auth/`. `e2e/role-matrix.spec.ts` checks the admin dashboard and `/users`, anonymous redirect to login, and wrong-password rejection. There is one dashboard role. `e2e/landing.spec.ts` checks the login landing page on desktop and phone widths and saves screenshots to `test-results/landing-screenshots/`, which CI uploads as the `landing-screenshots` artifact.
 
 The `scripts/browser-slot.sh` wrapper acquires a machine browser slot (`TESTING.md` §5e), or runs directly in CI. If the slot remains occupied, it exits 75 without starting a browser. Local execution requires `with-browser-slot` on `PATH`; `PW_WORKERS` defaults to 2 and global timeout is 45 minutes. Subagents do not run this lane; the gate runs it once. Web unit tests use jsdom and there is currently no Browser Mode lane.
 

@@ -4,6 +4,8 @@
 
 ### Changed (perilaku)
 
+- **Halaman masuk menjadi landing page New Reminders.** Di layar lebar tampil panel merek navy (logo, judul, contoh percakapan pengingat, tiga sorotan, hak cipta BPS) di samping formulir, mengikuti pola Menara, Kinara dan Suaraku. Di ponsel hanya logo dan formulir. Logika login tidak berubah.
+
 - **Salinan komponen UI diselaraskan dengan registry BPS terkini dan kini dijaga `ui:check` (bagian dari `bun run check`).** Warna success/warning/danger lebih gelap, label form dan breadcrumb sedikit lebih kecil, dan dialog konfirmasi memberi label yang lebih jelas bagi pembaca layar.
 
 - **Pairing lewat impor sesi WhatsApp Web untuk akun yang dipaksa passkey.** `scripts/wa-relink.sh` (dijalankan di komputer yang bisa menyelesaikan passkey, mis. Mac) memeriksa host, membuka Chrome dengan profil sementara untuk login manual, lalu mengalirkan kunci linked device lewat SSH ke `bun run wa:import-browser -- -` tanpa file di disk. Capture divalidasi selagi Chrome masih terbuka. Import menolak bila proses bot masih memegang sesi (owner key Redis `whatsapp:owner:<session>` yang kini ditulis worker), mencadangkan baris lama ke `<session>.bak-<timestamp>`, memverifikasi koneksi, dan memulihkan cadangan otomatis bila WhatsApp menolak. Ekstraksi diporting dari PR Baileys #2676 yang belum di-merge. Lihat `docs/operations.md`, termasuk alert operator via Telegram lewat `ALERT_WEBHOOK_URL`.

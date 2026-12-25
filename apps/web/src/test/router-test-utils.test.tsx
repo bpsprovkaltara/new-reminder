@@ -18,7 +18,7 @@ describe('renderWithRouter', () => {
     const { router, findByText } = renderWithRouter({ initialEntries: ['/'] })
 
     expect(router.state.location.pathname).toBe('/')
-    expect(await findByText('Reminder Ops')).toBeTruthy()
+    expect(await findByText('Selamat datang')).toBeTruthy()
   })
 
   it('keeps the router location in sync with the memory history', () => {
