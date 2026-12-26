@@ -7,8 +7,9 @@ RUN apt-get update -y \
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json bun.lock bunfig.toml ./
-COPY apps/api/package.json ./apps/api/
+COPY apps/server/package.json ./apps/server/
 COPY apps/web/package.json ./apps/web/
+COPY packages/domain/package.json ./packages/domain/
 COPY packages/shared/package.json ./packages/shared/
 COPY prisma ./prisma
 COPY patches ./patches
@@ -27,7 +28,6 @@ COPY packages ./packages
 COPY scripts ./scripts
 
 RUN bun node_modules/prisma/build/index.js generate
-RUN bun run --cwd apps/api build
 RUN bun run --cwd apps/web build
 
 FROM oven/bun:1.4.5-slim AS runner
@@ -43,8 +43,13 @@ RUN apt-get update -y \
 COPY package.json ./
 COPY prisma ./prisma
 COPY --from=prod-deps /app/node_modules ./node_modules
-COPY --from=builder /app/apps/api/dist ./apps/api/dist
-COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
+# Bun runs the TypeScript source directly; node_modules links to these packages.
+COPY apps/server/package.json ./apps/server/
+COPY apps/server/src ./apps/server/src
+COPY packages/domain/package.json ./packages/domain/
+COPY packages/domain/src ./packages/domain/src
+COPY packages/shared/package.json ./packages/shared/
+COPY packages/shared/src ./packages/shared/src
 # Fastify serves this directory as the static SPA (registerStaticRoutes) —
 # dist/server (the TanStack Start prerender server) is build-time only and
 # never runs in production, so it doesn't need to ship.

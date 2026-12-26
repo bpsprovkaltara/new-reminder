@@ -18,7 +18,7 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 - Unit setup `test/support/unit-env.ts` points database and Redis URLs at closed ports so misplaced integration tests fail. Unit files run in parallel.
 - Integration global setup `test/support/global-setup.ts` creates the database once and fails when `TEST_DATABASE_URL` is absent. `test/support/test-env.ts` initializes each worker. Files run sequentially because they share one database and Redis prefix; test and hook timeouts are 30 seconds.
 - Put file-specific environment values in `vi.hoisted(...)` so hoisted ESM imports read the intended values.
-- `Bun.password` is isolated in `apps/api/src/domain/adapters/auth/bun-password-hasher.ts` behind `adapters/auth/port.ts`. Auth routes, bootstrap and seed use it; `test/unit/bun-password-hasher.test.ts` covers real Bun hashing and legacy Argon2id.
+- `Bun.password` is isolated in `packages/domain/src/adapters/auth/bun-password-hasher.ts` behind `adapters/auth/port.ts`. Auth routes, bootstrap and seed use it; `test/unit/bun-password-hasher.test.ts` covers real Bun hashing and legacy Argon2id.
 - `patches/light-my-request@6.8.0.patch` fixes Bun's `inject()` response not setting `writableEnded`, which otherwise allows handlers to run after an async hook responds. `test/unit/inject-guard-harness.test.ts` detects a missing patch; real HTTP is unaffected.
 
 ## HTTP contract tests
@@ -29,7 +29,7 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 
 ## Coverage
 
-Istanbul is used because Bun lacks `node:inspector`, required by V8 coverage. API coverage includes `apps/api/src/**` and `packages/shared/src/**`; type-only files and barrel exports have no statements. Root `vitest.config.ts` sets an 80% global floor for lines, functions, branches and statements. The web configuration has its own thresholds.
+Istanbul is used because Bun lacks `node:inspector`, required by V8 coverage. API coverage includes `apps/server/src/**` and `packages/*/src/**`; type-only files and barrel exports have no statements. Root `vitest.config.ts` sets an 80% global floor for lines, functions, branches and statements. The web configuration has its own thresholds.
 
 ## Test database and Redis
 

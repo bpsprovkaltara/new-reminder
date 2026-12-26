@@ -1,17 +1,15 @@
 {
-  "name": "api",
+  "name": "server",
   "version": "0.1.0",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
-    "build": "rm -rf dist && bun --bun tsc -p tsconfig.json",
-    "start": "bun dist/main.js",
+    "start": "bun src/main.ts",
     "start:dev": "bun --watch src/main.ts",
-    "start:prod": "bun dist/main.js",
     "lint": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
-    "@new-reminder/shared": "workspace:*"
+    "@new-reminder/domain": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "1.4.5"

@@ -1,0 +1,17 @@
+{
+  "name": "@new-reminder/domain",
+  "version": "0.1.0",
+  "private": true,
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "scripts": {
+    "lint": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@new-reminder/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5"
+  }
+}

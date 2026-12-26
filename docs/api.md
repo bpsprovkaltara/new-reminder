@@ -1286,4 +1286,4 @@ Verify `X-Signature` by computing the HMAC-SHA256 of the raw JSON body with the 
 
 ## References
 
-Routes live in `apps/api/src/domain/web/routes/`. Authentication, schemas, mappers, and tests define the contract. [Database](database.md), [architecture](architecture.md), [operations](operations.md), and [notification integration](notification-integration-guide.md).
+Routes live in `packages/domain/src/web/routes/`. Authentication, schemas, mappers, and tests define the contract. [Database](database.md), [architecture](architecture.md), [operations](operations.md), and [notification integration](notification-integration-guide.md).

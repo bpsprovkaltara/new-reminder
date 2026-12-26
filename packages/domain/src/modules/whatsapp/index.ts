@@ -1,4 +1,4 @@
-import type { AnyMessageContent, WAMessage, WASocket } from '@whiskeysockets/baileys';
+import type { WASocket } from '@whiskeysockets/baileys';
 import { defaults } from '../../config/defaults';
 import { env } from '../../config/env';
 import * as db from '../../db/database';

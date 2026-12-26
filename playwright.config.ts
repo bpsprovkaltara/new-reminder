@@ -52,7 +52,7 @@ export default defineConfig({
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
   ],
   webServer: {
-    command: `bun e2e/setup-db.ts && ${build}bun apps/api/src/main.ts`,
+    command: `bun e2e/setup-db.ts && ${build}bun apps/server/src/main.ts`,
     url: `${baseURL}/readyz`,
     reuseExistingServer: false,
     timeout: 600_000,

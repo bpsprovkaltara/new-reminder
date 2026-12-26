@@ -5,7 +5,7 @@
  */
 import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
-import { bunPasswordHasher } from '../apps/api/src/domain/adapters/auth/bun-password-hasher';
+import { bunPasswordHasher } from '../packages/domain/src/adapters/auth/bun-password-hasher';
 import { TEST_ADMIN_ACCOUNTS, TEST_PASSWORD, seedRefusalReason } from './test-accounts';
 
 const refusal = seedRefusalReason(process.env);

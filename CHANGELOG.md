@@ -4,6 +4,8 @@
 
 ### Changed (perilaku)
 
+- **Kode domain menjadi paket `@new-reminder/domain` di `packages/domain`, dan `apps/api` berganti nama menjadi `apps/server`.** Bun menjalankan TypeScript langsung di semua role, sehingga `build:api` dan `apps/api/dist` dihapus. Perintah di container memakai path baru, misalnya `bun packages/domain/src/scripts/bootstrap-web-admin.ts`.
+
 - **Dashboard memakai TanStack Start stabil (1.170.3) tanpa Nitro.** Hasil build pindah dari `apps/web/.output/public` ke `apps/web/dist/client`. Bila `WEB_DASHBOARD_STATIC_DIR` diisi dengan lokasi lama, perbarui atau kosongkan. Test runner naik ke Vitest 5.
 
 - **Dashboard kini memakai motion standar BPS.** Konten halaman fade dan naik sedikit saat pindah menu (sidebar dan topbar diam), kartu login muncul dengan transisi yang sama, dan bagian form yang muncul karena pilihan, pesan error, baris tabel baru, grid KPI, serta bar aksi massal pengguna kini muncul dengan fade 200ms. Paket `tw-animate-css` ditambahkan ke `apps/web`; animasi overlay (sheet, dialog, popover, select, tooltip, toast) aktif setelah token BPS yang mengimpornya disinkronkan. Mengikuti `prefers-reduced-motion`. CI E2E mengunggah rekaman video `motion-recording`.

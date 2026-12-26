@@ -5,8 +5,6 @@ import makeWASocket, {
   fetchLatestWaWebVersion,
   makeCacheableSignalKeyStore,
   proto,
-  type AnyMessageContent,
-  type WAMessage,
   type WASocket,
 } from '@whiskeysockets/baileys';
 import { Boom } from '@hapi/boom';
@@ -31,7 +29,6 @@ import {
   touchReady,
 } from '../../infra/wa-connection-state';
 import { operationalSettings } from '../../services/operational-settings.service';
-import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
 import { normalizeIncomingMessage } from './incoming';
 import { ingestContacts, prefetchLidMappingsForKnownUsers } from './lid-map';
 import { sendMessage } from './outbound';
@@ -52,7 +49,6 @@ import {
   getPairingPhone,
   getSessionId,
   jidToPhone,
-  phoneToJid,
   postAlert,
   postLogoutAlert,
   reconnectDelayMs,

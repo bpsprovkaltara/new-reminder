@@ -1,28 +1,28 @@
 import Fastify from 'fastify';
-import { env } from './domain/config/env';
-import { getStatusLabel, isSimulated } from './domain/config/time';
-import { metrics } from './domain/metrics';
-import * as db from './domain/db/database';
-import { getRedisConnection, closeRedis } from './domain/infra/redis';
-import { wa } from './domain/modules/whatsapp';
-import { handleMessage } from './domain/modules/handler';
+import { env } from '@new-reminder/domain/config/env';
+import { getStatusLabel, isSimulated } from '@new-reminder/domain/config/time';
+import { metrics } from '@new-reminder/domain/metrics';
+import * as db from '@new-reminder/domain/db/database';
+import { getRedisConnection, closeRedis } from '@new-reminder/domain/infra/redis';
+import { wa } from '@new-reminder/domain/modules/whatsapp';
+import { handleMessage } from '@new-reminder/domain/modules/handler';
 import {
   startScheduler,
   stopScheduler,
-} from './domain/modules/scheduler';
+} from '@new-reminder/domain/modules/scheduler';
 import {
   startReminderWorker,
   closeReminderQueue,
-} from './domain/queues/reminder-queue';
+} from '@new-reminder/domain/queues/reminder-queue';
 import {
   startNotificationWorker,
   startNotificationWebhookWorker,
   closeNotificationQueue,
-} from './domain/queues/notification-queue';
-import { buildWebApp } from './domain/web/server';
-import { registerHealthRoutes, registerWaQrRoute } from './domain/web/routes/health';
-import { logger } from './domain/logger';
-import { runShutdown, type ShutdownStep } from './domain/infra/shutdown';
+} from '@new-reminder/domain/queues/notification-queue';
+import { buildWebApp } from '@new-reminder/domain/web/server';
+import { registerHealthRoutes, registerWaQrRoute } from '@new-reminder/domain/web/routes/health';
+import { logger } from '@new-reminder/domain/logger';
+import { runShutdown, type ShutdownStep } from '@new-reminder/domain/infra/shutdown';
 
 /** Under Docker's default 10s stop grace period, before SIGKILL. */
 const SHUTDOWN_DEADLINE_MS = 8_000;

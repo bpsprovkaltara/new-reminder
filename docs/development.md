@@ -31,7 +31,7 @@ The default development ports are API `3005` and frontend `5175`. Run `bun run d
 
 ## Environment
 
-`apps/api/src/domain/config/env.ts` is authoritative; `.env.example` is the template. All roles share the same DB and Redis. JWT uses only `WEB_JWT_ACCESS_SECRET` (at least 32 characters); refresh tokens are random, rotating and hashed. `WEB_JWT_REFRESH_SECRET` in an older Docker template is ignored by the implementation.
+`packages/domain/src/config/env.ts` is authoritative; `.env.example` is the template. All roles share the same DB and Redis. JWT uses only `WEB_JWT_ACCESS_SECRET` (at least 32 characters); refresh tokens are random, rotating and hashed. `WEB_JWT_REFRESH_SECRET` in an older Docker template is ignored by the implementation.
 
 Review `bunfig.toml` and `package.json` before changing dependencies: `linker = "hoisted"`, `trustedDependencies` and `patchedDependencies` are active configuration. Resolved versions are in `bun.lock`.
 
@@ -40,9 +40,9 @@ Review `bunfig.toml` and `package.json` before changing dependencies: `linker = 
 | Root command | Purpose |
 |---|---|
 | `bun run dev` / `dev:api` / `dev:web` / `dev:stack` | All roles, web API role, Vite, or both |
-| `bun run build` / `build:api` / `build:web` | Build both packages or one package |
-| `bun run start` / `start:scheduler` / `start:worker` / `start:web` | Run roles from the API build |
-| `bun run lint` | Run API `tsc --noEmit` |
+| `bun run build` / `build:web` | Build the dashboard; the server has no build step |
+| `bun run start` / `start:scheduler` / `start:worker` / `start:web` | Run roles from the TypeScript source |
+| `bun run lint` | Run `tsc --noEmit` for the domain package and the server |
 | `bun run test` / `test:unit` / `test:integration` / `test:coverage` | Vitest in Bun; `test` and `test:coverage` also run web checks |
 | `bun run prisma:generate` / `prisma:migrate` | Generate the client or apply the existing schema workflow |
 | `bun run users:import -- path.csv` | Import local employee CSV |
@@ -53,7 +53,7 @@ Review `bunfig.toml` and `package.json` before changing dependencies: `linker = 
 | `bun run holidays:seed` | Idempotently insert national holidays and cuti bersama (SKB 3 Menteri, 2026-2027); existing dates are left untouched |
 | `bun run test:e2e` | Headless Playwright dashboard smoke test; see [testing](testing.md#end-to-end-tests) |
 
-Web supports `bun run --cwd apps/web typecheck`, `lint`, `test`, `test:coverage` and `build`. API supports `bun run --cwd apps/api build`, `lint` and `start:dev`. Postinstall generates the Prisma client; the shared package has no separate build/test script.
+Web supports `bun run --cwd apps/web typecheck`, `lint`, `test`, `test:coverage` and `build`. The server supports `bun run --cwd apps/server lint` and `start:dev`; the domain package supports `bun run --cwd packages/domain lint`, which applies the web TypeScript rules. Postinstall generates the Prisma client; the shared package has no separate build/test script.
 
 ## Branching and commits
 
@@ -70,7 +70,7 @@ The project has no separate branch or commit conventions. Preserve work in progr
 
 ### WhatsApp commands and pagination
 
-Command handlers live in `apps/api/src/domain/interfaces/whatsapp/message.controller.ts`. Add the relevant handler, service, repository, help response and tests.
+Command handlers live in `packages/domain/src/interfaces/whatsapp/message.controller.ts`. Add the relevant handler, service, repository, help response and tests.
 
 Reminders use client-side slices for small catalogs (`PAGE_SIZE` 10); users use `take`/`skip` 50 and deliveries use `take`/cursor 50. Do not unify paging without accounting for volume.
 
@@ -84,7 +84,7 @@ Unit tests in `test/unit` need no DB or Redis; their URLs point to closed ports.
 
 ```bash
 bun --bun vitest run --project unit test/unit/<file>.test.ts
-bun run --cwd apps/api lint
+bun run lint
 bun run test:unit
 bun run test:integration
 bun run test
@@ -104,7 +104,7 @@ Root `vitest.config.ts` enforces a global 80% API/shared threshold for lines, fu
 - Pino JSON can be piped through pino-pretty. Filter child logger names without printing sensitive bodies.
 - WhatsApp disconnected: inspect readiness, worker, session ID and the [playbook](operations.md). Re-linking can delete a particular database session only as an operator action; do not delete auth directories or volumes on rebuild.
 - Backlogged queue: inspect worker, Redis, throttling, SLA and persistent status rather than blindly deleting queues.
-- `apps/api/src/domain/config/time.ts` supports test-time simulation, for example `bun run dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60`. Accelerated ticks are for test environments only.
+- `packages/domain/src/config/time.ts` supports test-time simulation, for example `bun run dev -- --date 2026-05-05 --time 07:24 --day 1 --speed 60`. Accelerated ticks are for test environments only.
 - Login failure: check the access secret, secure cookies/proxy, CSRF and admin bootstrap.
 
 ## Contributing

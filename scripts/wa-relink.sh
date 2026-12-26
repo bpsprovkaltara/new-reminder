@@ -40,6 +40,14 @@ exec docker run --rm -i --network "$net" \
   ssh $opts "$host" "$cmd"
 }
 
+# Images built before the domain package hold compiled code instead of TypeScript.
+# Drop the fallback once no rollback target is that old.
+import_in_image() { # <ssh-opts> <arg>
+  run_docker "$1" sh -c 'f=packages/domain/src/scripts/wa-import-browser.ts
+[ -f "$f" ] || f=apps/api/dist/domain/scripts/wa-import-browser.js
+exec bun "$f" "$1"' _ "$2"
+}
+
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -53,7 +61,7 @@ if [ -n "$app" ]; then
   ssh -n "$host" "c=\$(docker ps -qf name=$app -n 1) && [ -n \"\$c\" ] && docker update --restart=no \"\$c\" >/dev/null && docker stop \"\$c\" >/dev/null || [ -z \"\$(docker ps -qf name=$app)\" ]"
   # The owner key expires 30 s after the app stops; wait for it instead of failing.
   for i in 1 2 3 4 5 6 7 8; do
-    run_docker -n bun apps/api/dist/domain/scripts/wa-import-browser.js --check && break
+    import_in_image -n --check && break
     [ "$i" = 8 ] && { echo "The session is still held; is the Coolify app stopped?" >&2; exit 1; }
     sleep 8
   done
@@ -74,7 +82,7 @@ fi
 
 # 3/3: the host validates, backs up, imports, and verifies (restoring on failure).
 if [ -n "$app" ]; then
-  node "$tmp/capture.cjs" --stdout | run_docker "" bun apps/api/dist/domain/scripts/wa-import-browser.js -
+  node "$tmp/capture.cjs" --stdout | import_in_image "" -
 else
   node "$tmp/capture.cjs" --stdout | ssh "$host" "cd \"$repo\" && $bun run --silent wa:import-browser -- -"
 fi

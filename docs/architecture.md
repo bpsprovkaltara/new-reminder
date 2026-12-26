@@ -41,13 +41,15 @@ Employees receive reminders and reply through WhatsApp. Administrators use the d
 
 | Location | Responsibility |
 |---|---|
-| `apps/api/src/main.ts` | Process wiring by `REMINDER_ROLE` |
-| `apps/api/src/domain` | Configuration, interfaces, services, repositories, modules, queues, workers and adapters |
+| `apps/server/src/main.ts` | Process wiring by `REMINDER_ROLE` |
+| `packages/domain/src` | Configuration, interfaces, services, repositories, modules, queues, workers and adapters |
 | `apps/web/src/routes` | File-based SPA routes |
 | `apps/web/src/queries` | TanStack Query server state |
 | `packages/shared` | Shared constants |
 | `prisma/schema.prisma`, `prisma/migrations/` | Database contract and schema changes |
 | `test`, `apps/web/src` | Domain/integration tests and frontend Vitest tests |
+
+`packages/domain` is the workspace package `@new-reminder/domain`. The server imports it by path, such as `@new-reminder/domain/infra/redis`, so every consumer in a process shares one Prisma client, Redis connection, metrics registry and WhatsApp session. Bun runs the TypeScript directly in every role; `tsc` only type-checks, using the web app's rules.
 
 Fastify serves the static dashboard build in `apps/web/dist/client`, or the configured `WEB_DASHBOARD_STATIC_DIR`. Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
 
@@ -158,7 +160,7 @@ See the [database ERD](database.md#entity-relationship-diagram) for the relation
 
 ### ReminderDelivery lifecycle module
 
-`apps/api/src/domain/modules/reminder-delivery/` owns the lifecycle. Scheduler, worker, WhatsApp controller and web routes call its interface.
+`packages/domain/src/modules/reminder-delivery/` owns the lifecycle. Scheduler, worker, WhatsApp controller and web routes call its interface.
 
 | Function | Caller | Responsibility |
 |---|---|---|
