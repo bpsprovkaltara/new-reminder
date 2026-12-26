@@ -39,7 +39,7 @@ function mergeCookies(...maps: Record<string, string>[]): Record<string, string>
   return Object.assign({}, ...maps);
 }
 
-describe('/api/v1/auth routes (integration, beyond guard-only web-auth.test)', () => {
+describe('/api/v1/auth routes (integration, beyond the guards in http-contract-access.test)', () => {
   beforeAll(async () => {
     app = await buildWebApp();
     await app.ready();

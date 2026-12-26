@@ -21,6 +21,12 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 - `Bun.password` is isolated in `apps/api/src/domain/adapters/auth/bun-password-hasher.ts` behind `adapters/auth/port.ts`. Auth routes, bootstrap and seed use it; `test/unit/bun-password-hasher.test.ts` covers real Bun hashing and legacy Argon2id.
 - `patches/light-my-request@6.8.0.patch` fixes Bun's `inject()` response not setting `writableEnded`, which otherwise allows handlers to run after an async hook responds. `test/unit/inject-guard-harness.test.ts` detects a missing patch; real HTTP is unaffected.
 
+## HTTP contract tests
+
+`test/integration/http-contract-*.test.ts` record the HTTP behavior that the dashboard and the integrated applications rely on: access rules per route, HEAD and unknown paths, unreadable bodies, rate limits, body coercion, and response fields. They describe the wire, not the framework, and must pass unchanged when the server moves to TanStack Start.
+
+`test/support/http-client.ts` offers the `inject()` call shape for any `Request` to `Response` handler. Only `test/integration/support/web-app.ts` knows which server answers. A new API route needs a row in the access table of `http-contract-access.test.ts`.
+
 ## Coverage
 
 Istanbul is used because Bun lacks `node:inspector`, required by V8 coverage. API coverage includes `apps/api/src/**` and `packages/shared/src/**`; type-only files and barrel exports have no statements. Root `vitest.config.ts` sets an 80% global floor for lines, functions, branches and statements. The web configuration has its own thresholds.
