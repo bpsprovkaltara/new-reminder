@@ -16,7 +16,7 @@ concurrency:
 jobs:
   docs:
     name: Documentation (DOCS-STANDARD)
-    runs-on: [self-hosted, bps6500]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: read
@@ -28,7 +28,7 @@ jobs:
         run: python3 scripts/check-docs.py --active
 
   ci:
-    runs-on: [self-hosted, bps6500]
+    runs-on: ubuntu-24.04
     # Clean runs take ~17 min (check ~5, image build ~10) and the runner's job
     # teardown counts too; 20 cancelled green runs. Raise only with evidence.
     timeout-minutes: 40
@@ -139,7 +139,7 @@ jobs:
         continue-on-error: true
 
   e2e:
-    runs-on: [self-hosted, bps6500]
+    runs-on: ubuntu-24.04
     # Browser-container install alone can take ~5 min on a busy runner.
     timeout-minutes: 30
     container:
