@@ -4,7 +4,7 @@
 
 ### Changed (perilaku)
 
-- **Halaman masuk menjadi landing page New Reminders.** Di layar lebar tampil panel merek navy (logo, judul, contoh percakapan pengingat, tiga sorotan, hak cipta BPS) di samping formulir, mengikuti pola Menara, Kinara dan Suaraku. Di ponsel hanya logo dan formulir. Logika login tidak berubah.
+- **Halaman masuk New Reminders ditata ulang.** Kertas hangat dengan judul serif di kiri, formulir di kanan, dan tiga baris fakta (hari kerja, tindak lanjut, tercatat); di ponsel bertumpuk. Tanpa panel gelap, efek aurora, atau tiruan percakapan. Pesan login salah kini "Email atau password salah", bukan teks 401 mentah. Logika login tidak berubah.
 
 - **Salinan komponen UI diselaraskan dengan registry BPS terkini dan kini dijaga `ui:check` (bagian dari `bun run check`).** Warna success/warning/danger lebih gelap, label form dan breadcrumb sedikit lebih kecil, dan dialog konfirmasi memberi label yang lebih jelas bagi pembaca layar.
 

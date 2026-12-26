@@ -1,6 +1,6 @@
 /**
- * Landing page (halaman masuk): panel merek tampil di layar lebar dan
- * tersembunyi di ponsel. Tangkapan layar disimpan ke
+ * Landing page (halaman masuk): judul dan formulir berdampingan di layar
+ * lebar, bertumpuk di ponsel. Tangkapan layar disimpan ke
  * `test-results/landing-screenshots/` untuk ditinjau dari artefak CI.
  */
 import { expect, test } from '@playwright/test';
@@ -17,18 +17,25 @@ async function settle(page: Page) {
 }
 
 test.describe('landing page', () => {
-  test('desktop shows the brand panel beside the form', async ({ page }) => {
+  test('desktop shows the headline beside the form', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/login');
 
-    const brand = page.getByRole('complementary', { name: 'Tentang New Reminders' });
-    await expect(brand).toBeVisible();
-    await expect(brand.getByRole('heading', { level: 1 })).toContainText('setiap balasan tercatat');
-    await expect(page.getByRole('heading', { name: 'Selamat datang' })).toBeVisible();
+    const title = page.getByRole('heading', { level: 1 });
+    const form = page.getByRole('heading', { name: 'Masuk', exact: true });
+    await expect(title).toContainText('balasan yang tercatat');
+    await expect(form).toBeVisible();
     await expect(page.getByRole('button', { name: 'Masuk', exact: true })).toBeEnabled();
+    await expect(page.getByRole('list', { name: 'Yang dikerjakan New Reminders' })).toBeVisible();
+    // Berdampingan: formulir di kanan judul.
+    const t = await title.boundingBox();
+    const f = await form.boundingBox();
+    expect(f!.x).toBeGreaterThan(t!.x + t!.width / 2);
 
     await settle(page);
     await page.screenshot({ path: `${SHOTS}/01-desktop.png` });
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.screenshot({ path: `${SHOTS}/04-laptop-1280.png` });
   });
 
   test('desktop shows a wrong password as an alert', async ({ page }) => {
@@ -45,13 +52,16 @@ test.describe('landing page', () => {
     await page.screenshot({ path: `${SHOTS}/02-desktop-salah-password.png` });
   });
 
-  test('phone hides the brand panel and keeps the logo above the form', async ({ page }) => {
+  test('phone stacks the headline above the form', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto('/login');
 
-    await expect(page.getByRole('complementary', { name: 'Tentang New Reminders' })).toBeHidden();
-    await expect(page.getByRole('main').getByText('New Reminders', { exact: true })).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'Selamat datang' })).toBeVisible();
+    await expect(page.getByRole('banner').getByText('New Reminders', { exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Masuk', exact: true })).toBeVisible();
+    // Tidak ada gulir ke samping.
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(scrollWidth).toBeLessThanOrEqual(390);
 
     await settle(page);
     await page.screenshot({ path: `${SHOTS}/03-ponsel.png`, fullPage: true });

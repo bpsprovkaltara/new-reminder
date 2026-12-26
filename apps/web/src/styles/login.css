@@ -1,0 +1,201 @@
+/* Hallmark · v2.0.0 · built: the project · redesign: full · system: DESIGN.md (locked, BPS tokens) · genre: editorial · hero: Settled · nav: a wordmark and the owner, no links · footer: one copyright line · signature: the New Reminders mark, its orange unread dot the only accent */
+/* Hallmark · pre-emit critique: P4 H5 E4 S4 R5 V4 · weakest: P, a sign-in screen has little to argue; leaned on the app's own promise (sent and recorded) set as type instead of a navy panel, glow and a drawn chat */
+
+/**
+ * Halaman masuk New Reminders: lembar cetak di atas kertas hangat. Judul
+ * serif di kiri, formulir di kanan, tiga baris fakta di bawah judul. Semua
+ * warna dan huruf lewat token BPS; tanpa aurora, kaca, atau tiruan UI.
+ * Ditulis di luar `@layer` agar Tailwind tidak membuangnya (lihat
+ * `.login-screen` di styles.css).
+ */
+
+html,
+body {
+  overflow-x: clip;
+}
+
+.nr-login {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  width: 100%;
+  max-width: 90rem;
+  min-height: 100dvh;
+  margin-inline: auto;
+  padding-inline: clamp(1.25rem, 5vw, 7.5rem);
+  color: hsl(var(--foreground));
+  font-family: var(--font-sans);
+}
+
+.nr-login__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1.5rem;
+  padding-block: 1.75rem;
+}
+
+.nr-login__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.625rem;
+  font-family: var(--font-display);
+  font-size: var(--text-h3-size);
+  font-weight: 600;
+  color: hsl(var(--content-brand));
+}
+
+.nr-login__owner {
+  font-size: 0.875rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.nr-login__main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    'intro'
+    'form'
+    'facts';
+  align-content: center;
+  gap: 2.5rem;
+  padding-block: 1.5rem 3rem;
+}
+
+.nr-login__intro {
+  grid-area: intro;
+  min-width: 0;
+}
+
+.nr-login__title {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-wrap: balance;
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 1.25rem + 3.4vw, var(--text-display-xl-size));
+  font-weight: var(--text-display-xl-weight);
+  line-height: var(--text-display-xl-lh);
+  letter-spacing: var(--text-display-xl-ls);
+  color: hsl(var(--content-brand));
+}
+
+.nr-login__lede {
+  max-width: 38ch;
+  margin: 1.25rem 0 0;
+  font-size: var(--text-body-lg-size);
+  line-height: var(--text-body-lg-lh);
+  color: hsl(var(--muted-foreground));
+}
+
+.nr-login__form {
+  grid-area: form;
+  min-width: 0;
+  padding: clamp(1.5rem, 3vw, 2.5rem);
+  border: 1px solid hsl(var(--border));
+  border-radius: calc(var(--radius) * 2);
+  background: hsl(var(--card));
+}
+
+.nr-login__form-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--text-h1-size);
+  font-weight: 500;
+  line-height: var(--text-h1-lh);
+  color: hsl(var(--foreground));
+}
+
+.nr-login__form-hint {
+  margin: 0.5rem 0 1.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: hsl(var(--muted-foreground));
+}
+
+.nr-login__facts {
+  grid-area: facts;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid hsl(var(--border-strong));
+}
+
+.nr-login__fact {
+  display: grid;
+  grid-template-columns: minmax(0, 7.5rem) minmax(0, 1fr);
+  gap: 1rem;
+  padding-block: 1rem;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+.nr-login__term {
+  font-weight: 600;
+  color: hsl(var(--foreground));
+}
+
+.nr-login__detail {
+  color: hsl(var(--muted-foreground));
+}
+
+.nr-login__foot {
+  padding-block: 1.75rem;
+  font-size: 0.875rem;
+  color: hsl(var(--content-tertiary));
+}
+
+@media (min-width: 64rem) {
+  .nr-login__main {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    grid-template-areas:
+      'intro form'
+      'facts form';
+    column-gap: clamp(4rem, 8vw, 8rem);
+    row-gap: 3rem;
+  }
+
+  .nr-login__form {
+    align-self: center;
+  }
+
+  .nr-login__fact {
+    grid-template-columns: minmax(0, 10rem) minmax(0, 1fr);
+  }
+}
+
+/* Tekan: tombol turun sedikit, hanya transform. */
+.nr-login button[type='submit']:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* Satu kemunculan halus; konten tetap terlihat tanpa skrip. */
+.nr-login__main > * {
+  animation: nr-login-rise 480ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.nr-login__main > :nth-child(2) {
+  animation-delay: 60ms;
+}
+
+.nr-login__main > :nth-child(3) {
+  animation-delay: 120ms;
+}
+
+@keyframes nr-login-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nr-login__main > * {
+    animation: none;
+  }
+}
