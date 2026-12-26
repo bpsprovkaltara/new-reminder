@@ -25,50 +25,51 @@ export interface KpiCardProps extends React.HTMLAttributes<HTMLDivElement> {
   value: string
   helper?: string
   icon?: React.ReactNode
-  /** Tema aksen (bar atas + chip ikon). Default `brand`. */
+  /**
+   * Tema aksen opsional (bar atas + chip ikon).
+   * Tanpa `accent`, tampilan default `border-l-4 border-l-primary` dipertahankan.
+   */
   accent?: KpiAccent
 }
 
-export function KpiCard({
-  title,
-  value,
-  helper,
-  icon,
-  accent = 'brand',
-  className,
-  ...props
-}: KpiCardProps) {
+export function KpiCard({ title, value, helper, icon, accent, className, ...props }: KpiCardProps) {
   return (
-    <Card className={cn('relative overflow-hidden', className)} {...props}>
-      <div
-        aria-hidden="true"
-        className={cn(
-          'pointer-events-none absolute inset-x-0 top-0 h-1',
-          ACCENT_BAR[accent],
-        )}
-      />
-      <CardHeader className="pb-2 pt-5">
+    <Card
+      className={cn(
+        'relative overflow-hidden',
+        accent ? undefined : 'border-l-4 border-l-primary',
+        className
+      )}
+      {...props}
+    >
+      {accent ? (
+        <div
+          aria-hidden="true"
+          className={cn('pointer-events-none absolute inset-x-0 top-0 h-1', ACCENT_BAR[accent])}
+        />
+      ) : null}
+      <CardHeader className={cn('pb-2', accent && 'pt-5')}>
         <CardTitle className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
           {icon ? (
-            <span
-              className={cn(
-                'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg [&_svg]:size-3.5',
-                ACCENT_CHIP[accent],
-              )}
-            >
-              {icon}
-            </span>
+            accent ? (
+              <span
+                className={cn(
+                  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg [&_svg]:size-3.5',
+                  ACCENT_CHIP[accent]
+                )}
+              >
+                {icon}
+              </span>
+            ) : (
+              icon
+            )
           ) : null}
           {title}
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <div className="numeric text-2xl font-bold tabular-nums tracking-tight">
-          {value}
-        </div>
-        {helper ? (
-          <p className="mt-1 text-xs leading-5 text-muted-foreground">{helper}</p>
-        ) : null}
+        <div className="numeric text-2xl font-bold">{value}</div>
+        {helper ? <p className="mt-1 text-xs leading-5 text-muted-foreground">{helper}</p> : null}
       </CardContent>
     </Card>
   )

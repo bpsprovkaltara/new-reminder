@@ -23,6 +23,7 @@ import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import { deliveryStatusTone } from '../lib/status-tone'
+import { fadeIn } from '../lib/motion'
 import {
   useClearReachOutBlock,
   useOverview,
@@ -155,7 +156,7 @@ export function OverviewPage({
           title="Ringkasan"
           description="Ikhtisar operasional hari ini"
         />
-        <p role="alert" className="text-sm text-destructive">
+        <p role="alert" className={`text-sm text-destructive ${fadeIn}`}>
           {error}
         </p>
       </div>
@@ -203,7 +204,9 @@ export function OverviewPage({
           />
         }
       />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div
+        className={`grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 ${fadeIn}`}
+      >
         <KpiCard
           title="Pengguna aktif"
           value={String(data.stats.activeUsers)}
@@ -385,7 +388,7 @@ function ReachOutOpsCard({
       </CardHeader>
       <CardContent className="space-y-3 p-0">
         {error ? (
-          <p role="alert" className="px-4 pt-2 text-sm text-destructive">
+          <p role="alert" className={`px-4 pt-2 text-sm text-destructive ${fadeIn}`}>
             {error}
           </p>
         ) : null}

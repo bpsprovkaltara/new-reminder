@@ -152,6 +152,27 @@ describe('deliveries route', () => {
     await waitFor(() => expect(router.state.location.search.status).toBe('FAILED'))
   })
 
+  it('applies the phone filter when Terapkan submits the form', async () => {
+    const url = '/api/v1/deliveries?take=50&phone=6281200000001'
+    const fetchMock = stubRoutes({
+      ...BASE_ROUTES,
+      [url]: { body: { items: [SKIPPED_DELIVERY], nextCursor: null } },
+    })
+    const { router, findByText, getByLabelText, getByRole } = renderWithRouter({
+      initialEntries: ['/deliveries'],
+    })
+    await findByText('1 catatan')
+    fireEvent.change(getByLabelText('Nomor'), { target: { value: '6281200000001' } })
+    const submit = getByRole('button', { name: 'Terapkan' })
+    expect(submit.getAttribute('type')).toBe('submit')
+    expect(fetchMock.mock.calls.some(([input]) => String(input) === url)).toBe(false)
+    fireEvent.click(submit)
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.some(([input]) => String(input) === url)).toBe(true),
+    )
+    await waitFor(() => expect(router.state.location.searchStr).toContain('phone='))
+  })
+
   it('hides Reset without filters and shows it with the status chip pressed from the URL', async () => {
     stubRoutes(BASE_ROUTES)
     const none = renderWithRouter({ initialEntries: ['/deliveries'] })

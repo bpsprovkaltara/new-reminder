@@ -34,6 +34,7 @@ import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete, RowActionDetail } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
+import { fadeIn } from '../lib/motion'
 import type {
   Reminder as SharedReminder,
   ReminderAckMode,
@@ -384,13 +385,17 @@ export function RemindersPage() {
             </div>
 
             {scheduleType === 'weekly' ? (
-              <FormField label="Hari">
+              <FormField label="Hari" className={fadeIn}>
                 <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
               </FormField>
             ) : null}
 
             {scheduleType === 'once' ? (
-              <FormField id="reminder-new-once-date" label="Tanggal">
+              <FormField
+                id="reminder-new-once-date"
+                label="Tanggal"
+                className={fadeIn}
+              >
                 <DatePicker
                   id="reminder-new-once-date"
                   date={isoDateToDate(onceDate)}
@@ -404,6 +409,7 @@ export function RemindersPage() {
                 id="reminder-new-monthly-rule"
                 label="Aturan Hari Bulanan"
                 hint="Pilih tanggal 1–31, hari kerja pertama, atau hari kerja terakhir."
+                className={fadeIn}
               >
                 <Select value={monthlyDayRule} onValueChange={setMonthlyDayRule}>
                   <SelectTrigger id="reminder-new-monthly-rule">
@@ -468,7 +474,7 @@ export function RemindersPage() {
                   id="reminder-new-ack-keywords"
                   label="Kata kunci konfirmasi"
                   hint="Pisahkan dengan koma, mis. sudah, selesai, ok"
-                  className="sm:col-span-2"
+                  className={`sm:col-span-2 ${fadeIn}`}
                 >
                   <Input
                     id="reminder-new-ack-keywords"
@@ -511,7 +517,7 @@ export function RemindersPage() {
                 <FormField
                   id="reminder-new-followup-interval"
                   label="Interval Periodik (menit)"
-                  className="sm:col-span-2"
+                  className={`sm:col-span-2 ${fadeIn}`}
                 >
                   <Input
                     id="reminder-new-followup-interval"
@@ -528,7 +534,7 @@ export function RemindersPage() {
                 <FormField
                   id="reminder-new-followup-intervals"
                   label="Interval Progresif (menit, dipisah koma)"
-                  className="sm:col-span-2"
+                  className={`sm:col-span-2 ${fadeIn}`}
                 >
                   <Input
                     id="reminder-new-followup-intervals"
@@ -661,7 +667,7 @@ export function RemindersPage() {
         </div>
       </FilterBar>
       {listError && !sheetOpen ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
           {listError}
         </p>
       ) : null}

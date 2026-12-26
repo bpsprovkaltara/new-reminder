@@ -51,7 +51,7 @@ See [architecture](docs/architecture.md). Root `src` is a symlink to `apps/api/s
 - `/api/v1/notifications` queues asynchronous delivery. WhatsApp ack error 463 blocks outreach, consumes the message mapping once, reconciles `SENT` to `FAILED`, and schedules a failure callback when configured. An inbound message lifts the block. Preserve idempotency, suppression, terminal states and reconciliation.
 - Persist business state in PostgreSQL. Preserve idempotency keys, queue job IDs, role separation and external-I/O timeout, bounded retry and redacted logging. The `web` role must not start Baileys or the scheduler; `scheduler` must not own a WhatsApp session. Never let multiple workers own the same account.
 - Access the database through the existing Prisma/repository/facade boundaries; add migrations instead of changing applied migrations. Follow `/api/v1` routing, authorization, schemas, rate limits and administrative audit patterns.
-- BPS UI primitives are registry copies; change them in the design-system repo and sync them here with `cd apps/web && bunx shadcn@4.22.1 add @bps/<item> --overwrite`, then review `src/styles.css`. Inspect `bunfig.toml` and trusted/patched dependencies before dependency changes.
+- BPS UI primitives are registry copies; change them in the design-system repo. From `apps/web`, `node scripts/bps-ui.mjs status` lists outdated or edited copies, `node scripts/bps-ui.mjs update [item]` pulls them (then review `src/styles.css`), and `bun run ui:check` (part of `bun run check`) fails when a copy differs from `bps-ui.lock.json`. Inspect `bunfig.toml` and trusted/patched dependencies before dependency changes.
 
 ## Security
 

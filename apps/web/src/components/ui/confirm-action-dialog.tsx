@@ -1,3 +1,5 @@
+'use client'
+
 import * as React from 'react'
 import {
   Dialog,
@@ -40,6 +42,7 @@ export interface ConfirmDialogProps {
 
 /**
  * Flexible confirm dialog — controlled or trigger-based, optional reason, async-safe.
+ * Prefer this over the legacy `ConfirmActionDialog` wrapper.
  */
 export function ConfirmDialog({
   title,
@@ -72,6 +75,9 @@ export function ConfirmDialog({
   const [reason, setReason] = React.useState('')
   const [hasError, setHasError] = React.useState(false)
   const [internalBusy, setInternalBusy] = React.useState(false)
+  const [hasFailed, setHasFailed] = React.useState(false)
+  const reasonId = React.useId()
+  const reasonErrorId = `${reasonId}-error`
   const isBusy = busy || internalBusy
 
   const handleOpenChange = (next: boolean) => {
@@ -80,6 +86,7 @@ export function ConfirmDialog({
     if (!next) {
       setReason('')
       setHasError(false)
+      setHasFailed(false)
       onCancel?.()
     }
   }
@@ -92,11 +99,16 @@ export function ConfirmDialog({
 
     try {
       setInternalBusy(true)
+      setHasFailed(false)
       const result = await onConfirm(showReason ? reason.trim() : '')
       if (result === false) return
       setReason('')
       setHasError(false)
       setOpen(false)
+    } catch (cause) {
+      setHasFailed(true)
+      // Tetap dilempar: pemantau galat dan `redirect()` Next.js bergantung pada rejection ini.
+      throw cause
     } finally {
       setInternalBusy(false)
     }
@@ -126,13 +138,16 @@ export function ConfirmDialog({
         </DialogHeader>
         {showReason ? (
           <div className="space-y-2.5">
-            <Label htmlFor="confirm-reason">
+            <Label htmlFor={reasonId}>
               {reasonLabel} {reasonRequired ? <span className="text-destructive">*</span> : null}
             </Label>
             <Textarea
-              id="confirm-reason"
+              id={reasonId}
               value={reason}
               disabled={isBusy}
+              aria-required={reasonRequired || undefined}
+              aria-invalid={hasError || undefined}
+              aria-describedby={hasError ? reasonErrorId : undefined}
               onChange={(event) => {
                 setReason(event.target.value)
                 if (hasError) setHasError(false)
@@ -140,13 +155,15 @@ export function ConfirmDialog({
               placeholder={reasonPlaceholder}
             />
             {hasError ? (
-              <p className="text-xs text-destructive">Alasan wajib diisi sebelum melanjutkan.</p>
+              <p id={reasonErrorId} role="alert" className="text-xs text-destructive">
+                Alasan wajib diisi sebelum melanjutkan.
+              </p>
             ) : null}
           </div>
         ) : null}
-        {error ? (
+        {error || hasFailed ? (
           <div role="alert" className="text-sm text-destructive">
-            {error}
+            {error || 'Tindakan gagal diproses. Silakan coba lagi.'}
           </div>
         ) : null}
         <DialogFooter>
@@ -169,5 +186,37 @@ export function ConfirmDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/** @deprecated Use `ConfirmDialog` with `triggerLabel` / `trigger`. */
+export interface ConfirmActionDialogProps {
+  triggerLabel: string
+  title: string
+  description: string
+  confirmLabel: string
+  reasonRequired?: boolean
+  onConfirm: (reason: string) => void
+}
+
+/** @deprecated Prefer `ConfirmDialog`. */
+export function ConfirmActionDialog({
+  triggerLabel,
+  title,
+  description,
+  confirmLabel,
+  reasonRequired = false,
+  onConfirm,
+}: ConfirmActionDialogProps) {
+  return (
+    <ConfirmDialog
+      triggerLabel={triggerLabel}
+      title={title}
+      description={description}
+      confirmLabel={confirmLabel}
+      reasonRequired={reasonRequired}
+      showReason
+      onConfirm={onConfirm}
+    />
   )
 }

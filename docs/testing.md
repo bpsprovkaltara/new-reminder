@@ -67,6 +67,8 @@ The `scripts/browser-slot.sh` wrapper acquires a machine browser slot (`TESTING.
 
 Chromium runs headless. Traces, screenshots and video are retained on failure under `test-results/`; the CI E2E job uploads those and `playwright-report/` on failure.
 
+`e2e/motion-recording.spec.ts` (1280x720) and `e2e/motion-recording-mobile.spec.ts` (390x844) walk through navigation, the sidebar, a sheet, a select, a popover, a dialog, tabs and the mobile menu with pauses, and always record video. The CI E2E job uploads those videos as the `motion-recording` artifact (7 days), pass or fail. They are for reviewing motion and assert only visibility.
+
 ## Lane profile
 
 The Fastify API has unit and integration coverage, including BullMQ jobs against isolated PostgreSQL and Redis. Browser E2E is a role smoke test plus a thin end-to-end flow; new logic and authorization tests belong in integration tests.

@@ -13,6 +13,7 @@ import { FilterBar } from '@/components/ui/filter-bar'
 import { FilterChips } from '@/components/FilterChips'
 import { FormField } from '@/components/ui/form-field'
 import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
+import { fadeIn } from '@/lib/motion'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { useToast } from '@/hooks/use-toast'
 import { Plus } from 'lucide-react'
@@ -288,7 +289,7 @@ export function LeavesPage() {
         </div>
       </FilterBar>
       {listError && !sheetOpen ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
           {listError}
         </p>
       ) : null}

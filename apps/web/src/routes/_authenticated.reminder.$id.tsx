@@ -34,6 +34,7 @@ import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
 import { WhatsAppMessagePreview } from '../components/WhatsAppMessagePreview'
 import { activeTone } from '../lib/status-tone'
+import { fadeIn } from '../lib/motion'
 import {
   useDeleteReminderDetail,
   useReminderDetail,
@@ -463,7 +464,9 @@ export function ReminderDetailPage() {
         Daftar reminder
       </Button>
 
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {error ? (
+        <p className={`text-sm text-destructive ${fadeIn}`}>{error}</p>
+      ) : null}
       {customEmpty ? (
         <p className="text-sm text-destructive">
           Peringatan: target kustom tanpa peserta.
@@ -573,7 +576,7 @@ export function ReminderDetailPage() {
                     <FormField
                       id="reminder-ack-keywords"
                       label="Kata kunci konfirmasi"
-                      className="md:col-span-2"
+                      className={`md:col-span-2 ${fadeIn}`}
                     >
                       <Input
                         id="reminder-ack-keywords"
@@ -596,7 +599,11 @@ export function ReminderDetailPage() {
                     </Select>
                   </FormField>
                   {followupStrategy === 'periodic' ? (
-                    <FormField id="reminder-followup-interval" label="Interval periodik (menit)">
+                    <FormField
+                      id="reminder-followup-interval"
+                      label="Interval periodik (menit)"
+                      className={fadeIn}
+                    >
                       <Input
                         id="reminder-followup-interval"
                         type="number"
@@ -608,7 +615,11 @@ export function ReminderDetailPage() {
                     </FormField>
                   ) : null}
                   {followupStrategy === 'progressive' ? (
-                    <FormField id="reminder-followup-intervals" label="Interval progresif (menit)">
+                    <FormField
+                      id="reminder-followup-intervals"
+                      label="Interval progresif (menit)"
+                      className={fadeIn}
+                    >
                       <Input
                         id="reminder-followup-intervals"
                         value={followupIntervals}
@@ -618,12 +629,12 @@ export function ReminderDetailPage() {
                   ) : null}
                 </div>
                 {scheduleType === 'weekly' ? (
-                  <FormField label="Hari (Asia/Makassar)">
+                  <FormField label="Hari (Asia/Makassar)" className={fadeIn}>
                     <DayOfWeekPicker value={dayBits} onChange={setDayBits} />
                   </FormField>
                 ) : null}
                 {scheduleType === 'once' ? (
-                  <FormField id="reminder-once-date" label="Tanggal">
+                  <FormField id="reminder-once-date" label="Tanggal" className={fadeIn}>
                     <DatePicker
                       id="reminder-once-date"
                       date={parseYmd(onceDate)}
@@ -633,7 +644,11 @@ export function ReminderDetailPage() {
                   </FormField>
                 ) : null}
                 {scheduleType === 'monthly' ? (
-                  <FormField id="reminder-monthly-rule" label="Aturan Hari Bulanan">
+                  <FormField
+                    id="reminder-monthly-rule"
+                    label="Aturan Hari Bulanan"
+                    className={fadeIn}
+                  >
                     <Select value={monthlyDayRule} onValueChange={(v) => setMonthlyDayRule(v)}>
                       <SelectTrigger id="reminder-monthly-rule">
                         <SelectValue />
