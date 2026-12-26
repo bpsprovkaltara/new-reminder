@@ -21,9 +21,8 @@ export function LoginIntro() {
   return (
     <section className="nr-login__intro" aria-labelledby="nr-login-title">
       <h1 id="nr-login-title" className="nr-login__title">
-        Pengingat yang sampai,
-        <br />
-        balasan yang tercatat.
+        <span className="nr-login__line">Pengingat yang sampai,</span>{' '}
+        <span className="nr-login__line">balasan yang tercatat.</span>
       </h1>
       <p className="nr-login__lede">
         Pengingat WhatsApp terjadwal untuk pegawai BPS Provinsi Kalimantan

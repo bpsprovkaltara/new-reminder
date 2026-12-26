@@ -81,6 +81,16 @@ body {
   color: hsl(var(--content-brand));
 }
 
+.nr-login__line {
+  display: inline;
+}
+
+@media (min-width: 40rem) {
+  .nr-login__line {
+    display: block;
+  }
+}
+
 .nr-login__lede {
   max-width: 38ch;
   margin: 1.25rem 0 0;
