@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/ui/form-field'
 import { Input } from '@/components/ui/input'
 import { fadeIn } from '@/lib/motion'
+import { NewRemindersMark } from '../components/NewRemindersMark'
 import { useLogin } from '../queries'
 
 const loginSearchSchema = z.object({
@@ -42,6 +43,7 @@ function LoginPage() {
       <div className="w-full max-w-sm animate-page-in">
         <Card className="login-card w-full shadow-sm">
           <CardHeader className="space-y-1 px-6 pb-4 pt-6 text-center sm:px-8 sm:pb-5 sm:pt-8">
+            <NewRemindersMark className="mx-auto mb-2 size-14 text-content-brand" />
             <CardTitle className="font-display text-2xl tracking-tight text-foreground">
               Reminder Ops
             </CardTitle>

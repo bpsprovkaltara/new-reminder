@@ -30,6 +30,7 @@ import { renderDashboardLink } from '../lib/dashboard-link'
 import { fadeIn } from '../lib/motion'
 import { useLogout } from '../queries'
 import { AppBreadcrumb } from './AppBreadcrumb'
+import { NewRemindersMark } from './NewRemindersMark'
 import { WaStatusPopover } from './WaStatusPopover'
 
 class ErrorBoundary extends Component<
@@ -230,14 +231,16 @@ export function AuthenticatedShell() {
       renderLink={renderDashboardLink}
       desktopBreakpoint="md"
       logo={
-        <span className="font-display text-base font-semibold">
+        <span className="flex items-center gap-2 font-display text-base font-semibold">
+          <NewRemindersMark className="size-7" />
           Reminder Ops
         </span>
       }
       collapsedLogo={
-        <span className="flex size-7 items-center justify-center rounded-md bg-sidebar-active/15 text-xs font-bold text-sidebar-active">
-          RO
-        </span>
+        <>
+          <NewRemindersMark className="size-7" />
+          <span className="sr-only">Reminder Ops</span>
+        </>
       }
       sidebarFooter={footer}
       mobileSidebarFooter={footer}
