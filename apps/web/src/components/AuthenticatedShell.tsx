@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
   Outlet,
+  useMatches,
   useNavigate,
   useRouteContext,
   useRouterState,
@@ -26,6 +27,7 @@ import {
   toNavigationGroups,
 } from '../lib/app-adapters'
 import { renderDashboardLink } from '../lib/dashboard-link'
+import { fadeIn } from '../lib/motion'
 import { useLogout } from '../queries'
 import { AppBreadcrumb } from './AppBreadcrumb'
 import { WaStatusPopover } from './WaStatusPopover'
@@ -47,7 +49,7 @@ class ErrorBoundary extends Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="mx-auto max-w-2xl space-y-4 p-8">
+        <div className={`mx-auto max-w-2xl space-y-4 p-8 ${fadeIn}`}>
           <Alert variant="danger">
             <AlertTitle>Render Error</AlertTitle>
             <AlertDescription>
@@ -146,6 +148,12 @@ export function AuthenticatedShell() {
   const isAdmin = me.kind === 'admin'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  // Key the page wrapper by the committed leaf match, not `location`:
+  // `location` changes when navigation starts, before the Outlet swaps
+  // content, which would replay the animation on the outgoing page.
+  const pageKey = useMatches({
+    select: (matches) => matches[matches.length - 1]?.pathname ?? '',
+  })
 
   const monitoringItems = isAdmin
     ? [...MONITORING_ITEMS, ...ADMIN_MONITORING_ITEMS]
@@ -188,7 +196,9 @@ export function AuthenticatedShell() {
         {userInitial}
       </div>
       {!sidebarCollapsed ? (
-        <span className="min-w-0 flex-1 truncate text-xs text-sidebar-muted">
+        <span
+          className={`min-w-0 flex-1 truncate text-xs text-sidebar-muted ${fadeIn}`}
+        >
           {userLabel}
         </span>
       ) : (
@@ -237,7 +247,12 @@ export function AuthenticatedShell() {
     >
       <div className="mx-auto max-w-5xl">
         <ErrorBoundary>
-          <Outlet />
+          {/* T6: page content fades in on each route change; sidebar and
+              topbar stay put. Keyed by pathname so search-param changes
+              (filters, paging) do not remount the page. */}
+          <div key={pageKey} className="animate-page-in">
+            <Outlet />
+          </div>
         </ErrorBoundary>
       </div>
     </AppShell>

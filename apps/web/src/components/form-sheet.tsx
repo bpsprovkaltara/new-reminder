@@ -12,6 +12,7 @@ import {
   SheetTrigger,
 } from '@/components/ui/sheet'
 import { cn } from '@/lib/utils'
+import { fadeIn } from '@/lib/motion'
 
 export type FormSheetProps = {
   open: boolean
@@ -70,7 +71,10 @@ export function FormSheet({
             {error ? (
               <p
                 role="alert"
-                className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                className={cn(
+                  'rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive',
+                  fadeIn,
+                )}
               >
                 {error}
               </p>

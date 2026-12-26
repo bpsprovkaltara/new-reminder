@@ -216,6 +216,14 @@ jobs:
         env:
           E2E_SKIP_BUILD: '1'
         run: bun run test:e2e
+      # Video walkthrough of UI motion for review (e2e/motion-recording*.spec.ts).
+      - name: Upload motion recording
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: motion-recording
+          path: test-results/motion-recording*/*.webm
+          retention-days: 7
       - name: Upload failure trace
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

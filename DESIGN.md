@@ -77,6 +77,12 @@ Data tables have sticky headers, hover and focus-within row states, normal and d
 
 `styles.css` shortens animations and transitions for `prefers-reduced-motion`. Row transitions indicate interaction. Keep operational feedback readable.
 
+Follow the BPS motion standard and its tokens (120/200/320ms, DS ease-out). Overlays, sheets, tabs, buttons and toasts get their motion from the registry copies and `tw-animate-css`, which `styles/bps-tokens.css` imports. App-owned motion:
+
+- Route change: `AuthenticatedShell` keys the page wrapper by the committed leaf match and applies `animate-page-in`. Only the content fades and rises; the sidebar and topbar stay still, and search-param changes do not replay it. The login card uses the same entrance.
+- `src/lib/motion.ts` holds the shared classes: `fadeIn` for blocks that appear after a toggle, load or error (conditional form fields, `role="alert"` messages, the dashboard KPI grid, new table rows and cards), `enterFromTop` for the users bulk action bar, `popIn` for copied checkmarks and `detailsFadeIn` for native `<details>`.
+- Enter only; exits are instant. Animate opacity and transform only. Do not add a JS motion library.
+
 ## Accessibility
 
 The UI is in Indonesian. Preserve focus-visible and focus-within states, field labels, semantic tables, and text feedback. Check keyboard interaction, accessible names, and contrast when the UI changes. WCAG certification has yet to be established.

@@ -46,6 +46,7 @@ import type { DataTableColumn } from '../components/data-table'
 import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { RowActionDelete, RowActionEdit } from '../components/row-actions'
 import { activeTone } from '../lib/status-tone'
+import { detailsFadeIn, enterFromTop, fadeIn } from '../lib/motion'
 import type { MenaraAnomaly, User as SharedUser } from '@new-reminder/shared'
 import {
   useBulkUsers,
@@ -437,7 +438,7 @@ export function UsersPage() {
       />
 
       {loadError && !sheetOpen && !edit ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
           {loadError}
         </p>
       ) : null}
@@ -508,7 +509,7 @@ export function UsersPage() {
             <div
               role="region"
               aria-label="Aksi massal"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2"
+              className={`flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/40 px-3 py-2 ${enterFromTop}`}
             >
               <p className="text-sm">{selectedPhones.size} dipilih</p>
               <div className="flex flex-wrap gap-2">
@@ -957,7 +958,7 @@ function BulkAddModal({
             />
           </FormField>
           {err ? (
-            <p role="alert" className="text-sm text-destructive">
+            <p role="alert" className={`text-sm text-destructive ${fadeIn}`}>
               {err}
             </p>
           ) : null}
@@ -974,7 +975,7 @@ function BulkAddModal({
                 <strong>{summary.skipped}</strong>
               </div>
               {summary.skippedRows.length > 0 ? (
-                <details>
+                <details className={detailsFadeIn}>
                   <summary className="cursor-pointer">
                     Baris dilewati ({summary.skippedRows.length})
                   </summary>
@@ -988,7 +989,7 @@ function BulkAddModal({
                 </details>
               ) : null}
               {summary.errors.length > 0 ? (
-                <details>
+                <details className={detailsFadeIn}>
                   <summary className="cursor-pointer">
                     Error ({summary.errors.length})
                   </summary>
