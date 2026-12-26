@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/popover'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { cn } from '@/lib/utils'
+import { fadeIn } from '@/lib/motion'
 import {
   Copy,
   MessageCircleMore,
@@ -133,8 +134,9 @@ export function WaStatusPopover() {
         >
           <span
             className={cn(
-              'mr-2 inline-flex h-2 w-2 rounded-full',
+              'mr-2 inline-flex h-2 w-2 rounded-full transition-colors duration-200',
               waMeta.dotClassName,
+              waRefreshing && 'motion-safe:animate-pulse',
             )}
           />
           {waRefreshing ? 'Memeriksa…' : waMeta.shortLabel}
@@ -156,7 +158,9 @@ export function WaStatusPopover() {
             onClick={() => void copyPairingCode()}
           >
             <Copy className="mr-2 h-4 w-4" />
-            {waCodeCopied ? 'Tersalin' : 'Salin pairing code'}
+            <span key={waCodeCopied ? 'copied' : 'idle'} className={fadeIn}>
+              {waCodeCopied ? 'Tersalin' : 'Salin pairing code'}
+            </span>
           </Button>
         ) : null}
         <Button

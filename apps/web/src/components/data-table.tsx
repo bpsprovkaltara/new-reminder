@@ -1,6 +1,7 @@
 import { Fragment } from 'react'
 import type { ReactNode } from 'react'
 import { EmptyState } from '@/components/patterns/empty-state'
+import { fadeIn } from '@/lib/motion'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -141,7 +142,9 @@ export function DataTable<T>({
               ) : isEmpty ? (
                 <TableRow>
                   <TableCell colSpan={totalDesktopCols} className="py-10">
-                    <div className="flex justify-center">{emptyNode}</div>
+                    <div className={joinClasses('flex justify-center', fadeIn)}>
+                      {emptyNode}
+                    </div>
                   </TableCell>
                 </TableRow>
               ) : (
@@ -154,6 +157,9 @@ export function DataTable<T>({
                       className={joinClasses(
                         'dt-row',
                         clickable && 'dt-row--clickable',
+                        // New keys (first load, filter, "load more") fade in;
+                        // rows that stay keep their DOM and do not replay.
+                        fadeIn,
                       )}
                       onClick={clickable ? () => onRowClick!(row) : undefined}
                     >
@@ -223,7 +229,9 @@ export function DataTable<T>({
         {isInitialLoading ? (
           <MobileSkeletonCards cols={columns.length} />
         ) : isEmpty ? (
-          <div className="flex justify-center p-6">{emptyNode}</div>
+          <div className={joinClasses('flex justify-center p-6', fadeIn)}>
+            {emptyNode}
+          </div>
         ) : (
           <ul className="space-y-2 p-3">
             {rows.map((row, idx) => {
@@ -235,6 +243,7 @@ export function DataTable<T>({
                   className={joinClasses(
                     'dt-card',
                     clickable && 'dt-row--clickable',
+                    fadeIn,
                   )}
                   onClick={clickable ? () => onRowClick!(row) : undefined}
                 >

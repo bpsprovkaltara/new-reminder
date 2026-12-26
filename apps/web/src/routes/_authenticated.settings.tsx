@@ -31,6 +31,7 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
+import { fadeIn, popIn } from '../lib/motion'
 import {
   useApiKeys,
   useCreateApiKey,
@@ -190,7 +191,7 @@ function SchedulesMuteTab({
           description="Atur kebijakan mute mandiri (#cuti / #izin / #jeda), batas durasi mute pegawai, dan SLA pengiriman reminder."
         >
           {formError ? (
-            <p className="text-sm text-destructive" role="alert">
+            <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
               {formError}
             </p>
           ) : null}
@@ -472,7 +473,7 @@ function BotHealthTab({
           description="Atur jadwal laporan kesehatan melalui worker queue dan ambang notifikasi pemulihan koneksi WhatsApp secara langsung."
         >
           {formError ? (
-            <p className="text-sm text-destructive" role="alert">
+            <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
               {formError}
             </p>
           ) : null}
@@ -500,6 +501,7 @@ function BotHealthTab({
                 id="bot-health-time"
                 label="Jam laporan harian"
                 hint="Format 24 jam (HH:MM), default 06:00."
+                className={fadeIn}
               >
                 <Input
                   id="bot-health-time"
@@ -516,6 +518,7 @@ function BotHealthTab({
                 id="bot-health-interval"
                 label="Interval laporan (jam)"
                 hint="Rentang 1–24 jam sejak pukul 00:00."
+                className={fadeIn}
               >
                 <Input
                   id="bot-health-interval"
@@ -747,7 +750,7 @@ function ExternalSyncTab({
             }
           >
             {formError ? (
-              <p className="text-sm text-destructive" role="alert">
+              <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
                 {formError}
               </p>
             ) : null}
@@ -925,7 +928,7 @@ function TrustGateTab({
           description="Atur kuota, follow-up, dan jeda otomatis pengingat pribadi pegawai (#ingatkan) serta identitas vCard dan footer onboarding untuk Cold contact."
         >
           {formError ? (
-            <p className="text-sm text-destructive" role="alert">
+            <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
               {formError}
             </p>
           ) : null}
@@ -1466,13 +1469,13 @@ function ApiKeysTab({
         </div>
 
         {loadError && !sheetOpen && !editTarget ? (
-          <p className="text-sm text-destructive" role="alert">
+          <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
             {loadError}
           </p>
         ) : null}
 
         {revealed ? (
-          <Alert variant="warning">
+          <Alert variant="warning" className={fadeIn}>
             <AlertTitle>{revealed.title}</AlertTitle>
             <AlertDescription className="space-y-4">
               <p className="text-sm leading-6">
@@ -1494,7 +1497,7 @@ function ApiKeysTab({
                     onClick={() => void copySecretValue(revealed.key!, 'key')}
                   >
                     {copiedField === 'key' ? (
-                      <Check className="mr-2 h-4 w-4" />
+                      <Check className={`mr-2 h-4 w-4 ${popIn}`} />
                     ) : (
                       <Copy className="mr-2 h-4 w-4" />
                     )}
@@ -1519,7 +1522,7 @@ function ApiKeysTab({
                     }
                   >
                     {copiedField === 'secret' ? (
-                      <Check className="mr-2 h-4 w-4" />
+                      <Check className={`mr-2 h-4 w-4 ${popIn}`} />
                     ) : (
                       <Copy className="mr-2 h-4 w-4" />
                     )}
@@ -1723,7 +1726,7 @@ function ApiKeysTab({
             description="Atur SLA pengiriman notifikasi aplikasi, panjang pesan maksimum, dan batas percobaan ulang webhook secara langsung."
           >
             {gwError ? (
-              <p className="text-sm text-destructive" role="alert">
+              <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
                 {gwError}
               </p>
             ) : null}
@@ -1916,7 +1919,7 @@ function AntiBanWaveTab({
           description="Atur kapasitas gelombang 5 menit, jeda antar pesan global, jeda per nomor (standar & kontak terpercaya), kebijakan #broadcast, dan TTL pembatasan ack 463."
         >
           {formError ? (
-            <p className="text-sm text-destructive" role="alert">
+            <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
               {formError}
             </p>
           ) : null}
@@ -2114,7 +2117,7 @@ export function SettingsPage() {
       />
 
       {settingsError ? (
-        <p className="text-sm text-destructive" role="alert">
+        <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
           {settingsError}
         </p>
       ) : null}

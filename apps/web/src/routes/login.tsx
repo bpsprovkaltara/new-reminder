@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/ui/form-field'
 import { Input } from '@/components/ui/input'
+import { fadeIn } from '@/lib/motion'
 import { useLogin } from '../queries'
 
 const loginSearchSchema = z.object({
@@ -38,7 +39,7 @@ function LoginPage() {
 
   return (
     <main className="login-screen w-full bg-gradient-to-br from-background via-background to-muted/30 p-4 sm:p-6">
-      <div className="w-full max-w-sm">
+      <div className="w-full max-w-sm animate-page-in">
         <Card className="login-card w-full shadow-sm">
           <CardHeader className="space-y-1 px-6 pb-4 pt-6 text-center sm:px-8 sm:pb-5 sm:pt-8">
             <CardTitle className="font-display text-2xl tracking-tight text-foreground">
@@ -79,7 +80,7 @@ function LoginPage() {
               {error ? (
                 <p
                   role="alert"
-                  className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+                  className={`rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive ${fadeIn}`}
                 >
                   {error}
                 </p>
