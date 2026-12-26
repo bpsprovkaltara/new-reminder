@@ -7,7 +7,7 @@ import path from 'node:path';
 import type { FastifyInstance } from 'fastify';
 
 // registerStaticRoutes (apps/api/src/domain/web/routes/static.ts) now serves the
-// built SPA out of WEB_DASHBOARD_STATIC_DIR (default apps/web/.output/public).
+// built SPA out of WEB_DASHBOARD_STATIC_DIR (default apps/web/dist/client).
 // This suite proves the SPA fallback and the /api/v1 vs static '/' prefix split
 // without needing a real `npm run build -w web` first: it points
 // WEB_DASHBOARD_STATIC_DIR at a throwaway dir containing a fake `_shell.html`.

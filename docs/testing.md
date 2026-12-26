@@ -56,7 +56,7 @@ The helper reads only `TEST_*` from `.env.test`; a worktree without one uses the
 ```bash
 bunx playwright install chromium   # once per machine
 bun run test:e2e
-E2E_SKIP_BUILD=1 bun run test:e2e   # reuse existing apps/web/.output
+E2E_SKIP_BUILD=1 bun run test:e2e   # reuse existing apps/web/dist
 ```
 
 Playwright starts the API in `web` role on a free port and waits for `/readyz`; it does not reuse an existing server. `e2e/setup-db.ts` recreates the worktree's `_e2e_test` database from its template and runs `prisma/seed.ts`. It builds the web app unless `E2E_SKIP_BUILD=1`. Redis uses the separate `<slug>_e2e:` prefix, a fresh `WEB_JWT_ACCESS_SECRET`, and insecure cookies only for local HTTP.

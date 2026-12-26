@@ -124,7 +124,12 @@ jobs:
           port="$(docker port "$name" 3999/tcp | head -n 1 | sed 's/.*://')"
           # Normally ready in 6-12 s; a busy runner once needed more than 60 s.
           for i in $(seq 1 90); do
-            if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/readyz")" = 200 ]; then echo "ready after ${i}x2s"; exit 0; fi
+            if [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/readyz")" = 200 ]; then
+              echo "ready after ${i}x2s"
+              # /readyz ignores the dashboard; a deep link is 404 when the SPA build is missing from the image.
+              curl -fsS -o /dev/null "http://127.0.0.1:${port}/login"
+              exit 0
+            fi
             sleep 2
           done
           docker logs "$name"
@@ -211,7 +216,7 @@ jobs:
       - name: Build and verify the dashboard shell
         run: |
           bun run build:web
-          test -s apps/web/.output/public/_shell.html
+          test -s apps/web/dist/client/_shell.html
       - name: E2E
         env:
           E2E_SKIP_BUILD: '1'

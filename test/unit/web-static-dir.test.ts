@@ -7,7 +7,7 @@ import { dashboardDir } from '../../src/web/routes/static';
 
 let root: string;
 const cwd = process.cwd();
-const built = (base: string) => path.join(base, 'apps', 'web', '.output', 'public');
+const built = (base: string) => path.join(base, 'apps', 'web', 'dist', 'client');
 
 beforeEach(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dash-dir-')));

@@ -9,8 +9,8 @@ Business state and WhatsApp sessions persist in PostgreSQL; Redis provides queue
 | Layer | Resolved technology | Source |
 |---|---|---|
 | Package manager | Bun 1.4.5 | `packageManager` |
-| Backend | Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14 | `bun.lock` |
-| Dashboard | React 19.2.8, Vite 8.2.0, TanStack Start | Runtime lock and `apps/web/package.json` |
+| Backend | Fastify 5.12.7, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14 | `bun.lock` |
+| Dashboard | React 19.3.1, Vite 8.3.5, TanStack Start 1.170.3 | Runtime lock and `apps/web/package.json` |
 | Infrastructure | External PostgreSQL and Redis | `DATABASE_URL`, `REDIS_URL` and Compose |
 
 ## System context
@@ -49,7 +49,7 @@ Employees receive reminders and reply through WhatsApp. Administrators use the d
 | `prisma/schema.prisma`, `prisma/migrations/` | Database contract and schema changes |
 | `test`, `apps/web/src` | Domain/integration tests and frontend Vitest tests |
 
-Fastify serves the static dashboard build in `apps/web/.output/public`, or the configured `WEB_DASHBOARD_STATIC_DIR`. Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
+Fastify serves the static dashboard build in `apps/web/dist/client`, or the configured `WEB_DASHBOARD_STATIC_DIR`. Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
 
 ## Request flow
 
