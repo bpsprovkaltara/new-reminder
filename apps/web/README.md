@@ -12,7 +12,7 @@ bun run dev:api
 bun run dev:web
 ```
 
-Vite listens on port 5173 and proxies `/api` and health endpoints to `127.0.0.1` on `API_PORT` or `PORT` (default 3000). Set `WEB_PORT` to change the Vite port. The SPA is enabled in `vite.config.ts`. Fastify serves the static build from `.output/public` or the directory set by `WEB_DASHBOARD_STATIC_DIR`.
+Vite listens on port 5175 and proxies `/api` and health endpoints to `127.0.0.1` on `API_PORT` (default 3005). Set `WEB_PORT` to change the Vite port. The SPA is enabled in `vite.config.ts`. Fastify serves the static build from `dist/client` or the directory set by `WEB_DASHBOARD_STATIC_DIR`.
 
 ## Commands
 

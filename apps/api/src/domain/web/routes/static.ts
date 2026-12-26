@@ -10,8 +10,8 @@ export function dashboardDir(): string {
   // cwd is the repo root locally and `WORKDIR /app` in the container; root
   // `bun run dev` runs from `apps/api`, so also try the sibling `apps/web`.
   const candidates = [
-    path.join(process.cwd(), 'apps', 'web', '.output', 'public'),
-    path.join(process.cwd(), '..', 'web', '.output', 'public'),
+    path.join(process.cwd(), 'apps', 'web', 'dist', 'client'),
+    path.join(process.cwd(), '..', 'web', 'dist', 'client'),
   ];
   return candidates.find((p) => fs.existsSync(p)) ?? candidates[0];
 }

@@ -3,7 +3,6 @@ import { devtools } from '@tanstack/devtools-vite'
 import { tanstackStart } from '@tanstack/react-start/plugin/vite'
 import viteReact from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import { nitro } from 'nitro/vite'
 import { fileURLToPath } from 'node:url'
 
 const rootDir = fileURLToPath(new URL('../..', import.meta.url))
@@ -18,21 +17,17 @@ const config = defineConfig({
   server: {
     port: webPort,
     strictPort: true,
+    proxy: {
+      '/api/': { target: apiOrigin, changeOrigin: true },
+      '/livez': apiOrigin,
+      '/readyz': apiOrigin,
+      '/health': apiOrigin,
+      '/metrics': apiOrigin,
+    },
   },
   resolve: { tsconfigPaths: true },
   plugins: [
     devtools(),
-    nitro({
-      rollupConfig: { external: [/^@sentry\//] },
-      // Nitro's dev handler answers every request before Vite's server.proxy, so proxy here (dev only).
-      devProxy: {
-        '/api/**': { target: apiOrigin, changeOrigin: true },
-        '/livez': apiOrigin,
-        '/readyz': apiOrigin,
-        '/health': apiOrigin,
-        '/metrics': apiOrigin,
-      },
-    }),
     tailwindcss(),
     tanstackStart({ spa: { enabled: true } }),
     viteReact(),

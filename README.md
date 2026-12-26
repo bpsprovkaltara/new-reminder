@@ -31,14 +31,14 @@ service that can scale horizontally.
 
 | Package | Purpose |
 |---|---|
-| `fastify` ^5.8.5 | HTTP framework |
+| `fastify` ^5.12.7 | HTTP framework |
 | `@tanstack/react-start` | Dashboard (file routes + Vite), built as static SPA |
 | `@whiskeysockets/baileys` 7.0.0-rc14 | WhatsApp Web protocol (exact pin; ADR 0002) |
 | `prisma` / `@prisma/client` ^6.19.0 | PostgreSQL ORM |
 | `bullmq` ^5.34.5 | Redis-backed job queue |
 | `ioredis` ^5.4.2 | Redis client |
 | `@fastify/cookie`, `@fastify/rate-limit`, `@fastify/static` | Cookies, rate limit, SPA assets |
-| `jsonwebtoken` ^9.0.3 + `argon2` ^0.44.0 | Admin authentication |
+| `jsonwebtoken` ^9.0.3 + `Bun.password` | Admin authentication |
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
 | `@sentry/node` ^10.50.0 | Error tracking (optional) |
@@ -94,7 +94,7 @@ stored via Prisma and keyed by `BAILEYS_SESSION_ID`.
 Jobs that exceed `REMINDER_SLA_MINUTES` or `NOTIFY_SLA_MINUTES` end as
 `EXPIRED` — they are not sent late.
 
-Resolved versions are sourced from `bun.lock`. Fastify 5.11.0, Prisma 6.19.3, BullMQ 5.81.3, Baileys 7.0.0-rc14, React 19.2.8 and Vite 8.2.0. Values marked `^` in the table are manifest constraints.
+Resolved versions are sourced from `bun.lock`. Fastify 5.12.7, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14, React 19.3.1 and Vite 8.3.5. Values marked `^` in the table are manifest constraints.
 
 ## Quick start
 
@@ -342,7 +342,7 @@ is an upsert — existing numbers get their names updated.
 | `WEB_JWT_ACCESS_SECRET` | **yes** (web role) | — | JWT access secret; ≥32 characters in production |
 | `WEB_ACCESS_TOKEN_TTL_SECONDS` | | `900` | Access token TTL (15 minutes) |
 | `WEB_REFRESH_TOKEN_TTL_SECONDS` | | `604800` | Refresh token TTL (7 days) |
-| `WEB_DASHBOARD_STATIC_DIR` | | `apps/web/.output/public` | Absolute path to built SPA |
+| `WEB_DASHBOARD_STATIC_DIR` | | `apps/web/dist/client` | Absolute path to built SPA |
 | `WEB_COOKIE_SECURE` | | follows `NODE_ENV` | Automatically `true` when NODE_ENV=production (HTTPS) |
 | `WEB_TRUST_PROXY` | | `loopback,uniquelocal` | Reverse proxy addresses (IP/CIDR, comma-separated) trusted for client IP (rate limit); `true` = default, `false` when exposed directly. Hop count is not trusted: clients hitting origin directly can forge `X-Forwarded-For` |
 | `WEB_LOGIN_RATE_MAX` | | `20` | Maximum login attempts per IP per window |

@@ -46,9 +46,9 @@ COPY --from=prod-deps /app/node_modules ./node_modules
 COPY --from=builder /app/apps/api/dist ./apps/api/dist
 COPY --from=builder /app/apps/api/package.json ./apps/api/package.json
 # Fastify serves this directory as the static SPA (registerStaticRoutes) —
-# .output/server (the nitro SSR/prerender server) is build-time only and
+# dist/server (the TanStack Start prerender server) is build-time only and
 # never runs in production, so it doesn't need to ship.
-COPY --from=builder /app/apps/web/.output/public ./apps/web/.output/public
+COPY --from=builder /app/apps/web/dist/client ./apps/web/dist/client
 COPY scripts/docker-entrypoint.sh /docker-entrypoint.sh
 # wa-relink fetches the browser capture script from the image (see docs/operations.md).
 COPY scripts/wa-browser-capture.cjs ./scripts/wa-browser-capture.cjs
