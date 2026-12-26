@@ -1,5 +1,9 @@
 import { defineConfig } from 'vitest/config'
 
+// Zona waktu pengguna (WITA, UTC+8). Uji tanggal lokal butuh offset positif;
+// runner GitHub-hosted berjalan di UTC. Worker mewarisi env ini.
+process.env.TZ = 'Asia/Makassar'
+
 export default defineConfig({
   // Sama dengan vite.config.ts: salinan registry DS memakai alias `@/`.
   resolve: { tsconfigPaths: true },
