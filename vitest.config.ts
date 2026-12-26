@@ -1,6 +1,6 @@
 import { defineConfig } from 'vitest/config';
 
-// API suite (apps/api + packages/shared), run directly with Bun (TESTING.md §2a/§2b).
+// API suite (apps/server + packages), run directly with Bun (TESTING.md §2a/§2b).
 // The web workspace keeps its own config: apps/web/vitest.config.ts.
 export default defineConfig({
   test: {
@@ -35,7 +35,7 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'istanbul', // v8 needs node:inspector, which Bun lacks
-      include: ['apps/api/src/**', 'packages/shared/src/**'],
+      include: ['apps/server/src/**', 'packages/*/src/**'],
       // Type-only files and re-export barrels have no statements, so istanbul omits them from the report.
       exclude: [
         '**/*.d.ts', // type declarations only

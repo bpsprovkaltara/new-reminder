@@ -29,11 +29,11 @@ Set `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, and `LOG_LEVEL=info` for
 
 `BAILEYS_AUTH_DIR` remains for legacy compatibility. PostgreSQL holds the active session state.
 
-Use `.env.example` as the template and `apps/api/src/domain/config/env.ts` as the source of truth. The older Docker template includes the unused `WEB_JWT_REFRESH_SECRET`. Configure `WEB_COOKIE_SECURE` and `WEB_TRUST_PROXY` for your HTTPS and reverse proxy setup. Only permit private IP callbacks with explicit operator approval.
+Use `.env.example` as the template and `packages/domain/src/config/env.ts` as the source of truth. The older Docker template includes the unused `WEB_JWT_REFRESH_SECRET`. Configure `WEB_COOKIE_SECURE` and `WEB_TRUST_PROXY` for your HTTPS and reverse proxy setup. Only permit private IP callbacks with explicit operator approval.
 
 ## Build and image
 
-The Dockerfile builds the API and SPA using the frozen lockfile. Installation needs no token because the design system's registry components are checked in. The runtime includes the API build and `apps/web/dist/client`. Leave `WEB_DASHBOARD_STATIC_DIR` empty in deployments: a path missing from the image disables the dashboard while `/readyz` stays healthy. The entrypoint sets up the Prisma client and applies migrations.
+The Dockerfile installs from the frozen lockfile and builds the SPA. Bun runs the server and domain TypeScript directly, so there is no API build. Installation needs no token because the design system's registry components are checked in. The runtime includes the `apps/server`, `packages/domain` and `packages/shared` source and `apps/web/dist/client`. Leave `WEB_DASHBOARD_STATIC_DIR` empty in deployments: a path missing from the image disables the dashboard while `/readyz` stays healthy. The entrypoint sets up the Prisma client and applies migrations.
 
 Compose runs the scheduler, worker, and web services. Provision PostgreSQL and Redis separately.
 
@@ -102,7 +102,7 @@ Create the first web admin.
 
 ```bash
 docker compose exec reminder-web \
-  bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
+  bun packages/domain/src/scripts/bootstrap-web-admin.ts admin@example.com 'StrongPassword123!'
 ```
 
 <a id="coolify-buildpack-dockerfile-satu-aplikasi"></a>
@@ -134,7 +134,7 @@ Coolify deploys and restarts this application as a rolling update, so the old an
 - Create the first web admin from the Coolify container terminal.
 
 ```bash
-bun apps/api/dist/domain/scripts/bootstrap-web-admin.js admin@example.com 'StrongPassword123!'
+bun packages/domain/src/scripts/bootstrap-web-admin.ts admin@example.com 'StrongPassword123!'
 ```
 
 #### Menara pegawai sync
@@ -255,7 +255,7 @@ Perform these checks monthly and before large deployments or schema changes.
   LIMIT 10;
   ```
 - Holiday playbook. Automatic sync is off by default because the old API host (`libur.deno.dev`) no longer resolves; an empty `holidays` table means reminders go out on national holidays.
-  - Load the yearly SKB 3 Menteri data with `bun run holidays:seed` (sources and years in `apps/api/src/domain/data/holiday-seed.ts`; currently 2026 and 2027). It is idempotent and only inserts missing dates, so admin edits on the "Hari Libur" page are never overwritten. Run it once per deployment database and again after the data file gains a new year.
+  - Load the yearly SKB 3 Menteri data with `bun run holidays:seed` (sources and years in `packages/domain/src/data/holiday-seed.ts`; currently 2026 and 2027). It is idempotent and only inserts missing dates, so admin edits on the "Hari Libur" page are never overwritten. Run it once per deployment database and again after the data file gains a new year.
   - Each year after the SKB is published (usually September), add the new block to the data file in a PR, deploy, and re-run the seed.
   - Cuti bersama rows are stored with `is_national = false` and a "Cuti Bersama" name prefix, so a sync never deletes them.
   - To use HTTP sync again, set `HOLIDAY_SYNC_ENABLED=true` and a working `HOLIDAY_API_URL` (or update `externalSync.holidaySyncEnabled` and `externalSync.holidayApiUrl` live in **Settings → External Sync**; URLs are SSRF-validated on save). Readiness and health do not depend on sync state, so a disabled sync is not a failure; `HOLIDAY_SYNC_MAX_AGE_HOURS` and `HOLIDAY_SYNC_REQUIRE_ALL_YEARS` apply only when sync is enabled.

@@ -1,0 +1,8 @@
+{
+  // The web app will import this source, so it must pass the web app's rules.
+  "extends": "../../apps/web/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node", "bun"]
+  },
+  "include": ["src/**/*.ts"]
+}

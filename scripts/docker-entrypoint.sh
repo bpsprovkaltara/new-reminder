@@ -9,4 +9,4 @@ set -eu
 # schema whenever a release adds a migration.
 bun node_modules/prisma/build/index.js migrate deploy
 
-exec bun apps/api/dist/main.js
+exec bun apps/server/src/main.ts

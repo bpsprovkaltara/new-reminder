@@ -3,7 +3,7 @@ import {
   formatPersonalScheduleLabel,
   parsePersonalReminderShortcut,
   parsePersonalScheduleStep,
-} from '../../apps/api/src/domain/services/personal-reminder.service';
+} from '../../src/services/personal-reminder.service';
 
 describe('personal-reminder.service', () => {
   const today = '2026-12-20';

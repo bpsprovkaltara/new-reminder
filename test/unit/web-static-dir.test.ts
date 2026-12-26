@@ -11,7 +11,7 @@ const built = (base: string) => path.join(base, 'apps', 'web', 'dist', 'client')
 
 beforeEach(() => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'dash-dir-')));
-  fs.mkdirSync(path.join(root, 'apps', 'api'), { recursive: true });
+  fs.mkdirSync(path.join(root, 'apps', 'server'), { recursive: true });
 });
 
 afterEach(() => {
@@ -25,9 +25,9 @@ test('repo root cwd resolves apps/web build', () => {
   assert.equal(dashboardDir(), built(root));
 });
 
-test('apps/api cwd (root `bun run dev`) resolves the sibling web build', () => {
+test('apps/server cwd (root `bun run dev`) resolves the sibling web build', () => {
   fs.mkdirSync(built(root), { recursive: true });
-  process.chdir(path.join(root, 'apps', 'api'));
+  process.chdir(path.join(root, 'apps', 'server'));
   assert.equal(path.resolve(dashboardDir()), built(root));
 });
 

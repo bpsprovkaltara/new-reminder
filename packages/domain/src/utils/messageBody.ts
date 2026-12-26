@@ -1,5 +1,3 @@
-import type { WAMessage } from '@whiskeysockets/baileys';
-
 type MessageLike = {
   body?: string;
   selectedButtonId?: string | null;

@@ -1,11 +1,11 @@
 import { afterEach, test } from 'vitest';
 import assert from 'node:assert/strict';
-import { REDIS_KEY_PREFIX } from '../../apps/api/src/domain/infra/redis';
+import { REDIS_KEY_PREFIX } from '../../src/infra/redis';
 import {
   _test,
   INBOUND_MESSAGE_DEDUP_TTL_MS,
   processInboundMessageOnce,
-} from '../../apps/api/src/domain/infra/inbound-message-dedup';
+} from '../../src/infra/inbound-message-dedup';
 
 type Entry = { value: string; expiresAt: number };
 const store = new Map<string, Entry>();

@@ -42,7 +42,7 @@ service that can scale horizontally.
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
 | `@sentry/node` ^10.50.0 | Error tracking (optional) |
-| `typescript` ^5.8.3 | Compilation |
+| `typescript` ^5.8.3 | Type-checking only |
 
 **Runtime:** Bun 1.4.5 · Bun workspaces monorepo (`workspaces` in `package.json`) · Node.js 22 for the test runner.
 
@@ -50,19 +50,20 @@ service that can scale horizontally.
 
 | Location | Package | Responsibility |
 |---|---|---|
-| `apps/api` | `api` | Fastify, Prisma, BullMQ, Baileys |
+| `apps/server` | `server` | Process wiring by `REMINDER_ROLE` |
 | `apps/web` | `web` | TanStack Start + React + Vite |
+| `packages/domain` | `@new-reminder/domain` | Fastify routes, services, Prisma, BullMQ, Baileys |
 | `packages/shared` | `@new-reminder/shared` | Shared constants |
 
-API domain code lives under `apps/api/src/domain/`. The root `src` path is a
+Domain code lives under `packages/domain/src/`. The root `src` path is a
 **symlink** to that directory for legacy path compatibility — do not create a
 second implementation tree there and do not replace the symlink with a real
-directory. Use canonical paths `apps/api/src/domain/...` for new files and
-documentation. Process entry point is `apps/api/src/main.ts`.
+directory. Use canonical paths `packages/domain/src/...` for new files and
+documentation. Process entry point is `apps/server/src/main.ts`.
 
 ### Deployment roles
 
-`REMINDER_ROLE` is read in `apps/api/src/domain/config/env.ts`; `main.ts` then
+`REMINDER_ROLE` is read in `packages/domain/src/config/env.ts`; `main.ts` then
 decides which components are enabled:
 
 | Role | Components |
@@ -228,9 +229,8 @@ Run from the repository root with Node 22 (see `.nvmrc`).
 | `bun run start:scheduler` | Scheduler role |
 | `bun run start:worker` | Worker role (Baileys + queues) |
 | `bun run start:web` | Web role (REST + serve SPA build) |
-| `bun run build` | Build `apps/api` then `apps/web` |
-| `bun run build:api` / `build:web` | Build one workspace |
-| `bun run lint` | Type-check API |
+| `bun run build` / `build:web` | Build the dashboard; the server runs from TypeScript source |
+| `bun run lint` | Type-check the domain package and the server |
 | `bun run check` | Pre-PR gate: typecheck API+web, lint web, web tests, and full root tests (CI runs with Postgres/Redis) |
 | `bun run test` | Node test runner for `test/`, `test/unit/`, `test/integration/` |
 | `bun run test:integration` | Integration tests only |
@@ -264,7 +264,7 @@ is an upsert — existing numbers get their names updated.
 ### Environment variables
 
 `.env.example` is the configuration inventory; defaults and validation live in
-`apps/api/src/domain/config/env.ts`.
+`packages/domain/src/config/env.ts`.
 
 #### General
 
@@ -403,24 +403,23 @@ is an upsert — existing numbers get their names updated.
 
 ```text
 apps/
-├── api/
-│   ├── src/main.ts             # Process entry point
-│   └── src/domain/             # Domain code (root `src` is symlink here)
-│       ├── config/             # Env vars, domain constants, time helpers
-│       ├── db/                 # Query facade + domain types
-│       ├── infra/              # Prisma, Redis, outbound throttle
-│       ├── adapters/messaging/ # MessagingPort + Baileys implementation
-│       ├── interfaces/whatsapp/# Inbound message types + command router
-│       ├── modules/            # Baileys lifecycle, cron scheduler, event emitter
-│       ├── queues/             # BullMQ queues and workers
-│       ├── worker/             # Worker process
-│       ├── repositories/       # One file per Prisma model
-│       ├── services/           # Eligibility, follow-up, quick replies
-│       ├── web/                # Fastify server + auth helpers
-│       └── scripts/            # import-users.ts, bootstrap-web-admin.ts
+├── server/src/main.ts          # Process entry point
 └── web/                        # TanStack Start + React + Vite
     └── src/routes/             # File-based routes; routeTree.gen.ts from generator
-packages/shared/                # Shared constants
+packages/
+├── domain/src/                 # Domain code (root `src` is symlink here)
+│   ├── config/                 # Env vars, domain constants, time helpers
+│   ├── db/                     # Query facade + domain types
+│   ├── infra/                  # Prisma, Redis, outbound throttle
+│   ├── adapters/messaging/     # MessagingPort + Baileys implementation
+│   ├── interfaces/whatsapp/    # Inbound message types + command router
+│   ├── modules/                # Baileys lifecycle, cron scheduler, event emitter
+│   ├── queues/                 # BullMQ queues and workers
+│   ├── repositories/           # One file per Prisma model
+│   ├── services/               # Eligibility, follow-up, quick replies
+│   ├── web/                    # Fastify server + auth helpers
+│   └── scripts/                # import-users.ts, bootstrap-web-admin.ts
+└── shared/                     # Shared constants
 prisma/schema.prisma            # Full database schema
 test/                           # Unit + integration tests (Node test runner)
 docs/                           # Architecture, API, deployment, runbook, ADR
@@ -462,14 +461,14 @@ in [testing](docs/testing.md).
 
 | Change | Minimum check |
 |---|---|
-| General domain/API | `bun run --cwd apps/api lint` then related tests |
+| General domain/API | `bun run lint` then related tests |
 | Root/API unit | `bun run test:unit` |
 | Full suite | `bun run test` |
 | Coverage | `bun run test:coverage` |
 | Prisma/Fastify integration | `bun run test:integration` with `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
 | Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
 | Web coverage | `bun run --cwd apps/web test:coverage` |
-| API / dashboard build | `bun run --cwd apps/api build` / `bun run --cwd apps/web build` |
+| Dashboard build | `bun run --cwd apps/web build` |
 | Documentation only | Check links, paths, and touched commands; `git diff --check` |
 
 Target ≥80% coverage for new or changed code. Current Vitest config enforces an
@@ -526,7 +525,8 @@ as a public issue.
 | [docs/notification-integration-guide.md](docs/notification-integration-guide.md) | Notification API integration |
 | [docs/testing.md](docs/testing.md) | Test commands and scenarios |
 | [docs/adr/0001-record-architecture-decisions.md](docs/adr/0001-record-architecture-decisions.md) | Architecture decision record |
-| [apps/api/README.md](apps/api/README.md) | API package |
+| [apps/server/README.md](apps/server/README.md) | Server process |
+| [packages/domain/README.md](packages/domain/README.md) | Domain package |
 | [apps/web/README.md](apps/web/README.md) | Web package |
 | [packages/shared/README.md](packages/shared/README.md) | Shared package |
 | [AGENTS.md](AGENTS.md) | Agent rules |

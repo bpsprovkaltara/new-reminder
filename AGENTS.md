@@ -2,7 +2,7 @@
 
 ## Project identity
 
-A WhatsApp reminder and notification service with a web administration dashboard. The monorepo contains a Fastify API, React/Vite web app, shared package, PostgreSQL, Redis, and BullMQ workers.
+A WhatsApp reminder and notification service with a web administration dashboard. The monorepo contains a server process, a domain package with the Fastify API, a React/Vite web app, a shared package, PostgreSQL, Redis, and BullMQ workers.
 
 ## Stack
 
@@ -19,7 +19,6 @@ bun run dev:api
 bun run dev:web
 bun run dev:stack
 bun run build
-bun run build:api
 bun run build:web
 bun run start
 bun run start:scheduler
@@ -38,11 +37,11 @@ bun run test:coverage
 
 ## Source of truth
 
-Source and tests define behavior; manifests, executable configuration, Prisma schema and migrations define implementation and commands. Compare `.env.example` to `apps/api/src/domain/config/env.ts`; documentation provides context. Do not invent paths, scripts, endpoints or contracts.
+Source and tests define behavior; manifests, executable configuration, Prisma schema and migrations define implementation and commands. Compare `.env.example` to `packages/domain/src/config/env.ts`; documentation provides context. Do not invent paths, scripts, endpoints or contracts.
 
 ## Structure / Layers
 
-See [architecture](docs/architecture.md). Root `src` is a symlink to `apps/api/src/domain`; put new domain implementation at its canonical path. File-based UI routes live in `apps/web/src/routes`; do not edit generated `routeTree.gen.ts`.
+See [architecture](docs/architecture.md). Root `src` is a symlink to `packages/domain/src`; put new domain implementation at its canonical path. `apps/server` holds only process wiring and imports the domain as `@new-reminder/domain/<path>`; Bun runs the TypeScript directly, so there is no server build. File-based UI routes live in `apps/web/src/routes`; do not edit generated `routeTree.gen.ts`.
 
 ## Invariants and flows
 
@@ -71,7 +70,7 @@ Follow the workspace rules in `../../WORKFLOW.md` when available. For linked wor
 | Change | Minimum check |
 |---|---|
 | Documentation | Check touched links, paths and commands against source; run `git diff --check` |
-| API/domain | `bun run --cwd apps/api lint` and relevant tests |
+| API/domain | `bun run lint` and relevant tests |
 | Unit / integration | `bun run test:unit`; `bun run test:integration` with isolated test PostgreSQL, Redis and queue prefix |
 | Web | `bun run --cwd apps/web typecheck`, `lint` and `test`; use `test:e2e` for browser flows |
 | Coverage / broad changes | `bun run test:coverage`; `bun run check` for workspace CI checks |

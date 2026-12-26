@@ -8,7 +8,7 @@ export function dashboardDir(): string {
   const d = env.WEB_DASHBOARD_STATIC_DIR.trim();
   if (d) return path.resolve(d);
   // cwd is the repo root locally and `WORKDIR /app` in the container; root
-  // `bun run dev` runs from `apps/api`, so also try the sibling `apps/web`.
+  // `bun run dev` runs from `apps/server`, so also try the sibling `apps/web`.
   const candidates = [
     path.join(process.cwd(), 'apps', 'web', 'dist', 'client'),
     path.join(process.cwd(), '..', 'web', 'dist', 'client'),

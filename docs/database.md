@@ -256,7 +256,7 @@ Create an initial administrator with `bun run web:bootstrap-admin -- <email> '<p
 
 ## Data access rules
 
-Use the Prisma singleton in `apps/api/src/domain/infra/prisma.ts` and domain repositories/facades, not a new client in each module. API mappers expose camelCase; snake_case database names are not the public contract.
+Use the Prisma singleton in `packages/domain/src/infra/prisma.ts` and domain repositories/facades, not a new client in each module. API mappers expose camelCase; snake_case database names are not the public contract.
 
 Preserve transactions and domain flows for completion, delivery, idempotency, pending context and auth state. Do not reset the schema or delete sessions during ordinary rebuilds. Use server-side filtering and pagination for growing operational tables.
 

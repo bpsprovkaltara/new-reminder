@@ -33,7 +33,7 @@ Keep the new-reminder name, the Indonesian-language operations dashboard, and th
 
 ## Evidence on Hand
 
-The schema, migrations, routes, and tests define the supported behavior. The packages live in `apps/api` and `apps/web`. The root `src` symlink points to the API domain. [README](README.md), [API](docs/api.md), and [notification integration](docs/notification-integration-guide.md).
+The schema, migrations, routes, and tests define the supported behavior. The packages live in `apps/server`, `apps/web` and `packages/domain`. The root `src` symlink points to the domain package. [README](README.md), [API](docs/api.md), and [notification integration](docs/notification-integration-guide.md).
 
 ## Product Principles
 

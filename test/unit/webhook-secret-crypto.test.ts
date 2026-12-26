@@ -3,7 +3,7 @@ import {
   decryptWebhookSecret,
   encryptWebhookSecret,
   generateWebhookSecret,
-} from '../../apps/api/src/domain/services/webhook-secret-crypto';
+} from '../../src/services/webhook-secret-crypto';
 
 describe('webhook-secret-crypto', () => {
   test('generates whsec_-prefixed random secrets', () => {
