@@ -7,12 +7,20 @@ export type CreateReminderDeliveryInput = {
   kind: ReminderDeliveryKind;
   followupSeq: number | null;
   slotTime: string;
+  botId?: string | null;
 };
 
 export async function createQueued(
   prisma: PrismaClient,
   input: CreateReminderDeliveryInput,
 ): Promise<{ id: string }> {
+  let botId = input.botId;
+  if (botId === undefined) {
+    const cfg = await prisma.whatsappSenderConfig
+      ?.findUnique({ where: { id: 'default' }, select: { primaryBotId: true } })
+      .catch(() => null);
+    botId = cfg?.primaryBotId ?? null;
+  }
   const row = await prisma.reminderDelivery.create({
     data: {
       phone: input.phone,
@@ -21,6 +29,7 @@ export async function createQueued(
       kind: input.kind,
       followupSeq: input.followupSeq,
       slotTime: input.slotTime,
+      ...(botId !== undefined ? { botId } : {}),
       status: 'QUEUED',
     },
     select: { id: true },
@@ -51,6 +60,16 @@ export async function findStatus(prisma: PrismaClient, id: string): Promise<Remi
   return row?.status ?? null;
 }
 
+export async function findForWorker(
+  prisma: PrismaClient,
+  id: string,
+): Promise<{ status: ReminderDeliveryStatus; botId: string | null } | null> {
+  return prisma.reminderDelivery.findUnique({
+    where: { id },
+    select: { status: true, botId: true },
+  });
+}
+
 export async function markFailedEnqueue(prisma: PrismaClient, id: string, message: string): Promise<void> {
   await prisma.reminderDelivery.update({
     where: { id },
@@ -75,13 +94,18 @@ export type ListDeliveriesFilter = {
   reminderId?: string;
   phone?: string;
   status?: ReminderDeliveryStatus;
+  botId?: string;
 };
+
+export type ReminderDeliveryWithBot = Prisma.ReminderDeliveryGetPayload<{
+  include: { bot: { select: { id: true; name: true } } };
+}>;
 
 export async function listDeliveriesPaged(
   prisma: PrismaClient,
   filter: ListDeliveriesFilter,
   opts: { take: number; cursor?: string },
-): Promise<{ items: Prisma.ReminderDeliveryGetPayload<object>[]; nextCursor: string | null }> {
+): Promise<{ items: ReminderDeliveryWithBot[]; nextCursor: string | null }> {
   const where: Prisma.ReminderDeliveryWhereInput = {};
   if (filter.date) {
     where.date = filter.date;
@@ -93,9 +117,11 @@ export async function listDeliveriesPaged(
   if (filter.reminderId) where.reminderId = filter.reminderId;
   if (filter.phone) where.phone = filter.phone;
   if (filter.status) where.status = filter.status;
+  if (filter.botId) where.botId = filter.botId;
 
   const rows = await prisma.reminderDelivery.findMany({
     where,
+    include: { bot: { select: { id: true, name: true } } },
     orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     take: opts.take + 1,
     ...(opts.cursor ? { cursor: { id: opts.cursor }, skip: 1 } : {}),

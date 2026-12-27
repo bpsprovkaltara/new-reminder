@@ -23,6 +23,10 @@ import {
 } from '../services/notification-webhook.service';
 import { operationalSettings } from '../services/operational-settings.service';
 import { decryptWebhookSecret } from '../services/webhook-secret-crypto';
+import {
+  resolveDefaultSenderBotId,
+  resolveJobSender,
+} from '../services/whatsapp-bot.service';
 
 export const NOTIFICATION_QUEUE_NAME = 'notification-outbound';
 export const NOTIFICATION_WEBHOOK_QUEUE_NAME = 'notification-webhook';
@@ -32,6 +36,7 @@ export type NotificationJobPayload = {
   phone: string;
   message: string;
   expiresAtMs: number;
+  botId?: string;
   callbackUrl?: string | null;
   priority?: OutboundPriority;
   waveIndex?: number;
@@ -115,6 +120,15 @@ async function processNotificationJob(
   job: Job<NotificationJobPayload>,
 ): Promise<void> {
   const payload = job.data;
+  const durableRow = await db.getNotification(payload.notificationId).catch(() => null);
+  if (durableRow && durableRow.status !== 'QUEUED') {
+    logger.warn(
+      { jobId: job.id, notificationId: payload.notificationId, status: durableRow.status },
+      '[NotificationQueue] Notification already terminal, skipping duplicate send',
+    );
+    return;
+  }
+
   const bullJobId = job.id != null ? String(job.id) : undefined;
   if (bullJobId) {
     await touchNotification(payload.notificationId, (id) =>
@@ -144,6 +158,68 @@ async function processNotificationJob(
       });
     }
     return;
+  }
+
+  const resolvedSender = resolveJobSender({
+    payloadBotId: payload.botId,
+    persistedBotId: durableRow?.botId,
+    hasPersistedRow: Boolean(durableRow),
+  });
+  if (!resolvedSender.ok) {
+    logger.error(
+      {
+        jobId: job.id,
+        notificationId: payload.notificationId,
+        error: resolvedSender.error,
+        payloadBotId: payload.botId ?? null,
+        notificationBotId: durableRow?.botId ?? null,
+      },
+      '[NotificationQueue] Stopping notification due to unmatched or conflicting sender identity',
+    );
+    await touchNotification(payload.notificationId, (id) =>
+      db.updateNotification(id, {
+        status: 'FAILED',
+        lastError: resolvedSender.error,
+      }),
+    );
+    metrics.notificationsSent.inc({ status: 'FAILED' });
+    if (payload.callbackUrl) {
+      await enqueueNotificationWebhook({
+        notificationId: payload.notificationId,
+        phone: payload.phone,
+        status: 'FAILED',
+        callbackUrl: payload.callbackUrl,
+        error: resolvedSender.error,
+      });
+    }
+    return;
+  }
+  const senderBotId = resolvedSender.botId;
+  if (senderBotId && durableRow) {
+    const bot = await db.getWhatsappBotById(senderBotId);
+    if (!bot) {
+      logger.error(
+        { jobId: job.id, notificationId: payload.notificationId, botId: senderBotId },
+        '[NotificationQueue] Stopping notification because assigned sender bot does not exist',
+      );
+      await touchNotification(payload.notificationId, (id) =>
+        db.updateNotification(id, {
+          status: 'FAILED',
+          lastError: 'sender_not_found',
+        }),
+      );
+      metrics.notificationsSent.inc({ status: 'FAILED' });
+      if (payload.callbackUrl) {
+        await enqueueNotificationWebhook({
+          notificationId: payload.notificationId,
+          phone: payload.phone,
+          status: 'FAILED',
+          callbackUrl: payload.callbackUrl,
+          error: 'sender_not_found',
+        });
+      }
+      return;
+    }
   }
 
   if (!wa.getIsReady()) {
@@ -193,6 +269,7 @@ async function processNotificationJob(
   try {
     const sent = (await wa.sendMessage(payload.phone, wireMessage, {
       lane: payload.priority ?? 'normal',
+      ...(senderBotId ? { botId: senderBotId } : {}),
     })) as {
       key?: { id?: string | null };
     } | null;
@@ -474,6 +551,7 @@ export async function enqueueNotification(params: {
   notificationId: string;
   phone: string;
   message: string;
+  botId?: string;
   callbackUrl?: string | null;
   priority?: OutboundPriority;
   trusted?: boolean;
@@ -488,6 +566,7 @@ export async function enqueueNotification(params: {
     phone: params.phone,
     message: params.message,
     expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, slaMs),
+    ...(params.botId ? { botId: params.botId } : {}),
     callbackUrl: params.callbackUrl ?? null,
     priority: slot.lane,
     waveIndex: slot.waveIndex,
@@ -516,20 +595,24 @@ export async function enqueueNotification(params: {
 export async function enqueueBroadcast(params: {
   phones: string[];
   message: string;
+  botId?: string;
 }): Promise<{ enqueued: number; notificationIds: string[] }> {
   const batchId = randomBytes(6).toString('hex');
+  const senderBotId = params.botId ?? (await resolveDefaultSenderBotId());
   const notificationIds: string[] = [];
   for (const phone of params.phones) {
     const row = await db.createNotificationQueued({
       phone,
       message: params.message,
       idempotencyKey: `blast-${batchId}-${phone}`,
+      botId: senderBotId,
     });
     notificationIds.push(row.id);
     await enqueueNotification({
       notificationId: row.id,
       phone,
       message: params.message,
+      botId: senderBotId,
       priority: 'normal',
       skipColdFooter: true,
     });

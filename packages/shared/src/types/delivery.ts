@@ -10,6 +10,8 @@ export type Delivery = {
   followupSeq: number | null;
   slotTime: string;
   status: DeliveryStatus;
+  botId: string | null;
+  botName: string | null;
   bullJobId: string | null;
   lastError: string | null;
   skipReason: string | null;

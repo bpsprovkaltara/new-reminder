@@ -18,6 +18,7 @@ export type WebAuth =
       appCode?: string | null;
       appLabel?: string | null;
       defaultCallbackUrl?: string | null;
+      botId?: string | null;
     };
 
 /** Whom the audit log names for a change. */
@@ -88,6 +89,7 @@ export async function authenticate({ authorization, apiKey, accessCookie }: Pres
       appCode: row.appCode ?? null,
       appLabel: row.appLabel ?? null,
       defaultCallbackUrl: row.defaultCallbackUrl ?? null,
+      botId: row.botId ?? null,
     };
   }
   if (!accessCookie) throw new HttpError(401, 'unauthorized');

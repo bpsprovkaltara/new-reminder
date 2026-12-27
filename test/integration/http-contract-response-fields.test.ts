@@ -109,7 +109,7 @@ describe('responses carry exactly their declared fields', () => {
     ['/api/v1/api-keys', ['keys'], (b) => b.keys[0], ['appCode', 'appLabel', 'createdAt', 'defaultCallbackUrl', 'hasWebhookSecret', 'id', 'keyPrefix', 'name', 'scopes', 'webhookSecretUpdatedAt']],
     ['/api/v1/audit-logs', ['logs'], (b) => b.logs[0], ['action', 'actorAdminId', 'actorApiKeyId', 'createdAt', 'id', 'metadata', 'targetId', 'targetType']],
     ['/api/v1/auth/me', ['email', 'id', 'kind'], (b) => b, ['email', 'id', 'kind']],
-    [`/api/v1/deliveries?phone=${phone}`, ['items', 'nextCursor'], (b) => b.items[0], ['bullJobId', 'createdAt', 'date', 'followupSeq', 'id', 'kind', 'lastError', 'phone', 'reminderId', 'sentAt', 'skipReason', 'slotTime', 'status', 'updatedAt']],
+    [`/api/v1/deliveries?phone=${phone}`, ['items', 'nextCursor'], (b) => b.items[0], ['botId', 'botName', 'bullJobId', 'createdAt', 'date', 'followupSeq', 'id', 'kind', 'lastError', 'phone', 'reminderId', 'sentAt', 'skipReason', 'slotTime', 'status', 'updatedAt']],
     [`/api/v1/holidays?year=${HOLIDAY.slice(0, 4)}`, ['counts', 'holidays'], (b) => b.holidays[0], ['date', 'name']],
     [`/api/v1/leaves?phone=${phone}`, ['leaves'], (b) => b.leaves[0], LEAVE],
     ['/api/v1/leaves', ['leaves'], (b) => b.leaves[0], LEAVE],

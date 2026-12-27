@@ -3,6 +3,7 @@ import type { PrismaClient } from '@prisma/client';
 export type PendingReminderItem = {
   reminderId: string;
   waMessageId: string | null;
+  botId: string | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -13,6 +14,7 @@ export async function setPending(
   reminderId: string,
   date: string,
   waMessageId?: string | null,
+  botId?: string | null,
 ): Promise<void> {
   const now = new Date();
   await prisma.pendingReminderContext.upsert({
@@ -22,9 +24,11 @@ export async function setPending(
       date,
       reminderId,
       waMessageId: waMessageId ?? null,
+      botId: botId ?? null,
     },
     update: {
       ...(waMessageId !== undefined ? { waMessageId } : {}),
+      ...(botId !== undefined ? { botId } : {}),
       updatedAt: now,
     },
   });
@@ -39,13 +43,19 @@ export async function listPending(
   prisma: PrismaClient,
   phone: string,
   date: string,
+  botId?: string | null,
 ): Promise<PendingReminderItem[]> {
   return prisma.pendingReminderContext.findMany({
-    where: { phone, date },
+    where: {
+      phone,
+      date,
+      ...(botId ? { botId } : {}),
+    },
     orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
     select: {
       reminderId: true,
       waMessageId: true,
+      botId: true,
       createdAt: true,
       updatedAt: true,
     },

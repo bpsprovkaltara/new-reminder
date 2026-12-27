@@ -24,6 +24,7 @@ import {
   resolveEffectiveReminderPolicy,
   type ReminderPolicySettings,
 } from '../../services/reminder-schedule.service';
+import { resolveDefaultSenderBotId } from '../../services/whatsapp-bot.service';
 
 function addMinutesToIso(iso: string, minutes: number): string {
   const date = new Date(iso);
@@ -45,6 +46,7 @@ async function dispatchFollowup(
   reminderId: string,
   nowIso: string,
   followupTemplate?: string | null,
+  fallbackBotId?: string | null,
 ): Promise<void> {
   const prisma = getPrisma();
   const claimed = await autoResendRepo.tryClaim(
@@ -69,6 +71,7 @@ async function dispatchFollowup(
 
   let deliveryId: string | undefined;
   try {
+    const senderBotId = row.botId ?? fallbackBotId ?? (await resolveDefaultSenderBotId());
     const d = await deliveryRepo.createQueued(prisma, {
       phone: row.phone,
       date: row.date,
@@ -76,6 +79,7 @@ async function dispatchFollowup(
       kind: 'FOLLOWUP',
       followupSeq: row.followupCount + 1,
       slotTime: 'followup',
+      botId: senderBotId,
     });
     deliveryId = d.id;
     await enqueueFollowupReminder({
@@ -89,6 +93,7 @@ async function dispatchFollowup(
       reminderTitle: row.reminderTitle ?? row.reminderId ?? reminderId,
       prevFollowupCount: row.followupCount,
       deliveryId,
+      botId: senderBotId,
     });
   } catch (error) {
     const ctx = { ...logCtx, deliveryId };
@@ -147,7 +152,14 @@ export async function stopFollowups(reason: StopReason, scope: StopScope): Promi
 /** Marks ad-hoc rows; the scheduled unique index (migration 20261022090000) excludes this slot_time. */
 const ADHOC_SLOT_TIME = 'test';
 
-type InitialRecipient = { phone: string; reminderId: string; name: string; maxFollowups: number; date: string };
+type InitialRecipient = {
+  phone: string;
+  reminderId: string;
+  name: string;
+  maxFollowups: number;
+  date: string;
+  botId?: string | null;
+};
 
 /**
  * `scheduled`: the reminder for one slot, deduped per phone/reminder/day.
@@ -184,6 +196,14 @@ export async function dispatchInitial(input: InitialDispatch): Promise<string | 
 
   let deliveryId: string | undefined;
   try {
+    let senderBotId = input.botId ?? null;
+    if (!senderBotId) {
+      const def = await db.getReminderDefinitionById(input.reminderId).catch(() => null);
+      senderBotId = def?.botId ?? null;
+    }
+    if (!senderBotId) {
+      senderBotId = await resolveDefaultSenderBotId();
+    }
     const row = await deliveryRepo.createQueued(prisma, {
       phone: input.phone,
       date: input.date,
@@ -191,6 +211,7 @@ export async function dispatchInitial(input: InitialDispatch): Promise<string | 
       kind: 'INITIAL',
       followupSeq: null,
       slotTime,
+      botId: senderBotId,
     });
     deliveryId = row.id;
     await enqueueInitialReminder({
@@ -200,6 +221,7 @@ export async function dispatchInitial(input: InitialDispatch): Promise<string | 
       maxFollowups: input.maxFollowups,
       date: input.date,
       deliveryId,
+      botId: senderBotId,
       adhoc: !scheduled,
     });
     return deliveryId;
@@ -310,7 +332,7 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
     }
 
     const template = policy?.followupTemplate ?? ops['schedules.defaultFollowupTemplate'] ?? null;
-    await dispatchFollowup(row, reminderId, nowIso, template);
+    await dispatchFollowup(row, reminderId, nowIso, template, def?.botId ?? null);
   }
 }
 
@@ -323,6 +345,7 @@ export type FollowupContext = {
   name: string;
   reminderTitle: string;
   sentCount: number;
+  botId?: string | null;
   adhoc?: boolean;
 };
 
@@ -385,6 +408,7 @@ async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
         nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), graceDelay),
         name: ctx.name,
         reminderTitle: ctx.reminderTitle,
+        ...(ctx.botId !== undefined ? { botId: ctx.botId } : {}),
       });
       return;
     }
@@ -406,6 +430,7 @@ async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
         nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), 15),
         name: ctx.name,
         reminderTitle: ctx.reminderTitle,
+        ...(ctx.botId !== undefined ? { botId: ctx.botId } : {}),
       });
       return;
     }
@@ -423,6 +448,7 @@ async function scheduleNextFollowup(ctx: FollowupContext): Promise<void> {
     nextRunAt: addMinutesToIso(getCurrentDateTimeIso(), delayMinutes),
     name: ctx.name,
     reminderTitle: ctx.reminderTitle,
+    ...(ctx.botId !== undefined ? { botId: ctx.botId } : {}),
   });
 }
 
@@ -459,4 +485,11 @@ export async function isDeliveryFinal(deliveryId: string | undefined): Promise<b
   if (!deliveryId) return false;
   const status = await deliveryRepo.findStatus(getPrisma(), deliveryId);
   return status !== null && status !== 'QUEUED';
+}
+
+export async function getDeliveryForWorker(
+  deliveryId: string | undefined,
+): Promise<{ status: string; botId: string | null } | null> {
+  if (!deliveryId) return null;
+  return deliveryRepo.findForWorker(getPrisma(), deliveryId);
 }

@@ -57,6 +57,7 @@ export function mapReminderDefinition(row: {
   unansweredStreak?: number;
   autoPausedAt?: Date | null;
   isActive: boolean;
+  botId?: string | null;
 }): ReminderDefinition {
   return {
     id: row.id,
@@ -84,6 +85,7 @@ export function mapReminderDefinition(row: {
     unansweredStreak: row.unansweredStreak ?? 0,
     autoPausedAt: row.autoPausedAt ?? null,
     isActive: row.isActive,
+    botId: row.botId ?? null,
   };
 }
 
@@ -173,6 +175,7 @@ export async function upsertDefinition(prisma: PrismaClient, reminder: ReminderD
     respectMute: reminder.respectMute ?? true,
     ...(reminder.unansweredStreak !== undefined ? { unansweredStreak: reminder.unansweredStreak } : {}),
     ...(reminder.autoPausedAt !== undefined ? { autoPausedAt: reminder.autoPausedAt } : {}),
+    ...(reminder.botId !== undefined ? { botId: reminder.botId } : {}),
     isActive: reminder.isActive,
     deletedAt: null,
   };

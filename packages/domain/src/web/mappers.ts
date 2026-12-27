@@ -86,6 +86,8 @@ export function mapDeliveryOut(row: {
   followupSeq: number | null;
   slotTime: string;
   status: Delivery['status'];
+  botId?: string | null;
+  bot?: { id: string; name: string } | null;
   bullJobId: string | null;
   lastError: string | null;
   skipReason: string | null;
@@ -94,7 +96,19 @@ export function mapDeliveryOut(row: {
   updatedAt: Date;
 }): Delivery {
   return {
-    ...row,
+    id: row.id,
+    phone: row.phone,
+    date: row.date,
+    reminderId: row.reminderId,
+    kind: row.kind,
+    followupSeq: row.followupSeq,
+    slotTime: row.slotTime,
+    status: row.status,
+    botId: row.botId ?? row.bot?.id ?? null,
+    botName: row.bot?.name ?? null,
+    bullJobId: row.bullJobId,
+    lastError: row.lastError,
+    skipReason: row.skipReason,
     sentAt: row.sentAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

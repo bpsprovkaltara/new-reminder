@@ -62,6 +62,7 @@ export async function createApiKey(
     defaultCallbackUrl?: string | null;
     webhookSecretEnc?: string | null;
     webhookSecretUpdatedAt?: Date | null;
+    botId?: string | null;
   },
 ): Promise<ApiKeyProfileRow> {
   return prisma.apiKey.create({
@@ -77,6 +78,7 @@ export async function createApiKey(
       defaultCallbackUrl: params.defaultCallbackUrl ?? null,
       webhookSecretEnc: params.webhookSecretEnc ?? null,
       webhookSecretUpdatedAt: params.webhookSecretUpdatedAt ?? null,
+      ...(params.botId !== undefined ? { botId: params.botId } : {}),
     },
     select: PUBLIC_SELECT,
   });
@@ -173,6 +175,7 @@ export async function findActiveByPrefixAndVerify(
   appCode: string | null;
   appLabel: string | null;
   defaultCallbackUrl: string | null;
+  botId: string | null;
 } | null> {
   const prefix = rawKey.slice(0, 12);
   const candidates = await prisma.apiKey.findMany({
@@ -185,6 +188,7 @@ export async function findActiveByPrefixAndVerify(
       appCode: true,
       appLabel: true,
       defaultCallbackUrl: true,
+      botId: true,
     },
   });
   const buf = Buffer.from(hashApiKey(rawKey), 'hex');
@@ -198,6 +202,7 @@ export async function findActiveByPrefixAndVerify(
         appCode: c.appCode ?? null,
         appLabel: c.appLabel ?? null,
         defaultCallbackUrl: c.defaultCallbackUrl ?? null,
+        botId: c.botId ?? null,
       };
     }
   }

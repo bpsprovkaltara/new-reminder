@@ -5,6 +5,7 @@ import type {
   WhatsappBotSummary,
 } from '@new-reminder/shared';
 import * as db from '../db/database';
+import { getPrisma } from '../infra/prisma';
 import * as waAuthRepo from '../repositories/wa-auth.repository';
 import type { WhatsappBotRecord } from '../repositories/whatsapp-bot.repository';
 import { env } from '../config/env';
@@ -254,4 +255,89 @@ export async function renameWhatsappBot(
     readWaSessionSnapshot(),
   ]);
   return toWhatsappBotSummary(updated, primaryBotId, liveSnapshot);
+}
+
+export type BackfillSenderBindingsResult = {
+  originalBotId: string;
+  reminderDefinitions: number;
+  apiKeys: number;
+  reminderDeliveries: number;
+  notifications: number;
+  autoResendStates: number;
+  pendingReminderContexts: number;
+};
+
+/**
+ * Repeatable, additive backfill: binds unbound definitions, API keys, deliveries,
+ * notifications, follow-up state, and pending replies to the original bot identity once.
+ * Existing assignments (including reassignments) are never overwritten.
+ */
+export async function backfillSenderBindings(
+  options: AdoptOriginalBotOptions = {},
+): Promise<BackfillSenderBindingsResult> {
+  const { bot } = await adoptOriginalWhatsappBot(options);
+  const prisma = getPrisma();
+  const [
+    reminderDefinitions,
+    apiKeys,
+    reminderDeliveries,
+    notifications,
+    autoResendStates,
+    pendingReminderContexts,
+  ] = await prisma.$transaction([
+    prisma.reminderDefinition.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
+    prisma.apiKey.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
+    prisma.reminderDelivery.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
+    prisma.notification.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
+    prisma.autoResendState.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
+    prisma.pendingReminderContext.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
+  ]);
+  return {
+    originalBotId: bot.id,
+    reminderDefinitions: reminderDefinitions.count,
+    apiKeys: apiKeys.count,
+    reminderDeliveries: reminderDeliveries.count,
+    notifications: notifications.count,
+    autoResendStates: autoResendStates.count,
+    pendingReminderContexts: pendingReminderContexts.count,
+  };
+}
+
+/** Resolves the default sender bot for newly created unassigned work (current primary). */
+export async function resolveDefaultSenderBotId(): Promise<string> {
+  const primaryId = await db.getPrimaryWhatsappBotId();
+  if (primaryId) return primaryId;
+  const adopted = await adoptOriginalWhatsappBot();
+  return adopted.primaryBotId;
+}
+
+export type ResolvedJobSender =
+  | { ok: true; botId: string | null }
+  | { ok: false; error: 'sender_conflict' | 'sender_unmatched' };
+
+/**
+ * Authoritative sender resolution at worker execution time:
+ * - If both job payload and durable row name a sender and disagree -> `sender_conflict` (stop!).
+ * - If job payload lacks sender metadata (legacy job) -> resolve from the durable row's `botId`.
+ * - If a durable row exists with no sender and job payload has none -> `sender_unmatched` (never fall back to primary!).
+ */
+export function resolveJobSender(input: {
+  payloadBotId?: string | null;
+  persistedBotId?: string | null;
+  hasPersistedRow: boolean;
+}): ResolvedJobSender {
+  const payloadId = input.payloadBotId?.trim() || null;
+  const persistedId = input.persistedBotId?.trim() || null;
+
+  if (payloadId && persistedId && payloadId !== persistedId) {
+    return { ok: false, error: 'sender_conflict' };
+  }
+  const resolved = payloadId ?? persistedId;
+  if (!resolved) {
+    if (input.hasPersistedRow) {
+      return { ok: false, error: 'sender_unmatched' };
+    }
+    return { ok: true, botId: null };
+  }
+  return { ok: true, botId: resolved };
 }

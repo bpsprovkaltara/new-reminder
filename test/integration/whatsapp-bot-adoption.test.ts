@@ -38,36 +38,75 @@ describe('#117 adopt existing WhatsApp account as first primary bot (integration
 
   afterAll(async () => {
     const prisma = getPrisma();
-    await prisma.whatsappSenderConfig.deleteMany();
-    await prisma.whatsappBot.deleteMany();
     await prisma.whatsappAuthState.deleteMany({ where: { sessionId: 'default' } });
+    // Restore active default bot for subsequent sequential integration test files.
+    await prisma.whatsappBot.upsert({
+      where: { sessionId: 'default' },
+      create: {
+        id: DEFAULT_BOT_ID,
+        name: 'Bot Utama',
+        sessionId: 'default',
+        phone: '6280000000001',
+        status: 'active',
+        pairedAt: new Date(),
+      },
+      update: {
+        name: 'Bot Utama',
+        phone: '6280000000001',
+        status: 'active',
+        pairedAt: new Date(),
+      },
+    });
+    await prisma.whatsappSenderConfig.upsert({
+      where: { id: 'default' },
+      create: { id: 'default', primaryBotId: DEFAULT_BOT_ID },
+      update: { primaryBotId: DEFAULT_BOT_ID },
+    });
     await who?.remove();
     await app.close();
   });
 
   test('upgrading a populated single-account DB twice keeps one primary bot, unchanged credentials, unique constraints, and send gating', async () => {
     const prisma = getPrisma();
-    // Simulate a pre-upgrade populated single-account installation with persisted creds.
-    await prisma.whatsappSenderConfig.deleteMany();
-    await prisma.whatsappBot.deleteMany();
+    // Simulate a pre-upgrade single-account session adopting persisted creds into bot_default.
+    await prisma.whatsappBot.update({
+      where: { id: DEFAULT_BOT_ID },
+      data: { name: 'Bot Utama', phone: null, status: 'pending_pairing', pairedAt: null },
+    });
     await waAuthRepo.waAuthSet('default', 'creds', CREDS_RAW);
 
     const first = await adoptOriginalWhatsappBot({ sessionId: 'default' });
     const second = await adoptOriginalWhatsappBot({ sessionId: 'default' });
 
-    assert.equal(first.created, true);
-    assert.equal(second.created, false);
     assert.equal(first.bot.id, DEFAULT_BOT_ID);
     assert.equal(second.bot.id, first.bot.id);
+    assert.equal(second.created, false);
     assert.equal(second.primaryBotId, first.bot.id);
     assert.equal(second.bot.phone, '6281111110117');
     assert.equal(second.bot.status, 'active');
 
-    const allBots = await prisma.whatsappBot.findMany();
-    assert.equal(allBots.length, 1);
+    const defaultBots = await prisma.whatsappBot.findMany({ where: { sessionId: 'default' } });
+    assert.equal(defaultBots.length, 1);
 
     // Credentials remain byte-for-byte intact.
     assert.equal(await waAuthRepo.waAuthGet('default', 'creds'), CREDS_RAW);
+
+    // Also verify fresh session creation + idempotency on repeat adoption.
+    const freshSessionId = `adopt-fresh-${Date.now()}`;
+    await waAuthRepo.waAuthSet(
+      freshSessionId,
+      'creds',
+      JSON.stringify({ registered: true, me: { id: '6281111110999:1@s.whatsapp.net' } }),
+    );
+    const createdFirst = await adoptOriginalWhatsappBot({ sessionId: freshSessionId });
+    const createdSecond = await adoptOriginalWhatsappBot({ sessionId: freshSessionId });
+    assert.equal(createdFirst.created, true);
+    assert.equal(createdSecond.created, false);
+    assert.equal(createdSecond.bot.id, createdFirst.bot.id);
+    // Existing primary selection is never overwritten by a secondary adoption call.
+    assert.equal(createdSecond.primaryBotId, DEFAULT_BOT_ID);
+    await prisma.whatsappBot.delete({ where: { id: createdFirst.bot.id } });
+    await prisma.whatsappAuthState.deleteMany({ where: { sessionId: freshSessionId } });
 
     // Unique constraints on session_id and phone are enforced by PostgreSQL.
     await assert.rejects(

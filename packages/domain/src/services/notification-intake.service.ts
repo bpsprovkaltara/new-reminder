@@ -9,6 +9,7 @@ import { HttpError } from '../web/http';
 import { mapNotificationOut } from '../web/mappers';
 import { assertPublicHttpUrl, CallbackDnsUnavailableError, isValidCallbackUrl } from './notification-webhook.service';
 import { operationalSettings } from './operational-settings.service';
+import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
 import {
   formatNotificationEnvelope,
   parseRecipientSelector,
@@ -111,10 +112,15 @@ async function queueNotification(
   auth: WebAuth,
 ): Promise<string> {
   const { phone } = user;
+  const senderBotId =
+    auth.kind === 'apiKey'
+      ? (auth.botId ?? (await resolveDefaultSenderBotId()))
+      : await resolveDefaultSenderBotId();
   const { id } = await db.createNotificationQueued({
     phone,
     ...fields,
     createdByApiKeyId: auditActor(auth).actorApiKeyId,
+    botId: senderBotId,
   });
   try {
     await enqueueNotification({
@@ -124,6 +130,7 @@ async function queueNotification(
       callbackUrl: fields.callbackUrl,
       priority,
       trusted: user.contactTrust === 'verified',
+      botId: senderBotId,
     });
   } catch (error) {
     await db.markNotificationFailedEnqueue(id, error instanceof Error ? error.message : String(error));

@@ -137,17 +137,20 @@ model ReminderDelivery {
   status      ReminderDeliveryStatus @default(QUEUED) @map("status")
   bullJobId   String?                @map("bull_job_id")
   waMessageId String?                @map("wa_message_id")
+  botId       String?                @map("bot_id")
   lastError   String?                @map("last_error")
   skipReason  String?                @map("skip_reason")
   sentAt      DateTime?              @map("sent_at") @db.Timestamptz(6)
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
+  user User         @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
+  bot  WhatsappBot? @relation(fields: [botId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([phone, date, reminderId], map: "idx_reminder_deliveries_phone_date_reminder")
   @@index([status, createdAt], map: "idx_reminder_deliveries_status_created")
   @@index([waMessageId], map: "idx_reminder_deliveries_wa_message_id")
+  @@index([botId, createdAt], map: "idx_reminder_deliveries_bot_created")
   @@map("reminder_deliveries")
 }
 
@@ -198,16 +201,19 @@ model ReminderDefinition {
   unansweredStreak        Int                       @default(0) @map("unanswered_streak")
   autoPausedAt            DateTime?                 @map("auto_paused_at") @db.Timestamptz(6)
   isActive                Boolean                   @default(true) @map("is_active")
+  botId                   String?                   @map("bot_id")
   deletedAt               DateTime?                 @map("deleted_at") @db.Timestamptz(6)
   createdAt               DateTime                  @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt               DateTime                  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   owner        User?                 @relation("PersonalReminderOwner", fields: [ownerPhone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
+  bot          WhatsappBot?          @relation(fields: [botId], references: [id], onDelete: Restrict, onUpdate: NoAction)
   participants ReminderParticipant[]
   completions  ReminderCompletion[]
 
   @@index([isActive, time], map: "idx_reminder_definitions_active_time")
   @@index([scope, ownerPhone], map: "idx_reminder_definitions_scope_owner")
+  @@index([botId], map: "idx_reminder_definitions_bot_id")
   @@map("reminder_definitions")
 }
 
@@ -269,12 +275,15 @@ model ApiKey {
   webhookSecretEnc       String?   @map("webhook_secret_enc")
   webhookSecretUpdatedAt DateTime? @map("webhook_secret_updated_at") @db.Timestamptz(6)
   revokedAt              DateTime? @map("revoked_at")
+  botId                  String?   @map("bot_id")
   createdByAdminId       String?   @map("created_by_admin_id")
   createdAt              DateTime  @default(now()) @map("created_at")
 
-  createdBy AdminUser? @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  createdBy AdminUser?   @relation(fields: [createdByAdminId], references: [id], onDelete: SetNull)
+  bot       WhatsappBot? @relation(fields: [botId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@index([keyPrefix], map: "idx_api_keys_prefix")
+  @@index([botId], map: "idx_api_keys_bot_id")
   @@map("api_keys")
 }
 
@@ -323,12 +332,16 @@ model PendingReminderContext {
   date        String   @map("date")
   reminderId  String   @map("reminder_id")
   waMessageId String?  @map("wa_message_id")
+  botId       String?  @map("bot_id")
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
+
+  bot WhatsappBot? @relation(fields: [botId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@id([phone, date, reminderId])
   @@index([phone, date, createdAt], map: "idx_pending_phone_date_created")
   @@index([phone, date, waMessageId], map: "idx_pending_phone_date_wa_msgid")
+  @@index([botId, phone, date], map: "idx_pending_bot_phone_date")
   @@map("pending_reminder_context")
 }
 
@@ -341,12 +354,15 @@ model AutoResendState {
   nextRunAt      String   @map("next_run_at")
   name           String   @map("name")
   reminderTitle  String   @default("") @map("reminder_title")
+  botId          String?  @map("bot_id")
   updatedAt      DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  user User @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
+  user User         @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
+  bot  WhatsappBot? @relation(fields: [botId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@id([phone, date, reminderId])
   @@index([nextRunAt], map: "idx_auto_resend_next_run")
+  @@index([botId], map: "idx_auto_resend_bot_id")
   @@map("auto_resend_state")
 }
 
@@ -409,15 +425,18 @@ model Notification {
   callbackAttempts   Int                @default(0) @map("callback_attempts")
   callbackedAt       DateTime?          @map("callbacked_at")
   createdByApiKeyId  String?            @map("created_by_api_key_id")
+  botId              String?            @map("bot_id")
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
 
-  user User @relation(fields: [phone], references: [phone], onDelete: Cascade)
+  user User         @relation(fields: [phone], references: [phone], onDelete: Cascade)
+  bot  WhatsappBot? @relation(fields: [botId], references: [id], onDelete: Restrict, onUpdate: NoAction)
 
   @@unique([createdByApiKeyId, idempotencyKey], map: "uq_notifications_actor_idem")
   @@index([status, createdAt], map: "idx_notifications_status_created")
   @@index([phone, createdAt], map: "idx_notifications_phone_created")
   @@index([createdByApiKeyId], map: "idx_notifications_api_key")
+  @@index([botId, createdAt], map: "idx_notifications_bot_created")
   @@map("notifications")
 }
 
@@ -440,7 +459,13 @@ model WhatsappBot {
   createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  primaryConfig WhatsappSenderConfig?
+  primaryConfig          WhatsappSenderConfig?
+  reminderDefinitions    ReminderDefinition[]
+  apiKeys                ApiKey[]
+  reminderDeliveries     ReminderDelivery[]
+  notifications          Notification[]
+  autoResendStates       AutoResendState[]
+  pendingReminderContexts PendingReminderContext[]
 
   @@map("whatsapp_bots")
 }

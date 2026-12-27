@@ -17,8 +17,13 @@ import * as db from '../db/database';
 import type { ReminderDefinition } from '../db/types';
 import { wa } from '../modules/whatsapp';
 import { emitReminderSent } from '../modules/reminder-events';
-import { isDeliveryFinal, recordDeliveryOutcome } from '../modules/reminder-delivery';
+import {
+  getDeliveryForWorker,
+  isDeliveryFinal,
+  recordDeliveryOutcome,
+} from '../modules/reminder-delivery';
 import { operationalSettings } from '../services/operational-settings.service';
+import { resolveJobSender } from '../services/whatsapp-bot.service';
 import {
   resolveEffectiveReminderPolicy,
   type ReminderPolicySettings,
@@ -39,6 +44,7 @@ export type ReminderJobPayload =
       date: string;
       expiresAtMs: number;
       deliveryId?: string;
+      botId?: string;
       /** Test send (dashboard, #remindertest): starts no Follow-up chain. */
       adhoc?: boolean;
       priority?: OutboundPriority;
@@ -59,6 +65,7 @@ export type ReminderJobPayload =
       reminderTitle: string;
       prevFollowupCount: number;
       deliveryId?: string;
+      botId?: string;
       priority?: OutboundPriority;
       waveIndex?: number;
       scheduledReleaseAtMs?: number;
@@ -70,12 +77,14 @@ export type ReminderJobPayload =
       slotKey: string;
       report: string;
       expiresAtMs: number;
+      botId?: string;
     }
   | {
       kind: 'activation_invite';
       phone: string;
       name: string;
       expiresAtMs: number;
+      botId?: string;
     }
   | {
       kind: 'personal_autopause_notice';
@@ -84,6 +93,7 @@ export type ReminderJobPayload =
       title: string;
       streak: number;
       expiresAtMs: number;
+      botId?: string;
     };
 
 function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFollowups: number): string {
@@ -231,7 +241,10 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const { deliveryId } = payload;
   // A retry or re-run that finds a final delivery stops without sending. This is a read, not a
   // claim: two jobs for one deliveryId running at once could both pass (BullMQ job IDs prevent that).
-  if (await isDeliveryFinal(deliveryId)) {
+  const durableDelivery = deliveryId
+    ? await getDeliveryForWorker(deliveryId).catch(() => null)
+    : null;
+  if (durableDelivery ? durableDelivery.status !== 'QUEUED' : await isDeliveryFinal(deliveryId)) {
     logger.warn({ jobId: job.id, deliveryId }, '[Queue] Delivery already final, skipping send');
     return;
   }
@@ -249,6 +262,39 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     logger.warn({ jobId: job.id, kind: payload.kind }, '[Queue] Job expired (SLA), skipping send');
     await recordDeliveryOutcome(deliveryId, { status: 'EXPIRED' });
     return;
+  }
+
+  const resolvedSender = resolveJobSender({
+    payloadBotId: payload.botId,
+    persistedBotId: durableDelivery?.botId,
+    hasPersistedRow: Boolean(durableDelivery),
+  });
+  if (!resolvedSender.ok) {
+    logger.error(
+      {
+        jobId: job.id,
+        deliveryId,
+        reminderId: payload.reminderId,
+        error: resolvedSender.error,
+        payloadBotId: payload.botId ?? null,
+        deliveryBotId: durableDelivery?.botId ?? null,
+      },
+      '[Queue] Stopping reminder delivery due to unmatched or conflicting sender identity',
+    );
+    await recordDeliveryOutcome(deliveryId, { status: 'FAILED', error: resolvedSender.error });
+    return;
+  }
+  const senderBotId = resolvedSender.botId;
+  if (senderBotId && durableDelivery) {
+    const bot = await db.getWhatsappBotById(senderBotId);
+    if (!bot) {
+      logger.error(
+        { jobId: job.id, deliveryId, reminderId: payload.reminderId, botId: senderBotId },
+        '[Queue] Stopping reminder delivery because assigned sender bot does not exist',
+      );
+      await recordDeliveryOutcome(deliveryId, { status: 'FAILED', error: 'sender_not_found' });
+      return;
+    }
   }
 
   if (!wa.getIsReady()) {
@@ -320,6 +366,7 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   try {
     sent = await wa.sendMessage(payload.phone, message, {
       lane,
+      ...(senderBotId ? { botId: senderBotId } : {}),
       beforeSend: async () => {
         const expired = Date.now() > payload.expiresAtMs;
         const suppressed = expired ? false : await isReachOutBlocked(payload.phone);
@@ -349,7 +396,13 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const isOneWay = effectivePolicy?.ackMode === 'none';
   if (!isOneWay) {
     try {
-      await db.setPendingReminderContext(payload.phone, payload.reminderId, payload.date, waMessageId);
+      await db.setPendingReminderContext(
+        payload.phone,
+        payload.reminderId,
+        payload.date,
+        waMessageId,
+        senderBotId,
+      );
     } catch (err) {
       logger.warn({ err, reminderId: payload.reminderId }, '[Queue] setPendingReminderContext failed');
     }
@@ -376,6 +429,7 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
       name: payload.name,
       reminderTitle,
       sentCount,
+      ...(senderBotId ? { botId: senderBotId } : {}),
       ...(payload.kind === 'initial' && payload.adhoc ? { adhoc: true } : {}),
     },
   });
@@ -522,6 +576,7 @@ export async function enqueueInitialReminder(params: {
   maxFollowups: number;
   date?: string;
   deliveryId?: string;
+  botId?: string;
   /** Test send: unique job id so it never collides with the scheduled initial's job. */
   adhoc?: boolean;
   priority?: OutboundPriority;
@@ -542,6 +597,7 @@ export async function enqueueInitialReminder(params: {
     date,
     expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, slaMs),
     deliveryId: params.deliveryId,
+    ...(params.botId ? { botId: params.botId } : {}),
     priority: slot.lane,
     waveIndex: slot.waveIndex,
     scheduledReleaseAtMs: slot.scheduledReleaseAtMs,
@@ -571,6 +627,7 @@ export async function enqueueFollowupReminder(params: {
   reminderTitle: string;
   prevFollowupCount: number;
   deliveryId?: string;
+  botId?: string;
   priority?: OutboundPriority;
   trusted?: boolean;
 }): Promise<void> {
@@ -591,6 +648,7 @@ export async function enqueueFollowupReminder(params: {
     reminderTitle: params.reminderTitle,
     prevFollowupCount: params.prevFollowupCount,
     deliveryId: params.deliveryId,
+    ...(params.botId ? { botId: params.botId } : {}),
     priority: slot.lane,
     waveIndex: slot.waveIndex,
     scheduledReleaseAtMs: slot.scheduledReleaseAtMs,

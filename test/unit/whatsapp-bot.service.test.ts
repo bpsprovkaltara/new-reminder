@@ -5,6 +5,7 @@ import {
   canBotSend,
   extractPhoneFromAuthCreds,
   normalizeBotName,
+  resolveJobSender,
   toWhatsappBotSummary,
 } from '../../packages/domain/src/services/whatsapp-bot.service';
 import type { WhatsappBotRecord } from '../../packages/domain/src/repositories/whatsapp-bot.repository';
@@ -92,5 +93,31 @@ describe('whatsapp-bot.service (unit)', () => {
     expect(unreachable.enabled).toBe(true);
     expect(unreachable.connectionState).toBe('unreachable');
     expect(unreachable.isReady).toBe(false);
+  });
+
+  test('resolveJobSender resolves legacy durable records and rejects unmatched or conflicting senders', () => {
+    expect(
+      resolveJobSender({ payloadBotId: 'bot_a', persistedBotId: 'bot_a', hasPersistedRow: true }),
+    ).toEqual({ ok: true, botId: 'bot_a' });
+
+    // Legacy job without payload metadata resolves through its durable record.
+    expect(
+      resolveJobSender({ payloadBotId: undefined, persistedBotId: 'bot_a', hasPersistedRow: true }),
+    ).toEqual({ ok: true, botId: 'bot_a' });
+
+    // Conflict between payload and durable record stops without fallback.
+    expect(
+      resolveJobSender({ payloadBotId: 'bot_b', persistedBotId: 'bot_a', hasPersistedRow: true }),
+    ).toEqual({ ok: false, error: 'sender_conflict' });
+
+    // Unmatched durable row (null botId + no payload botId) stops without fallback.
+    expect(
+      resolveJobSender({ payloadBotId: undefined, persistedBotId: null, hasPersistedRow: true }),
+    ).toEqual({ ok: false, error: 'sender_unmatched' });
+
+    // Pure synthetic unit test with no persisted row passes through null.
+    expect(
+      resolveJobSender({ payloadBotId: undefined, persistedBotId: null, hasPersistedRow: false }),
+    ).toEqual({ ok: true, botId: null });
   });
 });

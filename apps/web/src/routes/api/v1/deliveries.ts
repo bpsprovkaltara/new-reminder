@@ -18,6 +18,8 @@ const deliveries = z.object({
       followupSeq: z.number().nullable(),
       slotTime: z.string(),
       status: z.enum(['QUEUED', 'SENT', 'FAILED', 'SKIPPED', 'EXPIRED']),
+      botId: z.string().nullable(),
+      botName: z.string().nullable(),
       bullJobId: z.string().nullable(),
       lastError: z.string().nullable(),
       skipReason: z.string().nullable(),
@@ -36,9 +38,9 @@ export const Route = createFileRoute('/api/v1/deliveries')({
         GET: {
           middleware: [access.read],
           handler: async ({ request }) => {
-            const { take, cursor, status, date, dateFrom, dateTo, reminderId, phone } = queryOf(request)
+            const { take, cursor, status, date, dateFrom, dateTo, reminderId, phone, botId } = queryOf(request)
             const { items, nextCursor } = await db.listDeliveriesPaged(
-              { date, dateFrom, dateTo, reminderId, phone, status: status as DeliveryStatus | undefined },
+              { date, dateFrom, dateTo, reminderId, phone, botId, status: status as DeliveryStatus | undefined },
               rowLimit(take, 50, 200),
               cursor,
             )
