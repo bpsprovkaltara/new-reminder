@@ -204,6 +204,7 @@ WhatsApp/Baileys can disconnect or reject outreach; readiness and reconciliation
 - Prisma centralizes typed schema, queries and reviewable migrations.
 - Fibonacci follow-ups increase intervals while remaining subject to eligibility, SLA and `maxFollowups`.
 - PostgreSQL auth state avoids dependence on the legacy auth directory.
+- TanStack Start serves both the dashboard and the API, so there is one web framework; see [ADR 0008](adr/0008-tanstack-start-as-the-only-web-framework.md).
 
 See the immutable [ADR 0001](adr/0001-record-architecture-decisions.md).
 
