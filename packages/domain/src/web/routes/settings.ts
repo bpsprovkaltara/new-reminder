@@ -7,7 +7,7 @@ import {
   toAdminView,
 } from '../../services/operational-settings.service';
 import { SettingValidationError } from '../../services/operational-settings.registry';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 
 const FORBIDDEN = { type: 'object', properties: { error: { type: 'string' } }, additionalProperties: false } as const;
 const BAD_REQUEST = {

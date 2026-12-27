@@ -1,7 +1,6 @@
 import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import * as db from '../../src/db/database';
 import { getCurrentDate } from '../../src/config/time';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
@@ -21,11 +20,10 @@ const phones: string[] = [];
 const reminderIds: string[] = [];
 
 describe('Personal Reminders privacy masking & Settings HTTP API (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
   });
 
   afterEach(async () => {

@@ -37,7 +37,7 @@ service that can scale horizontally.
 | `prisma` / `@prisma/client` ^6.19.0 | PostgreSQL ORM |
 | `bullmq` ^5.34.5 | Redis-backed job queue |
 | `ioredis` ^5.4.2 | Redis client |
-| `@fastify/cookie`, `@fastify/rate-limit`, `@fastify/static` | Cookies, rate limit, SPA assets |
+| `@fastify/cookie`, `@fastify/rate-limit` | Cookies and rate limit of the routes still on Fastify |
 | `jsonwebtoken` ^9.0.3 + `Bun.password` | Admin authentication |
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
@@ -151,7 +151,7 @@ bun run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 # Build API + dashboard
 bun run build
 
-# Dev: Fastify API (port 3005, `API_PORT`) + TanStack Start UI (port 5175, `WEB_PORT`, proxies /api)
+# Dev: Fastify API (port 3005, `API_PORT`) + TanStack Start UI and routes (port 5175, `WEB_PORT`, proxies the API routes still on Fastify)
 bun run dev:stack
 # Open http://localhost:5175
 ```
@@ -223,13 +223,13 @@ Run from the repository root with Node 22 (see `.nvmrc`).
 |---|---|
 | `bun run dev` | Monolith (`REMINDER_ROLE=all`, watch mode) |
 | `bun run dev:api` | Web-role API, watch mode |
-| `bun run dev:web` | TanStack Start UI (proxies `/api` to API) |
+| `bun run dev:web` | TanStack Start UI and routes (proxies the API routes still on Fastify) |
 | `bun run dev:stack` | API + UI together |
 | `bun run start` | Production monolith |
 | `bun run start:scheduler` | Scheduler role |
 | `bun run start:worker` | Worker role (Baileys + queues) |
 | `bun run start:web` | Web role (REST + serve SPA build) |
-| `bun run build` / `build:web` | Build the dashboard; the server runs from TypeScript source |
+| `bun run build` / `build:web` | Build the dashboard and the Start routes the server loads; the rest runs from TypeScript source |
 | `bun run lint` | Type-check the domain package and the server |
 | `bun run check` | Pre-PR gate: typecheck API+web, lint web, web tests, and full root tests (CI runs with Postgres/Redis) |
 | `bun run test` | Node test runner for `test/`, `test/unit/`, `test/integration/` |
@@ -417,7 +417,7 @@ packages/
 │   ├── queues/                 # BullMQ queues and workers
 │   ├── repositories/           # One file per Prisma model
 │   ├── services/               # Eligibility, follow-up, quick replies
-│   ├── web/                    # Fastify server + auth helpers
+│   ├── web/                    # HTTP policy, auth, health, and routes still on Fastify
 │   └── scripts/                # import-users.ts, bootstrap-web-admin.ts
 └── shared/                     # Shared constants
 prisma/schema.prisma            # Full database schema

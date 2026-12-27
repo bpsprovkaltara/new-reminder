@@ -50,10 +50,9 @@ COPY packages/domain/package.json ./packages/domain/
 COPY packages/domain/src ./packages/domain/src
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/shared/src ./packages/shared/src
-# Fastify serves this directory as the static SPA (registerStaticRoutes) —
-# dist/server (the TanStack Start prerender server) is build-time only and
-# never runs in production, so it doesn't need to ship.
-COPY --from=builder /app/apps/web/dist/client ./apps/web/dist/client
+# client: the dashboard's static files. server: the TanStack Start routes, which
+# the web and all roles load; it imports the domain source copied above.
+COPY --from=builder /app/apps/web/dist ./apps/web/dist
 COPY scripts/docker-entrypoint.sh /docker-entrypoint.sh
 # wa-relink fetches the browser capture script from the image (see docs/operations.md).
 COPY scripts/wa-browser-capture.cjs ./scripts/wa-browser-capture.cjs

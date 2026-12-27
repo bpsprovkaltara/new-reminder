@@ -1,6 +1,6 @@
 # new-reminder server
 
-This package holds only process wiring. `src/main.ts` reads `REMINDER_ROLE`, starts the matching parts of [`@new-reminder/domain`](../../packages/domain/README.md) and handles shutdown. Bun runs the TypeScript directly; there is no build step.
+This package holds the process wiring and the HTTP server. `src/main.ts` reads `REMINDER_ROLE`, starts the matching parts of [`@new-reminder/domain`](../../packages/domain/README.md) and handles shutdown. Bun runs the TypeScript directly. The `web` and `all` roles also load the built web app from `apps/web/dist`; run `bun run build:web` first (`start:dev` does this when the build is missing). See [the HTTP layer](../../docs/architecture.md#http-layer).
 
 ## Setup
 

@@ -1,9 +1,10 @@
 // Server-independent replacement for Fastify's `app.inject()`: same call shape,
-// but it talks to any `Request -> Response` handler. Contract tests use it so
-// they can run unchanged against Fastify today and TanStack Start later (#97).
+// but it talks to any `Request -> Response` handler, so the tests do not depend
+// on the framework that answers (#97).
 
-/** `address` is the socket peer, which a web `Request` does not carry. */
-export type HttpHandler = (request: Request, client: { address: string }) => Promise<Response>;
+import type { HttpHandler } from '../../apps/server/src/http-handler';
+
+export type { HttpHandler };
 
 export type InjectOptions = {
   method?: string;
@@ -13,6 +14,8 @@ export type InjectOptions = {
   /** Strings are sent as they are; anything else is sent as JSON. */
   payload?: unknown;
   remoteAddress?: string;
+  /** Aborts when the client disconnects. */
+  signal?: AbortSignal;
 };
 
 export type InjectResponse = {
@@ -25,7 +28,7 @@ export type InjectResponse = {
 export type Inject = (options: InjectOptions) => Promise<InjectResponse>;
 
 export function createInject(handler: HttpHandler): Inject {
-  return async ({ method = 'GET', url, headers = {}, cookies, payload, remoteAddress = '127.0.0.1' }) => {
+  return async ({ method = 'GET', url, headers = {}, cookies, payload, remoteAddress = '127.0.0.1', signal }) => {
     const sent = new Headers();
     for (const [name, value] of Object.entries(headers)) {
       if (value !== undefined) sent.set(name, value);
@@ -39,9 +42,10 @@ export function createInject(handler: HttpHandler): Inject {
       // Bytes, not a string: `Request` would add a text/plain content type of its own.
       body = new TextEncoder().encode(isText ? payload : JSON.stringify(payload));
       if (!isText && !sent.has('content-type')) sent.set('content-type', 'application/json');
+      sent.set('content-length', String(body.byteLength)); // a client always sends it
     }
 
-    const response = await handler(new Request(new URL(url, 'http://localhost'), { method, headers: sent, body }), {
+    const response = await handler(new Request(new URL(url, 'http://localhost'), { method, headers: sent, body, signal }), {
       address: remoteAddress,
     });
 

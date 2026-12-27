@@ -2,8 +2,7 @@ import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { uniquePhone } from './support/real-deps';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import * as userRepo from '../../src/repositories/user.repository';
@@ -14,11 +13,10 @@ const CSRF = 'csrf-participants-atomic';
 const phones: string[] = [];
 
 describe('POST /reminders/:id/participants: semua atau tidak sama sekali', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     await getPrisma().reminderDefinition.create({
       data: { id: REMINDER_ID, title: 'Atomic', time: '08:00', days: [1], messageTemplate: 'hi', target: 'custom' },
     });

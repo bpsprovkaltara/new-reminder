@@ -128,17 +128,6 @@ export const notificationResponseSchema = {
   additionalProperties: false,
 } as const;
 
-export const meResponseSchema = {
-  type: 'object',
-  properties: {
-    kind: { type: 'string', enum: ['admin', 'apiKey'] },
-    id: { type: 'string' },
-    email: { type: 'string' },
-    keyId: { type: 'string' },
-  },
-  additionalProperties: false,
-} as const;
-
 export const apiKeyResponseSchema = {
   type: 'object',
   properties: {

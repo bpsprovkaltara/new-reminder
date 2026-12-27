@@ -1,6 +1,6 @@
 # new-reminder dashboard
 
-The Fastify API serves this TanStack Start and React SPA. File-based routes live in `src/routes`. Let the generator update `routeTree.gen.ts`.
+This TanStack Start app holds the React dashboard, an SPA, and the API and health routes that have moved off Fastify. File-based routes live in `src/routes`; their server-side helpers live in `src/server`. Let the generator update `routeTree.gen.ts`.
 
 ## Setup
 
@@ -12,7 +12,7 @@ bun run dev:api
 bun run dev:web
 ```
 
-Vite listens on port 5175 and proxies `/api` and health endpoints to `127.0.0.1` on `API_PORT` (default 3005). Set `WEB_PORT` to change the Vite port. The SPA is enabled in `vite.config.ts`. Fastify serves the static build from `dist/client` or the directory set by `WEB_DASHBOARD_STATIC_DIR`.
+Vite listens on port 5175. It runs the Start routes itself and proxies the API routes that are still on Fastify to `127.0.0.1` on `API_PORT` (default 3005). Set `WEB_PORT` to change the Vite port. The SPA is enabled in `vite.config.ts`. The server in `apps/server` serves the static build from `dist/client` or the directory set by `WEB_DASHBOARD_STATIC_DIR`.
 
 ## Commands
 

@@ -1,8 +1,7 @@
 import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
@@ -21,11 +20,10 @@ let keyWriteId: string;
 let adminId: string;
 
 describe('/api/v1/api-keys routes (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     const prisma = getPrisma();
     const hash = await bunPasswordHasher.hash(`Keys-Routes-${RUN}`);
     const admin = await prisma.adminUser.create({

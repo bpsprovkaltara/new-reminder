@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'vitest';
-import { dashboardDir } from '../../src/web/routes/static';
+import { dashboardDir } from '../../apps/server/src/static';
 
 let root: string;
 const cwd = process.cwd();

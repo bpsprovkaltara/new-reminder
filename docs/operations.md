@@ -33,7 +33,7 @@ Use `.env.example` as the template and `packages/domain/src/config/env.ts` as th
 
 ## Build and image
 
-The Dockerfile installs from the frozen lockfile and builds the SPA. Bun runs the server and domain TypeScript directly, so there is no API build. Installation needs no token because the design system's registry components are checked in. The runtime includes the `apps/server`, `packages/domain` and `packages/shared` source and `apps/web/dist/client`. Leave `WEB_DASHBOARD_STATIC_DIR` empty in deployments: a path missing from the image disables the dashboard while `/readyz` stays healthy. The entrypoint sets up the Prisma client and applies migrations.
+The Dockerfile installs from the frozen lockfile and builds the SPA. Bun runs the server and domain TypeScript directly, so there is no API build. Installation needs no token because the design system's registry components are checked in. The runtime includes the `apps/server`, `packages/domain` and `packages/shared` source and `apps/web/dist` (the dashboard and the Start routes). Leave `WEB_DASHBOARD_STATIC_DIR` empty in deployments: a path missing from the image disables the dashboard while `/readyz` stays healthy. The entrypoint sets up the Prisma client and applies migrations.
 
 Compose runs the scheduler, worker, and web services. Provision PostgreSQL and Redis separately.
 

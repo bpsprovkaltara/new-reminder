@@ -16,19 +16,17 @@ vi.hoisted(() => {
 });
 // Deliberately NOT setting NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS (default false).
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
 
 const WRITE_KEY_RAW = 'nrk_notifications_ssrf_write_key';
 
-let app: FastifyInstance;
+let app: WebApp;
 
 beforeAll(async () => {
   app = await buildWebApp();
-  await app.ready();
 
   const prisma = getPrisma() as unknown as {
     apiKey: { findMany: (args: unknown) => Promise<unknown[]> };

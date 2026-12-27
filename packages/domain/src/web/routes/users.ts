@@ -15,7 +15,7 @@ import {
   dedupeByPhone,
   normalizePhone,
 } from '../../services/user-import.service';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 import { mapUserOut } from '../mappers';
 import { userResponseSchema } from '../response-schemas';
 

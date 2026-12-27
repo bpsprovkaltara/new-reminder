@@ -10,7 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as HealthRouteImport } from './routes/health'
+import { Route as LivezRouteImport } from './routes/livez'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MetricsRouteImport } from './routes/metrics'
+import { Route as ReadyzRouteImport } from './routes/readyz'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated.index'
 import { Route as AuthenticatedSplatRouteImport } from './routes/_authenticated.$'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated.audit'
@@ -21,15 +25,41 @@ import { Route as AuthenticatedRemindersRouteImport } from './routes/_authentica
 import { Route as AuthenticatedScheduleRouteImport } from './routes/_authenticated.schedule'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated.settings'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated.users'
+import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as WaStatusRouteImport } from './routes/wa.status'
 import { Route as AuthenticatedReminderIdRouteImport } from './routes/_authenticated.reminder.$id'
+import { Route as ApiV1AuthLoginRouteImport } from './routes/api/v1/auth/login'
+import { Route as ApiV1AuthLogoutRouteImport } from './routes/api/v1/auth/logout'
+import { Route as ApiV1AuthMeRouteImport } from './routes/api/v1/auth/me'
+import { Route as ApiV1AuthRefreshRouteImport } from './routes/api/v1/auth/refresh'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LivezRoute = LivezRouteImport.update({
+  id: '/livez',
+  path: '/livez',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MetricsRoute = MetricsRouteImport.update({
+  id: '/metrics',
+  path: '/metrics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReadyzRoute = ReadyzRouteImport.update({
+  id: '/readyz',
+  path: '/readyz',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
@@ -82,15 +112,49 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const ApiSplatRoute = ApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WaStatusRoute = WaStatusRouteImport.update({
+  id: '/wa/status',
+  path: '/wa/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedReminderIdRoute = AuthenticatedReminderIdRouteImport.update({
   id: '/reminder/$id',
   path: '/reminder/$id',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const ApiV1AuthLoginRoute = ApiV1AuthLoginRouteImport.update({
+  id: '/api/v1/auth/login',
+  path: '/api/v1/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthLogoutRoute = ApiV1AuthLogoutRouteImport.update({
+  id: '/api/v1/auth/logout',
+  path: '/api/v1/auth/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthMeRoute = ApiV1AuthMeRouteImport.update({
+  id: '/api/v1/auth/me',
+  path: '/api/v1/auth/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthRefreshRoute = ApiV1AuthRefreshRouteImport.update({
+  id: '/api/v1/auth/refresh',
+  path: '/api/v1/auth/refresh',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
+  '/health': typeof HealthRoute
+  '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
+  '/metrics': typeof MetricsRoute
+  '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
@@ -100,10 +164,20 @@ export interface FileRoutesByFullPath {
   '/schedule': typeof AuthenticatedScheduleRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/$': typeof ApiSplatRoute
+  '/wa/status': typeof WaStatusRoute
   '/reminder/$id': typeof AuthenticatedReminderIdRoute
+  '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
+  '/api/v1/auth/logout': typeof ApiV1AuthLogoutRoute
+  '/api/v1/auth/me': typeof ApiV1AuthMeRoute
+  '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
 }
 export interface FileRoutesByTo {
+  '/health': typeof HealthRoute
+  '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
+  '/metrics': typeof MetricsRoute
+  '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
@@ -113,13 +187,23 @@ export interface FileRoutesByTo {
   '/schedule': typeof AuthenticatedScheduleRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/$': typeof ApiSplatRoute
+  '/wa/status': typeof WaStatusRoute
   '/': typeof AuthenticatedIndexRoute
   '/reminder/$id': typeof AuthenticatedReminderIdRoute
+  '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
+  '/api/v1/auth/logout': typeof ApiV1AuthLogoutRoute
+  '/api/v1/auth/me': typeof ApiV1AuthMeRoute
+  '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/health': typeof HealthRoute
+  '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
+  '/metrics': typeof MetricsRoute
+  '/readyz': typeof ReadyzRoute
   '/_authenticated/$': typeof AuthenticatedSplatRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/deliveries': typeof AuthenticatedDeliveriesRoute
@@ -129,14 +213,24 @@ export interface FileRoutesById {
   '/_authenticated/schedule': typeof AuthenticatedScheduleRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/api/$': typeof ApiSplatRoute
+  '/wa/status': typeof WaStatusRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/reminder/$id': typeof AuthenticatedReminderIdRoute
+  '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
+  '/api/v1/auth/logout': typeof ApiV1AuthLogoutRoute
+  '/api/v1/auth/me': typeof ApiV1AuthMeRoute
+  '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/health'
+    | '/livez'
     | '/login'
+    | '/metrics'
+    | '/readyz'
     | '/$'
     | '/audit'
     | '/deliveries'
@@ -146,10 +240,20 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/settings'
     | '/users'
+    | '/api/$'
+    | '/wa/status'
     | '/reminder/$id'
+    | '/api/v1/auth/login'
+    | '/api/v1/auth/logout'
+    | '/api/v1/auth/me'
+    | '/api/v1/auth/refresh'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/health'
+    | '/livez'
     | '/login'
+    | '/metrics'
+    | '/readyz'
     | '/$'
     | '/audit'
     | '/deliveries'
@@ -159,12 +263,22 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/settings'
     | '/users'
+    | '/api/$'
+    | '/wa/status'
     | '/'
     | '/reminder/$id'
+    | '/api/v1/auth/login'
+    | '/api/v1/auth/logout'
+    | '/api/v1/auth/me'
+    | '/api/v1/auth/refresh'
   id:
     | '__root__'
     | '/_authenticated'
+    | '/health'
+    | '/livez'
     | '/login'
+    | '/metrics'
+    | '/readyz'
     | '/_authenticated/$'
     | '/_authenticated/audit'
     | '/_authenticated/deliveries'
@@ -174,13 +288,29 @@ export interface FileRouteTypes {
     | '/_authenticated/schedule'
     | '/_authenticated/settings'
     | '/_authenticated/users'
+    | '/api/$'
+    | '/wa/status'
     | '/_authenticated/'
     | '/_authenticated/reminder/$id'
+    | '/api/v1/auth/login'
+    | '/api/v1/auth/logout'
+    | '/api/v1/auth/me'
+    | '/api/v1/auth/refresh'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  HealthRoute: typeof HealthRoute
+  LivezRoute: typeof LivezRoute
   LoginRoute: typeof LoginRoute
+  MetricsRoute: typeof MetricsRoute
+  ReadyzRoute: typeof ReadyzRoute
+  ApiSplatRoute: typeof ApiSplatRoute
+  WaStatusRoute: typeof WaStatusRoute
+  ApiV1AuthLoginRoute: typeof ApiV1AuthLoginRoute
+  ApiV1AuthLogoutRoute: typeof ApiV1AuthLogoutRoute
+  ApiV1AuthMeRoute: typeof ApiV1AuthMeRoute
+  ApiV1AuthRefreshRoute: typeof ApiV1AuthRefreshRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,11 +322,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/livez': {
+      id: '/livez'
+      path: '/livez'
+      fullPath: '/livez'
+      preLoaderRoute: typeof LivezRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/metrics': {
+      id: '/metrics'
+      path: '/metrics'
+      fullPath: '/metrics'
+      preLoaderRoute: typeof MetricsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/readyz': {
+      id: '/readyz'
+      path: '/readyz'
+      fullPath: '/readyz'
+      preLoaderRoute: typeof ReadyzRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/': {
@@ -269,12 +427,54 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/api/$': {
+      id: '/api/$'
+      path: '/api/$'
+      fullPath: '/api/$'
+      preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wa/status': {
+      id: '/wa/status'
+      path: '/wa/status'
+      fullPath: '/wa/status'
+      preLoaderRoute: typeof WaStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/reminder/$id': {
       id: '/_authenticated/reminder/$id'
       path: '/reminder/$id'
       fullPath: '/reminder/$id'
       preLoaderRoute: typeof AuthenticatedReminderIdRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/api/v1/auth/login': {
+      id: '/api/v1/auth/login'
+      path: '/api/v1/auth/login'
+      fullPath: '/api/v1/auth/login'
+      preLoaderRoute: typeof ApiV1AuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/logout': {
+      id: '/api/v1/auth/logout'
+      path: '/api/v1/auth/logout'
+      fullPath: '/api/v1/auth/logout'
+      preLoaderRoute: typeof ApiV1AuthLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/me': {
+      id: '/api/v1/auth/me'
+      path: '/api/v1/auth/me'
+      fullPath: '/api/v1/auth/me'
+      preLoaderRoute: typeof ApiV1AuthMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/refresh': {
+      id: '/api/v1/auth/refresh'
+      path: '/api/v1/auth/refresh'
+      fullPath: '/api/v1/auth/refresh'
+      preLoaderRoute: typeof ApiV1AuthRefreshRouteImport
+      parentRoute: typeof rootRouteImport
     }
   }
 }
@@ -313,7 +513,17 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
 
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  HealthRoute: HealthRoute,
+  LivezRoute: LivezRoute,
   LoginRoute: LoginRoute,
+  MetricsRoute: MetricsRoute,
+  ReadyzRoute: ReadyzRoute,
+  ApiSplatRoute: ApiSplatRoute,
+  WaStatusRoute: WaStatusRoute,
+  ApiV1AuthLoginRoute: ApiV1AuthLoginRoute,
+  ApiV1AuthLogoutRoute: ApiV1AuthLogoutRoute,
+  ApiV1AuthMeRoute: ApiV1AuthMeRoute,
+  ApiV1AuthRefreshRoute: ApiV1AuthRefreshRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
 import { getCurrentDate } from '../../config/time';
-import { requireReadHook } from '../auth';
+import { requireReadHook } from '../legacy-auth';
 
 export async function registerAnalyticsRoutes(
   app: FastifyInstance,

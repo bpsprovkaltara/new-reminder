@@ -6,8 +6,7 @@ vi.hoisted(() => {
   process.env.MENARA_API_KEY = 'web-trust-key';
 });
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { disconnectPrisma, getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { COOKIE_ACCESS, COOKIE_CSRF, signAccess } from '../../src/web/auth';
@@ -26,11 +25,10 @@ const createdMenaraIds: string[] = [];
 const originalFetch = globalThis.fetch;
 
 describe('Web API Menara authority, anomalies, sync, and activation invite (Seam 1)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
   });
 
   afterEach(async () => {

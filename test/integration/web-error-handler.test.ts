@@ -8,16 +8,14 @@ vi.hoisted(() => {
   process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
 });
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 
-let app: FastifyInstance;
+let app: WebApp;
 
 beforeAll(async () => {
   app = await buildWebApp();
-  await app.ready();
 });
 
 afterAll(async () => {
@@ -36,6 +34,18 @@ test('malformed JSON body -> 400 with a generic code, not the parser message', a
   const body = res.json() as Record<string, unknown>;
   assert.equal(body.error, 'bad_request');
   assert.equal(Object.keys(body).length, 1, `response leaked extra fields: ${res.body}`);
+});
+
+test('a client that disconnects does not cut the handler short', async () => {
+  const client = new AbortController();
+  const response = app.inject({
+    method: 'POST',
+    url: '/api/v1/auth/login',
+    payload: { email: 'nobody@example.com', password: 'whatever' },
+    signal: client.signal,
+  });
+  setTimeout(() => client.abort(), 5); // the password check takes longer
+  assert.equal((await response).statusCode, 401);
 });
 
 test('an unhandled exception in a handler -> 500 with a generic code, message/stack not leaked', async () => {

@@ -1,13 +1,13 @@
 import { describe, test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
+import type { WebApp } from './support/web-app';
 
 // Baseline hardening headers (audit A9): API/health responses get a deny-all
 // CSP; every response (including the static SPA) gets frame-ancestors 'none'.
 // HSTS is only sent when cookie-secure mode is on (i.e. HTTPS deployments).
 // Dynamic imports so env vars are snapshotted correctly by env.ts.
-import type { FastifyInstance } from 'fastify';
 
-let app: FastifyInstance;
+let app: WebApp;
 let closeRedis: () => Promise<void>;
 
 beforeAll(async () => {
@@ -18,13 +18,12 @@ beforeAll(async () => {
   process.env.WEB_COOKIE_SECURE = '';
 
   const [{ buildWebApp }, redis] = await Promise.all([
-    import('../../src/web/server'),
+    import('./support/web-app'),
     import('../../src/infra/redis'),
   ]);
   closeRedis = redis.closeRedis;
 
   app = await buildWebApp();
-  await app.ready();
 });
 
 afterAll(async () => {

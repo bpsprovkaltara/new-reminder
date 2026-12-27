@@ -5,6 +5,7 @@
   "license": "UNLICENSED",
   "scripts": {
     "start": "bun src/main.ts",
+    "prestart:dev": "test -f ../web/dist/server/server.js || bun run --cwd ../web build",
     "start:dev": "bun --watch src/main.ts",
     "lint": "tsc --noEmit -p tsconfig.json"
   },

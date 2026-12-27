@@ -1,5 +1,6 @@
 import { describe, test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
+import type { WebApp } from './support/web-app';
 
 // /metrics leaks queue depth, error counts, route cardinality, user counts — it must
 // require HEALTH_TOKEN when the operator sets one. See web-metrics-open.test.ts for
@@ -10,11 +11,10 @@ import assert from 'node:assert/strict';
 // declarations are hoisted and run before any top-level statement, so the modules are
 // pulled in with dynamic import() inside beforeAll() instead — otherwise env.ts would
 // snapshot an empty HEALTH_TOKEN and this suite would pass vacuously (everything 200).
-import type { FastifyInstance } from 'fastify';
 
 const HEALTH_TOKEN = 'test-health-token-0123456789';
 
-let app: FastifyInstance;
+let app: WebApp;
 let closeRedis: () => Promise<void>;
 
 beforeAll(async () => {
@@ -24,13 +24,12 @@ beforeAll(async () => {
   process.env.HEALTH_TOKEN = HEALTH_TOKEN;
 
   const [{ buildWebApp }, redis] = await Promise.all([
-    import('../../src/web/server'),
+    import('./support/web-app'),
     import('../../src/infra/redis'),
   ]);
   closeRedis = redis.closeRedis;
 
   app = await buildWebApp();
-  await app.ready();
 });
 
 afterAll(async () => {

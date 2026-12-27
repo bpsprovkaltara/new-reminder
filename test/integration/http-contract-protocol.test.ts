@@ -60,11 +60,22 @@ describe('unknown under /api/ is JSON 404, never the dashboard', () => {
     ['GET', '/api/v1/nope'],
     ['POST', '/api/v1/nope'],
     ['GET', '/api/v1/users/'], // a trailing slash is another path
+    ['GET', '/api/v1/auth/me/'],
+    ['GET', '/api/v1/auth/nope'],
+    ['OPTIONS', '/api/v1/auth/me'],
+    ['GET', '/api/v1/auth/ME'], // paths are case-sensitive
+    ['GET', '/api/v1/USERS'],
     ['GET', '/api/v2/users'],
     ['GET', '/api/'],
   ])('%s %s', async (method, url) => {
     // With valid credentials, so a 404 is not hiding a 401.
     assertApiError(await app.inject({ method, url, ...who.admin.write }), 404, 'not_found');
+  });
+
+  test('a path that cannot be decoded -> 400 bad_request', async () => {
+    for (const url of ['/api/v1/auth/%', '/api/v1/auth/%zz']) {
+      assertApiError(await app.inject({ url }), 400, 'bad_request');
+    }
   });
 
   test('a GET outside /api/ is the dashboard shell, not cached', async () => {
@@ -108,12 +119,19 @@ describe('request bodies', () => {
 
   test('a charset on the JSON content type is accepted; a form body -> 415', async () => {
     assertApiError(await post('{}', 'application/json; charset=utf-8'), 400, 'missing_fields');
-    assertApiError(await post('a=1', 'application/x-www-form-urlencoded'), 415, 'unsupported_media_type');
+    for (const url of ['/api/v1/reminders', '/api/v1/auth/login']) {
+      assertApiError(await post('a=1', 'application/x-www-form-urlencoded', url), 415, 'unsupported_media_type');
+      assertApiError(await post('a=1', undefined, url), 415, 'unsupported_media_type');
+    }
   });
 
   test('1 MiB is accepted; one byte more -> 413 payload_too_large', async () => {
     const jsonOf = (bytes: number) => `{"pad":"${'x'.repeat(bytes - '{"pad":""}'.length)}"}`;
     assertApiError(await post(jsonOf(BODY_LIMIT), 'application/json'), 400, 'missing_fields');
-    assertApiError(await post(jsonOf(BODY_LIMIT + 1), 'application/json'), 413, 'payload_too_large');
+    assertApiError(await post(jsonOf(BODY_LIMIT), 'application/json', '/api/v1/auth/login'), 400, 'email_password_required');
+    // Logout ignores its body, but the limit holds on every route.
+    for (const url of ['/api/v1/reminders', '/api/v1/auth/login', '/api/v1/auth/logout']) {
+      assertApiError(await post(jsonOf(BODY_LIMIT + 1), 'application/json', url), 413, 'payload_too_large');
+    }
   });
 });

@@ -13,7 +13,7 @@ import {
   encryptWebhookSecret,
   generateWebhookSecret,
 } from '../../services/webhook-secret-crypto';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 import { apiKeyResponseSchema } from '../response-schemas';
 
 const APP_CODE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
