@@ -60,8 +60,9 @@ Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
 
 | Path | Answered by |
 |---|---|
-| `/api/v1/` `menara`, `notifications`, `reminders` and `users` | Fastify (`packages/domain/src/web/legacy-api.ts`), until these routes move |
+| `/api/v1/notifications` and below | Fastify (`packages/domain/src/web/legacy-api.ts`), until these routes move |
 | Other `/api/*`, `/livez`, `/readyz`, `/health`, `/metrics`, `/wa/status` | TanStack Start routes |
+| `/api/*` ending in `%20` | `404`: Start drops the trailing space, which would reach another record |
 | Everything else | Files in `apps/web/dist/client` or `WEB_DASHBOARD_STATIC_DIR`, otherwise the dashboard shell |
 
 The `scheduler` and `worker` roles use `health-handler.ts` and never load the Start bundle. The bundle imports `@new-reminder/domain` instead of containing it, so the routes and the process share one state.
