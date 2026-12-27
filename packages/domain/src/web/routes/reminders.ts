@@ -15,7 +15,7 @@ import {
 } from '../../services/reminder-schedule.service';
 import { mapReminderOut, normalizeTarget } from '../mappers';
 import { reminderResponseSchema, reminderParticipantsResponseSchema } from '../response-schemas';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 
 // HH:MM, zero-padded, matched verbatim against scheduler.ts's formatMinuteLabel()
 // output (00:00-23:59) — rejects "24:00" and "9:5".

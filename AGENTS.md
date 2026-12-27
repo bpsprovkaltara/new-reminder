@@ -41,7 +41,7 @@ Source and tests define behavior; manifests, executable configuration, Prisma sc
 
 ## Structure / Layers
 
-See [architecture](docs/architecture.md). Root `src` is a symlink to `packages/domain/src`; put new domain implementation at its canonical path. `apps/server` holds only process wiring and imports the domain as `@new-reminder/domain/<path>`; Bun runs the TypeScript directly, so there is no server build. File-based UI routes live in `apps/web/src/routes`; do not edit generated `routeTree.gen.ts`.
+See [architecture](docs/architecture.md). Root `src` is a symlink to `packages/domain/src`; put new domain implementation at its canonical path. `apps/server` holds the process wiring and HTTP server and imports the domain as `@new-reminder/domain/<path>`; Bun runs the TypeScript directly. Pages and API routes live in `apps/web/src/routes`, and the server loads them from the web build; routes still on Fastify are in `packages/domain/src/web/routes`. Every API handler names a rule from `apps/web/src/server/access.ts`; do not edit generated `routeTree.gen.ts`.
 
 ## Invariants and flows
 

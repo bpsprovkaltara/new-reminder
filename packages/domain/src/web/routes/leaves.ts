@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
 import { stopFollowups } from '../../modules/reminder-delivery';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 import type { LeaveRecord } from '../../db/types';
 import { leaveResponseSchema } from '../response-schemas';
 

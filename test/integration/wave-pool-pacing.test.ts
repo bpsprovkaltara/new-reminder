@@ -1,8 +1,7 @@
 import { describe, test, beforeAll, beforeEach, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import * as db from '../../src/db/database';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
@@ -39,13 +38,12 @@ const CSRF = `csrf-wave-${RUN}`;
 const ADMIN_PHONE = '628129990001';
 
 describe('Wave pool, priority lanes, blast policy, and queue observability (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     await db.connect();
     waTest.setIsReady(true);
     app = await buildWebApp();
-    await app.ready();
     await db.upsertUser(ADMIN_PHONE, 'Admin Wave', 'admin');
     await db.promoteUserToVerified(ADMIN_PHONE);
   });

@@ -2,8 +2,7 @@ import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { uniquePhone } from './support/real-deps';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
@@ -15,12 +14,11 @@ const CSRF = 'csrf-users-role-test';
 const phones: string[] = [];
 
 describe('PATCH /users/:phone: role hanya untuk sesi admin', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
   let keyId: string;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     const key = await getPrisma().apiKey.create({
       data: { name: 'users-role-test', keyPrefix: KEY_RAW.slice(0, 12), keyHash: hashApiKey(KEY_RAW), scopes: ['read', 'write'] },
     });

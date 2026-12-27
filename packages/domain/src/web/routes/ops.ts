@@ -19,7 +19,7 @@ import {
   scheduleTodayResponseSchema,
   statusResponseSchema,
 } from '../response-schemas';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 import { queueReadStatus } from '../queue-read';
 import {
   dashboardStatusDefaults,

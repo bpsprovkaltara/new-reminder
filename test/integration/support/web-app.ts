@@ -1,5 +1,5 @@
-// The only contract-test file that knows which server answers. Moving to
-// TanStack Start replaces `fastifyHandler`; the tests and their expectations stay.
+// The HTTP seam (#97): a request enters the handler the server process runs, a
+// response leaves it. TanStack Start's routes are loaded from source.
 import assert from 'node:assert/strict';
 import { randomInt, randomUUID } from 'node:crypto';
 import fs from 'node:fs';
@@ -9,34 +9,24 @@ import { createInject, type HttpHandler, type Inject, type InjectResponse } from
 
 export type WebApp = { inject: Inject; close(): Promise<void> };
 
-type FastifyApp = Awaited<ReturnType<typeof import('../../../src/web/server').buildWebApp>>;
-
-function fastifyHandler(app: FastifyApp): HttpHandler {
-  return async (request, { address }) => {
-    const { pathname, search } = new URL(request.url);
-    const payload = Buffer.from(await request.arrayBuffer());
-    const res = await app.inject({
-      method: request.method as 'GET',
-      url: pathname + search,
-      headers: Object.fromEntries(request.headers),
-      // Only a request that has a body may carry Content-Length, as on the wire.
-      payload: request.body ? payload : undefined,
-      remoteAddress: address,
-    });
-    const headers = new Headers();
-    for (const [name, value] of Object.entries(res.headers)) {
-      for (const item of [value].flat()) if (item !== undefined) headers.append(name, String(item));
-    }
-    // inject() keeps the body of a HEAD 404; Node drops it on a real socket.
-    const body = request.method === 'HEAD' ? null : new Uint8Array(res.rawPayload);
-    return new Response(body, { status: res.statusCode, headers });
+/** Dynamic imports, so a test file can set process.env before env.ts reads it. */
+export async function buildWebApp(): Promise<WebApp> {
+  const [{ createWebHandler }, { default: start }] = await Promise.all([
+    import('../../../apps/server/src/web-handler'),
+    import('@tanstack/react-start/server-entry'),
+  ]);
+  const { handle, close } = await createWebHandler(start);
+  const onTheWire: HttpHandler = async (request, client) => {
+    const response = await handle(request, client);
+    // Bun.serve drops the body of a HEAD response when it writes to the socket.
+    return request.method === 'HEAD' ? new Response(null, response) : response;
   };
+  return { inject: createInject(onTheWire), close };
 }
 
-/** Dynamic imports, so a test file can set process.env before env.ts reads it. */
+/** `buildWebApp` with a stand-in dashboard, a client IP of its own, and a `close` that also disconnects. */
 export async function startWebApp(): Promise<WebApp> {
-  const [{ buildWebApp }, { env }, { closeRedis }, { disconnectPrisma }] = await Promise.all([
-    import('../../../src/web/server'),
+  const [{ env }, { closeRedis }, { disconnectPrisma }] = await Promise.all([
     import('../../../src/config/env'),
     import('../../../src/infra/redis'),
     import('../../../src/infra/prisma'),
@@ -47,12 +37,10 @@ export async function startWebApp(): Promise<WebApp> {
   (env as { WEB_DASHBOARD_STATIC_DIR: string }).WEB_DASHBOARD_STATIC_DIR = dashboard;
 
   const app = await buildWebApp();
-  await app.ready();
-  const inject = createInject(fastifyHandler(app));
   // Its own client IP: the 127.0.0.1 rate-limit budget is shared by every other test.
   const remoteAddress = uniqueClientIp();
   return {
-    inject: (options) => inject({ remoteAddress, ...options }),
+    inject: (options) => app.inject({ remoteAddress, ...options }),
     async close() {
       await app.close();
       await closeRedis();

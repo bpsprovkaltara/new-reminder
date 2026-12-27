@@ -1,8 +1,7 @@
 import { describe, test, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { env } from '../../src/config/env';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
@@ -21,11 +20,10 @@ let keyReadId: string;
 let keyWriteId: string;
 
 describe('/api/v1/settings routes (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     const prisma = getPrisma();
     const r = await prisma.apiKey.create({
       data: { name: 'settings-read', keyPrefix: KEY_READ.slice(0, 12), keyHash: hashApiKey(KEY_READ), scopes: ['read'] },

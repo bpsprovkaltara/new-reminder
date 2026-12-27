@@ -17,15 +17,24 @@ const config = defineConfig({
   server: {
     port: webPort,
     strictPort: true,
-    proxy: {
-      '/api/': { target: apiOrigin, changeOrigin: true },
-      '/livez': apiOrigin,
-      '/readyz': apiOrigin,
-      '/health': apiOrigin,
-      '/metrics': apiOrigin,
-    },
+    // Only what is still on Fastify (apps/server/src/web-handler.ts); the rest runs in this process.
+    proxy: { '^/api/(?!v1/auth/)': { target: apiOrigin, changeOrigin: true } },
   },
   resolve: { tsconfigPaths: true },
+  environments: {
+    // The dependency scan reads route files as they are, before Start removes their
+    // `server` part from the browser bundle: it must not follow them into the domain.
+    client: { optimizeDeps: { exclude: ['@new-reminder/domain'] } },
+    // One copy of the domain per process: the server that loads this bundle and its
+    // routes share the Prisma client, Redis connection, metrics and WhatsApp session.
+    // shortcut: under `vite dev` each reload opens new connections and leaves the old
+    // ones; restart the dev server if Postgres or Redis runs out of them.
+    ssr: {
+      build: {
+        rolldownOptions: { external: [/^@new-reminder\/domain\//] },
+      },
+    },
+  },
   plugins: [
     devtools(),
     tailwindcss(),

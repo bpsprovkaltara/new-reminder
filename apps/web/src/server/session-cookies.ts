@@ -1,0 +1,18 @@
+import { deleteCookie, setCookie } from '@tanstack/react-start/server'
+import { env } from '@new-reminder/domain/config/env'
+import { COOKIE_ACCESS, COOKIE_CSRF, COOKIE_REFRESH } from '@new-reminder/domain/web/auth'
+import type { SessionTokens } from '@new-reminder/domain/services/admin-session.service'
+
+const options = () => ({ path: '/', sameSite: 'lax' as const, secure: env.WEB_COOKIE_SECURE })
+
+export function setSessionCookies({ access, refresh, csrf }: SessionTokens): void {
+  const session = { ...options(), maxAge: env.WEB_REFRESH_TOKEN_TTL_SECONDS }
+  setCookie(COOKIE_ACCESS, access, { ...options(), httpOnly: true, maxAge: env.WEB_ACCESS_TOKEN_TTL_SECONDS })
+  setCookie(COOKIE_REFRESH, refresh, { ...session, httpOnly: true })
+  // The dashboard reads this one, to echo it in x-csrf-token.
+  setCookie(COOKIE_CSRF, csrf, session)
+}
+
+export function clearSessionCookies(): void {
+  for (const name of [COOKIE_ACCESS, COOKIE_REFRESH, COOKIE_CSRF]) deleteCookie(name, options())
+}

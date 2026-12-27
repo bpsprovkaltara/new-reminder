@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import { env } from '../../config/env';
-import { requireAuth, type WebRequest } from '../auth';
+import { requireAuth, type WebRequest } from '../legacy-auth';
 import { readWaSessionSnapshot } from '../wa-status-proxy';
 
 

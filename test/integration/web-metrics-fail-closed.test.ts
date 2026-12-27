@@ -1,5 +1,6 @@
 import { describe, test, beforeAll, afterAll } from 'vitest';
 import assert from 'node:assert/strict';
+import type { WebApp } from './support/web-app';
 
 // /metrics is fail-closed: when HEALTH_TOKEN is unset (misconfigured operator),
 // the endpoint returns 401 instead of leaking queue depth, error counts, route
@@ -10,9 +11,8 @@ import assert from 'node:assert/strict';
 // The env vars MUST be assigned before src/config/env.ts is evaluated. Static `import`
 // declarations are hoisted and run before any top-level statement, so the modules are
 // pulled in with dynamic import() inside beforeAll() instead.
-import type { FastifyInstance } from 'fastify';
 
-let app: FastifyInstance;
+let app: WebApp;
 let closeRedis: () => Promise<void>;
 
 beforeAll(async () => {
@@ -22,13 +22,12 @@ beforeAll(async () => {
   process.env.HEALTH_TOKEN = '';
 
   const [{ buildWebApp }, redis] = await Promise.all([
-    import('../../src/web/server'),
+    import('./support/web-app'),
     import('../../src/infra/redis'),
   ]);
   closeRedis = redis.closeRedis;
 
   app = await buildWebApp();
-  await app.ready();
 });
 
 afterAll(async () => {

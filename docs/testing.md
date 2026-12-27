@@ -4,7 +4,7 @@ This guide covers the test commands, isolated fixtures, accounts, and scenarios 
 
 ## Test lanes and commands
 
-The API runs Vitest through Bun to avoid the Node shebang. Root `vitest.config.ts` defines unit and integration projects; the web app uses `apps/web/vitest.config.ts` with jsdom.
+The API runs Vitest through Bun to avoid the Node shebang. Root `vitest.config.mts` defines unit and integration projects; the integration project loads the TanStack Start plugin, so tests call the routes in `apps/web/src/routes` from source; the web app uses `apps/web/vitest.config.ts` with jsdom.
 
 | Script | Scope |
 |---|---|
@@ -23,13 +23,15 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 
 ## HTTP contract tests
 
-`test/integration/http-contract-*.test.ts` record the HTTP behavior that the dashboard and the integrated applications rely on: access rules per route, HEAD and unknown paths, unreadable bodies, rate limits, body coercion, and response fields. They describe the wire, not the framework, and must pass unchanged when the server moves to TanStack Start.
+`test/integration/http-contract-*.test.ts` record the HTTP behavior that the dashboard and the integrated applications rely on: access rules per route, HEAD and unknown paths, unreadable bodies, rate limits, body coercion, and response fields. They describe the wire, not the framework, and pass for the routes on TanStack Start and for those still on Fastify.
 
-`test/support/http-client.ts` offers the `inject()` call shape for any `Request` to `Response` handler. Only `test/integration/support/web-app.ts` knows which server answers. A new API route needs a row in the access table of `http-contract-access.test.ts`.
+`test/support/http-client.ts` offers the `inject()` call shape for any `Request` to `Response` handler. `buildWebApp()` in `test/integration/support/web-app.ts` returns it for the handler that the `web` role runs; `startWebApp()` adds a stand-in dashboard and a client IP with its own rate limit. A new API route needs a row in the access table of `http-contract-access.test.ts`.
+
+`test/integration/web-route-access.test.ts` walks the Start route tree. It fails when a handler does not name exactly one rule from `access`, when a public route is not on its list, or when a path does not answer unknown methods with 404.
 
 ## Coverage
 
-Istanbul is used because Bun lacks `node:inspector`, required by V8 coverage. API coverage includes `apps/server/src/**` and `packages/*/src/**`; type-only files and barrel exports have no statements. Root `vitest.config.ts` sets an 80% global floor for lines, functions, branches and statements. The web configuration has its own thresholds.
+Istanbul is used because Bun lacks `node:inspector`, required by V8 coverage. API coverage includes `apps/server/src/**`, `packages/*/src/**`, and the server part of `apps/web/src` (`server/` and the API and health routes); type-only files and barrel exports have no statements. Root `vitest.config.mts` sets an 80% global floor for lines, functions, branches and statements. The web configuration has its own thresholds.
 
 ## Test database and Redis
 
@@ -77,7 +79,7 @@ Chromium runs headless. Traces, screenshots and video are retained on failure un
 
 ## Lane profile
 
-The Fastify API has unit and integration coverage, including BullMQ jobs against isolated PostgreSQL and Redis. Browser E2E is a role smoke test plus a thin end-to-end flow; new logic and authorization tests belong in integration tests.
+The API has unit and integration coverage, including BullMQ jobs against isolated PostgreSQL and Redis. Browser E2E is a role smoke test plus a thin end-to-end flow; new logic and authorization tests belong in integration tests.
 
 ## Verification skill
 

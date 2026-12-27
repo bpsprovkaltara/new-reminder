@@ -5,10 +5,9 @@ import { env } from '../config/env';
 import { metrics } from '../metrics';
 import { logger } from '../logger';
 import { getRedisConnection } from '../infra/redis';
-import { bunPasswordHasher } from '../adapters/auth/bun-password-hasher';
 import { assertWebSecrets } from './auth';
-import { registerHealthRoutes } from './routes/health';
-import { registerAuthRoutes } from './routes/auth';
+import { BODY_LIMIT_BYTES } from './http';
+import { RATE_LIMIT_KEY_PREFIX } from './rate-limit';
 import { registerRemindersRoutes } from './routes/reminders';
 import { registerUsersRoutes } from './routes/users';
 import { registerDeliveriesRoutes } from './routes/deliveries';
@@ -20,9 +19,6 @@ import { registerSettingsRoutes } from './routes/settings';
 import { registerLeavesRoutes } from './routes/leaves';
 import { registerAnalyticsRoutes } from './routes/analytics';
 import { registerWaRoutes } from './routes/wa';
-import { registerStaticRoutes } from './routes/static';
-
-export type { WebAuth, WebRequest } from './auth';
 
 /** Generic snake_case codes for the global error handler — mirrors codes routes already send by hand. */
 const HTTP_ERROR_CODES: Record<number, string> = {
@@ -37,7 +33,11 @@ const HTTP_ERROR_CODES: Record<number, string> = {
   429: 'rate_limited',
 };
 
-export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
+/**
+ * The API routes that TanStack Start does not serve yet (#97). `apps/server` sends
+ * them here; the policies below are the Fastify twin of `withHttpPolicy`. Removed in #105.
+ */
+export async function buildLegacyApi(): Promise<ReturnType<typeof Fastify>> {
   assertWebSecrets();
 
   const app = Fastify({
@@ -45,7 +45,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     // Request logs would carry raw URLs (phone numbers); errors still go through req.log.
     disableRequestLogging: true,
     trustProxy: env.WEB_TRUST_PROXY,
-    bodyLimit: 1_048_576,
+    bodyLimit: BODY_LIMIT_BYTES,
   });
 
   await app.register(cookie, { hook: 'onRequest' });
@@ -56,6 +56,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     max: env.WEB_RATE_LIMIT_MAX,
     timeWindow: env.WEB_RATE_LIMIT_TIME_WINDOW_MS,
     redis,
+    nameSpace: RATE_LIMIT_KEY_PREFIX,
   });
 
   app.setErrorHandler((err: FastifyError, req, reply) => {
@@ -87,26 +88,11 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     if (req.body === undefined) req.body = {};
   });
 
-  app.addHook('onSend', async (req, reply) => {
+  app.addHook('onSend', async (_req, reply) => {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-    // API/health responses are pure JSON — deny-all CSP. The static SPA needs
-    // its own audited policy (script/style/font allowlist); until then it gets
-    // only the framing protection that is safe for any document.
-    const url = req.url.split('?')[0] ?? '';
-    const isApiOrHealth =
-      url.startsWith('/api/') ||
-      url === '/metrics' ||
-      url === '/livez' ||
-      url === '/readyz' ||
-      url === '/health';
-    reply.header(
-      'Content-Security-Policy',
-      isApiOrHealth
-        ? "default-src 'none'; frame-ancestors 'none'"
-        : "frame-ancestors 'none'",
-    );
+    reply.header('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
     if (env.WEB_COOKIE_SECURE) {
       reply.header('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
     }
@@ -122,8 +108,6 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
     });
   });
 
-  await registerHealthRoutes(app);
-  await registerAuthRoutes(app, bunPasswordHasher);
   await registerRemindersRoutes(app);
   await registerUsersRoutes(app);
   await registerDeliveriesRoutes(app);
@@ -135,7 +119,7 @@ export async function buildWebApp(): Promise<ReturnType<typeof Fastify>> {
   await registerLeavesRoutes(app);
   await registerAnalyticsRoutes(app);
   await registerWaRoutes(app);
-  await registerStaticRoutes(app);
+  app.setNotFoundHandler({ preHandler: app.rateLimit() }, (_req, reply) => reply.code(404).send({ error: 'not_found' }));
 
   return app;
 }

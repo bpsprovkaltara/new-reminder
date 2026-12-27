@@ -4,6 +4,8 @@
 
 ### Changed (perilaku)
 
+- **Endpoint `/api/v1/auth/*` dan health kini dilayani TanStack Start lewat `Bun.serve`.** Path, status, dan JSON tidak berubah; route API lain masih di Fastify sampai dipindahkan. Server role `web` dan `all` kini memuat `apps/web/dist/server`, jadi jalankan `bun run build:web` sebelum `bun run start`. Login dengan email atau password yang bukan teks kini dijawab `400 email_password_required`, sebelumnya `500`. Role `scheduler` dan `worker` membalas path tak dikenal dengan `404 {"error":"not_found"}`.
+
 - **Kode domain menjadi paket `@new-reminder/domain` di `packages/domain`, dan `apps/api` berganti nama menjadi `apps/server`.** Bun menjalankan TypeScript langsung di semua role, sehingga `build:api` dan `apps/api/dist` dihapus. Perintah di container memakai path baru, misalnya `bun packages/domain/src/scripts/bootstrap-web-admin.ts`.
 
 - **Dashboard memakai TanStack Start stabil (1.170.3) tanpa Nitro.** Hasil build pindah dari `apps/web/.output/public` ke `apps/web/dist/client`. Bila `WEB_DASHBOARD_STATIC_DIR` diisi dengan lokasi lama, perbarui atau kosongkan. Test runner naik ke Vitest 5.

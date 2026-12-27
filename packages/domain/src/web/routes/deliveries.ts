@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import type { ReminderDeliveryStatus } from '@prisma/client';
 import * as db from '../../db/database';
-import { requireReadHook } from '../auth';
+import { requireReadHook } from '../legacy-auth';
 import { mapDeliveryOut } from '../mappers';
 import { paginated, deliveryResponseSchema } from '../response-schemas';
 

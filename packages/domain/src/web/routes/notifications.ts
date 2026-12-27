@@ -17,7 +17,7 @@ import {
   resolveNotificationRecipient,
 } from '../../services/recipient-resolver.service';
 import { mapNotificationOut } from '../mappers';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 import { notificationResponseSchema, paginated } from '../response-schemas';
 
 const MAX_TOPIC_LENGTH = 80;

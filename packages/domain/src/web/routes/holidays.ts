@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 
 import * as db from '../../db/database';
-import { requireReadHook, requireWriteHook, type WebRequest } from '../auth';
+import { requireReadHook, requireWriteHook, type WebRequest } from '../legacy-auth';
 import { holidayResponseSchema } from '../response-schemas';
 import { syncNationalHolidays } from '../../services/holiday-sync.service';
 

@@ -1,4 +1,3 @@
-import Fastify from 'fastify';
 import { env } from '@new-reminder/domain/config/env';
 import { getStatusLabel, isSimulated } from '@new-reminder/domain/config/time';
 import { metrics } from '@new-reminder/domain/metrics';
@@ -19,13 +18,26 @@ import {
   startNotificationWebhookWorker,
   closeNotificationQueue,
 } from '@new-reminder/domain/queues/notification-queue';
-import { buildWebApp } from '@new-reminder/domain/web/server';
-import { registerHealthRoutes, registerWaQrRoute } from '@new-reminder/domain/web/routes/health';
+import { errorResponse } from '@new-reminder/domain/web/http';
 import { logger } from '@new-reminder/domain/logger';
 import { runShutdown, type ShutdownStep } from '@new-reminder/domain/infra/shutdown';
+import { createHealthHandler } from './health-handler';
+import type { HttpHandler } from './http-handler';
 
 /** Under Docker's default 10s stop grace period, before SIGKILL. */
 const SHUTDOWN_DEADLINE_MS = 8_000;
+/**
+ * Bun closes a connection after 10 s without data, also while a handler is still
+ * working; a Menara or holiday sync takes longer. 255 is the most Bun accepts.
+ */
+const IDLE_TIMEOUT_SECONDS = 255;
+
+/** Only for the `web` and `all` roles: the import loads the whole Start bundle. */
+async function loadWebHandler() {
+  const entry = new URL('../../web/dist/server/server.js', import.meta.url).href;
+  const [{ createWebHandler }, { default: start }] = await Promise.all([import('./web-handler'), import(entry)]);
+  return createWebHandler(start);
+}
 
 async function bootstrap(): Promise<void> {
   const role = env.REMINDER_ROLE;
@@ -39,23 +51,23 @@ async function bootstrap(): Promise<void> {
   getRedisConnection();
   logger.info(`[App] role=${role} | ${getStatusLabel()}`);
 
-  let httpApp: ReturnType<typeof Fastify>;
-  if (needsWeb) {
-    if (env.SENTRY_DSN_WEB.trim()) {
-      try {
-        const Sentry = await import('@sentry/node');
-        Sentry.init({ dsn: env.SENTRY_DSN_WEB, tracesSampleRate: 0.1 });
-      } catch (err) {
-        logger.warn({ error: err }, '[Web] Sentry init failed');
-      }
+  if (needsWeb && env.SENTRY_DSN_WEB.trim()) {
+    try {
+      const Sentry = await import('@sentry/node');
+      Sentry.init({ dsn: env.SENTRY_DSN_WEB, tracesSampleRate: 0.1 });
+    } catch (err) {
+      logger.warn({ error: err }, '[Web] Sentry init failed');
     }
-    httpApp = await buildWebApp();
-  } else {
-    httpApp = Fastify({ logger: false });
-    await registerHealthRoutes(httpApp);
-    if (needsWorker) await registerWaQrRoute(httpApp);
   }
-  await httpApp.listen({ port: env.PORT, host: env.HEALTH_BIND });
+  const web = needsWeb ? await loadWebHandler() : undefined;
+  const handle: HttpHandler = web?.handle ?? createHealthHandler({ ownsWhatsapp: needsWorker });
+  const http = Bun.serve({
+    port: env.PORT,
+    hostname: env.HEALTH_BIND,
+    idleTimeout: IDLE_TIMEOUT_SECONDS,
+    fetch: (request, server) => handle(request, { address: server.requestIP(request)?.address ?? '' }),
+    error: errorResponse,
+  });
   logger.info(`[Http] role=${role} listening on ${env.HEALTH_BIND}:${env.PORT}`);
 
   if (needsWorker) {
@@ -88,7 +100,8 @@ async function bootstrap(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     // HTTP first so no request re-opens a closed queue; workers drain while WhatsApp is still up.
-    const steps: ShutdownStep[] = [{ label: 'close http', run: () => httpApp.close() }];
+    const steps: ShutdownStep[] = [{ label: 'close http', run: () => http.stop() }];
+    if (web) steps.push({ label: 'close legacy api', run: web.close });
     if (needsScheduler) steps.push({ label: 'stop scheduler', run: stopScheduler });
     if (needsWeb || needsWorker) {
       steps.push({ label: 'close reminder queue', run: closeReminderQueue });
