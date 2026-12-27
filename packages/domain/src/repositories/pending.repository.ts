@@ -39,17 +39,25 @@ export async function setPending(
  * delivered/updated first) so unquoted natural replies confirm the newest
  * reminder bubble first.
  */
+const DEFAULT_BOT_ID = 'bot_default';
+
 export async function listPending(
   prisma: PrismaClient,
   phone: string,
   date: string,
   botId?: string | null,
 ): Promise<PendingReminderItem[]> {
+  const botFilter =
+    botId === DEFAULT_BOT_ID
+      ? { OR: [{ botId }, { botId: null }] }
+      : botId
+        ? { botId }
+        : {};
   return prisma.pendingReminderContext.findMany({
     where: {
       phone,
       date,
-      ...(botId ? { botId } : {}),
+      ...botFilter,
     },
     orderBy: [{ updatedAt: 'desc' }, { createdAt: 'desc' }],
     select: {

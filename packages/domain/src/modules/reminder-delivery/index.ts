@@ -249,6 +249,7 @@ export async function dispatchInitial(input: InitialDispatch): Promise<string | 
 async function recordUnansweredPersonalOccurrence(
   reminderId: string,
   phone: string,
+  botId?: string | null,
 ): Promise<void> {
   const updated = await db.incrementPersonalReminderStreak(reminderId);
   if (!updated || !updated.isActive) return;
@@ -267,6 +268,7 @@ async function recordUnansweredPersonalOccurrence(
       reminderId,
       title: updated.title,
       streak: updated.unansweredStreak,
+      ...(botId ? { botId } : {}),
     }).catch((error: unknown) => {
       logger.warn({ error, reminderId }, '[ReminderDelivery] Failed to enqueue personal auto-pause notice');
     });
@@ -318,7 +320,7 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
     if (policy && (policy.ackMode === 'none' || policy.followupStrategy === 'none')) {
       await stopFollowups('limit_reached', scope);
       if (def?.scope === 'personal' && policy.ackMode !== 'none') {
-        await recordUnansweredPersonalOccurrence(reminderId, row.phone);
+        await recordUnansweredPersonalOccurrence(reminderId, row.phone, row.botId ?? def?.botId ?? null);
       }
       continue;
     }
@@ -326,7 +328,7 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
     if (row.followupCount >= row.maxFollowups) {
       await stopFollowups('limit_reached', scope);
       if (def?.scope === 'personal') {
-        await recordUnansweredPersonalOccurrence(reminderId, row.phone);
+        await recordUnansweredPersonalOccurrence(reminderId, row.phone, row.botId ?? def?.botId ?? null);
       }
       continue;
     }

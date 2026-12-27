@@ -180,15 +180,24 @@ export async function countByReminderId(prisma: PrismaClient, reminderId: string
   return prisma.reminderDelivery.count({ where: { reminderId } });
 }
 
-/** Resolves which reminder a quoted WhatsApp message ID belonged to for this phone and date. */
+const DEFAULT_BOT_ID = 'bot_default';
+
+/** Resolves which reminder a quoted WhatsApp message ID belonged to for this phone, date, and bot conversation. */
 export async function findReminderIdByWaMessageId(
   prisma: PrismaClient,
   phone: string,
   date: string,
   waMessageId: string,
+  botId?: string | null,
 ): Promise<string | null> {
+  const botFilter =
+    botId === DEFAULT_BOT_ID
+      ? { OR: [{ botId }, { botId: null }] }
+      : botId
+        ? { botId }
+        : {};
   const row = await prisma.reminderDelivery.findFirst({
-    where: { phone, date, waMessageId },
+    where: { phone, date, waMessageId, ...botFilter },
     orderBy: { createdAt: 'desc' },
     select: { reminderId: true },
   });

@@ -156,10 +156,17 @@ export async function sendMessage(
   if (sendOverride) return sendOverride(phone, content, options);
   if (isMultiBotDoubleActive()) {
     const targetBotId = options.botId ?? 'bot_default';
-    return enqueueOutbound(async () => {
-      if (options.beforeSend && !(await options.beforeSend())) return null;
-      return sendViaMultiBotDouble(targetBotId, phone, content);
-    }, { lane: options.lane ?? 'urgent' });
+    const fastTestDelay = env.OUTBOUND_MIN_DELAY_MS === 0 && env.OUTBOUND_JITTER_MS === 0 ? 0 : undefined;
+    return enqueueOutbound(
+      async () => {
+        if (options.beforeSend && !(await options.beforeSend())) return null;
+        return sendViaMultiBotDouble(targetBotId, phone, content);
+      },
+      {
+        lane: options.lane ?? 'urgent',
+        ...(fastTestDelay !== undefined ? { delayOverrideMs: fastTestDelay } : {}),
+      },
+    );
   }
   return enqueueOutbound(async () => {
     const target = options.botId ? getBotSocket(options.botId) : { sock: waState.sock, isReady: waState.isReady };

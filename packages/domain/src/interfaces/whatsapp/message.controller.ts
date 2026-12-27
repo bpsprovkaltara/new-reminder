@@ -83,9 +83,10 @@ async function auditWhatsappAdmin(
 async function shouldSkipRateLimit(
   phone: string,
   body: string,
+  botId?: string,
 ): Promise<boolean> {
   if (/^leave_(ok|no)_\d+$/.test(body)) return true;
-  const pendings = await db.listPendingReminders(phone, getCurrentDate());
+  const pendings = await db.listPendingReminders(phone, getCurrentDate(), botId);
   return pendings.length > 0;
 }
 
@@ -1526,7 +1527,22 @@ async function handleNaturalAcknowledgement(
   body: string,
 ): Promise<boolean> {
   const currentDate = getCurrentDate();
-  const pendings = await db.listPendingReminders(phone, currentDate);
+  const receivingBotId = msg.botId ?? DEFAULT_BOT_ID;
+  const pendings = await db.listPendingReminders(phone, currentDate, receivingBotId);
+  const quotedId = msg.quotedMessageId ?? null;
+
+  // Resolve quoted message strictly within this bot's conversation first so a quoted
+  // one-way reminder can never fall through and confirm an unrelated pending reminder.
+  let quotedReminderIdFromDelivery: string | null = null;
+  if (quotedId && !pendings.some((p) => p.waMessageId === quotedId)) {
+    quotedReminderIdFromDelivery = await db.findReminderIdByWaMessageId(
+      phone,
+      currentDate,
+      quotedId,
+      receivingBotId,
+    );
+  }
+
   if (pendings.length === 0) return false;
 
   const user = await db.getUser(phone);
@@ -1539,34 +1555,49 @@ async function handleNaturalAcknowledgement(
     // Fall back to defaults.
   }
 
-  const defList = await db.listReminderDefinitionsByIds(pendings.map((p) => p.reminderId));
+  const lookupIds = new Set(pendings.map((p) => p.reminderId));
+  if (quotedReminderIdFromDelivery) lookupIds.add(quotedReminderIdFromDelivery);
+  const defList = await db.listReminderDefinitionsByIds([...lookupIds]);
   const defById = new Map(defList.map((d) => [d.id, d]));
 
-  const activePendings = pendings
-    .map((p) => {
-      const def = defById.get(p.reminderId);
-      const policy = def ? resolveEffectiveReminderPolicy(def, ops) : null;
-      return {
-        pending: p,
-        def,
-        policy,
-        title: def?.title ?? p.reminderId,
-      };
-    })
-    .filter((entry) => (entry.policy?.ackMode ?? 'any_reply') !== 'none');
+  if (quotedReminderIdFromDelivery) {
+    const quotedDef = defById.get(quotedReminderIdFromDelivery);
+    const quotedPolicy = quotedDef ? resolveEffectiveReminderPolicy(quotedDef, ops) : null;
+    if (quotedPolicy?.ackMode === 'none') {
+      return false;
+    }
+  }
+
+  const allEntries = pendings.map((p) => {
+    const def = defById.get(p.reminderId);
+    const policy = def ? resolveEffectiveReminderPolicy(def, ops) : null;
+    return {
+      pending: p,
+      def,
+      policy,
+      title: def?.title ?? p.reminderId,
+    };
+  });
+
+  if (quotedId) {
+    const quotedAny = allEntries.find((entry) => entry.pending.waMessageId === quotedId);
+    if (quotedAny && (quotedAny.policy?.ackMode ?? 'any_reply') === 'none') {
+      return false;
+    }
+  }
+
+  const activePendings = allEntries.filter(
+    (entry) => (entry.policy?.ackMode ?? 'any_reply') !== 'none',
+  );
 
   if (activePendings.length === 0) return false;
 
-  // 1. Check quote-reply priority first.
-  const quotedId = msg.quotedMessageId ?? null;
+  // 1. Check quote-reply priority first (within this bot conversation only).
   let quotedEntry = quotedId
     ? activePendings.find((entry) => entry.pending.waMessageId === quotedId)
     : undefined;
-  if (quotedId && !quotedEntry) {
-    const deliveredReminderId = await db.findReminderIdByWaMessageId(phone, currentDate, quotedId);
-    if (deliveredReminderId) {
-      quotedEntry = activePendings.find((entry) => entry.pending.reminderId === deliveredReminderId);
-    }
+  if (quotedId && !quotedEntry && quotedReminderIdFromDelivery) {
+    quotedEntry = activePendings.find((entry) => entry.pending.reminderId === quotedReminderIdFromDelivery);
   }
 
   let matchedEntry: (typeof activePendings)[number] | undefined;
@@ -1655,8 +1686,9 @@ export async function setPendingReminder(
   phone: string,
   reminderId: string,
   waMessageId?: string | null,
+  botId?: string | null,
 ): Promise<void> {
-  await db.setPendingReminderContext(phone, reminderId, getCurrentDate(), waMessageId);
+  await db.setPendingReminderContext(phone, reminderId, getCurrentDate(), waMessageId, botId);
 }
 
 async function handleCommand(
@@ -1835,7 +1867,7 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
     logger.warn({ e, phone, botId: receivingBotId }, '[Handler] clearReachOut failed');
   });
 
-  const skipRate = await shouldSkipRateLimit(phone, body);
+  const skipRate = await shouldSkipRateLimit(phone, body, receivingBotId);
   if (!skipRate) {
     const limit = await db.checkRateLimit(
       phone,

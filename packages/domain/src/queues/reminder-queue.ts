@@ -266,7 +266,10 @@ async function processPersonalAutoPauseNoticeJob(
     'Ketik *#ingatanku* untuk melihat daftar atau *#aktif* untuk mengaktifkannya kembali.',
   ].join('\n');
   await throttleSend(payload.phone, true);
-  const sent = await wa.sendMessage(payload.phone, text, { lane: 'normal' });
+  const sent = await wa.sendMessage(payload.phone, text, {
+    lane: 'normal',
+    ...(payload.botId ? { botId: payload.botId } : {}),
+  });
   if (!sent) {
     throw new Error('WhatsApp send failed');
   }
@@ -773,6 +776,7 @@ export async function enqueuePersonalAutoPauseNotice(params: {
   reminderId: string;
   title: string;
   streak: number;
+  botId?: string;
   expiresAtMs?: number;
 }): Promise<void> {
   const payload: ReminderJobPayload = {
@@ -781,6 +785,7 @@ export async function enqueuePersonalAutoPauseNotice(params: {
     reminderId: params.reminderId,
     title: params.title,
     streak: params.streak,
+    ...(params.botId ? { botId: params.botId } : {}),
     expiresAtMs: params.expiresAtMs ?? Date.now() + PERSONAL_AUTOPAUSE_NOTICE_TTL_MS,
   };
   const jobId = `personal_autopause|${params.reminderId}|${params.streak}|${randomBytes(4).toString('hex')}`;
