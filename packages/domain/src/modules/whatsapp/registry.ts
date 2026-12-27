@@ -1,6 +1,7 @@
 import makeWASocket, {
   DisconnectReason,
   makeCacheableSignalKeyStore,
+  proto,
   type AnyMessageContent,
   type WASocket,
 } from '@whiskeysockets/baileys';
@@ -21,6 +22,7 @@ import {
   DEFAULT_BOT_ID,
   verifyAuthenticatedBotPhone,
 } from '../../services/whatsapp-bot.service';
+import { handleOutboundAck463 } from './ack463';
 import { normalizeIncomingMessage } from './incoming';
 import { ingestContacts } from './lid-map';
 import { getDisconnectStatusCode, resolveWaVersion } from './session';
@@ -28,6 +30,7 @@ import { deriveSessionState, type WaSessionState } from './session-status';
 import {
   BASE_RECONNECT_MS,
   EXHAUSTED_COOLDOWN_MS,
+  WA_ACK_ERROR_ACCOUNT_RESTRICTION,
   waState,
 } from './state';
 import { getSessionId, jidToPhone, nextReconnectAction } from './util';
@@ -109,6 +112,7 @@ export type CapturedBotEvent = {
 
 const sessions = new Map<string, ManagedBotSession>();
 const simulatedSessions = new Map<string, SimulatedBotRecord>();
+const simulatedNextMsgIds = new Map<string, string[]>();
 const capturedSends: CapturedBotSend[] = [];
 const capturedEvents: CapturedBotEvent[] = [];
 let multiBotDoubleActive = false;
@@ -468,13 +472,29 @@ export async function connectBotSession(botId: string): Promise<void> {
   sock.ev.on('contacts.upsert', (contacts) => {
     if (generation !== session.socketGeneration) return;
     session.lastEventAt = Date.now();
-    ingestContacts(contacts);
+    ingestContacts(contacts, bot.id);
   });
 
   sock.ev.on('contacts.update', (contacts) => {
     if (generation !== session.socketGeneration) return;
     session.lastEventAt = Date.now();
-    ingestContacts(contacts);
+    ingestContacts(contacts, bot.id);
+  });
+
+  sock.ev.on('messages.update', (updates) => {
+    if (generation !== session.socketGeneration) return;
+    session.lastEventAt = Date.now();
+    for (const { key, update } of updates) {
+      const errorCode = update.messageStubParameters?.[0];
+      if (update.status !== proto.WebMessageInfo.Status.ERROR || errorCode !== WA_ACK_ERROR_ACCOUNT_RESTRICTION) {
+        continue;
+      }
+      void handleOutboundAck463({
+        botId: bot.id,
+        remoteJid: key.remoteJid,
+        msgId: key.id,
+      });
+    }
   });
 
   sock.ev.on('connection.update', async (update) => {
@@ -564,13 +584,16 @@ export async function connectBotSession(botId: string): Promise<void> {
     for (const message of messages) {
       if (message.key.fromMe) continue;
       const messageId = message.key.id ?? '';
-      await processInboundMessageOnce(`${bot.id}:${messageId}`, async () => {
-        const normalized = await normalizeIncomingMessage(message);
-        normalized.botId = bot.id;
-        for (const callback of waState.messageCallbacks) {
-          await callback(normalized);
-        }
-      });
+      await processInboundMessageOnce(
+        messageId,
+        async () => {
+          const normalized = await normalizeIncomingMessage(message, bot.id, sock);
+          for (const callback of waState.messageCallbacks) {
+            await callback(normalized);
+          }
+        },
+        bot.id,
+      );
     }
   });
 }
@@ -656,7 +679,8 @@ export async function sendViaMultiBotDouble(
   const sim = simulatedSessions.get(botId);
   if (!sim || !sim.isReady) return null;
   simulatedMsgSeq += 1;
-  const waMessageId = `sim-${botId}-${simulatedMsgSeq}`;
+  const queuedIds = simulatedNextMsgIds.get(botId);
+  const waMessageId = queuedIds?.shift() ?? `sim-${botId}-${simulatedMsgSeq}`;
   capturedSends.push({ botId, phone, content, waMessageId });
   return { key: { id: waMessageId } };
 }
@@ -674,6 +698,7 @@ export const multiBotTestDouble = {
   enable() {
     multiBotDoubleActive = true;
     simulatedSessions.clear();
+    simulatedNextMsgIds.clear();
     capturedSends.length = 0;
     capturedEvents.length = 0;
     simulatedMsgSeq = 0;
@@ -681,8 +706,18 @@ export const multiBotTestDouble = {
   disable() {
     multiBotDoubleActive = false;
     simulatedSessions.clear();
+    simulatedNextMsgIds.clear();
     capturedSends.length = 0;
     capturedEvents.length = 0;
+  },
+  queueOutboundMessageId(botId: string, waMessageId: string) {
+    const list = simulatedNextMsgIds.get(botId) ?? [];
+    list.push(waMessageId);
+    simulatedNextMsgIds.set(botId, list);
+  },
+  async emitAck463(botId: string, input: { remoteJid: string; msgId?: string | null }) {
+    capturedEvents.push({ botId, type: 'receipt', detail: `463:${input.msgId ?? ''}` });
+    return handleOutboundAck463({ botId, remoteJid: input.remoteJid, msgId: input.msgId });
   },
   registerBot(input: {
     botId: string;
@@ -780,7 +815,7 @@ export const multiBotTestDouble = {
     sim.qrGeneratedAt = null;
     capturedEvents.push({ botId, type: 'owner_lost' });
   },
-  /** Simulates an incoming WhatsApp message on a specific bot account. */
+  /** Simulates an incoming WhatsApp message on a specific bot account (with per-bot dedup). */
   async emitIncoming(
     botId: string,
     input: {
@@ -789,34 +824,45 @@ export const multiBotTestDouble = {
       body: string;
       quotedMessageId?: string | null;
     },
-  ): Promise<void> {
+  ): Promise<boolean> {
     const bot = await db.getWhatsappBotById(botId);
     if (!bot || bot.status !== 'active') {
-      return;
+      return false;
     }
     const sim = simulatedSessions.get(botId);
-    if (!sim || !sim.isReady) return;
-    capturedEvents.push({ botId, type: 'incoming', detail: input.from });
-    const phoneDigits = jidToPhone(input.from);
-    const msg: IncomingMessage = {
-      id: input.id ?? `in-${botId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      botId,
-      from: input.from.includes('@') ? input.from : `${phoneDigits}@s.whatsapp.net`,
-      body: input.body,
-      type: 'conversation',
-      selectedButtonId: null,
-      selectedRowId: null,
-      quotedMessageId: input.quotedMessageId ?? null,
-      raw: {},
-      getContact: async () => ({ number: phoneDigits, id: { user: phoneDigits } }),
-      reply: async (text: string) => {
-        const { sendMessage } = await import('./outbound');
-        return sendMessage(phoneDigits, text, { botId });
+    if (!sim || !sim.isReady) return false;
+    const messageId =
+      input.id ?? `in-${botId}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    let processed = false;
+    await processInboundMessageOnce(
+      messageId,
+      async () => {
+        processed = true;
+        capturedEvents.push({ botId, type: 'incoming', detail: input.from });
+        const phoneDigits = jidToPhone(input.from);
+        const msg: IncomingMessage = {
+          id: messageId,
+          botId,
+          from: input.from.includes('@') ? input.from : `${phoneDigits}@s.whatsapp.net`,
+          body: input.body,
+          type: 'conversation',
+          selectedButtonId: null,
+          selectedRowId: null,
+          quotedMessageId: input.quotedMessageId ?? null,
+          raw: {},
+          getContact: async () => ({ number: phoneDigits, id: { user: phoneDigits } }),
+          reply: async (text: string) => {
+            const { sendMessage } = await import('./outbound');
+            return sendMessage(phoneDigits, text, { botId });
+          },
+        };
+        for (const cb of waState.messageCallbacks) {
+          await cb(msg);
+        }
       },
-    };
-    for (const cb of waState.messageCallbacks) {
-      await cb(msg);
-    }
+      botId,
+    );
+    return processed;
   },
   getSent(botId?: string): CapturedBotSend[] {
     return botId ? capturedSends.filter((s) => s.botId === botId) : [...capturedSends];

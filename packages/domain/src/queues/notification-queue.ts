@@ -222,13 +222,14 @@ async function processNotificationJob(
     }
   }
 
-  if (!wa.getIsReady()) {
+  const botReady = senderBotId ? wa.isBotReady(senderBotId) : wa.getIsReady();
+  if (!botReady) {
     throw new Error('WhatsApp not ready');
   }
 
-  if (await isReachOutBlocked(payload.phone)) {
+  if (await isReachOutBlocked(payload.phone, senderBotId)) {
     logger.warn(
-      { notificationId: payload.notificationId, phone: payload.phone },
+      { notificationId: payload.notificationId, phone: payload.phone, botId: senderBotId ?? null },
       '[NotificationQueue] Skipping send: phone is reachout-blocked (ack 463)',
     );
     await touchNotification(payload.notificationId, (id) =>
@@ -296,13 +297,13 @@ async function processNotificationJob(
     throw err;
   }
 
-  // Store the WA message-id so the async 463 ack handler can reconcile this notification.
+  // Store the WA message-id scoped to the sending bot so the async 463 ack handler can reconcile it.
   if (waMsgId) {
     const ttlMs = Math.max(60_000, payload.expiresAtMs - Date.now());
-    setNotificationMsgId(waMsgId, payload.notificationId, ttlMs).catch(
+    setNotificationMsgId(waMsgId, payload.notificationId, ttlMs, senderBotId).catch(
       (e: unknown) => {
         logger.warn(
-          { e, waMsgId },
+          { e, waMsgId, botId: senderBotId ?? null },
           '[NotificationQueue] Failed storing notification msgid map',
         );
       },

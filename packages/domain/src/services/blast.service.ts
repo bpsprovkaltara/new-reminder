@@ -23,16 +23,22 @@ export async function selectBlastRecipients(params: {
   allPhones: string[];
   senderPhone: string;
   botPhone: string;
+  botId?: string;
+  botPhones?: Iterable<string>;
   maxRecipients: number;
   skipColdContacts: boolean;
   getPhonesWithInteraction: (phones: string[]) => Promise<Set<string>>;
 }): Promise<BlastSelection> {
   const { allPhones, senderPhone, botPhone, maxRecipients } = params;
+  const excludedPhones = new Set<string>([senderPhone, botPhone]);
+  if (params.botPhones) {
+    for (const p of params.botPhones) {
+      if (p) excludedPhones.add(p);
+    }
+  }
 
-  // Exclude the sender and the bot's own number.
-  const candidates = allPhones.filter(
-    (phone) => phone !== senderPhone && phone !== botPhone,
-  );
+  // Exclude the sender and all registered bot numbers.
+  const candidates = allPhones.filter((phone) => !excludedPhones.has(phone));
 
   // Hard cap to limit blast exposure.
   const capped = candidates.slice(0, maxRecipients);
@@ -52,8 +58,8 @@ export async function selectBlastRecipients(params: {
   };
 
   for (const phone of capped) {
-    // Skip phones flagged with a 463 reach-out restriction.
-    if (await isReachOutBlocked(phone)) {
+    // Skip phones flagged with a 463 reach-out restriction for this bot.
+    if (await isReachOutBlocked(phone, params.botId)) {
       selection.skippedBlocked += 1;
       metrics.blastTotal.inc({ result: 'skipped_blocked' });
       continue;

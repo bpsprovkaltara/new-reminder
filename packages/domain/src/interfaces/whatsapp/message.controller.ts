@@ -1818,14 +1818,16 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
     return;
   }
 
-  // User sent an inbound message → they are reachable; lift any reach-out suppression.
-  clearReachOut(phone).catch((e: unknown) => {
-    logger.warn({ e, phone }, '[Handler] clearReachOut failed');
-  });
+  const receivingBotId = msg.botId ?? 'bot_default';
 
   // WhatsApp can emit history/push notifications with an empty `body`.
-  // Ignore those to avoid creating registration flow state for non-user messages.
+  // Ignore those so non-user events never lift reach-out blocks or start registration flows.
   if (!interactive && body.length === 0) return;
+
+  // User sent a qualifying inbound message on this bot → lift reach-out suppression for THIS bot only.
+  clearReachOut(phone, receivingBotId).catch((e: unknown) => {
+    logger.warn({ e, phone, botId: receivingBotId }, '[Handler] clearReachOut failed');
+  });
 
   const skipRate = await shouldSkipRateLimit(phone, body);
   if (!skipRate) {
@@ -1903,8 +1905,8 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   if (user.contactTrust === 'cold') {
     const isPersonalCreateCmd = body.toLowerCase().split(/\s+/)[0] === '#ingatkan';
     const promoted = await db.promoteUserToVerified(phone);
-    await clearReachOut(phone).catch((e: unknown) => {
-      logger.warn({ e, phone }, '[Handler] clearReachOut on cold promotion failed');
+    await clearReachOut(phone, receivingBotId).catch((e: unknown) => {
+      logger.warn({ e, phone, botId: receivingBotId }, '[Handler] clearReachOut on cold promotion failed');
     });
     if (promoted) {
       let displayName = 'BPS Reminder Bot';

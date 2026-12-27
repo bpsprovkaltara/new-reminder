@@ -1,10 +1,9 @@
-import { proto, type WAMessage } from '@whiskeysockets/baileys';
+import { proto, type WAMessage, type WASocket } from '@whiskeysockets/baileys';
 import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message';
 import { logWhatsapp as logger } from '../../logger';
 import { isLidJid, pickIncomingSenderJids } from '../whatsapp-lid';
-import { persistLidMapping, resolveLidToPnJid } from './lid-map';
+import { getCachedLidMapping, persistLidMapping, resolveLidToPnJid } from './lid-map';
 import { sendMessage } from './outbound';
-import { waState } from './state';
 import { jidToPhone } from './util';
 
 export function parseNativeFlowId(nativeFlow: proto.Message.IInteractiveResponseMessage['nativeFlowResponseMessage']): string | null {
@@ -69,7 +68,11 @@ export function mapMessageType(m: WAMessage): string {
   return 'other';
 }
 
-export async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMessage> {
+export async function normalizeIncomingMessage(
+  m: WAMessage,
+  botId?: string,
+  sockOverride?: WASocket | null,
+): Promise<IncomingMessage> {
   const { rawFrom, pnAlt } = pickIncomingSenderJids(m);
   const replyJid = rawFrom;
 
@@ -79,14 +82,14 @@ export async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMe
   if (pnAlt && isLidJid(rawFrom)) {
     from = pnAlt;
     resolutionSource = 'message_alt';
-    void persistLidMapping(rawFrom, pnAlt);
+    void persistLidMapping(rawFrom, pnAlt, botId, sockOverride);
   } else if (isLidJid(rawFrom)) {
-    const cached = waState.lidToJidMap.get(rawFrom);
+    const cached = getCachedLidMapping(rawFrom, botId);
     if (cached) {
       from = cached;
       resolutionSource = 'cache';
     } else {
-      const resolved = await resolveLidToPnJid(rawFrom);
+      const resolved = await resolveLidToPnJid(rawFrom, botId, sockOverride);
       if (resolved) {
         from = resolved;
         resolutionSource = 'store_or_usync';
@@ -97,9 +100,9 @@ export async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMe
   if (isLidJid(rawFrom)) {
     logger.info(
       {
+        botId: botId ?? null,
         rawFrom,
         pnAlt: pnAlt ?? null,
-        mapSize: waState.lidToJidMap.size,
         resolved: isLidJid(from) ? null : from,
         resolutionSource,
       },
@@ -115,6 +118,7 @@ export async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMe
 
   return {
     id: m.key.id ?? '',
+    ...(botId ? { botId } : {}),
     from,
     body,
     type: mapMessageType(m),
@@ -126,7 +130,8 @@ export async function normalizeIncomingMessage(m: WAMessage): Promise<IncomingMe
       number: fromPhone,
       id: { user: fromPhone },
     }),
-    reply: async (text: string) => sendMessage(replyJid, text, { quoted: m, lane: 'urgent' }),
+    reply: async (text: string) =>
+      sendMessage(replyJid, text, { quoted: m, lane: 'urgent', ...(botId ? { botId } : {}) }),
   };
 }
 

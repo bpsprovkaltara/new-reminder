@@ -125,7 +125,8 @@ async function processHealthReportJob(
     logger.warn({ jobId: job.id, slotKey: payload.slotKey }, '[Queue] Health report expired (SLA), skipping send');
     return;
   }
-  if (!wa.getIsReady()) {
+  const botReady = payload.botId ? wa.isBotReady(payload.botId) : wa.getIsReady();
+  if (!botReady) {
     throw new Error('WhatsApp not ready');
   }
   const admins = await db.getAllAdmins();
@@ -154,7 +155,8 @@ async function processActivationInviteJob(
     logger.warn({ jobId: job.id, phone: payload.phone }, '[Queue] Activation invite expired (SLA), skipping send');
     return;
   }
-  if (!wa.getIsReady()) {
+  const botReady = payload.botId ? wa.isBotReady(payload.botId) : wa.getIsReady();
+  if (!botReady) {
     throw new Error('WhatsApp not ready');
   }
   const user = await db.getUser(payload.phone);
@@ -162,8 +164,8 @@ async function processActivationInviteJob(
     logger.info({ phone: payload.phone }, '[Queue] Activation invite skipped: user inactive or already verified');
     return;
   }
-  if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ phone: payload.phone }, '[Queue] Activation invite skipped: phone is reachout-blocked (ack 463)');
+  if (await isReachOutBlocked(payload.phone, payload.botId)) {
+    logger.warn({ phone: payload.phone, botId: payload.botId ?? null }, '[Queue] Activation invite skipped: phone is reachout-blocked (ack 463)');
     return;
   }
 
@@ -202,11 +204,12 @@ async function processPersonalAutoPauseNoticeJob(
     logger.warn({ jobId: job.id, reminderId: payload.reminderId }, '[Queue] Personal auto-pause notice expired (SLA), skipping');
     return;
   }
-  if (!wa.getIsReady()) {
+  const botReady = payload.botId ? wa.isBotReady(payload.botId) : wa.getIsReady();
+  if (!botReady) {
     throw new Error('WhatsApp not ready');
   }
-  if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ reminderId: payload.reminderId }, '[Queue] Personal auto-pause notice skipped: phone reachout-blocked');
+  if (await isReachOutBlocked(payload.phone, payload.botId)) {
+    logger.warn({ reminderId: payload.reminderId, botId: payload.botId ?? null }, '[Queue] Personal auto-pause notice skipped: phone reachout-blocked');
     return;
   }
   const text = [
@@ -297,7 +300,8 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     }
   }
 
-  if (!wa.getIsReady()) {
+  const botReady = senderBotId ? wa.isBotReady(senderBotId) : wa.getIsReady();
+  if (!botReady) {
     throw new Error('WhatsApp not ready');
   }
 
@@ -352,8 +356,8 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'already_completed' });
     return;
   }
-  if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, `[Queue] Skipping ${payload.kind} reminder: phone is reachout-blocked (ack 463)`);
+  if (await isReachOutBlocked(payload.phone, senderBotId)) {
+    logger.warn({ phone: payload.phone, reminderId: payload.reminderId, botId: senderBotId ?? null }, `[Queue] Skipping ${payload.kind} reminder: phone is reachout-blocked (ack 463)`);
     await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'reachout_restricted' });
     return;
   }
@@ -369,7 +373,7 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
       ...(senderBotId ? { botId: senderBotId } : {}),
       beforeSend: async () => {
         const expired = Date.now() > payload.expiresAtMs;
-        const suppressed = expired ? false : await isReachOutBlocked(payload.phone);
+        const suppressed = expired ? false : await isReachOutBlocked(payload.phone, senderBotId);
         const outcome = getReminderPreSendOutcome(payload.expiresAtMs, suppressed, Date.now());
         if (!outcome) return true;
         await recordDeliveryOutcome(deliveryId, outcome);
