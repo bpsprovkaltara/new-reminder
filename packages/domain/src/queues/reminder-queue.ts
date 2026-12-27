@@ -23,7 +23,10 @@ import {
   recordDeliveryOutcome,
 } from '../modules/reminder-delivery';
 import { operationalSettings } from '../services/operational-settings.service';
-import { resolveJobSender } from '../services/whatsapp-bot.service';
+import {
+  resolveDefaultSenderBotId,
+  resolveJobSender,
+} from '../services/whatsapp-bot.service';
 import {
   resolveEffectiveReminderPolicy,
   type ReminderPolicySettings,
@@ -156,10 +159,13 @@ async function processHealthReportJob(
     logger.warn({ slotKey: payload.slotKey }, '[Queue] Health report skipped: no admin targets');
     return;
   }
-  const text = payload.report.replace('{wa_status}', wa.getIsReady() ? 'connected' : 'disconnected');
+  const text = payload.report.replace('{wa_status}', botReady ? 'connected' : 'disconnected');
   for (const to of targets) {
     await throttleSend(to, true);
-    await wa.sendMessage(to, text, { lane: 'urgent' });
+    await wa.sendMessage(to, text, {
+      lane: 'urgent',
+      ...(payload.botId ? { botId: payload.botId } : {}),
+    });
   }
   logger.info({ slotKey: payload.slotKey, targetCount: targets.size }, '[Queue] Scheduled health report sent');
 }
@@ -698,13 +704,16 @@ export async function enqueueHealthReport(params: {
   date: string;
   slotKey: string;
   report: string;
+  botId?: string;
   expiresAtMs?: number;
 }): Promise<void> {
+  const botId = params.botId ?? (await resolveDefaultSenderBotId().catch(() => undefined));
   const payload: ReminderJobPayload = {
     kind: 'health_report',
     date: params.date,
     slotKey: params.slotKey,
     report: params.report,
+    ...(botId ? { botId } : {}),
     expiresAtMs: params.expiresAtMs ?? Date.now() + HEALTH_REPORT_TTL_MS,
   };
   const jobId = `health_report|${params.slotKey.replace(/:/g, '_')}`;

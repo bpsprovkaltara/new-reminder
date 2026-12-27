@@ -91,6 +91,7 @@ const ADMIN_WRITE: Route[] = [
   ['POST', '/api/v1/wa/bots'],
   ['PATCH', `/api/v1/wa/bots/${NO_ID}`],
   ['POST', `/api/v1/wa/bots/${NO_ID}/reconnect`],
+  ['PATCH', '/api/v1/wa/primary'],
 ];
 const ME: Route = ['GET', '/api/v1/auth/me'];
 

@@ -89,6 +89,23 @@ export function useWhatsappBotQr(botId: string | null) {
   })
 }
 
+export function useSetPrimaryWhatsappBot() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (botId: string) =>
+      api<{ primaryBotId: string; bot: WhatsappBotSummary }>('/api/v1/wa/primary', {
+        method: 'PATCH',
+        body: JSON.stringify({ botId }),
+      }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.waBots })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.status })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.waQr })
+      void queryClient.invalidateQueries({ queryKey: ['status', 'wa-session'] })
+    },
+  })
+}
+
 export function useReconnectWhatsappBot() {
   const queryClient = useQueryClient()
   return useMutation({

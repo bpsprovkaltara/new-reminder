@@ -60,6 +60,7 @@ import { Route as ApiV1UsersBulkActionRouteImport } from './routes/api/v1/users/
 import { Route as ApiV1UsersMenaraAnomaliesRouteImport } from './routes/api/v1/users/menara-anomalies'
 import { Route as ApiV1UsersMenaraPendingInviteCountRouteImport } from './routes/api/v1/users/menara-pending-invite-count'
 import { Route as ApiV1WaBotsRouteImport } from './routes/api/v1/wa/bots'
+import { Route as ApiV1WaPrimaryRouteImport } from './routes/api/v1/wa/primary'
 import { Route as ApiV1WaQrRouteImport } from './routes/api/v1/wa/qr'
 import { Route as ApiV1WaStatusRouteImport } from './routes/api/v1/wa/status'
 import { Route as ApiV1ApiKeysIdRevokeRouteImport } from './routes/api/v1/api-keys/$id.revoke'
@@ -332,6 +333,11 @@ const ApiV1WaBotsRoute = ApiV1WaBotsRouteImport.update({
   path: '/api/v1/wa/bots',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1WaPrimaryRoute = ApiV1WaPrimaryRouteImport.update({
+  id: '/api/v1/wa/primary',
+  path: '/api/v1/wa/primary',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1WaQrRoute = ApiV1WaQrRouteImport.update({
   id: '/api/v1/wa/qr',
   path: '/api/v1/wa/qr',
@@ -459,6 +465,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/users/menara-anomalies': typeof ApiV1UsersMenaraAnomaliesRoute
   '/api/v1/users/menara-pending-invite-count': typeof ApiV1UsersMenaraPendingInviteCountRoute
   '/api/v1/wa/bots': typeof ApiV1WaBotsRouteWithChildren
+  '/api/v1/wa/primary': typeof ApiV1WaPrimaryRoute
   '/api/v1/wa/qr': typeof ApiV1WaQrRoute
   '/api/v1/wa/status': typeof ApiV1WaStatusRoute
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
@@ -525,6 +532,7 @@ export interface FileRoutesByTo {
   '/api/v1/users/menara-anomalies': typeof ApiV1UsersMenaraAnomaliesRoute
   '/api/v1/users/menara-pending-invite-count': typeof ApiV1UsersMenaraPendingInviteCountRoute
   '/api/v1/wa/bots': typeof ApiV1WaBotsRouteWithChildren
+  '/api/v1/wa/primary': typeof ApiV1WaPrimaryRoute
   '/api/v1/wa/qr': typeof ApiV1WaQrRoute
   '/api/v1/wa/status': typeof ApiV1WaStatusRoute
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
@@ -593,6 +601,7 @@ export interface FileRoutesById {
   '/api/v1/users/menara-anomalies': typeof ApiV1UsersMenaraAnomaliesRoute
   '/api/v1/users/menara-pending-invite-count': typeof ApiV1UsersMenaraPendingInviteCountRoute
   '/api/v1/wa/bots': typeof ApiV1WaBotsRouteWithChildren
+  '/api/v1/wa/primary': typeof ApiV1WaPrimaryRoute
   '/api/v1/wa/qr': typeof ApiV1WaQrRoute
   '/api/v1/wa/status': typeof ApiV1WaStatusRoute
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
@@ -661,6 +670,7 @@ export interface FileRouteTypes {
     | '/api/v1/users/menara-anomalies'
     | '/api/v1/users/menara-pending-invite-count'
     | '/api/v1/wa/bots'
+    | '/api/v1/wa/primary'
     | '/api/v1/wa/qr'
     | '/api/v1/wa/status'
     | '/api/v1/api-keys/$id/revoke'
@@ -727,6 +737,7 @@ export interface FileRouteTypes {
     | '/api/v1/users/menara-anomalies'
     | '/api/v1/users/menara-pending-invite-count'
     | '/api/v1/wa/bots'
+    | '/api/v1/wa/primary'
     | '/api/v1/wa/qr'
     | '/api/v1/wa/status'
     | '/api/v1/api-keys/$id/revoke'
@@ -794,6 +805,7 @@ export interface FileRouteTypes {
     | '/api/v1/users/menara-anomalies'
     | '/api/v1/users/menara-pending-invite-count'
     | '/api/v1/wa/bots'
+    | '/api/v1/wa/primary'
     | '/api/v1/wa/qr'
     | '/api/v1/wa/status'
     | '/api/v1/api-keys/$id/revoke'
@@ -840,6 +852,7 @@ export interface RootRouteChildren {
   ApiV1OpsReachoutBlocksRoute: typeof ApiV1OpsReachoutBlocksRouteWithChildren
   ApiV1ScheduleTodayRoute: typeof ApiV1ScheduleTodayRoute
   ApiV1WaBotsRoute: typeof ApiV1WaBotsRouteWithChildren
+  ApiV1WaPrimaryRoute: typeof ApiV1WaPrimaryRoute
   ApiV1WaQrRoute: typeof ApiV1WaQrRoute
   ApiV1WaStatusRoute: typeof ApiV1WaStatusRoute
 }
@@ -1203,6 +1216,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1WaBotsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/wa/primary': {
+      id: '/api/v1/wa/primary'
+      path: '/api/v1/wa/primary'
+      fullPath: '/api/v1/wa/primary'
+      preLoaderRoute: typeof ApiV1WaPrimaryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/wa/qr': {
       id: '/api/v1/wa/qr'
       path: '/api/v1/wa/qr'
@@ -1548,6 +1568,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1OpsReachoutBlocksRoute: ApiV1OpsReachoutBlocksRouteWithChildren,
   ApiV1ScheduleTodayRoute: ApiV1ScheduleTodayRoute,
   ApiV1WaBotsRoute: ApiV1WaBotsRouteWithChildren,
+  ApiV1WaPrimaryRoute: ApiV1WaPrimaryRoute,
   ApiV1WaQrRoute: ApiV1WaQrRoute,
   ApiV1WaStatusRoute: ApiV1WaStatusRoute,
 }

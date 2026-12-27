@@ -22,6 +22,7 @@ import {
   useCreateWhatsappBot,
   useReconnectWhatsappBot,
   useRenameWhatsappBot,
+  useSetPrimaryWhatsappBot,
   useToggleWhatsappBot,
   useWhatsappBotQr,
   useWhatsappBots,
@@ -67,6 +68,7 @@ export function WhatsappBotsSection() {
   const createBot = useCreateWhatsappBot()
   const renameBot = useRenameWhatsappBot()
   const toggleBot = useToggleWhatsappBot()
+  const setPrimaryBot = useSetPrimaryWhatsappBot()
   const reconnectBot = useReconnectWhatsappBot()
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -146,6 +148,18 @@ export function WhatsappBotsSection() {
     }
   }
 
+  async function onSetPrimary(bot: WhatsappBotSummary) {
+    try {
+      await setPrimaryBot.mutateAsync(bot.id)
+      showToast({ title: `${bot.name} ditetapkan sebagai bot utama.` })
+    } catch (err) {
+      showToast({
+        title: `Gagal menetapkan ${bot.name} sebagai bot utama`,
+        description: err instanceof Error ? err.message : String(err),
+      })
+    }
+  }
+
   async function onReconnect(bot: WhatsappBotSummary) {
     setSelectedBotId(bot.id)
     try {
@@ -220,6 +234,17 @@ export function WhatsappBotsSection() {
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             Sambungkan Ulang
           </Button>
+          {bot.adminState === 'active' && !bot.isPrimary ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={setPrimaryBot.isPending}
+              onClick={() => void onSetPrimary(bot)}
+            >
+              Jadikan Utama
+            </Button>
+          ) : null}
           {bot.adminState !== 'pending_pairing' ? (
             <Button
               type="button"

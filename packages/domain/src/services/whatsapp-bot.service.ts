@@ -448,6 +448,48 @@ export async function updateWhatsappBot(
   return summary!;
 }
 
+/**
+ * Designates one active, paired bot as the sole primary bot for future unassigned
+ * system messages (health reports and unkeyed admin notifications).
+ * Never alters existing reminders, API keys, or already-queued work.
+ */
+export async function setPrimaryWhatsappBotSelection(
+  botId: string,
+  actorAdminId: string | null,
+): Promise<{ primaryBotId: string; bot: WhatsappBotSummary }> {
+  const targetId = botId.trim();
+  if (!targetId) throw new HttpError(400, 'validation_error');
+
+  const bot = await db.getWhatsappBotById(targetId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
+  if (bot.status !== 'active' || !bot.phone) throw new HttpError(409, 'bot_pending_pairing');
+
+  const previousPrimaryBotId = await db.getPrimaryWhatsappBotId();
+  const primaryBotId = await db.setPrimaryWhatsappBot(bot.id);
+
+  if (previousPrimaryBotId !== primaryBotId) {
+    await db.writeAdminAudit({
+      actorAdminId,
+      action: 'whatsapp_bot_set_primary',
+      targetType: 'whatsapp_bot',
+      targetId: bot.id,
+      metadata: {
+        previousPrimaryBotId,
+        primaryBotId,
+        name: bot.name,
+      },
+    });
+  }
+
+  const snapshotsMap = await readBotSnapshotsFromWorker(bot.id);
+  const snap = snapshotsMap ? (snapshotsMap[bot.id] ?? { state: 'connecting', isReady: false }) : null;
+  return {
+    primaryBotId,
+    bot: toWhatsappBotSummary(bot, primaryBotId, snap, true),
+  };
+}
+
 export type BackfillSenderBindingsResult = {
   originalBotId: string;
   reminderDefinitions: number;

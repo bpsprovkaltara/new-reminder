@@ -141,15 +141,30 @@ export async function requestBotDisconnectOnWorker(botId: string): Promise<boole
 
 /**
  * In-process snapshot when this role owns WhatsApp (`all`); otherwise the
- * token-protected worker `/wa/status`. Returns null on fetch failure, timeout, or a non-ok upstream.
+ * token-protected worker `/wa/status`. Follows the configured primary bot when present.
+ * Returns null on fetch failure, timeout, or a non-ok upstream.
  */
 export async function readWaSessionSnapshot(): Promise<WaSessionSnapshot | null> {
+  let primaryBotId: string | null = null;
+  try {
+    const { getPrimaryWhatsappBotId } = await import('../repositories/whatsapp-bot.repository');
+    primaryBotId = await getPrimaryWhatsappBotId();
+  } catch {
+    primaryBotId = null;
+  }
+
   if (env.REMINDER_ROLE === 'all') {
+    if (primaryBotId) {
+      const { getBotSessionSnapshot } = await import('../modules/whatsapp/session-status');
+      const snap = await getBotSessionSnapshot(primaryBotId);
+      return { state: snap.state, isReady: snap.isReady };
+    }
     const { getWaSessionSnapshot } = await import('../modules/whatsapp/session-status');
     return getWaSessionSnapshot();
   }
   try {
-    const res = await fetchFromWorker('/wa/status');
+    const path = primaryBotId ? `/wa/status?botId=${encodeURIComponent(primaryBotId)}` : '/wa/status';
+    const res = await fetchFromWorker(path);
     if (waStatusProxyCode(res.ok) !== 200) return null;
     const body = (await res.json()) as { state?: unknown; isReady?: unknown };
     return {
@@ -163,8 +178,18 @@ export async function readWaSessionSnapshot(): Promise<WaSessionSnapshot | null>
 
 type DeepPartial<T> = { [K in keyof T]?: T[K] extends object ? DeepPartial<T[K]> : T[K] };
 
-/** The pairing QR from this process (`all`) or the worker; an unreachable worker reads as "no QR". */
+/** The pairing QR for the configured primary bot; an unreachable worker reads as "no QR". */
 export async function readWaQr(): Promise<WaQrPayload> {
+  let primaryBotId: string | null = null;
+  try {
+    const { getPrimaryWhatsappBotId } = await import('../repositories/whatsapp-bot.repository');
+    primaryBotId = await getPrimaryWhatsappBotId();
+  } catch {
+    primaryBotId = null;
+  }
+  if (primaryBotId && primaryBotId !== 'bot_default') {
+    return readBotQrFromWorker(primaryBotId);
+  }
   if (env.REMINDER_ROLE === 'all') {
     const { buildWaQrPayload } = await import('../modules/whatsapp/qr');
     return buildWaQrPayload();
