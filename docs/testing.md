@@ -23,7 +23,7 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 
 ## HTTP contract tests
 
-`test/integration/http-contract-*.test.ts` record the HTTP behavior that the dashboard and the integrated applications rely on: access rules per route, HEAD and unknown paths, unreadable bodies, rate limits, body coercion, and response fields. They describe the wire, not the framework, and pass for the routes on TanStack Start and for those still on Fastify.
+`test/integration/http-contract-*.test.ts` record the HTTP behavior that the dashboard and the integrated applications rely on: access rules per route, HEAD and unknown paths, unreadable bodies, rate limits, body coercion, and response fields. They describe the wire, not the framework.
 
 `test/support/http-client.ts` offers the `inject()` call shape for any `Request` to `Response` handler. `buildWebApp()` in `test/integration/support/web-app.ts` returns it for the handler that the `web` role runs; `startWebApp()` adds a stand-in dashboard and a client IP with its own rate limit. A new API route needs a row in the access table of `http-contract-access.test.ts`.
 

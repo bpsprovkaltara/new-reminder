@@ -39,8 +39,7 @@ async function doFetch(path: string, init?: RequestInit): Promise<Response> {
   }
   const method = (init?.method ?? 'GET').toUpperCase()
   // Only declare a JSON body when one is actually sent. Setting
-  // Content-Type: application/json on an empty-body request makes Fastify
-  // reject it with FST_ERR_CTP_EMPTY_JSON_BODY (e.g. bodyless DELETE).
+  // Content-Type: application/json on an empty body is 400 where a route reads its body.
   if (init?.body != null && !('Content-Type' in headers)) {
     headers['Content-Type'] = 'application/json'
   }

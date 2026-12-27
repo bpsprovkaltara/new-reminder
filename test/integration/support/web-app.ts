@@ -15,13 +15,13 @@ export async function buildWebApp(): Promise<WebApp> {
     import('../../../apps/server/src/web-handler'),
     import('@tanstack/react-start/server-entry'),
   ]);
-  const { handle, close } = await createWebHandler(start);
+  const handle = createWebHandler(start);
   const onTheWire: HttpHandler = async (request, client) => {
     const response = await handle(request, client);
     // Bun.serve drops the body of a HEAD response when it writes to the socket.
     return request.method === 'HEAD' ? new Response(null, response) : response;
   };
-  return { inject: createInject(onTheWire), close };
+  return { inject: createInject(onTheWire), close: async () => {} };
 }
 
 /** `buildWebApp` with a stand-in dashboard, a client IP of its own, and a `close` that also disconnects. */

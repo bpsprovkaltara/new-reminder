@@ -40,3 +40,20 @@ export const reminder = z.object({
     })
     .optional(),
 })
+
+export const notification = z.object({
+  id: z.string(),
+  phone: z.string(),
+  message: z.string(),
+  topic: z.string().nullable(),
+  status: z.enum(['QUEUED', 'SENT', 'FAILED', 'EXPIRED']),
+  lastError: z.string().nullable(),
+  sentAt: z.string().nullable(),
+  idempotencyKey: z.string().nullable(),
+  callbackUrl: z.string().nullable(),
+  callbackStatus: z.string().nullable(),
+  callbackAttempts: z.number(),
+  callbackedAt: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+})

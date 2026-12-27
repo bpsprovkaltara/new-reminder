@@ -7,8 +7,6 @@ import { fileURLToPath } from 'node:url'
 
 const rootDir = fileURLToPath(new URL('../..', import.meta.url))
 const rootEnv = loadEnv('', rootDir, '') as Partial<Record<string, string>>
-const apiPort = process.env.API_PORT ?? rootEnv.API_PORT ?? '3005'
-const apiOrigin = `http://127.0.0.1:${apiPort}`
 const webPort = Number(process.env.WEB_PORT ?? rootEnv.WEB_PORT ?? '5175')
 
 const config = defineConfig({
@@ -17,8 +15,6 @@ const config = defineConfig({
   server: {
     port: webPort,
     strictPort: true,
-    // Only what is still on Fastify (apps/server/src/web-handler.ts); the rest runs in this process.
-    proxy: { '^/api/v1/notifications\\b': { target: apiOrigin, changeOrigin: true } },
   },
   resolve: { tsconfigPaths: true },
   environments: {
