@@ -246,6 +246,47 @@ describe('/api/v1/reminders routes (integration)', () => {
     assert.deepEqual(audit?.metadata, { isActive: false });
   });
 
+  test('a path that ends in a space never reaches the reminder without it', async () => {
+    const id = `space-${Date.now()}`;
+    await getPrisma().reminderDefinition.create({ data: { id, title: 'x', time: '08:00', messageTemplate: 'm' } });
+    try {
+      for (const method of ['GET', 'PATCH', 'DELETE'] as const) {
+        const res = await app.inject({
+          method,
+          url: `/api/v1/reminders/${id}%20`,
+          headers: { 'x-api-key': KEY_WRITE },
+          ...(method === 'PATCH' && { payload: { title: 'salah' } }),
+        });
+        assert.equal(res.statusCode, 404, `${method} ${res.body}`);
+      }
+      const kept = await getPrisma().reminderDefinition.findUniqueOrThrow({ where: { id } });
+      assert.equal(kept.title, 'x');
+    } finally {
+      await getPrisma().reminderDefinition.deleteMany({ where: { id } });
+    }
+  });
+
+  test('PATCH /reminders/:id drops the date or day rule of the old schedule type', async () => {
+    const id = `schedule-${Date.now()}`;
+    await getPrisma().reminderDefinition.create({
+      data: { id, title: 'x', time: '08:00', messageTemplate: 'm', scheduleType: 'once', onceDate: '2098-01-02' },
+    });
+    const patch = async (payload: object) => {
+      const res = await app.inject({ method: 'PATCH', url: `/api/v1/reminders/${id}`, headers: { 'x-api-key': KEY_WRITE }, payload });
+      assert.equal(res.statusCode, 200, res.body);
+      return getPrisma().reminderDefinition.findUniqueOrThrow({ where: { id } });
+    };
+    try {
+      assert.equal((await patch({ title: 'y' })).onceDate, '2098-01-02');
+      const monthly = await patch({ scheduleType: 'monthly', monthlyDayRule: '15' });
+      assert.deepEqual([monthly.onceDate, monthly.monthlyDayRule], [null, '15']);
+      assert.equal((await patch({ scheduleType: 'weekly' })).monthlyDayRule, null);
+    } finally {
+      await getPrisma().adminAuditLog.deleteMany({ where: { targetId: id } });
+      await getPrisma().reminderDefinition.deleteMany({ where: { id } });
+    }
+  });
+
   test('DELETE /reminders/:id hard-deletes when no deliveries', async () => {
     const id = await createReminder(remId('hard_del'));
     const res = await adminWrite('DELETE', `/api/v1/reminders/${id}`);

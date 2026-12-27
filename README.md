@@ -14,7 +14,7 @@ service that can scale horizontally.
 - **Delivery audit trail**: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`.
 - **Fibonacci follow-up sequence** — 5, 8, 13, 21, 34 … minutes after the first
   send.
-- **REST API** and dashboard on TanStack Start; the last API routes are still moving from Fastify.
+- **REST API** and dashboard on TanStack Start; the notification routes are still moving from Fastify.
 - **Reminder targets** — reminders target all active employees (`all_active`) or
   a custom participant list (`custom`).
 - **Ad-hoc notification API** for other applications, with idempotency, SLA, and

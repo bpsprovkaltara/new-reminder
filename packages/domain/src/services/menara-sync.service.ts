@@ -2,7 +2,9 @@ import type { Prisma } from '@prisma/client';
 import { env } from '../config/env';
 import { getCurrentDate } from '../config/time';
 import { logger as rootLogger } from '../logger';
+import { writeAdminAudit } from '../db/database';
 import { getPrisma } from '../infra/prisma';
+import { HttpError } from '../web/http';
 import { normalizePhone } from './user-import.service';
 
 /**
@@ -486,5 +488,26 @@ export async function runMenaraIncremental(): Promise<MenaraSyncSummary> {
   }
   const changed = summary.pages > 1 || summary.fromCursor !== summary.toCursor;
   if (changed) logger.info({ ...summary, skipped: summary.skipped.length }, 'menara incremental finished');
+  return summary;
+}
+
+/** The sync an admin starts. Without a cursor there is nothing to continue from, so the first one is a snapshot. */
+export async function syncMenaraNow(mode: MenaraSyncSummary['mode'], adminId: string): Promise<MenaraSyncSummary> {
+  if (!isMenaraSyncConfigured()) throw new HttpError(400, 'menara_not_configured');
+  let summary: MenaraSyncSummary;
+  try {
+    const needsSnapshot = mode === 'snapshot' || (await readCursor()) === null;
+    summary = needsSnapshot ? await runMenaraSnapshot({ dryRun: false }) : await runMenaraIncremental();
+  } catch (error) {
+    if (error instanceof MenaraSyncError) throw new HttpError(502, 'menara_sync_failed', { code: error.code });
+    throw error;
+  }
+  await writeAdminAudit({
+    actorAdminId: adminId,
+    action: 'menara_sync',
+    targetType: 'menara',
+    targetId: null,
+    metadata: { mode: summary.mode, roster: summary.roster, counts: summary.counts },
+  });
   return summary;
 }

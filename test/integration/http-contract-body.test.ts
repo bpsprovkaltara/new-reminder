@@ -76,6 +76,12 @@ describe('reminders', () => {
     [{ followupIntervalMinutes: '15' }, { followupIntervalMinutes: 15 }],
     [{ followupIntervalMinutes: '' }, { followupIntervalMinutes: null }],
     [{ followupTemplate: 5 }, { followupTemplate: '5' }],
+    [{ followupTemplate: ' ', confirmedTemplate: null }, { followupTemplate: null, confirmedTemplate: null }],
+    [{ ackMode: null, ackKeywords: null }, { ackMode: null, ackKeywords: null }],
+    [{ followupStrategy: null, followupIntervals: null }, { followupStrategy: null, followupIntervals: null }],
+    [{ time: ['09:30'], target: ['custom'] }, { time: '09:30', target: 'custom' }],
+    [{ days: ['[1,2]'] }, { days: [1, 2] }],
+    [{ maxFollowups: [2] }, { maxFollowups: 2 }],
     // Fields the API does not let a client set are dropped, not refused.
     [{ scope: 'personal', ownerPhone: phone, unansweredStreak: 9 }, { scope: 'organization', ownerPhone: null, unansweredStreak: 0 }],
   ])('%j is stored as %j', async (sent, stored) => {
@@ -97,6 +103,16 @@ describe('reminders', () => {
     [{ days: null }],
     [{ target: '' }],
     [{ scheduleType: null }],
+    [{ maxFollowups: 101 }],
+    [{ days: [7] }],
+    [{ days: 'senin' }],
+    [{ days: true }],
+    [{ days: [null] }],
+    [{ ackMode: '' }],
+    [{ ackKeywords: [{}] }],
+    [{ followupIntervalMinutes: 0 }],
+    [{ followupIntervals: [1441] }],
+    [{ time: null }],
   ])('%j -> 400 validation_error', async (sent) => {
     assertApiError(await upsert(sent), 400, 'validation_error');
   });
@@ -133,6 +149,18 @@ describe('reminders', () => {
     const url = `/api/v1/reminders/${reminderId}/participants`;
     assert.equal((await send('POST', url, { phones: [Number(phone)] })).statusCode, 200);
     assert.deepEqual(await read(url), { phones: [phone] });
+  });
+
+  test('participants must be a list of registered phones; the refusal names the unknown one', async () => {
+    assert.equal((await upsert({ target: 'custom' })).statusCode, 200);
+    const url = `/api/v1/reminders/${reminderId}/participants`;
+    for (const phones of [undefined, null, [], {}, 5]) {
+      assertApiError(await send('POST', url, { phones }), 400, 'phones_required');
+    }
+    assertApiError(await send('POST', url, { phones: [{}] }), 400, 'validation_error');
+    const unknown = await send('POST', url, { phones: [phone, 6280000000000] });
+    assert.equal(unknown.statusCode, 400);
+    assert.deepEqual(unknown.json(), { error: 'unknown_user', phone: '6280000000000' });
   });
 });
 
@@ -219,6 +247,18 @@ describe('users', () => {
     assert.deepEqual((await readUser()).hariKerja, [3, 4]);
   });
 
+  test.each<[object]>([
+    [{ reminderPagi: '7:00' }],
+    [{ reminderSore: null }],
+    [{ hariKerja: [7] }],
+    [{ hariKerja: null }],
+    [{ maxFollowups: -1 }],
+    [{ role: 'owner' }],
+    [{ name: {} }],
+  ])('patch %j -> 400 validation_error', async (sent) => {
+    assertApiError(await sendAsAdmin('PATCH', `/api/v1/users/${phone}`, sent), 400, 'validation_error');
+  });
+
   test('bulk CSV: null counts as missing, a number as text', async () => {
     assertApiError(await send('POST', '/api/v1/users/bulk', { csv: null }), 400, 'csv_required');
     const res = await send('POST', '/api/v1/users/bulk', { csv: 5 });
@@ -232,7 +272,7 @@ describe('users', () => {
     assert.equal(res.statusCode, 200, res.body);
     assert.deepEqual(res.json(), { succeeded: [phone], skipped: [] });
 
-    for (const phones of [[], [phone, phone], undefined]) {
+    for (const phones of [[], [''], null, [phone, phone], [phone, Number(phone)], undefined]) {
       assertApiError(await bulk({ phones }), 400, 'validation_error');
     }
   });

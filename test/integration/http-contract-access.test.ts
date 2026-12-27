@@ -10,7 +10,7 @@ const HEALTH_TOKEN = vi.hoisted(() => {
 
 import { assertApiError, createCredentials, startWebApp, type Credentials, type WebApp } from './support/web-app';
 
-type Route = readonly [method: string, path: string, payload?: object];
+type Route = readonly [method: string, path: string];
 
 // IDs that do not exist: a request that passes the guard then changes nothing.
 const NO_ID = 'http-contract-missing';
@@ -83,8 +83,7 @@ const ADMIN_WRITE: Route[] = [
   ['POST', '/api/v1/menara/sync'],
   ['DELETE', `/api/v1/ops/reachout-blocks/${NO_PHONE}`],
   ['PATCH', '/api/v1/settings'],
-  // Its body fields are required and Fastify checks them first (until #104), so it needs a valid body to reach the guard.
-  ['POST', '/api/v1/users/bulk-action', { action: 'activate', phones: [NO_PHONE] }],
+  ['POST', '/api/v1/users/bulk-action'],
   ['POST', `/api/v1/users/${NO_PHONE}/activation-invite`],
 ];
 const ME: Route = ['GET', '/api/v1/auth/me'];
@@ -106,8 +105,8 @@ type Auth = { headers?: Record<string, string>; cookies?: Record<string, string>
 
 // `test.each` spreads a row into loosely typed arguments, so a row comes back as unknown[].
 const call = (row: readonly unknown[], auth: Auth = {}) => {
-  const [method, url, payload] = row as Route;
-  return app.inject({ method, url, payload, ...auth });
+  const [method, url] = row as Route;
+  return app.inject({ method, url, ...auth });
 };
 
 const assertAllowed = (res: { statusCode: number; body: string }) =>

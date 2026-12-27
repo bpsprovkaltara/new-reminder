@@ -6,11 +6,12 @@ import { countRequest, type RateLimit } from './rate-limit';
 
 export const BODY_LIMIT_BYTES = 1_048_576;
 
-/** An answer the client may see: the body is exactly `{ error: <code> }`. */
+/** An answer the client may see: the body is exactly `{ error: <code>, ...details }`. */
 export class HttpError extends Error {
   constructor(
     readonly status: number,
     readonly code: string,
+    readonly details: Record<string, unknown> = {},
   ) {
     super(code);
   }
@@ -24,7 +25,7 @@ export function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
 
 /** Unknown errors are logged here and answered without their message or stack. */
 export function errorResponse(error: unknown): Response {
-  if (error instanceof HttpError) return jsonResponse({ error: error.code }, { status: error.status });
+  if (error instanceof HttpError) return jsonResponse({ error: error.code, ...error.details }, { status: error.status });
   logger.error({ layer: 'web', err: error }, '[web] unhandled error');
   return jsonResponse({ error: 'internal_error' }, { status: 500 });
 }

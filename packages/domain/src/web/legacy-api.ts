@@ -8,8 +8,6 @@ import { getRedisConnection } from '../infra/redis';
 import { assertWebSecrets } from './auth';
 import { BODY_LIMIT_BYTES } from './http';
 import { RATE_LIMIT_KEY_PREFIX } from './rate-limit';
-import { registerRemindersRoutes } from './routes/reminders';
-import { registerUsersRoutes } from './routes/users';
 import { registerNotificationsRoutes } from './routes/notifications';
 
 /** Generic snake_case codes for the global error handler — mirrors codes routes already send by hand. */
@@ -100,8 +98,6 @@ export async function buildLegacyApi(): Promise<ReturnType<typeof Fastify>> {
     });
   });
 
-  await registerRemindersRoutes(app);
-  await registerUsersRoutes(app);
   await registerNotificationsRoutes(app);
   app.setNotFoundHandler({ preHandler: app.rateLimit() }, (_req, reply) => reply.code(404).send({ error: 'not_found' }));
 

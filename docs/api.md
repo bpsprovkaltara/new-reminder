@@ -423,8 +423,10 @@ Requires a cookie session with `X-CSRF-Token` or an API key with `write` scope.
 **200 response**
 
 ```json
-{ "added": 2 }
+{ "ok": true }
 ```
+
+An unregistered phone returns `400 { "error": "unknown_user", "phone": "..." }` and adds nobody.
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/reminders/sore/participants \
@@ -548,7 +550,7 @@ Requires a cookie session with `X-CSRF-Token` or an API key with `write` scope.
 
 `role` is optional. It defaults to the existing role or `user` for a new number. Only an admin session can set `role`. Requests that set it using an API key return `403 forbidden`.
 
-**201 response** with the new user.
+**200 response**: `{ "ok": true, "phone": "628120000001" }`, with the phone in its canonical form.
 
 ```bash
 curl -b cookies.txt -X POST http://localhost:3000/api/v1/users \
@@ -581,7 +583,7 @@ Requires a cookie session with `X-CSRF-Token` or an API key with `write` scope.
 
 Only an admin session can set `role`. Requests that set it using an API key return `403 forbidden`.
 
-**200 response** with the updated user.
+**200 response**: `{ "ok": true }`.
 
 ```bash
 curl -b cookies.txt -X PATCH http://localhost:3000/api/v1/users/628120000001 \
@@ -1244,7 +1246,7 @@ Returns active, non-deleted `menara_pegawai` roster anomalies (`missingPhone` an
 
 ### POST /api/v1/menara/sync
 
-Admin cookie session + CSRF. Triggers an immediate Menara incremental sync (falling back to a full snapshot if no cursor is stored yet), writes a `menara_sync` audit entry, and returns `{ ok: true, summary }`. Returns `400 menara_not_configured` when Menara credentials are not configured.
+Admin cookie session + CSRF. Triggers an immediate Menara incremental sync (falling back to a full snapshot if no cursor is stored yet), writes a `menara_sync` audit entry, and returns `{ ok: true, summary }`. The body `{ "mode": "snapshot" }` asks for a full snapshot. Returns `400 menara_not_configured` when Menara credentials are not configured, and `502 { "error": "menara_sync_failed", "code": "..." }` when Menara cannot be read.
 
 ### POST /api/v1/users/:phone/activation-invite
 
@@ -1286,4 +1288,4 @@ Verify `X-Signature` by computing the HMAC-SHA256 of the raw JSON body with the 
 
 ## References
 
-Routes live in `apps/web/src/routes/api/`; the `menara`, `notifications`, `reminders` and `users` routes are still in `packages/domain/src/web/routes/`. Authentication, schemas, mappers, and tests define the contract. [Database](database.md), [architecture](architecture.md), [operations](operations.md), and [notification integration](notification-integration-guide.md).
+Routes live in `apps/web/src/routes/api/`; the `notifications` routes are still in `packages/domain/src/web/routes/`. Authentication, schemas, mappers, and tests define the contract. [Database](database.md), [architecture](architecture.md), [operations](operations.md), and [notification integration](notification-integration-guide.md).

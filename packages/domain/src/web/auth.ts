@@ -20,6 +20,13 @@ export type WebAuth =
       defaultCallbackUrl?: string | null;
     };
 
+/** Whom the audit log names for a change. */
+export function auditActor(auth: WebAuth): { actorAdminId: string | null; actorApiKeyId: string | null } {
+  return auth.kind === 'admin'
+    ? { actorAdminId: auth.adminId, actorApiKeyId: null }
+    : { actorAdminId: null, actorApiKeyId: auth.keyId };
+}
+
 export function hashToken(raw: string): string {
   return createHash('sha256').update(raw, 'utf8').digest('hex');
 }
