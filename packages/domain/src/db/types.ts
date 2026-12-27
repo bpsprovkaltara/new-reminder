@@ -1,7 +1,7 @@
 export type ActiveUser = { phone: string };
 export type Role = 'user' | 'admin';
 export type ContactTrust = 'cold' | 'verified';
-export type FlowKind = 'registration' | 'leave' | 'pause' | 'personal_reminder';
+export type FlowKind = 'registration' | 'leave' | 'pause' | 'personal_reminder' | 'broadcast';
 export type FlowStateRecord = {
   phone: string;
   kind: FlowKind;

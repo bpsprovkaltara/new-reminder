@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import * as db from '../../db/database';
 import { defaults } from '../../config/defaults';
 import { getCurrentDate, getCurrentTime } from '../../config/time';
@@ -1357,6 +1357,343 @@ async function cmdRemoveUser(
   await msg.reply(`🗑 User *${user.name}* (${phone}) berhasil dihapus.`);
 }
 
+type BroadcastDraft = {
+  step: 'select_bot' | 'confirm';
+  originBotId: string;
+  message: string;
+  options?: Array<{ id: string; name: string; phone: string | null }>;
+  targetBotId?: string;
+  targetBotName?: string;
+  targetBotPhone?: string | null;
+  audienceFingerprint?: string;
+  eligibleCount?: number;
+  skippedBlocked?: number;
+  skippedCold?: number;
+  truncated?: boolean;
+  candidatesCount?: number;
+  maxRecipients?: number;
+};
+
+function readBroadcastDraftForBot(
+  flow: db.FlowStateRecord | null,
+  botId: string,
+): BroadcastDraft | null {
+  if (!flow || flow.kind !== 'broadcast' || !flow.data || typeof flow.data !== 'object') {
+    return null;
+  }
+  const raw = flow.data as Record<string, unknown>;
+  if (raw.drafts && typeof raw.drafts === 'object' && !Array.isArray(raw.drafts)) {
+    const entry = (raw.drafts as Record<string, unknown>)[botId];
+    return entry && typeof entry === 'object' ? (entry as BroadcastDraft) : null;
+  }
+  return null;
+}
+
+function computeAudienceFingerprint(phones: string[]): string {
+  const sorted = [...new Set(phones)].sort();
+  return createHash('sha256').update(sorted.join(',')).digest('hex').slice(0, 24);
+}
+
+function buildBlastExcerpt(message: string, maxLen = 140): string {
+  const compact = message.replace(/\s+/g, ' ').trim();
+  return compact.length <= maxLen ? compact : `${compact.slice(0, maxLen - 1)}…`;
+}
+
+async function computeBlastAudienceForBot(params: {
+  senderPhone: string;
+  targetBot: { id: string; name: string; phone: string | null };
+  allBots: Array<{ id: string; phone: string | null }>;
+}) {
+  const allUsers = await db.getAllActiveUsers();
+  let maxRecipients = env.BLAST_MAX_RECIPIENTS;
+  try {
+    const ops = await operationalSettings.getAll();
+    maxRecipients = ops['antiBan.blastMaxRecipients'];
+  } catch {
+    // Fall back to environment defaults if settings store is temporarily unavailable.
+  }
+  const botPhones = params.allBots
+    .map((b) => b.phone)
+    .filter((ph): ph is string => Boolean(ph));
+
+  // Always enforce per-bot verification and exclude issuing admin & all bot numbers
+  // regardless of older optional BLAST_SKIP_COLD_CONTACTS settings (#128).
+  const selection = await selectBlastRecipients({
+    allPhones: allUsers.map((u) => u.phone),
+    senderPhone: params.senderPhone,
+    botPhone: params.targetBot.phone ?? defaults.BOT_PHONE,
+    botId: params.targetBot.id,
+    botPhones,
+    maxRecipients,
+    skipColdContacts: true,
+    getPhonesWithInteraction: (phones) => db.listVerifiedPhonesForBot(params.targetBot.id, phones),
+  });
+  return { selection, maxRecipients };
+}
+
+function formatBlastPreviewMessage(params: {
+  botName: string;
+  botPhone: string | null;
+  message: string;
+  selection: Awaited<ReturnType<typeof selectBlastRecipients>>;
+  maxRecipients: number;
+  refreshed?: boolean;
+}): string {
+  const lines = [
+    params.refreshed
+      ? '🔄 *Pratinjau Blast Diperbarui (Daftar Penerima Berubah)*'
+      : '📢 *Pratinjau Broadcast*',
+    `• 🤖 Pengirim: *${params.botName}*${params.botPhone ? ` (${params.botPhone})` : ''}`,
+    `• 📝 Ringkasan pesan: _"${buildBlastExcerpt(params.message)}"_`,
+    `• ✅ Penerima memenuhi syarat: *${params.selection.validPhones.length}*`,
+    `• ❄️ Dilewati (belum terverifikasi di bot ini): *${params.selection.skippedCold}*`,
+    `• 🚫 Dilewati (dibatasi WhatsApp 463): *${params.selection.skippedBlocked}*`,
+  ];
+  if (params.selection.truncated) {
+    lines.push(
+      `• ✂️ Terpotong dari *${params.selection.candidatesCount}* (batas ${params.maxRecipients})`,
+    );
+  }
+  lines.push(
+    '',
+    'Balas *KIRIM* (atau *ya*) untuk mengirim broadcast ini, atau *batal* untuk membatalkan.',
+  );
+  return lines.join('\n');
+}
+
+async function prepareAndSendBlastPreview(params: {
+  msg: IncomingMessage;
+  senderPhone: string;
+  originBotId: string;
+  targetBot: { id: string; name: string; phone: string | null };
+  allBots: Array<{ id: string; phone: string | null }>;
+  message: string;
+  refreshed?: boolean;
+}): Promise<boolean> {
+  const { selection, maxRecipients } = await computeBlastAudienceForBot({
+    senderPhone: params.senderPhone,
+    targetBot: params.targetBot,
+    allBots: params.allBots,
+  });
+
+  if (selection.candidatesCount === 0) {
+    await db.updateScopedFlowDraft(params.senderPhone, 'broadcast', params.originBotId, null);
+    await params.msg.reply('📢 Tidak ada penerima broadcast.');
+    return false;
+  }
+
+  if (selection.validPhones.length === 0) {
+    await db.updateScopedFlowDraft(params.senderPhone, 'broadcast', params.originBotId, null);
+    await params.msg.reply(
+      `📢 Semua penerima dilewati untuk *${params.targetBot.name}* (terblokir 463: ${selection.skippedBlocked}, kontak dingin: ${selection.skippedCold}). Blast dibatalkan.`,
+    );
+    return false;
+  }
+
+  const draft: BroadcastDraft = {
+    step: 'confirm',
+    originBotId: params.originBotId,
+    message: params.message,
+    targetBotId: params.targetBot.id,
+    targetBotName: params.targetBot.name,
+    targetBotPhone: params.targetBot.phone,
+    audienceFingerprint: computeAudienceFingerprint(selection.validPhones),
+    eligibleCount: selection.validPhones.length,
+    skippedBlocked: selection.skippedBlocked,
+    skippedCold: selection.skippedCold,
+    truncated: selection.truncated,
+    candidatesCount: selection.candidatesCount,
+    maxRecipients,
+  };
+  await db.updateScopedFlowDraft(params.senderPhone, 'broadcast', params.originBotId, draft);
+  await params.msg.reply(
+    formatBlastPreviewMessage({
+      botName: params.targetBot.name,
+      botPhone: params.targetBot.phone,
+      message: params.message,
+      selection,
+      maxRecipients,
+      refreshed: params.refreshed,
+    }),
+  );
+  return true;
+}
+
+async function handleBroadcastFlow(
+  msg: IncomingMessage,
+  senderPhone: string,
+  body: string,
+  receivingBotId: string,
+  draft: BroadcastDraft,
+): Promise<void> {
+  const trimmed = body.trim();
+  const lower = trimmed.toLowerCase();
+
+  if (lower === 'batal' || lower === '#batal') {
+    await db.updateScopedFlowDraft(senderPhone, 'broadcast', receivingBotId, null);
+    await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, {
+      ...(draft.targetBotId ? { botId: draft.targetBotId } : {}),
+      outcome: 'cancelled',
+    });
+    await msg.reply('❌ Broadcast dibatalkan.');
+    return;
+  }
+
+  if (draft.step === 'select_bot') {
+    const options = draft.options ?? [];
+    const idx = /^\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) - 1 : -1;
+    const chosen = idx >= 0 && idx < options.length ? options[idx] : undefined;
+    if (!chosen) {
+      await msg.reply(
+        `❌ Pilihan tidak valid. Balas angka *1*–*${options.length}* untuk memilih pengirim broadcast, atau ketik *batal*.`,
+      );
+      return;
+    }
+    const allBots = await db.listWhatsappBots().catch(() => []);
+    const liveBot = allBots.find((b) => b.id === chosen.id);
+    if (!liveBot || liveBot.status !== 'active') {
+      await db.updateScopedFlowDraft(senderPhone, 'broadcast', receivingBotId, null);
+      await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, {
+        botId: chosen.id,
+        outcome: 'cancelled_bot_disabled',
+      });
+      await msg.reply(`⚠️ Bot *${chosen.name}* tidak lagi aktif. Broadcast dibatalkan.`);
+      return;
+    }
+    await prepareAndSendBlastPreview({
+      msg,
+      senderPhone,
+      originBotId: receivingBotId,
+      targetBot: liveBot,
+      allBots,
+      message: draft.message,
+    });
+    return;
+  }
+
+  // step === 'confirm'
+  if (!['kirim', 'ya', 'y', 'setuju', 'konfirmasi'].includes(lower)) {
+    await msg.reply(
+      'Balas *KIRIM* (atau *ya*) untuk mengonfirmasi broadcast sesuai pratinjau di atas, atau ketik *batal* untuk membatalkan.',
+    );
+    return;
+  }
+
+  // Consume the confirmation draft atomically once so repeated/concurrent confirmations cannot double-enqueue.
+  const consumed = (await db.consumeScopedFlowDraft(
+    senderPhone,
+    'broadcast',
+    receivingBotId,
+  )) as BroadcastDraft | null;
+  if (!consumed || consumed.step !== 'confirm' || !consumed.targetBotId) {
+    await msg.reply('ℹ️ Konfirmasi broadcast ini sudah diproses atau tidak lagi aktif.');
+    return;
+  }
+
+  // Recheck admin permission at confirmation time.
+  if (!(await db.isAdmin(senderPhone))) {
+    await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, {
+      botId: consumed.targetBotId,
+      outcome: 'cancelled_not_admin',
+    });
+    await msg.reply('⚠️ Anda tidak lagi memiliki izin admin untuk mengirim broadcast.');
+    return;
+  }
+
+  // Recheck target bot status at confirmation time.
+  const allBots = await db.listWhatsappBots().catch(() => []);
+  const targetBot = allBots.find((b) => b.id === consumed.targetBotId);
+  if (!targetBot || targetBot.status !== 'active') {
+    await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, {
+      botId: consumed.targetBotId,
+      outcome: 'cancelled_bot_disabled',
+    });
+    await msg.reply(
+      `⚠️ Bot pengirim *${consumed.targetBotName ?? consumed.targetBotId}* sedang dinonaktifkan. Broadcast dibatalkan.`,
+    );
+    return;
+  }
+
+  // Recheck audience eligibility right before enqueueing.
+  const { selection, maxRecipients } = await computeBlastAudienceForBot({
+    senderPhone,
+    targetBot,
+    allBots,
+  });
+  if (selection.validPhones.length === 0) {
+    await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, {
+      botId: targetBot.id,
+      outcome: 'cancelled_empty_audience',
+    });
+    await msg.reply(
+      `📢 Tidak ada lagi penerima yang memenuhi syarat untuk *${targetBot.name}*. Broadcast dibatalkan.`,
+    );
+    return;
+  }
+
+  const freshFingerprint = computeAudienceFingerprint(selection.validPhones);
+  if (freshFingerprint !== consumed.audienceFingerprint) {
+    await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, {
+      botId: targetBot.id,
+      outcome: 'preview_refreshed',
+      eligibleCount: selection.validPhones.length,
+    });
+    const refreshedDraft: BroadcastDraft = {
+      ...consumed,
+      audienceFingerprint: freshFingerprint,
+      eligibleCount: selection.validPhones.length,
+      skippedBlocked: selection.skippedBlocked,
+      skippedCold: selection.skippedCold,
+      truncated: selection.truncated,
+      candidatesCount: selection.candidatesCount,
+      maxRecipients,
+    };
+    await db.updateScopedFlowDraft(senderPhone, 'broadcast', receivingBotId, refreshedDraft);
+    await msg.reply(
+      formatBlastPreviewMessage({
+        botName: targetBot.name,
+        botPhone: targetBot.phone,
+        message: consumed.message,
+        selection,
+        maxRecipients,
+        refreshed: true,
+      }),
+    );
+    return;
+  }
+
+  // Enqueue each recipient as a persistent, retryable, throttled notification job via targetBot.
+  const { enqueued } = await enqueueBroadcast({
+    phones: selection.validPhones,
+    message: `📢 *[BROADCAST]*\n\n${consumed.message}`,
+    botId: targetBot.id,
+  });
+  metrics.blastTotal.inc({ result: 'queued' }, enqueued);
+  await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, {
+    botId: targetBot.id,
+    enqueued,
+    skippedBlocked: selection.skippedBlocked,
+    skippedCold: selection.skippedCold,
+    outcome: 'enqueued',
+  });
+
+  const parts = [
+    `📢 *Broadcast diantrikan.*`,
+    `• 🤖 Pengirim: *${targetBot.name}*${targetBot.phone ? ` (${targetBot.phone})` : ''}`,
+    `• 📨 Diantrikan: *${enqueued}*`,
+  ];
+  if (selection.skippedBlocked > 0)
+    parts.push(`• 🚫 Dilewati (terblokir 463): *${selection.skippedBlocked}*`);
+  if (selection.skippedCold > 0)
+    parts.push(`• ❄️ Dilewati (kontak dingin): *${selection.skippedCold}*`);
+  if (selection.truncated) {
+    parts.push(
+      `• ✂️ Terpotong dari *${selection.candidatesCount}* (batas ${maxRecipients})`,
+    );
+  }
+  await msg.reply(parts.join('\n'));
+}
+
 async function cmdBroadcast(
   msg: IncomingMessage,
   senderPhone: string,
@@ -1368,65 +1705,56 @@ async function cmdBroadcast(
     return;
   }
 
-  const allUsers = await db.getAllActiveUsers();
+  const receivingBotId = msg.botId ?? DEFAULT_BOT_ID;
+  const [allBots, primaryId] = await Promise.all([
+    db.listWhatsappBots().catch(() => []),
+    db.getPrimaryWhatsappBotId().catch(() => null),
+  ]);
+  const activeBots = allBots
+    .filter((b) => b.status === 'active')
+    .sort((a, b) => {
+      if (a.id === primaryId) return -1;
+      if (b.id === primaryId) return 1;
+      return a.name.localeCompare(b.name);
+    });
 
-  let maxRecipients = env.BLAST_MAX_RECIPIENTS;
-  let skipColdContacts = env.BLAST_SKIP_COLD_CONTACTS;
-  try {
-    const ops = await operationalSettings.getAll();
-    maxRecipients = ops['antiBan.blastMaxRecipients'];
-    skipColdContacts = ops['antiBan.blastSkipColdContacts'];
-  } catch {
-    // Fall back to environment defaults if settings store is temporarily unavailable.
-  }
-
-  // Anti-ban filtering (exclusion, cap, 463/cold skips) lives in the service;
-  // enqueueing and replies stay here.
-  const selection = await selectBlastRecipients({
-    allPhones: allUsers.map((u) => u.phone),
-    senderPhone,
-    botPhone: defaults.BOT_PHONE,
-    maxRecipients,
-    skipColdContacts,
-    getPhonesWithInteraction: (phones) => db.getPhonesWithInteraction(phones),
-  });
-  const { validPhones, candidatesCount } = selection;
-
-  if (candidatesCount === 0) {
-    await msg.reply('📢 Tidak ada penerima broadcast.');
+  if (activeBots.length === 0) {
+    await msg.reply('⚠️ Tidak ada akun WhatsApp aktif yang dapat mengirim broadcast saat ini.');
     return;
   }
 
-  if (validPhones.length === 0) {
-    await msg.reply(
-      '📢 Semua penerima dilewati (terblokir 463 atau kontak dingin). Blast dibatalkan.',
-    );
+  if (activeBots.length === 1) {
+    await prepareAndSendBlastPreview({
+      msg,
+      senderPhone,
+      originBotId: receivingBotId,
+      targetBot: activeBots[0]!,
+      allBots,
+      message: text,
+    });
     return;
   }
 
-  // Enqueue each recipient as a persistent, retryable, throttled notification job.
-  // The queue worker handles per-phone throttling, reachout-block checks, and retries.
-  const { enqueued } = await enqueueBroadcast({
-    phones: validPhones,
-    message: `📢 *[BROADCAST]*\n\n${text}`,
-  });
-  metrics.blastTotal.inc({ result: 'queued' }, enqueued);
-  await auditWhatsappAdmin(senderPhone, 'wa_broadcast', 'broadcast', null, { enqueued });
-
-  const parts = [
-    `📢 *Broadcast diantrikan.*`,
-    `• 📨 Diantrikan: *${enqueued}*`,
-  ];
-  if (selection.skippedBlocked > 0)
-    parts.push(`• 🚫 Dilewati (terblokir 463): *${selection.skippedBlocked}*`);
-  if (selection.skippedCold > 0)
-    parts.push(`• ❄️ Dilewati (kontak dingin): *${selection.skippedCold}*`);
-  if (selection.truncated) {
-    parts.push(
-      `• ✂️ Terpotong dari *${candidatesCount}* (batas ${maxRecipients})`,
-    );
-  }
-  await msg.reply(parts.join('\n'));
+  const draft: BroadcastDraft = {
+    step: 'select_bot',
+    originBotId: receivingBotId,
+    message: text,
+    options: activeBots.map((b) => ({ id: b.id, name: b.name, phone: b.phone })),
+  };
+  await db.updateScopedFlowDraft(senderPhone, 'broadcast', receivingBotId, draft);
+  const optionLines = activeBots.map(
+    (b, idx) => `${idx + 1}. *${b.name}*${b.phone ? ` (${b.phone})` : ''}`,
+  );
+  await msg.reply(
+    [
+      '📢 *Pilih Akun Pengirim Broadcast*',
+      `• 📝 Ringkasan pesan: _"${buildBlastExcerpt(text)}"_`,
+      '',
+      ...optionLines,
+      '',
+      `Balas dengan nomor pilihan (*1*–*${activeBots.length}*), atau *batal* untuk membatalkan.`,
+    ].join('\n'),
+  );
 }
 
 async function cmdSetDefault(
@@ -2178,6 +2506,11 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
   const personalDraft = readPersonalDraftForBot(flow, receivingBotId);
   if (personalDraft) {
     await handlePersonalReminderFlow(msg, phone, body, receivingBotId, personalDraft);
+    return;
+  }
+  const broadcastDraft = readBroadcastDraftForBot(flow, receivingBotId);
+  if (broadcastDraft) {
+    await handleBroadcastFlow(msg, phone, body, receivingBotId, broadcastDraft);
     return;
   }
 

@@ -349,11 +349,16 @@ describe('WhatsApp admin commands', () => {
   test('#broadcast: teks kosong dan sukses (enqueueBroadcast) + audit', async () => {
     const admin = await seedUser('admin');
     const recipient = await seedUser('user', 'Blast Target');
+    await db.promoteUserToVerified(recipient);
     await db.confirmReminderCompletion(recipient, 'absen_pagi', 'manual', getCurrentDate(), '07:25');
     assert.ok((await send(admin, '#broadcast'))[0]?.includes('Format'));
 
     enqueueBroadcastSpy.mockResolvedValue({ enqueued: 1, notificationIds: ['n-1'] });
-    const ok = await send(admin, '#broadcast Halo semua');
+    const preview = await send(admin, '#broadcast Halo semua');
+    assert.ok(preview.some((r) => r.includes('Pratinjau Broadcast')), preview.join(' | '));
+    assert.equal(enqueueBroadcastSpy.mock.calls.length, 0, 'must not enqueue before confirmation');
+
+    const ok = await send(admin, 'KIRIM');
     assert.ok(ok.some((r) => r.includes('Diantrikan')), ok.join(' | '));
     assert.equal(enqueueBroadcastSpy.mock.calls.length, 1);
     const args = enqueueBroadcastSpy.mock.calls[0]![0];

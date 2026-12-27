@@ -77,3 +77,44 @@ export async function updateScopedFlowDraft(
     });
   });
 }
+
+/**
+ * Atomically reads and deletes a chat-scoped draft once under an advisory lock so
+ * duplicate or concurrent confirmations can never trigger a second execution (#128).
+ */
+export async function consumeScopedFlowDraft(
+  prisma: PrismaClient,
+  phone: string,
+  kind: FlowKind,
+  botId: string,
+): Promise<Record<string, unknown> | null> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`flow_draft:${kind}:${phone}`}))`;
+    const existing = await tx.flowState.findUnique({ where: { phone } });
+    if (!existing || existing.kind !== kind || !existing.data || typeof existing.data !== 'object') {
+      return null;
+    }
+    const raw = existing.data as Record<string, unknown>;
+    const drafts: Record<string, unknown> = {};
+    if (raw.drafts && typeof raw.drafts === 'object' && !Array.isArray(raw.drafts)) {
+      Object.assign(drafts, raw.drafts as Record<string, unknown>);
+    } else if ('step' in raw) {
+      const legacyBotId = typeof raw.originBotId === 'string' ? raw.originBotId : 'bot_default';
+      drafts[legacyBotId] = raw;
+    }
+    const found = drafts[botId];
+    if (!found || typeof found !== 'object' || Array.isArray(found)) {
+      return null;
+    }
+    delete drafts[botId];
+    if (Object.keys(drafts).length === 0) {
+      await tx.flowState.deleteMany({ where: { phone } });
+    } else {
+      await tx.flowState.update({
+        where: { phone },
+        data: { data: { drafts } as Prisma.InputJsonValue },
+      });
+    }
+    return found as Record<string, unknown>;
+  });
+}

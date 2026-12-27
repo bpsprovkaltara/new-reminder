@@ -27,6 +27,14 @@ export async function updateScopedFlowDraft(
   await flowRepo.updateScopedFlowDraft(p(), phone, kind, botId, draft);
 }
 
+export async function consumeScopedFlowDraft(
+  phone: string,
+  kind: import('../types').FlowKind,
+  botId: string,
+): Promise<Record<string, unknown> | null> {
+  return flowRepo.consumeScopedFlowDraft(p(), phone, kind, botId);
+}
+
 export async function checkRateLimit(
   phone: string,
   maxMessages: number,
