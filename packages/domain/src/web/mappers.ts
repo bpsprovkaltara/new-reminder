@@ -154,10 +154,7 @@ export function mapNotificationOut(row: {
 }
 
 /** Maps a raw prisma AdminAuditLog row to the API AuditLog DTO.
- *  Today the /audit-logs route passes prisma rows straight to reply.send; a
- *  future column added upstream (e.g. a new field for instrumentation) would
- *  leak onto the wire. Going through this mapper keeps the boundary explicit
- *  and lets the response schema serializer treat createdAt as string. */
+ *  A column added later does not reach the wire unless it is named here. */
 export function mapAuditLogOut(row: {
   id: string;
   actorAdminId: string | null;

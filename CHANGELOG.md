@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Removed
+
+- **Fastify dihapus; dasbor dan API kini sepenuhnya di TanStack Start** (ADR 0008). Tidak ada perubahan skema database, sehingga kembali ke versi lama cukup dengan memasang image sebelumnya. Path API yang rusak (mis. `%zz`) kini dijawab `400 {"error":"bad_request"}` tanpa kode internal Fastify.
+
 ### Changed (perilaku)
 
 - **Endpoint `notifications` kini dilayani TanStack Start, sehingga tidak ada lagi API di Fastify.** Path, status, JSON, idempotensi, jalur prioritas, dan callback bertanda tangan tidak berubah; Menara, Kinara, dan Suaraku tidak perlu menyesuaikan apa pun. Hanya request yang tidak sah yang dijawab lain: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`); body `text/plain` kini `415` (sebelumnya `400`); dan `GET /notifications/batch` atau `GET /notifications/` tanpa login kini `404` (sebelumnya `401`). `bun run dev:web` tidak lagi meneruskan request ke port API.

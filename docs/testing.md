@@ -19,7 +19,6 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 - Integration global setup `test/support/global-setup.ts` creates the database once and fails when `TEST_DATABASE_URL` is absent. `test/support/test-env.ts` initializes each worker. Files run sequentially because they share one database and Redis prefix; test and hook timeouts are 30 seconds.
 - Put file-specific environment values in `vi.hoisted(...)` so hoisted ESM imports read the intended values.
 - `Bun.password` is isolated in `packages/domain/src/adapters/auth/bun-password-hasher.ts` behind `adapters/auth/port.ts`. Auth routes, bootstrap and seed use it; `test/unit/bun-password-hasher.test.ts` covers real Bun hashing and legacy Argon2id.
-- `patches/light-my-request@6.8.0.patch` fixes Bun's `inject()` response not setting `writableEnded`, which otherwise allows handlers to run after an async hook responds. `test/unit/inject-guard-harness.test.ts` detects a missing patch; real HTTP is unaffected.
 
 ## HTTP contract tests
 
@@ -44,8 +43,8 @@ Istanbul is used because Bun lacks `node:inspector`, required by V8 coverage. AP
 
 - The main checkout uses slug `main`; a worktree uses the snake-cased basename. `TEST_DB_SLUG` overrides it. Database names must match `^[a-z0-9_]+_test$` before the first query.
 - The template is rebuilt by `prisma migrate deploy` only when the hash of `prisma/migrations` changes; the hash is stored in the database comment. Every run recreates its database using `CREATE DATABASE ... TEMPLATE`.
-- `TEST_DATABASE_URL` must refer to a local server without a database name or `?host=`. Preload sets `DATABASE_URL_TEST` and overrides `DATABASE_URL`; an explicitly supplied `DATABASE_URL_TEST` must also be local and end in `_test`.
-- Test Redis must be local; DB 0 is rejected. Preload sets `REDIS_URL` and `REDIS_KEY_PREFIX`, including for placeholder-only tests. Never use `FLUSHALL` or `FLUSHDB`; remove only your own prefixed keys.
+- `TEST_DATABASE_URL` must refer to a local server without a database name or `?host=`. Setup sets `DATABASE_URL_TEST` and overrides `DATABASE_URL`; an explicitly supplied `DATABASE_URL_TEST` must also be local and end in `_test`.
+- Test Redis must be local; DB 0 is rejected. Setup sets `REDIS_URL` and `REDIS_KEY_PREFIX`, including for placeholder-only tests. Never use `FLUSHALL` or `FLUSHDB`; remove only your own prefixed keys.
 - Integration setup fails without `TEST_DATABASE_URL`; unit tests need no services. Application Redis keys and the BullMQ prefix both use `REDIS_KEY_PREFIX`; an empty production prefix retains `bull:` and `reminder:`.
 
 ```bash

@@ -14,7 +14,7 @@ Vite listens on port 5175. It runs the API routes itself, from source. Set `WEB_
 
 ## Commands
 
-Use `bun run --cwd apps/web <script>` from the root for `typecheck`, `lint`, `test`, `test:coverage`, and `build`. Vitest and jsdom run the frontend tests. The root Node.js test suite runs separately. Vite and TanStack regenerate the route tree during development and builds.
+Use `bun run --cwd apps/web <script>` from the root for `typecheck`, `lint`, `test`, `test:coverage`, and `build`. Vitest and jsdom run the frontend tests. The API tests run separately from the root. Vite and TanStack regenerate the route tree during development and builds.
 
 ## References
 

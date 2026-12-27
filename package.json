@@ -37,15 +37,12 @@
     "preinstall": "bunx only-allow bun"
   },
   "dependencies": {
-    "@fastify/cookie": "^11.0.2",
-    "@fastify/rate-limit": "^10.3.0",
     "@hapi/boom": "^10.0.1",
     "@prisma/client": "^6.19.0",
     "@sentry/node": "^10.50.0",
     "@whiskeysockets/baileys": "7.0.0-rc14",
     "bullmq": "^5.34.5",
     "dotenv": "^17.4.2",
-    "fastify": "^5.12.7",
     "ioredis": "^5.4.2",
     "jsonwebtoken": "^9.0.3",
     "pino": "^10.3.1",
@@ -81,7 +78,6 @@
     "unrs-resolver"
   ],
   "patchedDependencies": {
-    "whatsapp-rust-bridge@0.5.4": "patches/whatsapp-rust-bridge@0.5.4.patch",
-    "light-my-request@6.8.0": "patches/light-my-request@6.8.0.patch"
+    "whatsapp-rust-bridge@0.5.4": "patches/whatsapp-rust-bridge@0.5.4.patch"
   }
 }

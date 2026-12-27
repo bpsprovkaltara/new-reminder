@@ -4,7 +4,7 @@ import { REDIS_KEY_PREFIX, getRedisConnection } from '../infra/redis';
 /** `scope` separates budgets: requests count together only within one scope. */
 export type RateLimit = { scope: string; max: number; windowMs: number };
 
-// Key format of @fastify/rate-limit, so the old and the new server spend one budget during a deploy (#97).
+// Key format of @fastify/rate-limit, so the old and the new server spend one budget during a deploy or rollback (ADR 0008).
 export const RATE_LIMIT_KEY_PREFIX = `${REDIS_KEY_PREFIX}fastify-rate-limit-`;
 
 /** Shared by every route without a limit of its own. */
