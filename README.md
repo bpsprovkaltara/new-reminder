@@ -14,7 +14,7 @@ service that can scale horizontally.
 - **Delivery audit trail**: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`.
 - **Fibonacci follow-up sequence** — 5, 8, 13, 21, 34 … minutes after the first
   send.
-- **REST API** and dashboard on TanStack Start; the notification routes are still moving from Fastify.
+- **REST API** and dashboard on TanStack Start.
 - **Reminder targets** — reminders target all active employees (`all_active`) or
   a custom participant list (`custom`).
 - **Ad-hoc notification API** for other applications, with idempotency, SLA, and
@@ -31,13 +31,11 @@ service that can scale horizontally.
 
 | Package | Purpose |
 |---|---|
-| `fastify` ^5.12.7 | HTTP framework of the API routes not yet moved to TanStack Start |
 | `@tanstack/react-start` | API routes and dashboard (file routes + Vite; the dashboard is a static SPA) |
 | `@whiskeysockets/baileys` 7.0.0-rc14 | WhatsApp Web protocol (exact pin; ADR 0002) |
 | `prisma` / `@prisma/client` ^6.19.0 | PostgreSQL ORM |
 | `bullmq` ^5.34.5 | Redis-backed job queue |
 | `ioredis` ^5.4.2 | Redis client |
-| `@fastify/cookie`, `@fastify/rate-limit` | Cookies and rate limit of the routes still on Fastify |
 | `jsonwebtoken` ^9.0.3 + `Bun.password` | Admin authentication |
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
@@ -52,7 +50,7 @@ service that can scale horizontally.
 |---|---|---|
 | `apps/server` | `server` | Process wiring by `REMINDER_ROLE` |
 | `apps/web` | `web` | TanStack Start + React + Vite |
-| `packages/domain` | `@new-reminder/domain` | Fastify routes, services, Prisma, BullMQ, Baileys |
+| `packages/domain` | `@new-reminder/domain` | Services, Prisma, BullMQ, Baileys |
 | `packages/shared` | `@new-reminder/shared` | Shared constants |
 
 Domain code lives under `packages/domain/src/`. The root `src` path is a
@@ -68,10 +66,10 @@ decides which components are enabled:
 
 | Role | Components |
 |---|---|
-| `all` | Fastify/dashboard + scheduler + Baileys + all workers |
+| `all` | API/dashboard + scheduler + Baileys + all workers |
 | `scheduler` | Scheduler and HTTP health only; no Baileys connection |
 | `worker` | Baileys, reminder worker, notification worker, webhook worker |
-| `web` | Fastify REST + static dashboard; no scheduler and no Baileys |
+| `web` | REST API + static dashboard; no scheduler and no Baileys |
 
 All roles connect to PostgreSQL and Redis. A single WhatsApp account **must
 not** be owned by more than one worker process at a time. Baileys auth state is
@@ -95,7 +93,7 @@ stored via Prisma and keyed by `BAILEYS_SESSION_ID`.
 Jobs that exceed `REMINDER_SLA_MINUTES` or `NOTIFY_SLA_MINUTES` end as
 `EXPIRED` — they are not sent late.
 
-Resolved versions are sourced from `bun.lock`. Fastify 5.12.7, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14, React 19.3.1 and Vite 8.3.5. Values marked `^` in the table are manifest constraints.
+Resolved versions are sourced from `bun.lock`. TanStack Start 1.170.3, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14, React 19.3.1 and Vite 8.3.5. Values marked `^` in the table are manifest constraints.
 
 ## Quick start
 
@@ -151,7 +149,7 @@ bun run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 # Build API + dashboard
 bun run build
 
-# Dev: Fastify API (port 3005, `API_PORT`) + TanStack Start UI and routes (port 5175, `WEB_PORT`, proxies the API routes still on Fastify)
+# Dev: built server (port 3005, `API_PORT`) + UI and API routes from source (port 5175, `WEB_PORT`)
 bun run dev:stack
 # Open http://localhost:5175
 ```
@@ -171,7 +169,7 @@ docker compose up -d --build
 |---|---|---|
 | `reminder-scheduler` | 3000 | Job enqueue + health |
 | `reminder-worker` | 3001 | Baileys + queue consumers |
-| `reminder-web` | 3002 | Fastify REST + SPA |
+| `reminder-web` | 3002 | REST API + SPA |
 
 Full guide — QR scan procedure, WhatsApp session storage in Postgres, and
 incident handling — is in [`docs/operations.md`](docs/operations.md).
@@ -223,7 +221,7 @@ Run from the repository root with Node 22 (see `.nvmrc`).
 |---|---|
 | `bun run dev` | Monolith (`REMINDER_ROLE=all`, watch mode) |
 | `bun run dev:api` | Web-role API, watch mode |
-| `bun run dev:web` | TanStack Start UI and routes (proxies the API routes still on Fastify) |
+| `bun run dev:web` | UI and API routes from source |
 | `bun run dev:stack` | API + UI together |
 | `bun run start` | Production monolith |
 | `bun run start:scheduler` | Scheduler role |
@@ -417,7 +415,7 @@ packages/
 │   ├── queues/                 # BullMQ queues and workers
 │   ├── repositories/           # One file per Prisma model
 │   ├── services/               # Eligibility, follow-up, quick replies
-│   ├── web/                    # HTTP policy, auth, health, and routes still on Fastify
+│   ├── web/                    # HTTP policy, auth, and health
 │   └── scripts/                # import-users.ts, bootstrap-web-admin.ts
 └── shared/                     # Shared constants
 prisma/schema.prisma            # Full database schema
@@ -465,7 +463,7 @@ in [testing](docs/testing.md).
 | Root/API unit | `bun run test:unit` |
 | Full suite | `bun run test` |
 | Coverage | `bun run test:coverage` |
-| Prisma/Fastify integration | `bun run test:integration` with `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
+| Prisma/HTTP integration | `bun run test:integration` with `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
 | Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
 | Web coverage | `bun run --cwd apps/web test:coverage` |
 | Dashboard build | `bun run --cwd apps/web build` |

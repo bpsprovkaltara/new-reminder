@@ -1,5 +1,5 @@
-// Server-independent replacement for Fastify's `app.inject()`: same call shape,
-// but it talks to any `Request -> Response` handler, so the tests do not depend
+// Sends a request without a socket, in the call shape of Fastify's `app.inject()`:
+// it talks to any `Request -> Response` handler, so the tests do not depend
 // on the framework that answers (#97).
 
 import type { HttpHandler } from '../../apps/server/src/http-handler';

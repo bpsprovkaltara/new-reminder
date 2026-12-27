@@ -27,9 +27,9 @@ bun run dev
 
 The `all` role starts WhatsApp for initial pairing. To develop the dashboard without a bot connection, run `bun run dev:api` and `bun run dev:web` in separate terminals, or use `bun run dev:stack`.
 
-The default development ports are API `3005` and frontend `5175`. Run `bun run dev:stack` for both. For another worktree, set distinct `API_PORT` and `WEB_PORT` in the shell before starting the stack; the frontend proxy uses the same `API_PORT`. Vite fails if its port is occupied. These development settings do not change production ports.
+The default development ports are API `3005` and frontend `5175`. Run `bun run dev:stack` for both. For another worktree, set distinct `API_PORT` and `WEB_PORT` in the shell before starting the stack. Vite fails if its port is occupied. These development settings do not change production ports.
 
-Vite runs the TanStack Start routes itself, with the real domain, and reloads them when you edit a route or `packages/domain`. It proxies only the API routes that are still on Fastify to `API_PORT` (`server.proxy` in `apps/web/vite.config.ts`). The server on port 3005 runs the built bundle in `apps/web/dist`: `start:dev` builds it when it is missing, and you rebuild with `bun run build:web` after changing a route. That server also serves the built dashboard, which is the simplest way to test WhatsApp pairing with role `all`.
+Vite runs the TanStack Start routes itself, with the real domain, and reloads them when you edit a route or `packages/domain`. It does not need the server on port 3005, which runs the built bundle in `apps/web/dist`: `start:dev` builds it when it is missing, and you rebuild with `bun run build:web` after changing a route. That server also serves the built dashboard, which is the simplest way to test WhatsApp pairing with role `all`.
 
 ## Environment
 

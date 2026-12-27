@@ -22,7 +22,6 @@ import { errorResponse } from '@new-reminder/domain/web/http';
 import { logger } from '@new-reminder/domain/logger';
 import { runShutdown, type ShutdownStep } from '@new-reminder/domain/infra/shutdown';
 import { createHealthHandler } from './health-handler';
-import type { HttpHandler } from './http-handler';
 
 /** Under Docker's default 10s stop grace period, before SIGKILL. */
 const SHUTDOWN_DEADLINE_MS = 8_000;
@@ -59,8 +58,7 @@ async function bootstrap(): Promise<void> {
       logger.warn({ error: err }, '[Web] Sentry init failed');
     }
   }
-  const web = needsWeb ? await loadWebHandler() : undefined;
-  const handle: HttpHandler = web?.handle ?? createHealthHandler({ ownsWhatsapp: needsWorker });
+  const handle = needsWeb ? await loadWebHandler() : createHealthHandler({ ownsWhatsapp: needsWorker });
   const http = Bun.serve({
     port: env.PORT,
     hostname: env.HEALTH_BIND,
@@ -101,7 +99,6 @@ async function bootstrap(): Promise<void> {
     shuttingDown = true;
     // HTTP first so no request re-opens a closed queue; workers drain while WhatsApp is still up.
     const steps: ShutdownStep[] = [{ label: 'close http', run: () => http.stop() }];
-    if (web) steps.push({ label: 'close legacy api', run: web.close });
     if (needsScheduler) steps.push({ label: 'stop scheduler', run: stopScheduler });
     if (needsWeb || needsWorker) {
       steps.push({ label: 'close reminder queue', run: closeReminderQueue });

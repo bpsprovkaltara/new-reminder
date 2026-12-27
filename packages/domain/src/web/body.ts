@@ -1,7 +1,7 @@
 import { BODY_LIMIT_BYTES, HttpError } from './http';
 
 /** Reads the body but keeps at most one byte over the limit, so a caller can tell "too large" cheaply. */
-export async function readBodyBytes(request: Request): Promise<Uint8Array<ArrayBuffer>> {
+async function readBodyBytes(request: Request): Promise<Uint8Array<ArrayBuffer>> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = request.body?.getReader();

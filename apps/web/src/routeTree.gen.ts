@@ -33,6 +33,7 @@ import { Route as ApiV1AuditLogsRouteImport } from './routes/api/v1/audit-logs'
 import { Route as ApiV1DeliveriesRouteImport } from './routes/api/v1/deliveries'
 import { Route as ApiV1HolidaysRouteImport } from './routes/api/v1/holidays'
 import { Route as ApiV1LeavesRouteImport } from './routes/api/v1/leaves'
+import { Route as ApiV1NotificationsRouteImport } from './routes/api/v1/notifications'
 import { Route as ApiV1OverviewRouteImport } from './routes/api/v1/overview'
 import { Route as ApiV1RemindersRouteImport } from './routes/api/v1/reminders'
 import { Route as ApiV1SettingsRouteImport } from './routes/api/v1/settings'
@@ -47,6 +48,8 @@ import { Route as ApiV1AuthRefreshRouteImport } from './routes/api/v1/auth/refre
 import { Route as ApiV1HolidaysDateRouteImport } from './routes/api/v1/holidays/$date'
 import { Route as ApiV1HolidaysSyncRouteImport } from './routes/api/v1/holidays/sync'
 import { Route as ApiV1MenaraSyncRouteImport } from './routes/api/v1/menara/sync'
+import { Route as ApiV1NotificationsIdRouteImport } from './routes/api/v1/notifications/$id'
+import { Route as ApiV1NotificationsBatchRouteImport } from './routes/api/v1/notifications/batch'
 import { Route as ApiV1OpsQueuesRouteImport } from './routes/api/v1/ops/queues'
 import { Route as ApiV1OpsReachoutBlocksRouteImport } from './routes/api/v1/ops/reachout-blocks'
 import { Route as ApiV1RemindersIdRouteImport } from './routes/api/v1/reminders/$id'
@@ -187,6 +190,11 @@ const ApiV1LeavesRoute = ApiV1LeavesRouteImport.update({
   path: '/api/v1/leaves',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1NotificationsRoute = ApiV1NotificationsRouteImport.update({
+  id: '/api/v1/notifications',
+  path: '/api/v1/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1OverviewRoute = ApiV1OverviewRouteImport.update({
   id: '/api/v1/overview',
   path: '/api/v1/overview',
@@ -257,6 +265,16 @@ const ApiV1MenaraSyncRoute = ApiV1MenaraSyncRouteImport.update({
   id: '/api/v1/menara/sync',
   path: '/api/v1/menara/sync',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1NotificationsIdRoute = ApiV1NotificationsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiV1NotificationsRoute,
+} as any)
+const ApiV1NotificationsBatchRoute = ApiV1NotificationsBatchRouteImport.update({
+  id: '/batch',
+  path: '/batch',
+  getParentRoute: () => ApiV1NotificationsRoute,
 } as any)
 const ApiV1OpsQueuesRoute = ApiV1OpsQueuesRouteImport.update({
   id: '/api/v1/ops/queues',
@@ -390,6 +408,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/deliveries': typeof ApiV1DeliveriesRoute
   '/api/v1/holidays': typeof ApiV1HolidaysRouteWithChildren
   '/api/v1/leaves': typeof ApiV1LeavesRouteWithChildren
+  '/api/v1/notifications': typeof ApiV1NotificationsRouteWithChildren
   '/api/v1/overview': typeof ApiV1OverviewRoute
   '/api/v1/reminders': typeof ApiV1RemindersRouteWithChildren
   '/api/v1/settings': typeof ApiV1SettingsRoute
@@ -404,6 +423,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/holidays/$date': typeof ApiV1HolidaysDateRoute
   '/api/v1/holidays/sync': typeof ApiV1HolidaysSyncRoute
   '/api/v1/menara/sync': typeof ApiV1MenaraSyncRoute
+  '/api/v1/notifications/$id': typeof ApiV1NotificationsIdRoute
+  '/api/v1/notifications/batch': typeof ApiV1NotificationsBatchRoute
   '/api/v1/ops/queues': typeof ApiV1OpsQueuesRoute
   '/api/v1/ops/reachout-blocks': typeof ApiV1OpsReachoutBlocksRouteWithChildren
   '/api/v1/reminders/$id': typeof ApiV1RemindersIdRouteWithChildren
@@ -449,6 +470,7 @@ export interface FileRoutesByTo {
   '/api/v1/deliveries': typeof ApiV1DeliveriesRoute
   '/api/v1/holidays': typeof ApiV1HolidaysRouteWithChildren
   '/api/v1/leaves': typeof ApiV1LeavesRouteWithChildren
+  '/api/v1/notifications': typeof ApiV1NotificationsRouteWithChildren
   '/api/v1/overview': typeof ApiV1OverviewRoute
   '/api/v1/reminders': typeof ApiV1RemindersRouteWithChildren
   '/api/v1/settings': typeof ApiV1SettingsRoute
@@ -463,6 +485,8 @@ export interface FileRoutesByTo {
   '/api/v1/holidays/$date': typeof ApiV1HolidaysDateRoute
   '/api/v1/holidays/sync': typeof ApiV1HolidaysSyncRoute
   '/api/v1/menara/sync': typeof ApiV1MenaraSyncRoute
+  '/api/v1/notifications/$id': typeof ApiV1NotificationsIdRoute
+  '/api/v1/notifications/batch': typeof ApiV1NotificationsBatchRoute
   '/api/v1/ops/queues': typeof ApiV1OpsQueuesRoute
   '/api/v1/ops/reachout-blocks': typeof ApiV1OpsReachoutBlocksRouteWithChildren
   '/api/v1/reminders/$id': typeof ApiV1RemindersIdRouteWithChildren
@@ -510,6 +534,7 @@ export interface FileRoutesById {
   '/api/v1/deliveries': typeof ApiV1DeliveriesRoute
   '/api/v1/holidays': typeof ApiV1HolidaysRouteWithChildren
   '/api/v1/leaves': typeof ApiV1LeavesRouteWithChildren
+  '/api/v1/notifications': typeof ApiV1NotificationsRouteWithChildren
   '/api/v1/overview': typeof ApiV1OverviewRoute
   '/api/v1/reminders': typeof ApiV1RemindersRouteWithChildren
   '/api/v1/settings': typeof ApiV1SettingsRoute
@@ -524,6 +549,8 @@ export interface FileRoutesById {
   '/api/v1/holidays/$date': typeof ApiV1HolidaysDateRoute
   '/api/v1/holidays/sync': typeof ApiV1HolidaysSyncRoute
   '/api/v1/menara/sync': typeof ApiV1MenaraSyncRoute
+  '/api/v1/notifications/$id': typeof ApiV1NotificationsIdRoute
+  '/api/v1/notifications/batch': typeof ApiV1NotificationsBatchRoute
   '/api/v1/ops/queues': typeof ApiV1OpsQueuesRoute
   '/api/v1/ops/reachout-blocks': typeof ApiV1OpsReachoutBlocksRouteWithChildren
   '/api/v1/reminders/$id': typeof ApiV1RemindersIdRouteWithChildren
@@ -571,6 +598,7 @@ export interface FileRouteTypes {
     | '/api/v1/deliveries'
     | '/api/v1/holidays'
     | '/api/v1/leaves'
+    | '/api/v1/notifications'
     | '/api/v1/overview'
     | '/api/v1/reminders'
     | '/api/v1/settings'
@@ -585,6 +613,8 @@ export interface FileRouteTypes {
     | '/api/v1/holidays/$date'
     | '/api/v1/holidays/sync'
     | '/api/v1/menara/sync'
+    | '/api/v1/notifications/$id'
+    | '/api/v1/notifications/batch'
     | '/api/v1/ops/queues'
     | '/api/v1/ops/reachout-blocks'
     | '/api/v1/reminders/$id'
@@ -630,6 +660,7 @@ export interface FileRouteTypes {
     | '/api/v1/deliveries'
     | '/api/v1/holidays'
     | '/api/v1/leaves'
+    | '/api/v1/notifications'
     | '/api/v1/overview'
     | '/api/v1/reminders'
     | '/api/v1/settings'
@@ -644,6 +675,8 @@ export interface FileRouteTypes {
     | '/api/v1/holidays/$date'
     | '/api/v1/holidays/sync'
     | '/api/v1/menara/sync'
+    | '/api/v1/notifications/$id'
+    | '/api/v1/notifications/batch'
     | '/api/v1/ops/queues'
     | '/api/v1/ops/reachout-blocks'
     | '/api/v1/reminders/$id'
@@ -690,6 +723,7 @@ export interface FileRouteTypes {
     | '/api/v1/deliveries'
     | '/api/v1/holidays'
     | '/api/v1/leaves'
+    | '/api/v1/notifications'
     | '/api/v1/overview'
     | '/api/v1/reminders'
     | '/api/v1/settings'
@@ -704,6 +738,8 @@ export interface FileRouteTypes {
     | '/api/v1/holidays/$date'
     | '/api/v1/holidays/sync'
     | '/api/v1/menara/sync'
+    | '/api/v1/notifications/$id'
+    | '/api/v1/notifications/batch'
     | '/api/v1/ops/queues'
     | '/api/v1/ops/reachout-blocks'
     | '/api/v1/reminders/$id'
@@ -740,6 +776,7 @@ export interface RootRouteChildren {
   ApiV1DeliveriesRoute: typeof ApiV1DeliveriesRoute
   ApiV1HolidaysRoute: typeof ApiV1HolidaysRouteWithChildren
   ApiV1LeavesRoute: typeof ApiV1LeavesRouteWithChildren
+  ApiV1NotificationsRoute: typeof ApiV1NotificationsRouteWithChildren
   ApiV1OverviewRoute: typeof ApiV1OverviewRoute
   ApiV1RemindersRoute: typeof ApiV1RemindersRouteWithChildren
   ApiV1SettingsRoute: typeof ApiV1SettingsRoute
@@ -928,6 +965,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1LeavesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/v1/notifications': {
+      id: '/api/v1/notifications'
+      path: '/api/v1/notifications'
+      fullPath: '/api/v1/notifications'
+      preLoaderRoute: typeof ApiV1NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/overview': {
       id: '/api/v1/overview'
       path: '/api/v1/overview'
@@ -1025,6 +1069,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/api/v1/menara/sync'
       preLoaderRoute: typeof ApiV1MenaraSyncRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/notifications/$id': {
+      id: '/api/v1/notifications/$id'
+      path: '/$id'
+      fullPath: '/api/v1/notifications/$id'
+      preLoaderRoute: typeof ApiV1NotificationsIdRouteImport
+      parentRoute: typeof ApiV1NotificationsRoute
+    }
+    '/api/v1/notifications/batch': {
+      id: '/api/v1/notifications/batch'
+      path: '/batch'
+      fullPath: '/api/v1/notifications/batch'
+      preLoaderRoute: typeof ApiV1NotificationsBatchRouteImport
+      parentRoute: typeof ApiV1NotificationsRoute
     }
     '/api/v1/ops/queues': {
       id: '/api/v1/ops/queues'
@@ -1254,6 +1312,19 @@ const ApiV1LeavesRouteWithChildren = ApiV1LeavesRoute._addFileChildren(
   ApiV1LeavesRouteChildren,
 )
 
+interface ApiV1NotificationsRouteChildren {
+  ApiV1NotificationsIdRoute: typeof ApiV1NotificationsIdRoute
+  ApiV1NotificationsBatchRoute: typeof ApiV1NotificationsBatchRoute
+}
+
+const ApiV1NotificationsRouteChildren: ApiV1NotificationsRouteChildren = {
+  ApiV1NotificationsIdRoute: ApiV1NotificationsIdRoute,
+  ApiV1NotificationsBatchRoute: ApiV1NotificationsBatchRoute,
+}
+
+const ApiV1NotificationsRouteWithChildren =
+  ApiV1NotificationsRoute._addFileChildren(ApiV1NotificationsRouteChildren)
+
 interface ApiV1RemindersIdParticipantsRouteChildren {
   ApiV1RemindersIdParticipantsPhoneRoute: typeof ApiV1RemindersIdParticipantsPhoneRoute
 }
@@ -1358,6 +1429,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1DeliveriesRoute: ApiV1DeliveriesRoute,
   ApiV1HolidaysRoute: ApiV1HolidaysRouteWithChildren,
   ApiV1LeavesRoute: ApiV1LeavesRouteWithChildren,
+  ApiV1NotificationsRoute: ApiV1NotificationsRouteWithChildren,
   ApiV1OverviewRoute: ApiV1OverviewRoute,
   ApiV1RemindersRoute: ApiV1RemindersRouteWithChildren,
   ApiV1SettingsRoute: ApiV1SettingsRoute,

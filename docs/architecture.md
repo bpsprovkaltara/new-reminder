@@ -9,7 +9,7 @@ Business state and WhatsApp sessions persist in PostgreSQL; Redis provides queue
 | Layer | Resolved technology | Source |
 |---|---|---|
 | Package manager | Bun 1.4.5 | `packageManager` |
-| Backend | Fastify 5.12.7, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14 | `bun.lock` |
+| Backend | TanStack Start 1.170.3 on `Bun.serve`, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14 | `bun.lock` |
 | Dashboard | React 19.3.1, Vite 8.3.5, TanStack Start 1.170.3 | Runtime lock and `apps/web/package.json` |
 | Infrastructure | External PostgreSQL and Redis | `DATABASE_URL`, `REDIS_URL` and Compose |
 
@@ -43,7 +43,7 @@ Employees receive reminders and reply through WhatsApp. Administrators use the d
 |---|---|
 | `apps/server/src` | Process wiring by `REMINDER_ROLE`, the HTTP server, and static files |
 | `packages/domain/src` | Configuration, interfaces, services, repositories, modules, queues, workers and adapters |
-| `apps/web/src/routes` | File-based dashboard pages, and the API and health routes moved to TanStack Start |
+| `apps/web/src/routes` | File-based dashboard pages, and the API and health routes |
 | `apps/web/src/server` | Access rules and response helpers for those routes |
 | `apps/web/src/queries` | TanStack Query server state |
 | `packages/shared` | Shared constants |
@@ -60,8 +60,7 @@ Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
 
 | Path | Answered by |
 |---|---|
-| `/api/v1/notifications` and below | Fastify (`packages/domain/src/web/legacy-api.ts`), until these routes move |
-| Other `/api/*`, `/livez`, `/readyz`, `/health`, `/metrics`, `/wa/status` | TanStack Start routes |
+| `/api/*`, `/livez`, `/readyz`, `/health`, `/metrics`, `/wa/status` | TanStack Start routes |
 | `/api/*` ending in `%20` | `404`: Start drops the trailing space, which would reach another record |
 | Everything else | Files in `apps/web/dist/client` or `WEB_DASHBOARD_STATIC_DIR`, otherwise the dashboard shell |
 
@@ -122,7 +121,7 @@ The next follow-up time comes from the Fibonacci intervals and is persisted in `
 ```mermaid
 sequenceDiagram
   participant A as External application
-  participant F as Fastify web role
+  participant F as Web role
   participant P as PostgreSQL
   participant R as Redis and BullMQ
   participant W as WhatsApp worker
