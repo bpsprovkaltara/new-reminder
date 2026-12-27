@@ -69,6 +69,7 @@ const ADMIN_READ: Route[] = [
   ['GET', '/api/v1/settings'],
   ['GET', '/api/v1/wa/bots'],
   ['GET', `/api/v1/wa/bots/${NO_ID}`],
+  ['GET', `/api/v1/wa/bots/${NO_ID}/qr`],
   ['GET', '/api/v1/wa/qr'],
   ['GET', '/api/v1/wa/status'],
 ];
@@ -87,7 +88,9 @@ const ADMIN_WRITE: Route[] = [
   ['PATCH', '/api/v1/settings'],
   ['POST', '/api/v1/users/bulk-action'],
   ['POST', `/api/v1/users/${NO_PHONE}/activation-invite`],
+  ['POST', '/api/v1/wa/bots'],
   ['PATCH', `/api/v1/wa/bots/${NO_ID}`],
+  ['POST', `/api/v1/wa/bots/${NO_ID}/reconnect`],
 ];
 const ME: Route = ['GET', '/api/v1/auth/me'];
 

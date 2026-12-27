@@ -5,6 +5,7 @@ import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import { operationalSettings } from '../../services/operational-settings.service';
 import { classifySendFailure, extractSendFailureStatusCode, isRetryableSendFailure } from './send-failure';
+import { getBotSocket, isMultiBotDoubleActive, sendViaMultiBotDouble } from './registry';
 import { waState } from './state';
 import { outboundJitterMs, phoneToJid, sleep } from './util';
 
@@ -153,8 +154,16 @@ export async function sendMessage(
     return null;
   }
   if (sendOverride) return sendOverride(phone, content, options);
+  if (isMultiBotDoubleActive()) {
+    const targetBotId = options.botId ?? 'bot_default';
+    return enqueueOutbound(async () => {
+      if (options.beforeSend && !(await options.beforeSend())) return null;
+      return sendViaMultiBotDouble(targetBotId, phone, content);
+    }, { lane: options.lane ?? 'urgent' });
+  }
   return enqueueOutbound(async () => {
-    if (!waState.sock || !waState.isReady) return null;
+    const target = options.botId ? getBotSocket(options.botId) : { sock: waState.sock, isReady: waState.isReady };
+    if (!target?.sock || !target.isReady) return null;
     if (options.beforeSend && !(await options.beforeSend())) return null;
     const jid = phoneToJid(phone);
     const max = env.SEND_MESSAGE_MAX_RETRIES;
@@ -166,7 +175,7 @@ export async function sendMessage(
 
     for (let attempt = 1; attempt <= max; attempt += 1) {
       try {
-        return await waState.sock.sendMessage(jid, payload, options);
+        return await target.sock.sendMessage(jid, payload, options);
       } catch (error) {
         lastError = error;
         // Ack-based 463 restriction is handled asynchronously in session.ts

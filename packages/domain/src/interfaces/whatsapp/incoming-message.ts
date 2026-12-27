@@ -1,5 +1,6 @@
 export type IncomingMessage = {
   id: string;
+  botId?: string;
   from: string;
   body: string;
   type: string;

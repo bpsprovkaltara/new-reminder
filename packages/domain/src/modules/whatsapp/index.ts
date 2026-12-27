@@ -6,6 +6,14 @@ import type { IncomingMessage } from '../../interfaces/whatsapp/incoming-message
 import { logWhatsapp as logger } from '../../logger';
 import { resolveLidToPnJid, storeLidMapping } from './lid-map';
 import { sendMessage, setSendMessageOverride } from './outbound';
+import {
+  connectBotSession,
+  disconnectBotSession,
+  isBotReady,
+  multiBotTestDouble,
+  shutdownAllBotSessions,
+  startAllEnabledBotSessions,
+} from './registry';
 import { createClient } from './session';
 import { waState } from './state';
 import { getPairingPhone, getSessionId, phoneToJid, reconnectDelayMs } from './util';
@@ -106,6 +114,7 @@ export function getQr(): { qr: string | null; generatedAt: string | null } {
 }
 
 export async function shutdown(): Promise<void> {
+  await shutdownAllBotSessions();
   if (waState.reconnectTimer) clearTimeout(waState.reconnectTimer);
   waState.reconnectTimer = null;
   waState.reconnectBusy = false;
@@ -138,10 +147,14 @@ export async function shutdown(): Promise<void> {
 
 export const wa = {
   createClient,
+  startAllEnabledBotSessions,
+  connectBotSession,
+  disconnectBotSession,
   onReady,
   onMessage,
   getClient,
   getIsReady,
+  isBotReady,
   getReconnectAttempts,
   getOutboundQueueDepth,
   getAdminPhone,
@@ -164,4 +177,5 @@ export const _test = {
   setIsReady: (ready: boolean) => {
     waState.isReady = ready;
   },
+  multiBot: multiBotTestDouble,
 };

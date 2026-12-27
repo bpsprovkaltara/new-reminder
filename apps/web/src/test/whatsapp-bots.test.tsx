@@ -179,4 +179,98 @@ describe('settings Akun WhatsApp tab (#117)', () => {
       expect.objectContaining({ title: 'Nama akun WhatsApp berhasil diperbarui.' }),
     )
   })
+
+  it('never displays Bot A QR or pairing code after switching to Bot B while A response is delayed (#119)', async () => {
+    const bots = [
+      {
+        id: 'bot_a',
+        name: 'Bot Absensi A',
+        phone: null,
+        enabled: false,
+        adminState: 'pending_pairing' as const,
+        isPrimary: true,
+        connectionState: 'qr' as const,
+        isReady: false,
+        pairedAt: null,
+        createdAt: '2026-12-27T08:00:00.000Z',
+        updatedAt: '2026-12-27T08:00:00.000Z',
+      },
+      {
+        id: 'bot_b',
+        name: 'Bot Laporan B',
+        phone: null,
+        enabled: false,
+        adminState: 'pending_pairing' as const,
+        isPrimary: false,
+        connectionState: 'qr' as const,
+        isReady: false,
+        pairedAt: null,
+        createdAt: '2026-12-27T09:00:00.000Z',
+        updatedAt: '2026-12-27T09:00:00.000Z',
+      },
+    ]
+
+    let resolveDelayedA!: (res: Response) => void
+    const delayedAPromise = new Promise<Response>((resolve) => {
+      resolveDelayedA = resolve
+    })
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL): Promise<Response> => {
+        const url = typeof input === 'string' ? input : String(input)
+        if (url === '/api/v1/auth/me') return jsonResponse(ADMIN_ME)
+        if (url === '/api/v1/status') return jsonResponse(STATUS)
+        if (url === '/api/v1/wa/qr') return jsonResponse(WA_QR)
+        if (url === '/api/v1/settings') return jsonResponse(EMPTY_SETTINGS)
+        if (url === '/api/v1/wa/bots') return jsonResponse({ primaryBotId: 'bot_a', bots })
+        if (url === '/api/v1/wa/bots/bot_a/qr') return delayedAPromise
+        if (url === '/api/v1/wa/bots/bot_b/qr') {
+          return jsonResponse({
+            botId: 'bot_b',
+            connected: false,
+            qr: 'qr-b',
+            dataUrl: null,
+            generatedAt: '2026-12-27T09:01:00.000Z',
+            pairing: { enabled: true, phone: '6289999990002', code: 'BBBB-2222', generatedAt: '2026-12-27T09:01:00.000Z' },
+          })
+        }
+        return jsonResponse({ error: 'Not Found' }, 404)
+      }),
+    )
+
+    const { findByRole, findAllByRole, findByTestId, queryByText } = renderWithRouter({
+      initialEntries: ['/settings'],
+    })
+
+    const tab = await findByRole('tab', { name: /Akun WhatsApp/i })
+    fireEvent.mouseDown(tab)
+    fireEvent.click(tab)
+
+    // Two bots rendered in both desktop & mobile table views: click Pairing on Bot A first, then immediately switch to Bot B.
+    const pairingButtons = await findAllByRole('button', { name: /^Pairing$/i })
+    // First desktop row is Bot A, second desktop row is Bot B.
+    fireEvent.click(pairingButtons[0])
+    fireEvent.click(pairingButtons[1])
+
+    // Bot B's pairing code appears.
+    expect((await findByTestId('bot-pairing-code')).textContent).toBe('BBBB-2222')
+
+    // Now resolve Bot A's delayed response: Bot A's code MUST NOT overwrite Bot B's view!
+    resolveDelayedA(
+      jsonResponse({
+        botId: 'bot_a',
+        connected: false,
+        qr: 'qr-a',
+        dataUrl: null,
+        generatedAt: '2026-12-27T09:00:30.000Z',
+        pairing: { enabled: true, phone: '6289999990001', code: 'AAAA-1111', generatedAt: '2026-12-27T09:00:30.000Z' },
+      }),
+    )
+
+    await waitFor(() => {
+      expect(queryByText('AAAA-1111')).toBeNull()
+    })
+    expect((await findByTestId('bot-pairing-code')).textContent).toBe('BBBB-2222')
+  })
 })

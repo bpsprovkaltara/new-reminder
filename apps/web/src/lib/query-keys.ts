@@ -3,6 +3,7 @@ export const queryKeys = {
   status: ['status'] as const,
   waQr: ['status', 'wa-qr'] as const,
   waBots: ['wa', 'bots'] as const,
+  waBotQr: (id: string) => ['wa', 'bots', id, 'qr'] as const,
   overview: ['overview'] as const,
   reachoutBlocks: ['ops', 'reachout-blocks'] as const,
   reminders: {

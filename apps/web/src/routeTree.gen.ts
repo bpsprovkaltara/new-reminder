@@ -72,6 +72,8 @@ import { Route as ApiV1RemindersIdTestRouteImport } from './routes/api/v1/remind
 import { Route as ApiV1UsersPhoneActivationInviteRouteImport } from './routes/api/v1/users/$phone.activation-invite'
 import { Route as ApiV1WaBotsIdRouteImport } from './routes/api/v1/wa/bots/$id'
 import { Route as ApiV1RemindersIdParticipantsPhoneRouteImport } from './routes/api/v1/reminders/$id.participants.$phone'
+import { Route as ApiV1WaBotsIdQrRouteImport } from './routes/api/v1/wa/bots/$id.qr'
+import { Route as ApiV1WaBotsIdReconnectRouteImport } from './routes/api/v1/wa/bots/$id.reconnect'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
@@ -395,6 +397,16 @@ const ApiV1RemindersIdParticipantsPhoneRoute =
     path: '/$phone',
     getParentRoute: () => ApiV1RemindersIdParticipantsRoute,
   } as any)
+const ApiV1WaBotsIdQrRoute = ApiV1WaBotsIdQrRouteImport.update({
+  id: '/qr',
+  path: '/qr',
+  getParentRoute: () => ApiV1WaBotsIdRoute,
+} as any)
+const ApiV1WaBotsIdReconnectRoute = ApiV1WaBotsIdReconnectRouteImport.update({
+  id: '/reconnect',
+  path: '/reconnect',
+  getParentRoute: () => ApiV1WaBotsIdRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -457,8 +469,10 @@ export interface FileRoutesByFullPath {
   '/api/v1/reminders/$id/participants': typeof ApiV1RemindersIdParticipantsRouteWithChildren
   '/api/v1/reminders/$id/test': typeof ApiV1RemindersIdTestRoute
   '/api/v1/users/$phone/activation-invite': typeof ApiV1UsersPhoneActivationInviteRoute
-  '/api/v1/wa/bots/$id': typeof ApiV1WaBotsIdRoute
+  '/api/v1/wa/bots/$id': typeof ApiV1WaBotsIdRouteWithChildren
   '/api/v1/reminders/$id/participants/$phone': typeof ApiV1RemindersIdParticipantsPhoneRoute
+  '/api/v1/wa/bots/$id/qr': typeof ApiV1WaBotsIdQrRoute
+  '/api/v1/wa/bots/$id/reconnect': typeof ApiV1WaBotsIdReconnectRoute
 }
 export interface FileRoutesByTo {
   '/health': typeof HealthRoute
@@ -521,8 +535,10 @@ export interface FileRoutesByTo {
   '/api/v1/reminders/$id/participants': typeof ApiV1RemindersIdParticipantsRouteWithChildren
   '/api/v1/reminders/$id/test': typeof ApiV1RemindersIdTestRoute
   '/api/v1/users/$phone/activation-invite': typeof ApiV1UsersPhoneActivationInviteRoute
-  '/api/v1/wa/bots/$id': typeof ApiV1WaBotsIdRoute
+  '/api/v1/wa/bots/$id': typeof ApiV1WaBotsIdRouteWithChildren
   '/api/v1/reminders/$id/participants/$phone': typeof ApiV1RemindersIdParticipantsPhoneRoute
+  '/api/v1/wa/bots/$id/qr': typeof ApiV1WaBotsIdQrRoute
+  '/api/v1/wa/bots/$id/reconnect': typeof ApiV1WaBotsIdReconnectRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -587,8 +603,10 @@ export interface FileRoutesById {
   '/api/v1/reminders/$id/participants': typeof ApiV1RemindersIdParticipantsRouteWithChildren
   '/api/v1/reminders/$id/test': typeof ApiV1RemindersIdTestRoute
   '/api/v1/users/$phone/activation-invite': typeof ApiV1UsersPhoneActivationInviteRoute
-  '/api/v1/wa/bots/$id': typeof ApiV1WaBotsIdRoute
+  '/api/v1/wa/bots/$id': typeof ApiV1WaBotsIdRouteWithChildren
   '/api/v1/reminders/$id/participants/$phone': typeof ApiV1RemindersIdParticipantsPhoneRoute
+  '/api/v1/wa/bots/$id/qr': typeof ApiV1WaBotsIdQrRoute
+  '/api/v1/wa/bots/$id/reconnect': typeof ApiV1WaBotsIdReconnectRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -655,6 +673,8 @@ export interface FileRouteTypes {
     | '/api/v1/users/$phone/activation-invite'
     | '/api/v1/wa/bots/$id'
     | '/api/v1/reminders/$id/participants/$phone'
+    | '/api/v1/wa/bots/$id/qr'
+    | '/api/v1/wa/bots/$id/reconnect'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/health'
@@ -719,6 +739,8 @@ export interface FileRouteTypes {
     | '/api/v1/users/$phone/activation-invite'
     | '/api/v1/wa/bots/$id'
     | '/api/v1/reminders/$id/participants/$phone'
+    | '/api/v1/wa/bots/$id/qr'
+    | '/api/v1/wa/bots/$id/reconnect'
   id:
     | '__root__'
     | '/_authenticated'
@@ -784,6 +806,8 @@ export interface FileRouteTypes {
     | '/api/v1/users/$phone/activation-invite'
     | '/api/v1/wa/bots/$id'
     | '/api/v1/reminders/$id/participants/$phone'
+    | '/api/v1/wa/bots/$id/qr'
+    | '/api/v1/wa/bots/$id/reconnect'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -1263,6 +1287,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1RemindersIdParticipantsPhoneRouteImport
       parentRoute: typeof ApiV1RemindersIdParticipantsRoute
     }
+    '/api/v1/wa/bots/$id/qr': {
+      id: '/api/v1/wa/bots/$id/qr'
+      path: '/qr'
+      fullPath: '/api/v1/wa/bots/$id/qr'
+      preLoaderRoute: typeof ApiV1WaBotsIdQrRouteImport
+      parentRoute: typeof ApiV1WaBotsIdRoute
+    }
+    '/api/v1/wa/bots/$id/reconnect': {
+      id: '/api/v1/wa/bots/$id/reconnect'
+      path: '/reconnect'
+      fullPath: '/api/v1/wa/bots/$id/reconnect'
+      preLoaderRoute: typeof ApiV1WaBotsIdReconnectRouteImport
+      parentRoute: typeof ApiV1WaBotsIdRoute
+    }
   }
 }
 
@@ -1454,12 +1492,26 @@ const ApiV1OpsReachoutBlocksRouteWithChildren =
     ApiV1OpsReachoutBlocksRouteChildren,
   )
 
+interface ApiV1WaBotsIdRouteChildren {
+  ApiV1WaBotsIdQrRoute: typeof ApiV1WaBotsIdQrRoute
+  ApiV1WaBotsIdReconnectRoute: typeof ApiV1WaBotsIdReconnectRoute
+}
+
+const ApiV1WaBotsIdRouteChildren: ApiV1WaBotsIdRouteChildren = {
+  ApiV1WaBotsIdQrRoute: ApiV1WaBotsIdQrRoute,
+  ApiV1WaBotsIdReconnectRoute: ApiV1WaBotsIdReconnectRoute,
+}
+
+const ApiV1WaBotsIdRouteWithChildren = ApiV1WaBotsIdRoute._addFileChildren(
+  ApiV1WaBotsIdRouteChildren,
+)
+
 interface ApiV1WaBotsRouteChildren {
-  ApiV1WaBotsIdRoute: typeof ApiV1WaBotsIdRoute
+  ApiV1WaBotsIdRoute: typeof ApiV1WaBotsIdRouteWithChildren
 }
 
 const ApiV1WaBotsRouteChildren: ApiV1WaBotsRouteChildren = {
-  ApiV1WaBotsIdRoute: ApiV1WaBotsIdRoute,
+  ApiV1WaBotsIdRoute: ApiV1WaBotsIdRouteWithChildren,
 }
 
 const ApiV1WaBotsRouteWithChildren = ApiV1WaBotsRoute._addFileChildren(

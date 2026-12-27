@@ -88,6 +88,9 @@ async function bootstrap(): Promise<void> {
       }
     });
     wa.createClient();
+    void wa.startAllEnabledBotSessions().catch((error: unknown) => {
+      logger.error({ error }, '[App] Failed starting secondary bot sessions');
+    });
   }
 
   if (needsScheduler) startScheduler();

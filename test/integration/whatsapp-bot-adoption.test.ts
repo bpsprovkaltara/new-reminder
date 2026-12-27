@@ -170,14 +170,14 @@ describe('#117 adopt existing WhatsApp account as first primary bot (integration
     });
     assertApiError(apiKeyMalformed, 403, 'forbidden');
 
-    // Unsupported methods return JSON 404 (additional accounts unavailable via POST in #117).
-    const postBots = await app.inject({
-      method: 'POST',
+    // Unsupported methods return JSON 404.
+    const putBots = await app.inject({
+      method: 'PUT',
       url: '/api/v1/wa/bots',
       ...who.admin.write,
       payload: { name: 'Second Bot' },
     });
-    assertApiError(postBots, 404, 'not_found');
+    assertApiError(putBots, 404, 'not_found');
 
     const deleteBot = await app.inject({
       method: 'DELETE',

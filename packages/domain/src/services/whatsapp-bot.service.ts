@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { WhatsappBotStatus } from '@prisma/client';
 import type {
   WhatsappBotConnectionState,
@@ -10,7 +11,13 @@ import * as waAuthRepo from '../repositories/wa-auth.repository';
 import type { WhatsappBotRecord } from '../repositories/whatsapp-bot.repository';
 import { env } from '../config/env';
 import { getSessionId, normalizePairingPhone } from '../modules/whatsapp/util';
-import { readWaSessionSnapshot, type WaSessionSnapshot } from '../web/wa-status-proxy';
+import {
+  readBotQrFromWorker,
+  readBotSnapshotsFromWorker,
+  requestBotReconnectOnWorker,
+  type WaSessionSnapshot,
+} from '../web/wa-status-proxy';
+import type { WaQrPayload } from '../modules/whatsapp/qr';
 import { HttpError } from '../web/http';
 
 export const DEFAULT_BOT_ID = 'bot_default';
@@ -111,8 +118,9 @@ export function toWhatsappBotSummary(
   bot: WhatsappBotRecord,
   primaryBotId: string | null,
   liveSnapshot: WaSessionSnapshot | null,
+  hasPerBotSnapshot = false,
 ): WhatsappBotSummary {
-  const isPrimarySession = bot.sessionId === getSessionId();
+  const isPrimarySession = hasPerBotSnapshot || bot.sessionId === getSessionId();
   const { connectionState, isReady } = toConnectionState(bot, liveSnapshot, isPrimarySession);
   return {
     id: bot.id,
@@ -201,14 +209,18 @@ export async function adoptOriginalWhatsappBot(
 
 export async function listWhatsappBotsWithLiveStatus(): Promise<WhatsappBotListResponse> {
   await adoptOriginalWhatsappBot();
-  const [bots, primaryBotId, liveSnapshot] = await Promise.all([
+  const [bots, primaryBotId, snapshotsMap] = await Promise.all([
     db.listWhatsappBots(),
     db.getPrimaryWhatsappBotId(),
-    readWaSessionSnapshot(),
+    readBotSnapshotsFromWorker(),
   ]);
   return {
     primaryBotId,
-    bots: bots.map((bot) => toWhatsappBotSummary(bot, primaryBotId, liveSnapshot)),
+    bots: bots.map((bot) => {
+      const perBot = snapshotsMap ? (snapshotsMap[bot.id] ?? null) : null;
+      const fallback = snapshotsMap === null ? null : (perBot ?? { state: 'connecting', isReady: false });
+      return toWhatsappBotSummary(bot, primaryBotId, fallback, true);
+    }),
   };
 }
 
@@ -216,13 +228,127 @@ export async function getWhatsappBotWithLiveStatus(
   id: string,
 ): Promise<WhatsappBotSummary | null> {
   await adoptOriginalWhatsappBot();
-  const [bot, primaryBotId, liveSnapshot] = await Promise.all([
+  const [bot, primaryBotId, snapshotsMap] = await Promise.all([
     db.getWhatsappBotById(id),
     db.getPrimaryWhatsappBotId(),
-    readWaSessionSnapshot(),
+    readBotSnapshotsFromWorker(id),
   ]);
   if (!bot) return null;
-  return toWhatsappBotSummary(bot, primaryBotId, liveSnapshot);
+  const snap = snapshotsMap ? (snapshotsMap[bot.id] ?? { state: 'connecting', isReady: false }) : null;
+  return toWhatsappBotSummary(bot, primaryBotId, snap, true);
+}
+
+/**
+ * Verifies the authenticated WhatsApp phone number before enabling traffic on a bot.
+ * - Rejects missing/invalid numbers (`invalid_authenticated_phone`).
+ * - Rejects a different number when the bot is already paired (`phone_mismatch`) without overwriting credentials.
+ * - Rejects a number already owned by another bot (`duplicate_phone`) without overwriting credentials.
+ * - Promotes a `pending_pairing` bot to `active` on first valid pairing.
+ * - Preserves history and assignments when reconnecting the same number.
+ */
+export async function verifyAuthenticatedBotPhone(
+  botId: string,
+  rawAuthenticatedPhone: string | null | undefined,
+): Promise<{ ok: true; phone: string } | { ok: false; error: 'bot_not_found' | 'bot_disabled' | 'invalid_authenticated_phone' | 'phone_mismatch' | 'duplicate_phone' }> {
+  const bot = await db.getWhatsappBotById(botId);
+  if (!bot) return { ok: false, error: 'bot_not_found' };
+  if (bot.status === 'disabled') return { ok: false, error: 'bot_disabled' };
+
+  const normalized = normalizeBotPhone(rawAuthenticatedPhone);
+  if (!normalized) return { ok: false, error: 'invalid_authenticated_phone' };
+
+  if (bot.phone && bot.phone !== normalized) {
+    return { ok: false, error: 'phone_mismatch' };
+  }
+
+  const owner = await db.getWhatsappBotByPhone(normalized);
+  if (owner && owner.id !== bot.id) {
+    return { ok: false, error: 'duplicate_phone' };
+  }
+
+  if (!bot.phone || bot.status === 'pending_pairing') {
+    try {
+      await db.markWhatsappBotPaired(bot.id, normalized);
+    } catch (error) {
+      if (isUniqueConstraintError(error)) {
+        return { ok: false, error: 'duplicate_phone' };
+      }
+      throw error;
+    }
+  }
+  return { ok: true, phone: normalized };
+}
+
+/** Creates a new named bot in `pending_pairing` state with a unique session ID. */
+export async function createWhatsappBotAccount(
+  rawName: string,
+  actorAdminId: string | null,
+): Promise<WhatsappBotSummary> {
+  await adoptOriginalWhatsappBot();
+  const name = normalizeBotName(rawName);
+  const sessionId = `bot_${randomBytes(8).toString('hex')}`;
+  const created = await db.createWhatsappBot({
+    name,
+    sessionId,
+    phone: null,
+    status: 'pending_pairing',
+    pairedAt: null,
+  });
+  await db.writeAdminAudit({
+    actorAdminId,
+    action: 'whatsapp_bot_create',
+    targetType: 'whatsapp_bot',
+    targetId: created.id,
+    metadata: { name: created.name },
+  });
+  const [primaryBotId, snapshotsMap] = await Promise.all([
+    db.getPrimaryWhatsappBotId(),
+    readBotSnapshotsFromWorker(created.id),
+  ]);
+  const snap = snapshotsMap ? (snapshotsMap[created.id] ?? { state: 'connecting', isReady: false }) : null;
+  return toWhatsappBotSummary(created, primaryBotId, snap, true);
+}
+
+/** Reads uncached QR/pairing payload for ONE specific bot; never returns another bot's credentials. */
+export async function readWhatsappBotQr(
+  botId: string,
+): Promise<WaQrPayload & { botId: string }> {
+  const bot = await db.getWhatsappBotById(botId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  if (bot.status === 'disabled') {
+    return {
+      botId: bot.id,
+      connected: false,
+      qr: null,
+      dataUrl: null,
+      generatedAt: null,
+      pairing: { enabled: false, phone: null, code: null, generatedAt: null },
+    };
+  }
+  const payload = await readBotQrFromWorker(bot.id);
+  return { ...payload, botId: bot.id };
+}
+
+/** Initiates pairing or reconnection for ONE bot without affecting other sessions. */
+export async function triggerWhatsappBotReconnect(
+  botId: string,
+  actorAdminId: string | null,
+): Promise<{ ok: true; botId: string }> {
+  const bot = await db.getWhatsappBotById(botId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
+
+  const ok = await requestBotReconnectOnWorker(bot.id);
+  if (!ok) throw new HttpError(502, 'worker_status_unavailable');
+
+  await db.writeAdminAudit({
+    actorAdminId,
+    action: 'whatsapp_bot_reconnect',
+    targetType: 'whatsapp_bot',
+    targetId: bot.id,
+    metadata: { name: bot.name },
+  });
+  return { ok: true, botId: bot.id };
 }
 
 export async function renameWhatsappBot(
@@ -250,11 +376,12 @@ export async function renameWhatsappBot(
     });
   }
 
-  const [primaryBotId, liveSnapshot] = await Promise.all([
+  const [primaryBotId, snapshotsMap] = await Promise.all([
     db.getPrimaryWhatsappBotId(),
-    readWaSessionSnapshot(),
+    readBotSnapshotsFromWorker(updated.id),
   ]);
-  return toWhatsappBotSummary(updated, primaryBotId, liveSnapshot);
+  const snap = snapshotsMap ? (snapshotsMap[updated.id] ?? { state: 'connecting', isReady: false }) : null;
+  return toWhatsappBotSummary(updated, primaryBotId, snap, true);
 }
 
 export type BackfillSenderBindingsResult = {
