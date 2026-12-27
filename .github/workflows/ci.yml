@@ -4,8 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    # The integration branch collects the TanStack Start routes until one switch (#97).
-    branches: [main, integration/tanstack-start]
+    branches: [main]
 
 permissions:
   contents: read
