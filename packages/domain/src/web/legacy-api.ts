@@ -10,15 +10,7 @@ import { BODY_LIMIT_BYTES } from './http';
 import { RATE_LIMIT_KEY_PREFIX } from './rate-limit';
 import { registerRemindersRoutes } from './routes/reminders';
 import { registerUsersRoutes } from './routes/users';
-import { registerDeliveriesRoutes } from './routes/deliveries';
 import { registerNotificationsRoutes } from './routes/notifications';
-import { registerOpsRoutes } from './routes/ops';
-import { registerApiKeysRoutes } from './routes/api-keys';
-import { registerHolidaysRoutes } from './routes/holidays';
-import { registerSettingsRoutes } from './routes/settings';
-import { registerLeavesRoutes } from './routes/leaves';
-import { registerAnalyticsRoutes } from './routes/analytics';
-import { registerWaRoutes } from './routes/wa';
 
 /** Generic snake_case codes for the global error handler — mirrors codes routes already send by hand. */
 const HTTP_ERROR_CODES: Record<number, string> = {
@@ -110,15 +102,7 @@ export async function buildLegacyApi(): Promise<ReturnType<typeof Fastify>> {
 
   await registerRemindersRoutes(app);
   await registerUsersRoutes(app);
-  await registerDeliveriesRoutes(app);
   await registerNotificationsRoutes(app);
-  await registerOpsRoutes(app);
-  await registerApiKeysRoutes(app);
-  await registerHolidaysRoutes(app);
-  await registerSettingsRoutes(app);
-  await registerLeavesRoutes(app);
-  await registerAnalyticsRoutes(app);
-  await registerWaRoutes(app);
   app.setNotFoundHandler({ preHandler: app.rateLimit() }, (_req, reply) => reply.code(404).send({ error: 'not_found' }));
 
   return app;

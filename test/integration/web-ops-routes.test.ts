@@ -305,7 +305,8 @@ describe('/api/v1/ops routes (integration)', () => {
   test('DELETE /ops/reachout-blocks/:phone -> 400 phone_required for blank', async () => {
     const res = await app.inject({
       method: 'DELETE',
-      url: '/api/v1/ops/reachout-blocks/%20',
+      // A no-break space: Start drops a plain one from the end of a path, so that is another path (404).
+      url: '/api/v1/ops/reachout-blocks/%C2%A0',
       cookies: adminCookies(),
       headers: { 'x-csrf-token': CSRF },
     });

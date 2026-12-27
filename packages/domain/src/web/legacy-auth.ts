@@ -25,12 +25,6 @@ async function authenticateFastify(req: WebRequest): Promise<WebAuth> {
   }));
 }
 
-export async function requireAuth(req: WebRequest, reply: FastifyReply): Promise<void> {
-  await guard(reply, async () => {
-    await authenticateFastify(req);
-  });
-}
-
 export const requireReadHook = (req: FastifyRequest, reply: FastifyReply) =>
   guard(reply, async () => assertCanRead(await authenticateFastify(req)));
 

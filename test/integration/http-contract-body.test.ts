@@ -277,6 +277,39 @@ describe('dashboard-only routes', () => {
     assert.deepEqual(patched.json().key.scopes, ['write']);
   });
 
+  test('null text counts as missing; a one-item list counts as its item', async () => {
+    const holiday = (fields: object) => sendAsAdmin('POST', '/api/v1/holidays', { date: HOLIDAY, name: 'x', ...fields });
+    assertApiError(await holiday({ name: null }), 400, 'date_and_name_required');
+    assertApiError(await sendAsAdmin('POST', '/api/v1/holidays', {}), 400, 'date_and_name_required');
+    assert.equal((await holiday({ date: [HOLIDAY], name: ['y'], isNational: null })).statusCode, 200);
+    const [stored] = (await read(`/api/v1/holidays?year=${HOLIDAY.slice(0, 4)}`)).holidays;
+    assert.equal(stored.name, 'y');
+    assertApiError(await sendAsAdmin('POST', '/api/v1/leaves', { reason: 'x' }), 400, 'phone_start_end_required');
+    assertApiError(await sendAsAdmin('POST', '/api/v1/api-keys', { name: null }), 400, 'name_required');
+  });
+
+  test.each<[method: string, url: string, body: unknown]>([
+    ['POST', '/api/v1/holidays', null],
+    ['POST', '/api/v1/holidays', { date: HOLIDAY, name: {} }],
+    ['POST', '/api/v1/holidays', { date: HOLIDAY, name: ['a', 'b'] }],
+    ['POST', '/api/v1/holidays', { date: null, name: 'x' }],
+    ['POST', '/api/v1/holidays', { date: HOLIDAY, name: 'x', isNational: 'ya' }],
+    ['POST', '/api/v1/leaves', { phone, startDate: '2097-02-01', endDate: '' }],
+    ['POST', '/api/v1/leaves', { phone, startDate: '2097-02-01', endDate: '2097-02-02', reason: {} }],
+    ['POST', '/api/v1/api-keys', { name: 'x', scopes: {} }],
+    ['POST', '/api/v1/api-keys', { name: 'x', scopes: [['a', 'b']] }],
+    ['POST', '/api/v1/api-keys', { name: 'x', generateWebhookSecret: 'ya' }],
+    ['PATCH', '/api/v1/api-keys/http-contract-missing', { appCode: {} }],
+    ['PATCH', '/api/v1/api-keys/http-contract-missing', { appCode: ['a'] }],
+    ['PATCH', '/api/v1/settings', {}],
+    ['PATCH', '/api/v1/settings', { settings: null }],
+    ['PATCH', '/api/v1/settings', { settings: [] }],
+  ])('%s %s %j -> 400 validation_error', async (method, url, body) => {
+    const headers = { ...who.admin.write.headers, 'content-type': 'application/json' };
+    const res = await app.inject({ method, url, payload: JSON.stringify(body), cookies: who.admin.cookies, headers });
+    assertApiError(res, 400, 'validation_error');
+  });
+
   test('setting values are not coerced; an unknown setting is refused', async () => {
     const patch = (settings: object) => sendAsAdmin('PATCH', '/api/v1/settings', { settings });
     const wrongType = await patch({ 'gateway.maxMessageLength': '4096' });

@@ -4,7 +4,9 @@
 
 ### Changed (perilaku)
 
-- **Endpoint `/api/v1/auth/*` dan health kini dilayani TanStack Start lewat `Bun.serve`.** Path, status, dan JSON tidak berubah; route API lain masih di Fastify sampai dipindahkan. Server role `web` dan `all` kini memuat `apps/web/dist/server`, jadi jalankan `bun run build:web` sebelum `bun run start`. Login dengan email atau password yang bukan teks kini dijawab `400 email_password_required`, sebelumnya `500`. Role `scheduler` dan `worker` membalas path tak dikenal dengan `404 {"error":"not_found"}`.
+- **Endpoint pengiriman, analitik, hari libur, cuti, pengaturan, audit, overview, antrean, status WhatsApp, dan API key kini dilayani TanStack Start.** Path, status, dan JSON tidak berubah, kecuali untuk request yang tidak sah: pemanggil tanpa izin kini selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`), dan body pada endpoint yang tidak memakainya diabaikan. Tiga request janggal juga dijawab lain: body `text/plain` kini `415` (sebelumnya `400`), `year` atau `limit` ganda pada `GET /holidays` memakai nilai terakhir (sebelumnya `400`), dan `DELETE /ops/reachout-blocks/%20` kini `404` (sebelumnya `400`). Endpoint `reminders`, `users`, `notifications`, dan `menara` masih di Fastify.
+
+- **Endpoint `/api/v1/auth/*` dan health kini dilayani TanStack Start lewat `Bun.serve`.** Path, status, dan JSON tidak berubah. Server role `web` dan `all` kini memuat `apps/web/dist/server`, jadi jalankan `bun run build:web` sebelum `bun run start`. Login dengan email atau password yang bukan teks kini dijawab `400 email_password_required`, sebelumnya `500`. Role `scheduler` dan `worker` membalas path tak dikenal dengan `404 {"error":"not_found"}`.
 
 - **Kode domain menjadi paket `@new-reminder/domain` di `packages/domain`, dan `apps/api` berganti nama menjadi `apps/server`.** Bun menjalankan TypeScript langsung di semua role, sehingga `build:api` dan `apps/api/dist` dihapus. Perintah di container memakai path baru, misalnya `bun packages/domain/src/scripts/bootstrap-web-admin.ts`.
 
