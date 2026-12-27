@@ -95,6 +95,7 @@ model User {
   leaveRequests        LeaveRequest[]
   reminderCompletions  ReminderCompletion[]
   personalReminders    ReminderDefinition[] @relation("PersonalReminderOwner")
+  botTrusts            UserBotTrust[]
 
   @@map("users")
 }
@@ -466,8 +467,25 @@ model WhatsappBot {
   notifications          Notification[]
   autoResendStates       AutoResendState[]
   pendingReminderContexts PendingReminderContext[]
+  userTrusts             UserBotTrust[]
 
   @@map("whatsapp_bots")
+}
+
+model UserBotTrust {
+  phone        String       @map("phone")
+  botId        String       @map("bot_id")
+  contactTrust ContactTrust @default(cold) @map("contact_trust")
+  verifiedAt   DateTime?    @map("verified_at") @db.Timestamptz(6)
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  user User        @relation(fields: [phone], references: [phone], onDelete: Cascade, onUpdate: NoAction)
+  bot  WhatsappBot @relation(fields: [botId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([phone, botId])
+  @@index([botId, contactTrust], map: "idx_user_bot_trust_bot_trust")
+  @@map("user_bot_trust")
 }
 
 model WhatsappSenderConfig {

@@ -24,6 +24,7 @@ import {
 } from '../modules/reminder-delivery';
 import { operationalSettings } from '../services/operational-settings.service';
 import {
+  DEFAULT_BOT_ID,
   resolveDefaultSenderBotId,
   resolveJobSender,
 } from '../services/whatsapp-bot.service';
@@ -173,22 +174,36 @@ async function processHealthReportJob(
 async function processActivationInviteJob(
   job: Job<ReminderJobPayload>,
   payload: Extract<ReminderJobPayload, { kind: 'activation_invite' }>,
+  token?: string,
 ): Promise<void> {
   if (Date.now() > payload.expiresAtMs) {
     logger.warn({ jobId: job.id, phone: payload.phone }, '[Queue] Activation invite expired (SLA), skipping send');
     return;
   }
-  const botReady = payload.botId ? wa.isBotReady(payload.botId) : wa.getIsReady();
-  if (!botReady) {
-    throw new Error('WhatsApp not ready');
-  }
-  const user = await db.getUser(payload.phone);
-  if (!user || !user.isActive || user.contactTrust === 'verified') {
-    logger.info({ phone: payload.phone }, '[Queue] Activation invite skipped: user inactive or already verified');
+  const senderBotId = payload.botId ?? DEFAULT_BOT_ID;
+  const senderBot = await db.getWhatsappBotById(senderBotId).catch(() => null);
+  if (payload.botId && !senderBot) {
+    logger.warn({ jobId: job.id, phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite skipped: bot not found');
     return;
   }
-  if (await isReachOutBlocked(payload.phone, payload.botId)) {
-    logger.warn({ phone: payload.phone, botId: payload.botId ?? null }, '[Queue] Activation invite skipped: phone is reachout-blocked (ack 463)');
+  if (senderBot && senderBot.status !== 'active') {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, `WhatsApp not ready (${senderBot.status})`);
+  }
+  const botReady = payload.botId ? wa.isBotReady(senderBotId) : wa.getIsReady();
+  if (!botReady) {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, 'WhatsApp not ready');
+  }
+  const user = await db.getUser(payload.phone);
+  const alreadyVerified =
+    typeof db.isUserVerifiedForBot === 'function'
+      ? await db.isUserVerifiedForBot(payload.phone, senderBotId)
+      : user?.contactTrust === 'verified';
+  if (!user || !user.isActive || alreadyVerified) {
+    logger.info({ phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite skipped: user inactive or already verified');
+    return;
+  }
+  if (await isReachOutBlocked(payload.phone, senderBotId)) {
+    logger.warn({ phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite skipped: phone is reachout-blocked (ack 463)');
     return;
   }
 
@@ -201,8 +216,15 @@ async function processActivationInviteJob(
   } catch {
     // Use fallback vCard labels.
   }
+  if (senderBot?.name && senderBot.id !== DEFAULT_BOT_ID) {
+    displayName = senderBot.name;
+  }
 
-  const vcard = buildBotVcard({ displayName, org });
+  const vcard = buildBotVcard({
+    displayName,
+    org,
+    botPhone: senderBot?.phone ?? undefined,
+  });
   const greeting = [
     `Halo *${payload.name}*,`,
     '',
@@ -210,13 +232,14 @@ async function processActivationInviteJob(
     'Simpan kartu kontak di bawah ini lalu balas pesan ini sekali (misalnya *"Aktifkan"* atau *"Halo"*) agar kontak Anda terverifikasi dan pengingat terjadwal mulai aktif.',
   ].join('\n');
 
+  const sendOpts = payload.botId ? { botId: senderBotId } : undefined;
   await throttleSend(payload.phone);
-  const sentGreeting = await wa.sendMessage(payload.phone, greeting);
+  const sentGreeting = await wa.sendMessage(payload.phone, greeting, sendOpts);
   if (!sentGreeting) {
     throw new Error('WhatsApp send failed');
   }
-  await wa.sendMessage(payload.phone, vcard.messageContent);
-  logger.info({ phone: payload.phone }, '[Queue] Activation invite + vCard sent');
+  await wa.sendMessage(payload.phone, vcard.messageContent, sendOpts);
+  logger.info({ phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite + vCard sent');
 }
 
 async function processPersonalAutoPauseNoticeJob(
@@ -260,7 +283,7 @@ async function processReminderJob(
     return;
   }
   if (payload.kind === 'activation_invite') {
-    await processActivationInviteJob(job, payload);
+    await processActivationInviteJob(job, payload, token);
     return;
   }
   if (payload.kind === 'personal_autopause_notice') {
@@ -728,12 +751,15 @@ export const ACTIVATION_INVITE_TTL_MS = 30 * 60 * 1000;
 export async function enqueueActivationInvite(params: {
   phone: string;
   name: string;
+  botId?: string;
   expiresAtMs?: number;
 }): Promise<void> {
+  const botId = params.botId ?? (await resolveDefaultSenderBotId().catch(() => undefined));
   const payload: ReminderJobPayload = {
     kind: 'activation_invite',
     phone: params.phone,
     name: params.name,
+    ...(botId ? { botId } : {}),
     expiresAtMs: params.expiresAtMs ?? Date.now() + ACTIVATION_INVITE_TTL_MS,
   };
   const jobId = `activation_invite|${params.phone.replace(/:/g, '_')}|${randomBytes(6).toString('hex')}`;

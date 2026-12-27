@@ -38,7 +38,7 @@ import { StatusBadge } from '@/components/ui/status-badge'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
-import { MoreHorizontal, Plus, RefreshCw, Send, Upload } from 'lucide-react'
+import { Copy, MoreHorizontal, Plus, RefreshCw, Send, Upload } from 'lucide-react'
 import { parseDaysJson } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
@@ -59,6 +59,7 @@ import {
   useUpdateUser,
   useUsers,
   useUsersBulkAction,
+  useWhatsappBots,
 } from '../queries'
 import type { UserBulkAction } from '../queries'
 
@@ -160,10 +161,12 @@ const BULK_SKIP_LABELS: Record<string, string> = {
   already_in_state: 'sudah dalam status itu',
   user_inactive: 'pengguna tidak aktif',
   already_verified: 'sudah terverifikasi',
+  reachout_restricted: 'dibatasi WhatsApp (463)',
   menara_linked: 'tertaut Menara',
 }
 
 export function UsersPage() {
+  const [selectedBotId, setSelectedBotId] = useState<string>('')
   const [q, setQ] = useState('')
   const [trustFilter, setTrustFilter] = useState<'all' | 'verified' | 'cold'>('all')
   const [pendingInviteView, setPendingInviteView] = useState(false)
@@ -183,7 +186,20 @@ export function UsersPage() {
   const [bulkDeactivateOpen, setBulkDeactivateOpen] = useState(false)
   const [bulkDeleteOpen, setBulkDeleteOpen] = useState(false)
   const { toast } = useToast()
+  const botsQuery = useWhatsappBots()
+  const bots = botsQuery.data?.bots ?? []
+  const effectiveBot =
+    bots.find((b) => b.id === selectedBotId) ??
+    bots.find((b) => b.isPrimary) ??
+    bots[0] ??
+    null
+  const effectiveBotId = effectiveBot?.id
+  const activationLink = effectiveBot?.phone
+    ? `https://wa.me/${effectiveBot.phone}?text=Halo`
+    : null
+
   const search = new URLSearchParams({ take: String(take), skip: String(skip) })
+  if (effectiveBotId) search.set('botId', effectiveBotId)
   if (q.trim()) search.set('q', q.trim())
   if (pendingInviteView) {
     search.set('menara', 'linked')
@@ -193,7 +209,7 @@ export function UsersPage() {
     search.set('trust', trustFilter)
   }
   const usersQuery = useUsers(search.toString())
-  const pendingInviteQuery = useMenaraPendingInviteCount()
+  const pendingInviteQuery = useMenaraPendingInviteCount(effectiveBotId)
   const anomaliesQuery = useMenaraAnomalies(
     anomalyFilter === 'all' ? undefined : anomalyFilter,
   )
@@ -221,7 +237,7 @@ export function UsersPage() {
 
   useEffect(() => {
     replaceSelection(new Set())
-  }, [skip, q, trustFilter, pendingInviteView, anomalyFilter])
+  }, [skip, q, trustFilter, pendingInviteView, anomalyFilter, effectiveBotId])
 
   async function onSyncMenaraNow() {
     setError(null)
@@ -245,15 +261,33 @@ export function UsersPage() {
     setError(null)
     setInvitingPhone(user.phone)
     try {
-      await sendInvite.mutateAsync(user.phone)
+      await sendInvite.mutateAsync(
+        effectiveBotId ? { phone: user.phone, botId: effectiveBotId } : user.phone,
+      )
       toast({
         title: 'Undangan aktivasi diantrikan.',
-        description: `Pesan sambutan & vCard akan dikirim ke ${user.name} (${user.phone}).`,
+        description: `Pesan sambutan & vCard akan dikirim ke ${user.name} (${user.phone})${effectiveBot ? ` melalui ${effectiveBot.name}` : ''}.`,
       })
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setInvitingPhone(null)
+    }
+  }
+
+  async function onCopyActivationLink() {
+    if (!activationLink) return
+    try {
+      await navigator.clipboard?.writeText(activationLink)
+      toast({
+        title: 'Link aktivasi disalin.',
+        description: activationLink,
+      })
+    } catch {
+      toast({
+        title: 'Link aktivasi',
+        description: activationLink,
+      })
     }
   }
 
@@ -286,7 +320,11 @@ export function UsersPage() {
     if (phones.length === 0) return
     setError(null)
     try {
-      const result = await bulkAction.mutateAsync({ action, phones })
+      const result = await bulkAction.mutateAsync({
+        action,
+        phones,
+        ...(action === 'invite' && effectiveBotId ? { botId: effectiveBotId } : {}),
+      })
       const skippedLabel =
         result.skipped.length === 0
           ? undefined
@@ -452,6 +490,52 @@ export function UsersPage() {
         </TabsList>
 
         <TabsContent value="users" className="space-y-4">
+          {bots.length > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3">
+              <div className="flex flex-wrap items-center gap-3">
+                <Label htmlFor="users-bot-select" className="text-xs font-medium text-muted-foreground">
+                  Akun WhatsApp
+                </Label>
+                <Select
+                  value={effectiveBotId ?? ''}
+                  onValueChange={(value) => {
+                    setSelectedBotId(value)
+                    setSkip(0)
+                  }}
+                >
+                  <SelectTrigger id="users-bot-select" className="w-64" aria-label="Pilih akun WhatsApp">
+                    <SelectValue placeholder="Pilih bot WhatsApp" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {bots.map((bot) => (
+                      <SelectItem key={bot.id} value={bot.id}>
+                        {bot.name}
+                        {bot.phone ? ` (${bot.phone})` : ''}
+                        {bot.isPrimary ? ' · Utama' : ''}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              {activationLink ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <code className="rounded bg-muted px-2 py-1 font-mono text-xs">
+                    {activationLink}
+                  </code>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void onCopyActivationLink()}
+                  >
+                    <Copy className="mr-1.5 h-3.5 w-3.5" />
+                    Salin link aktivasi
+                  </Button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
           {pendingInviteCount > 0 ? (
             <Alert variant="warning">
               <AlertTitle>

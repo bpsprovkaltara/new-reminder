@@ -122,6 +122,10 @@ async function queueNotification(
     createdByApiKeyId: auditActor(auth).actorApiKeyId,
     botId: senderBotId,
   });
+  const trusted =
+    typeof db.isUserVerifiedForBot === 'function'
+      ? await db.isUserVerifiedForBot(phone, senderBotId).catch(() => user.contactTrust === 'verified')
+      : user.contactTrust === 'verified';
   try {
     await enqueueNotification({
       notificationId: id,
@@ -129,7 +133,7 @@ async function queueNotification(
       message: fields.message,
       callbackUrl: fields.callbackUrl,
       priority,
-      trusted: user.contactTrust === 'verified',
+      trusted,
       botId: senderBotId,
     });
   } catch (error) {

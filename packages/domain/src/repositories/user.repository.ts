@@ -1,6 +1,8 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { ContactTrust, Role, UserRow } from '../db/types';
 
+const DEFAULT_BOT_ID = 'bot_default';
+
 function jsonToString(value: unknown): string {
   if (typeof value === 'string') return value;
   return JSON.stringify(value ?? []);
@@ -59,15 +61,170 @@ export async function findUserByPhone(
   return row ? mapUserRow(row) : null;
 }
 
+function buildVerifiedWhereForBot(botId: string): Prisma.UserWhereInput {
+  if (botId === DEFAULT_BOT_ID) {
+    return {
+      OR: [
+        { botTrusts: { some: { botId, contactTrust: 'verified' } } },
+        {
+          AND: [
+            { contactTrust: 'verified' },
+            { botTrusts: { none: { botId } } },
+          ],
+        },
+      ],
+    };
+  }
+  return {
+    botTrusts: { some: { botId, contactTrust: 'verified' } },
+  };
+}
+
+function resolveUserTrustForBot(
+  row: {
+    contactTrust?: string;
+    verifiedAt?: Date | null;
+    botTrusts?: Array<{ contactTrust: string; verifiedAt: Date | null }>;
+  },
+  botId: string,
+): { contactTrust: ContactTrust; verifiedAt: Date | null } {
+  const entry = row.botTrusts?.[0];
+  if (entry) {
+    return {
+      contactTrust: (entry.contactTrust as ContactTrust) ?? 'cold',
+      verifiedAt: entry.verifiedAt ?? null,
+    };
+  }
+  if (botId === DEFAULT_BOT_ID) {
+    return {
+      contactTrust: (row.contactTrust as ContactTrust | undefined) ?? 'cold',
+      verifiedAt: row.verifiedAt ?? null,
+    };
+  }
+  return { contactTrust: 'cold', verifiedAt: null };
+}
+
+export async function getUserBotTrust(
+  prisma: PrismaClient,
+  phone: string,
+  botId: string = DEFAULT_BOT_ID,
+): Promise<{ contactTrust: ContactTrust; verifiedAt: Date | null }> {
+  const trustModel = (prisma as unknown as { userBotTrust?: PrismaClient['userBotTrust'] }).userBotTrust;
+  if (trustModel?.findUnique) {
+    const entry = await trustModel.findUnique({
+      where: { phone_botId: { phone, botId } },
+      select: { contactTrust: true, verifiedAt: true },
+    });
+    if (entry) {
+      return {
+        contactTrust: entry.contactTrust as ContactTrust,
+        verifiedAt: entry.verifiedAt ?? null,
+      };
+    }
+  }
+  if (botId === DEFAULT_BOT_ID) {
+    const user = await prisma.user.findUnique({
+      where: { phone },
+      select: { contactTrust: true, verifiedAt: true },
+    });
+    if (user) {
+      return {
+        contactTrust: (user.contactTrust as ContactTrust | undefined) ?? 'cold',
+        verifiedAt: user.verifiedAt ?? null,
+      };
+    }
+  }
+  return { contactTrust: 'cold', verifiedAt: null };
+}
+
+export async function isUserVerifiedForBot(
+  prisma: PrismaClient,
+  phone: string,
+  botId: string = DEFAULT_BOT_ID,
+): Promise<boolean> {
+  const trust = await getUserBotTrust(prisma, phone, botId);
+  return trust.contactTrust === 'verified';
+}
+
+export async function listVerifiedPhonesForBot(
+  prisma: PrismaClient,
+  botId: string = DEFAULT_BOT_ID,
+  phones?: string[],
+): Promise<Set<string>> {
+  if (phones && phones.length === 0) return new Set();
+  const where: Prisma.UserWhereInput = {
+    ...(phones ? { phone: { in: phones } } : {}),
+    ...buildVerifiedWhereForBot(botId),
+  };
+  const rows = await prisma.user.findMany({
+    where,
+    select: { phone: true },
+  });
+  return new Set(rows.map((r) => r.phone));
+}
+
 export async function promoteUserToVerified(
   prisma: PrismaClient,
   phone: string,
+  botId: string = DEFAULT_BOT_ID,
 ): Promise<boolean> {
-  const res = await prisma.user.updateMany({
-    where: { phone, contactTrust: 'cold' },
-    data: { contactTrust: 'verified', verifiedAt: new Date() },
+  const now = new Date();
+  const trustModel = (prisma as unknown as { userBotTrust?: PrismaClient['userBotTrust'] }).userBotTrust;
+
+  if (!trustModel?.findUnique) {
+    // Unit-test mock fallback when userBotTrust delegate is absent.
+    const res = await prisma.user.updateMany({
+      where: { phone, contactTrust: 'cold' },
+      data: { contactTrust: 'verified', verifiedAt: now },
+    });
+    return res.count > 0;
+  }
+
+  const user = await prisma.user.findUnique({
+    where: { phone },
+    select: { phone: true, contactTrust: true, verifiedAt: true },
   });
-  return res.count > 0;
+  if (!user) return false;
+
+  const existing = await trustModel.findUnique({
+    where: { phone_botId: { phone, botId } },
+    select: { contactTrust: true },
+  });
+
+  if (existing?.contactTrust === 'verified') {
+    if (botId === DEFAULT_BOT_ID && user.contactTrust !== 'verified') {
+      await prisma.user.updateMany({
+        where: { phone, contactTrust: 'cold' },
+        data: { contactTrust: 'verified', verifiedAt: now },
+      });
+    }
+    return false;
+  }
+
+  const alreadyLegacyVerified = botId === DEFAULT_BOT_ID && user.contactTrust === 'verified';
+
+  await trustModel.upsert({
+    where: { phone_botId: { phone, botId } },
+    create: {
+      phone,
+      botId,
+      contactTrust: 'verified',
+      verifiedAt: alreadyLegacyVerified ? (user.verifiedAt ?? now) : now,
+    },
+    update: {
+      contactTrust: 'verified',
+      verifiedAt: alreadyLegacyVerified ? (user.verifiedAt ?? now) : now,
+    },
+  });
+
+  if (botId === DEFAULT_BOT_ID && user.contactTrust !== 'verified') {
+    await prisma.user.updateMany({
+      where: { phone, contactTrust: 'cold' },
+      data: { contactTrust: 'verified', verifiedAt: now },
+    });
+  }
+
+  return !alreadyLegacyVerified;
 }
 
 export async function upsertUserRow(
@@ -208,25 +365,66 @@ export async function listUsersSearch(
     skip: number;
     menara?: 'linked';
     active?: true;
+    botId?: string;
   },
 ): Promise<UserRow[]> {
   const q = params.q?.trim();
-  const where: Prisma.UserWhereInput = {};
+  const andConditions: Prisma.UserWhereInput[] = [];
   if (q && q.length > 0) {
-    where.OR = [
-      { phone: { contains: q } },
-      { name: { contains: q, mode: 'insensitive' as const } },
-    ];
+    andConditions.push({
+      OR: [
+        { phone: { contains: q } },
+        { name: { contains: q, mode: 'insensitive' as const } },
+      ],
+    });
   }
-  if (params.trust === 'cold' || params.trust === 'verified') {
-    where.contactTrust = params.trust;
+  if (params.botId) {
+    if (params.trust === 'verified') {
+      andConditions.push(buildVerifiedWhereForBot(params.botId));
+    } else if (params.trust === 'cold') {
+      andConditions.push({ NOT: buildVerifiedWhereForBot(params.botId) });
+    }
+  } else if (params.trust === 'cold' || params.trust === 'verified') {
+    andConditions.push({ contactTrust: params.trust });
   }
   if (params.menara === 'linked') {
-    where.menaraPegawaiId = { not: null };
+    andConditions.push({ menaraPegawaiId: { not: null } });
   }
   if (params.active === true) {
-    where.isActive = true;
+    andConditions.push({ isActive: true });
   }
+
+  const where: Prisma.UserWhereInput =
+    andConditions.length === 1
+      ? andConditions[0]!
+      : andConditions.length > 1
+        ? { AND: andConditions }
+        : {};
+
+  if (params.botId) {
+    const rows = await prisma.user.findMany({
+      where,
+      select: {
+        ...USER_SELECT,
+        botTrusts: {
+          where: { botId: params.botId },
+          select: { contactTrust: true, verifiedAt: true },
+        },
+      },
+      orderBy: { phone: 'asc' },
+      take: params.take,
+      skip: params.skip,
+    });
+    return rows.map((row) => {
+      const resolved = resolveUserTrustForBot(row, params.botId!);
+      return mapUserRow({
+        ...row,
+        contactTrust: resolved.contactTrust,
+        verifiedAt: resolved.verifiedAt,
+      });
+    });
+  }
+
   const rows = await prisma.user.findMany({
     where,
     select: USER_SELECT,
@@ -237,8 +435,20 @@ export async function listUsersSearch(
   return rows.map(mapUserRow);
 }
 
-/** Menara-linked, active users who are not yet Verified contacts. */
-export async function countMenaraPendingInvite(prisma: PrismaClient): Promise<number> {
+/** Menara-linked, active users who are not yet Verified contacts (scoped by bot when botId is given). */
+export async function countMenaraPendingInvite(
+  prisma: PrismaClient,
+  botId?: string,
+): Promise<number> {
+  if (botId) {
+    return prisma.user.count({
+      where: {
+        menaraPegawaiId: { not: null },
+        isActive: true,
+        NOT: buildVerifiedWhereForBot(botId),
+      },
+    });
+  }
   return prisma.user.count({
     where: {
       menaraPegawaiId: { not: null },
@@ -256,6 +466,35 @@ export async function listActiveVerifiedUsers(prisma: PrismaClient): Promise<Use
     orderBy: { phone: 'asc' },
   });
   return rows.map(mapUserRow);
+}
+
+/** Batch query of active Verified contacts for a specific WhatsApp bot. */
+export async function listActiveVerifiedUsersForBot(
+  prisma: PrismaClient,
+  botId: string = DEFAULT_BOT_ID,
+): Promise<UserRow[]> {
+  const rows = await prisma.user.findMany({
+    where: {
+      isActive: true,
+      ...buildVerifiedWhereForBot(botId),
+    },
+    select: {
+      ...USER_SELECT,
+      botTrusts: {
+        where: { botId },
+        select: { contactTrust: true, verifiedAt: true },
+      },
+    },
+    orderBy: { phone: 'asc' },
+  });
+  return rows.map((row) => {
+    const resolved = resolveUserTrustForBot(row, botId);
+    return mapUserRow({
+      ...row,
+      contactTrust: resolved.contactTrust,
+      verifiedAt: resolved.verifiedAt,
+    });
+  });
 }
 
 /** Batch lookup of users by phone list (avoids full-table scans for custom-target reminders). */

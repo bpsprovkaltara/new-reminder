@@ -1,9 +1,11 @@
 import * as db from '../db/database';
 import type { Role, UserRow } from '../db/types';
+import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { enqueueActivationInvite } from '../queues/reminder-queue';
 import { auditActor, type WebAuth } from '../web/auth';
 import { HttpError } from '../web/http';
 import { dedupeByPhone, normalizePhone, parseCsvRows } from './user-import.service';
+import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
 
 export type UserInput = Partial<
   Pick<UserRow, 'phone' | 'name' | 'role' | 'reminderPagi' | 'reminderSore' | 'hariKerja' | 'maxFollowups' | 'isActive'>
@@ -94,18 +96,43 @@ export async function deleteUser(rawPhone: string, auth: WebAuth): Promise<void>
   });
 }
 
-/** Queues the message that asks a Cold contact to write to the bot. Only ever sent by hand (ADR 0006). */
-export async function inviteUser(rawPhone: string, adminId: string): Promise<string> {
+export async function resolveUsersViewBotId(rawBotId?: string): Promise<string> {
+  const trimmed = rawBotId?.trim();
+  if (trimmed) {
+    const bot = await db.getWhatsappBotById(trimmed);
+    if (!bot) throw new HttpError(404, 'bot_not_found');
+    return bot.id;
+  }
+  return resolveDefaultSenderBotId();
+}
+
+async function resolveInviteBot(rawBotId?: string) {
+  const targetBotId = rawBotId?.trim() || (await resolveDefaultSenderBotId());
+  const bot = await db.getWhatsappBotById(targetBotId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
+  if (bot.status !== 'active') throw new HttpError(409, 'bot_pending_pairing');
+  return bot;
+}
+
+/** Queues the message that asks a Cold contact to write to the selected bot. Only ever sent by hand (ADR 0006). */
+export async function inviteUser(rawPhone: string, adminId: string, rawBotId?: string): Promise<string> {
+  const bot = await resolveInviteBot(rawBotId);
   const user = await existingUser(rawPhone);
   if (!user.isActive) throw new HttpError(400, 'user_inactive');
-  if (user.contactTrust === 'verified') throw new HttpError(409, 'already_verified');
-  await enqueueActivationInvite({ phone: user.phone, name: user.name });
+  if (await db.isUserVerifiedForBot(user.phone, bot.id)) {
+    throw new HttpError(409, 'already_verified');
+  }
+  if (await isReachOutBlocked(user.phone, bot.id)) {
+    throw new HttpError(409, 'reachout_restricted');
+  }
+  await enqueueActivationInvite({ phone: user.phone, name: user.name, botId: bot.id });
   await db.writeAdminAudit({
     actorAdminId: adminId,
     action: 'user_activation_invite',
     targetType: 'user',
     targetId: user.phone,
-    metadata: {},
+    metadata: { botId: bot.id },
   });
   return user.phone;
 }
@@ -116,13 +143,19 @@ type BulkSkipReason =
   | 'already_in_state'
   | 'user_inactive'
   | 'already_verified'
+  | 'reachout_restricted'
   | 'menara_linked';
+
+type BulkContext = {
+  botId?: string;
+  verifiedPhones?: Set<string>;
+};
 
 type BulkAction = {
   auditAction: string;
   /** Why this user is left alone, if they are. */
-  skip: (user: UserRow) => BulkSkipReason | null;
-  apply: (user: UserRow) => Promise<unknown>;
+  skip: (user: UserRow, ctx: BulkContext) => Promise<BulkSkipReason | null> | BulkSkipReason | null;
+  apply: (user: UserRow, ctx: BulkContext) => Promise<unknown>;
 };
 
 const bulkActions = {
@@ -141,11 +174,13 @@ const bulkActions = {
   },
   invite: {
     auditAction: 'user_activation_invite',
-    skip: (user) => {
+    skip: async (user, ctx) => {
       if (!user.isActive) return 'user_inactive';
-      return user.contactTrust === 'verified' ? 'already_verified' : null;
+      if (ctx.verifiedPhones?.has(user.phone)) return 'already_verified';
+      if (await isReachOutBlocked(user.phone, ctx.botId)) return 'reachout_restricted';
+      return null;
     },
-    apply: (user) => enqueueActivationInvite({ phone: user.phone, name: user.name }),
+    apply: (user, ctx) => enqueueActivationInvite({ phone: user.phone, name: user.name, botId: ctx.botId }),
   },
   delete: {
     auditAction: 'user_delete',
@@ -161,9 +196,20 @@ export type BulkUserAction = keyof typeof bulkActions;
 export const BULK_USER_ACTIONS = Object.keys(bulkActions) as BulkUserAction[];
 
 /** Applies one action to many users; each one it cannot apply to is skipped with the reason. */
-export async function runBulkUserAction(action: BulkUserAction, rawPhones: string[], adminId: string) {
+export async function runBulkUserAction(
+  action: BulkUserAction,
+  rawPhones: string[],
+  adminId: string,
+  options?: { botId?: string },
+) {
   const { auditAction, skip, apply }: BulkAction = bulkActions[action];
   const phones = [...new Set(rawPhones.map((raw) => normalizePhone(raw) ?? raw))];
+  const ctx: BulkContext = {};
+  if (action === 'invite') {
+    const bot = await resolveInviteBot(options?.botId);
+    ctx.botId = bot.id;
+    ctx.verifiedPhones = await db.listVerifiedPhonesForBot(bot.id, phones);
+  }
   const usersByPhone = new Map((await db.listUsersByPhones(phones)).map((user) => [user.phone, user]));
   const succeeded: string[] = [];
   const skipped: Array<{ phone: string; reason: BulkSkipReason }> = [];
@@ -174,18 +220,22 @@ export async function runBulkUserAction(action: BulkUserAction, rawPhones: strin
       skipped.push({ phone, reason: 'not_found' });
       continue;
     }
-    const reason = skip(user);
+    const reason = await skip(user, ctx);
     if (reason) {
       skipped.push({ phone, reason });
       continue;
     }
-    await apply(user);
+    await apply(user, ctx);
     await db.writeAdminAudit({
       actorAdminId: adminId,
       action: auditAction,
       targetType: 'user',
       targetId: user.phone,
-      metadata: { bulk: true, action },
+      metadata: {
+        bulk: true,
+        action,
+        ...(ctx.botId ? { botId: ctx.botId } : {}),
+      },
     });
     succeeded.push(user.phone);
   }

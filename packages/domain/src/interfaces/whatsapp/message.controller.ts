@@ -34,6 +34,7 @@ import {
   type ReminderPolicySettings,
 } from '../../services/reminder-schedule.service';
 import { buildBotVcard } from '../../services/vcard.service';
+import { DEFAULT_BOT_ID } from '../../services/whatsapp-bot.service';
 import { tryAcquireUnknownSenderReplyCooldown } from '../../infra/unknown-sender-cooldown';
 import { wa } from '../../modules/whatsapp';
 import type { IncomingMessage } from './incoming-message';
@@ -111,7 +112,7 @@ async function handleRegistration(
     name,
     phone === defaults.PRIMARY_ADMIN ? 'admin' : 'user',
   );
-  await db.promoteUserToVerified(phone);
+  await db.promoteUserToVerified(phone, msg.botId ?? DEFAULT_BOT_ID);
   await db.clearFlowState(phone);
   await msg.reply(
     `🎉 *Pendaftaran berhasil!*\n\nSelamat datang, *${name}*.\nKetik *#help* untuk melihat panduan lengkap.`,
@@ -577,7 +578,12 @@ async function cmdIngatkan(
   }
 
   const user = await db.getUser(phone);
-  if (!user || user.contactTrust !== 'verified') {
+  const receivingBotId = msg.botId ?? DEFAULT_BOT_ID;
+  const verifiedForBot =
+    typeof db.isUserVerifiedForBot === 'function'
+      ? await db.isUserVerifiedForBot(phone, receivingBotId).catch(() => user?.contactTrust === 'verified')
+      : user?.contactTrust === 'verified';
+  if (!user || !verifiedForBot) {
     await msg.reply(
       '🔒 Fitur *Pengingat Pribadi* hanya tersedia untuk *Verified contact*. Simpan nomor bot dan kirim pesan sapaan terlebih dahulu untuk menyelesaikan verifikasi kontak.',
     );
@@ -1902,9 +1908,14 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
     return;
   }
 
-  if (user.contactTrust === 'cold') {
+  const trustForBot =
+    typeof db.getUserBotTrust === 'function'
+      ? await db.getUserBotTrust(phone, receivingBotId).catch(() => ({ contactTrust: user.contactTrust ?? 'cold', verifiedAt: user.verifiedAt ?? null }))
+      : { contactTrust: user.contactTrust ?? 'cold', verifiedAt: user.verifiedAt ?? null };
+
+  if (trustForBot.contactTrust === 'cold') {
     const isPersonalCreateCmd = body.toLowerCase().split(/\s+/)[0] === '#ingatkan';
-    const promoted = await db.promoteUserToVerified(phone);
+    const promoted = await db.promoteUserToVerified(phone, receivingBotId);
     await clearReachOut(phone, receivingBotId).catch((e: unknown) => {
       logger.warn({ e, phone, botId: receivingBotId }, '[Handler] clearReachOut on cold promotion failed');
     });
@@ -1918,21 +1929,33 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
       } catch {
         // Use fallback vCard labels if settings store is temporarily unavailable.
       }
-      const vcard = buildBotVcard({ displayName, org });
+      const receivingBot =
+        typeof db.getWhatsappBotById === 'function'
+          ? await db.getWhatsappBotById(receivingBotId).catch(() => null)
+          : null;
+      if (receivingBot?.name && receivingBot.id !== DEFAULT_BOT_ID) {
+        displayName = receivingBot.name;
+      }
+      const vcard = buildBotVcard({
+        displayName,
+        org,
+        botPhone: receivingBot?.phone ?? undefined,
+      });
+      const vcardSendOpts = msg.botId ? { botId: receivingBotId } : undefined;
       if (isPersonalCreateCmd) {
         await msg.reply(
           `🔒 *Pengingat Pribadi memerlukan Verified contact.*\n\nHalo *${user.name}*, kontak Anda baru saja diverifikasi melalui pesan ini! Simpan kartu kontak resmi bot di bawah ini, lalu kirim ulang perintah *#ingatkan* Anda.`,
         );
-        await wa.sendMessage(phone, vcard.messageContent).catch((e: unknown) => {
-          logger.warn({ e, phone }, '[Handler] Failed to send official vCard on activation');
+        await wa.sendMessage(phone, vcard.messageContent, vcardSendOpts).catch((e: unknown) => {
+          logger.warn({ e, phone, botId: receivingBotId }, '[Handler] Failed to send official vCard on activation');
         });
         return;
       }
       await msg.reply(
         `✅ *Kontak Anda kini aktif & terverifikasi!*\n\nHalo *${user.name}*, nomor WhatsApp Anda telah terverifikasi untuk menerima pengingat. Simpan kartu kontak resmi bot di bawah ini agar pengingat berjalan lancar.\n\nKetik *#help* untuk melihat panduan perintah.`,
       );
-      await wa.sendMessage(phone, vcard.messageContent).catch((e: unknown) => {
-        logger.warn({ e, phone }, '[Handler] Failed to send official vCard on activation');
+      await wa.sendMessage(phone, vcard.messageContent, vcardSendOpts).catch((e: unknown) => {
+        logger.warn({ e, phone, botId: receivingBotId }, '[Handler] Failed to send official vCard on activation');
       });
       if (!body.startsWith('#')) {
         const handled = await handleNaturalAcknowledgement(msg, phone, body);

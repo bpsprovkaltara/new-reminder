@@ -213,7 +213,7 @@ async function processNotificationJob(
     return;
   }
   const senderBotId = resolvedSender.botId;
-  let senderBot: { id: string; status: string; phone: string | null } | null = null;
+  let senderBot: { id: string; name: string; status: string; phone: string | null } | null = null;
   if (senderBotId && durableRow) {
     senderBot = await db.getWhatsappBotById(senderBotId);
     if (!senderBot) {
@@ -284,11 +284,19 @@ async function processNotificationJob(
   let wireMessage = payload.message;
   if (!payload.skipColdFooter) {
     try {
-      const recipientUser = await db.getUser(payload.phone);
-      if (recipientUser?.contactTrust === 'cold') {
+      const isVerifiedForSender =
+        senderBotId && typeof db.isUserVerifiedForBot === 'function'
+          ? await db.isUserVerifiedForBot(payload.phone, senderBotId)
+          : (await db.getUser(payload.phone))?.contactTrust === 'verified';
+      if (!isVerifiedForSender) {
         const footer = (await operationalSettings.get('trustGate.coldContactFooter')).trim();
-        if (footer) {
-          wireMessage = `${payload.message}\n\n${footer}`;
+        const botPrompt =
+          senderBot?.phone
+            ? `Aktivasi ${senderBot.name}: https://wa.me/${senderBot.phone}?text=Halo`
+            : '';
+        const combinedFooter = [footer, botPrompt].filter(Boolean).join('\n');
+        if (combinedFooter) {
+          wireMessage = `${payload.message}\n\n${combinedFooter}`;
         }
       }
     } catch {

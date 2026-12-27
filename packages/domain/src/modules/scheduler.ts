@@ -112,6 +112,19 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
     // Fall back to definition defaults if settings store is temporarily unavailable.
   }
 
+  const [botsList, primaryBotId] = await Promise.all([
+    typeof db.listWhatsappBots === 'function' ? db.listWhatsappBots().catch(() => null) : Promise.resolve(null),
+    typeof db.getPrimaryWhatsappBotId === 'function' ? db.getPrimaryWhatsappBotId().catch(() => null) : Promise.resolve(null),
+  ]);
+  const botById = botsList ? new Map(botsList.map((b) => [b.id, b])) : null;
+  const excludedBotPhones = new Set<string>();
+  if (defaults.BOT_PHONE) excludedBotPhones.add(defaults.BOT_PHONE);
+  if (botsList) {
+    for (const bot of botsList) {
+      if (bot.phone) excludedBotPhones.add(bot.phone);
+    }
+  }
+
   const hasAllActive = dueDefinitions.some(
     (def) => def.scope !== 'personal' && def.target === 'all_active',
   );
@@ -126,31 +139,70 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
       ? await db.listReminderParticipantPhonesForIds(customIds)
       : new Map<string, string[]>();
 
-  let users: db.UserRow[];
-  if (hasAllActive) {
-    users = await db.listActiveVerifiedUsers();
-  } else {
-    const targetPhones = new Set<string>(personalOwnerPhones);
-    for (const phones of customParticipantsById.values()) {
-      for (const phone of phones) targetPhones.add(phone);
-    }
-    users = await db.listUsersByPhones([...targetPhones]);
+  const distinctSenderBotIds = new Set<string>();
+  for (const reminder of dueDefinitions) {
+    const senderBotId = reminder.botId ?? primaryBotId ?? undefined;
+    if (senderBotId) distinctSenderBotIds.add(senderBotId);
   }
 
-  const verifiedUsers = users.filter(
-    (u) => u.isActive && u.contactTrust === 'verified' && Boolean(u.phone) && u.phone !== defaults.BOT_PHONE,
-  );
-  const userByPhone = new Map(verifiedUsers.map((u) => [u.phone, u]));
+  const verifiedUsersByBot = new Map<string, db.UserRow[]>();
+  const verifiedPhonesByBot = new Map<string, Set<string>>();
+  let fallbackVerifiedUsers: db.UserRow[] = [];
+  let customAndPersonalUsers: db.UserRow[] = [];
+
+  if (hasAllActive) {
+    if (distinctSenderBotIds.size > 0 && typeof db.listActiveVerifiedUsersForBot === 'function') {
+      for (const botId of distinctSenderBotIds) {
+        const list = (await db.listActiveVerifiedUsersForBot(botId)).filter(
+          (u) => u.isActive && Boolean(u.phone) && !excludedBotPhones.has(u.phone),
+        );
+        verifiedUsersByBot.set(botId, list);
+        verifiedPhonesByBot.set(botId, new Set(list.map((u) => u.phone)));
+      }
+    } else {
+      const legacyUsers = await db.listActiveVerifiedUsers();
+      fallbackVerifiedUsers = legacyUsers.filter(
+        (u) => u.isActive && u.contactTrust === 'verified' && Boolean(u.phone) && !excludedBotPhones.has(u.phone),
+      );
+    }
+  }
+
+  const targetedPhones = new Set<string>(personalOwnerPhones);
+  for (const phones of customParticipantsById.values()) {
+    for (const phone of phones) targetedPhones.add(phone);
+  }
+  if (targetedPhones.size > 0) {
+    const loaded = await db.listUsersByPhones([...targetedPhones]);
+    customAndPersonalUsers = loaded.filter(
+      (u) => u.isActive && Boolean(u.phone) && !excludedBotPhones.has(u.phone),
+    );
+    if (distinctSenderBotIds.size > 0 && typeof db.listVerifiedPhonesForBot === 'function') {
+      const targetPhoneList = customAndPersonalUsers.map((u) => u.phone);
+      for (const botId of distinctSenderBotIds) {
+        if (!verifiedPhonesByBot.has(botId)) {
+          verifiedPhonesByBot.set(botId, await db.listVerifiedPhonesForBot(botId, targetPhoneList));
+        } else {
+          const extra = await db.listVerifiedPhonesForBot(botId, targetPhoneList);
+          const existing = verifiedPhonesByBot.get(botId)!;
+          for (const ph of extra) existing.add(ph);
+        }
+      }
+    }
+  }
+
+  const userByPhone = new Map<string, db.UserRow>();
+  for (const u of fallbackVerifiedUsers) userByPhone.set(u.phone, u);
+  for (const list of verifiedUsersByBot.values()) {
+    for (const u of list) userByPhone.set(u.phone, u);
+  }
+  for (const u of customAndPersonalUsers) userByPhone.set(u.phone, u);
 
   const candidatePhones = [...userByPhone.keys()];
   const dueIds = dueDefinitions.map((d) => d.id);
-  const [mutedPhones, completedKeys, botsList, primaryBotId] = await Promise.all([
+  const [mutedPhones, completedKeys] = await Promise.all([
     db.listActiveMutedPhones(candidatePhones, date),
     db.listCompletedKeysForDate(candidatePhones, dueIds, date),
-    db.listWhatsappBots().catch(() => null),
-    db.getPrimaryWhatsappBotId().catch(() => null),
   ]);
-  const botById = botsList ? new Map(botsList.map((b) => [b.id, b])) : null;
 
   for (const reminder of dueDefinitions) {
     // Capture one sender for this scheduled occurrence before recipient fan-out.
@@ -167,17 +219,23 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
       }
     }
 
+    const verifiedSetForBot = senderBotId ? verifiedPhonesByBot.get(senderBotId) : undefined;
+    const isVerifiedForSender = (u: db.UserRow): boolean =>
+      verifiedSetForBot ? verifiedSetForBot.has(u.phone) : u.contactTrust === 'verified';
+
     const policy = resolveEffectiveReminderPolicy(reminder, ops);
     let pool: db.UserRow[];
     if (reminder.scope === 'personal') {
       const owner = reminder.ownerPhone ? userByPhone.get(reminder.ownerPhone) : undefined;
-      pool = owner ? [owner] : [];
+      pool = owner && isVerifiedForSender(owner) ? [owner] : [];
     } else if (reminder.target === 'custom') {
       pool = (customParticipantsById.get(reminder.id) ?? [])
         .map((phone) => userByPhone.get(phone))
-        .filter((u): u is db.UserRow => Boolean(u));
+        .filter((u): u is db.UserRow => Boolean(u && isVerifiedForSender(u)));
     } else {
-      pool = verifiedUsers;
+      pool = senderBotId && verifiedUsersByBot.has(senderBotId)
+        ? verifiedUsersByBot.get(senderBotId)!
+        : fallbackVerifiedUsers;
     }
 
     const eligibleForReminder = pool.filter((user) => {
