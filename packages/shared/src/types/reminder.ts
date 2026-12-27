@@ -39,6 +39,8 @@ export type Reminder = {
   unansweredStreak?: number;
   autoPausedAt?: string | null;
   isActive: boolean;
+  botId?: string | null;
+  botName?: string | null;
   participantCount?: number;
   deliverySummary?: ReminderDeliveryHealth;
 };
@@ -66,6 +68,7 @@ export type ReminderCreateInput = {
   respectWorkingDays?: boolean;
   respectMute?: boolean;
   isActive?: boolean;
+  botId?: string;
 };
 
 export type ReminderPatchInput = Partial<Omit<ReminderCreateInput, 'id'>>;

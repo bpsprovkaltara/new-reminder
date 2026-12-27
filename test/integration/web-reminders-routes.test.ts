@@ -600,6 +600,7 @@ describe('/api/v1/reminders routes (integration)', () => {
   test.each(['apiKey', 'admin'] as const)('POST /reminders/:id/test attributes reminder_test to %s', async (actor) => {
     const id = await createReminder(remId('test_ok'));
     const phone = await seedUser();
+    await userRepo.promoteUserToVerified(getPrisma(), phone);
     const url = `/api/v1/reminders/${id}/test`;
     const payload = { phone };
     const res = actor === 'admin'

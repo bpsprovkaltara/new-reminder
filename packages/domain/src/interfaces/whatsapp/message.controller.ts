@@ -9,6 +9,7 @@ import { dispatchInitial, stopFollowups } from '../../modules/reminder-delivery'
 import { baileysMessaging } from '../../adapters/messaging/baileys.adapter';
 import {
   clearReachOut,
+  isReachOutBlocked,
 } from '../../infra/reachout-suppression';
 import { enqueueBroadcast } from '../../queues/notification-queue';
 import { operationalSettings } from '../../services/operational-settings.service';
@@ -1325,6 +1326,38 @@ async function cmdTest(
     );
     return;
   }
+  if (!reminder.botId) {
+    await msg.reply(`⚠️ Reminder *${reminder.title}* belum memiliki pengirim WhatsApp yang valid.`);
+    return;
+  }
+  const assignedBot = await db.getWhatsappBotById(reminder.botId);
+  if (!assignedBot) {
+    await msg.reply(`⚠️ Bot pengirim untuk *${reminder.title}* tidak ditemukan.`);
+    return;
+  }
+  if (assignedBot.status !== 'active') {
+    await msg.reply(
+      `⚠️ Bot pengirim *${assignedBot.name}* sedang ${assignedBot.status === 'disabled' ? 'dinonaktifkan' : 'belum dipasangkan'}. Aktifkan bot tersebut sebelum mengirim tes.`,
+    );
+    return;
+  }
+  const verifiedForAssignedBot = await db.isUserVerifiedForBot(phone, assignedBot.id);
+  if (!verifiedForAssignedBot) {
+    const linkLine = assignedBot.phone
+      ? `\nLink aktivasi: https://wa.me/${assignedBot.phone}?text=Halo`
+      : '';
+    await msg.reply(
+      `🔒 Anda belum terverifikasi pada bot pengirim *${assignedBot.name}*${assignedBot.phone ? ` (${assignedBot.phone})` : ''}. Kirim pesan sapaan ke nomor tersebut terlebih dahulu agar tes pengingat dapat dikirim.${linkLine}`,
+    );
+    return;
+  }
+  if (await isReachOutBlocked(phone, assignedBot.id)) {
+    await msg.reply(
+      `⚠️ Pengiriman dari *${assignedBot.name}* ke nomor Anda sedang dibatasi oleh WhatsApp (error 463). Kirim pesan ke *${assignedBot.name}* untuk mencabut pembatasan.`,
+    );
+    return;
+  }
+
   const user = await db.getUser(phone);
   const name = user?.name ?? phone;
   const max = reminder.maxFollowups ?? user?.maxFollowups ?? 1;
@@ -1335,9 +1368,10 @@ async function cmdTest(
     name,
     maxFollowups: max,
     date: getCurrentDate(),
+    botId: assignedBot.id,
   });
   if (deliveryId) {
-    await msg.reply(`Reminder test ${reminder.title} masuk antrean kirim.`);
+    await msg.reply(`Reminder test *${reminder.title}* masuk antrean kirim melalui *${assignedBot.name}*.`);
   } else {
     await msg.reply('Gagal mengantrekan reminder test. Coba lagi beberapa saat.');
   }

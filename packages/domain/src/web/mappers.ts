@@ -17,6 +17,7 @@ export function mapReminderOut(
   d: ReminderDefinition,
   opts?: {
     ownerName?: string | null;
+    botName?: string | null;
     deliverySummary?: ReminderDeliveryHealth;
   },
 ): Reminder {
@@ -48,6 +49,8 @@ export function mapReminderOut(
     unansweredStreak: d.unansweredStreak ?? 0,
     autoPausedAt: d.autoPausedAt ? d.autoPausedAt.toISOString() : null,
     isActive: d.isActive,
+    botId: d.botId ?? null,
+    botName: opts?.botName ?? null,
     ...(opts?.deliverySummary ? { deliverySummary: opts.deliverySummary } : {}),
   };
 }

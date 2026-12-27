@@ -141,7 +141,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
 
   const distinctSenderBotIds = new Set<string>();
   for (const reminder of dueDefinitions) {
-    const senderBotId = reminder.botId ?? primaryBotId ?? undefined;
+    const senderBotId = botById ? (reminder.botId ?? undefined) : (reminder.botId ?? primaryBotId ?? undefined);
     if (senderBotId) distinctSenderBotIds.add(senderBotId);
   }
 
@@ -206,17 +206,34 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
 
   for (const reminder of dueDefinitions) {
     // Capture one sender for this scheduled occurrence before recipient fan-out.
-    // Skip schedules falling due while the assigned bot is disabled (or pending pairing).
-    const senderBotId = reminder.botId ?? primaryBotId ?? undefined;
-    if (botById && senderBotId) {
-      const assignedBot = botById.get(senderBotId);
-      if (assignedBot && assignedBot.status !== 'active') {
+    // Missing or invalid stored assignments never silently fall back to primary.
+    let senderBotId: string | undefined;
+    if (botById) {
+      if (!reminder.botId) {
+        logger.error(
+          { reminderId: reminder.id, error: 'sender_unmatched' },
+          '[Scheduler] Skipping due reminder because stored sender bot assignment is missing',
+        );
+        continue;
+      }
+      const assignedBot = botById.get(reminder.botId);
+      if (!assignedBot) {
+        logger.error(
+          { reminderId: reminder.id, botId: reminder.botId, error: 'sender_not_found' },
+          '[Scheduler] Skipping due reminder because assigned bot does not exist',
+        );
+        continue;
+      }
+      if (assignedBot.status !== 'active') {
         logger.info(
-          { reminderId: reminder.id, botId: senderBotId, botStatus: assignedBot.status },
+          { reminderId: reminder.id, botId: reminder.botId, botStatus: assignedBot.status },
           '[Scheduler] Skipping due reminder because assigned bot is not active',
         );
         continue;
       }
+      senderBotId = assignedBot.id;
+    } else {
+      senderBotId = reminder.botId ?? primaryBotId ?? undefined;
     }
 
     const verifiedSetForBot = senderBotId ? verifiedPhonesByBot.get(senderBotId) : undefined;

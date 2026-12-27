@@ -43,6 +43,7 @@ import {
   useTestReminder,
   useToggleReminderActive,
   useUpdateReminderDetail,
+  useWhatsappBots,
 } from '../queries'
 
 // Local-midnight Date from YYYY-MM-DD so the calendar day never shifts with timezone.
@@ -94,6 +95,8 @@ type ReminderDetail = {
     completed: number
   }
   isActive: boolean
+  botId?: string | null
+  botName?: string | null
 }
 
 type ConfirmKind =
@@ -135,6 +138,7 @@ export function ReminderDetailPage() {
   const [respectWorkingDays, setRespectWorkingDays] = useState(true)
   const [respectMute, setRespectMute] = useState(true)
   const [target, setTarget] = useState<'all_active' | 'custom'>('all_active')
+  const [botId, setBotId] = useState<string>('')
   const [maxFollowups, setMaxFollowups] = useState(1)
   const [dayBits, setDayBits] = useState<number[]>([1, 2, 3, 4, 5])
   const [phonesToAdd, setPhonesToAdd] = useState('')
@@ -147,6 +151,8 @@ export function ReminderDetailPage() {
     reminder?: ReminderDetail
     participants?: string[]
   }>(id)
+  const botsQuery = useWhatsappBots()
+  const activeBots = (botsQuery.data?.bots ?? []).filter((b) => b.adminState === 'active')
   const updateReminder = useUpdateReminderDetail(id)
   const addParticipantMutation = useReminderParticipants(id)
   const removeParticipantMutation = useRemoveReminderParticipant(id)
@@ -183,6 +189,7 @@ export function ReminderDetailPage() {
       setRespectWorkingDays(r.respectWorkingDays ?? true)
       setRespectMute(r.respectMute ?? true)
       setTarget(r.target === 'custom' ? 'custom' : 'all_active')
+      setBotId(r.botId ?? '')
       setMaxFollowups(r.maxFollowups)
       setDayBits(parseDaysJson(r.days))
   }, [detailQuery.data])
@@ -226,6 +233,7 @@ export function ReminderDetailPage() {
         respectMute,
         target,
         maxFollowups,
+        ...(botId && botId !== (reminder.botId ?? '') ? { botId } : {}),
       })
       showToast({ title: 'Perubahan disimpan.' })
     } catch (err) {
@@ -532,6 +540,24 @@ export function ReminderDetailPage() {
                       </SelectContent>
                     </Select>
                   </FormField>
+                  {activeBots.length > 0 ? (
+                    <FormField id="reminder-bot" label="Pengirim WhatsApp">
+                      <Select value={botId} onValueChange={setBotId}>
+                        <SelectTrigger id="reminder-bot" aria-label="Pilih pengirim WhatsApp">
+                          <SelectValue placeholder={reminder.botName ?? reminder.botId ?? 'Pilih bot'} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {activeBots.map((bot) => (
+                            <SelectItem key={bot.id} value={bot.id}>
+                              {bot.name}
+                              {bot.phone ? ` (${bot.phone})` : ''}
+                              {bot.isPrimary ? ' · Utama' : ''}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </FormField>
+                  ) : null}
                   <FormField id="reminder-max-followups" label="Max follow-up">
                     <Input
                       id="reminder-max-followups"

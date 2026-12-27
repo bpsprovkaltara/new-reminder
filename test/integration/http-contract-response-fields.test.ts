@@ -85,7 +85,7 @@ afterAll(async () => {
 });
 
 const REMINDER = [
-  'ackKeywords', 'ackMode', 'autoPausedAt', 'confirmedTemplate', 'days', 'followupIntervalMinutes', 'followupIntervals',
+  'ackKeywords', 'ackMode', 'autoPausedAt', 'botId', 'botName', 'confirmedTemplate', 'days', 'followupIntervalMinutes', 'followupIntervals',
   'followupStrategy', 'followupTemplate', 'id', 'isActive', 'maxFollowups', 'messageTemplate', 'monthlyDayRule', 'onceDate',
   'ownerPhone', 'respectHolidays', 'respectMute', 'respectWorkingDays', 'scheduleType', 'scope', 'target', 'time', 'title',
   'unansweredStreak',

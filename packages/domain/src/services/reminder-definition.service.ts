@@ -1,11 +1,24 @@
 import { getCurrentDate } from '../config/time';
 import * as db from '../db/database';
 import type { ReminderDefinition } from '../db/types';
+import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { dispatchInitial, stopFollowups } from '../modules/reminder-delivery';
 import { auditActor, type WebAuth } from '../web/auth';
 import { HttpError } from '../web/http';
 import { mapReminderOut } from '../web/mappers';
 import { isValidMonthlyDayRule, isValidOnceDate } from './reminder-schedule.service';
+import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
+
+async function validateAdminBotSelection(rawBotId: string | null, auth: WebAuth): Promise<string> {
+  if (auth.kind !== 'admin') throw new HttpError(403, 'forbidden');
+  const botId = rawBotId?.trim();
+  if (!botId) throw new HttpError(400, 'invalid_bot_id');
+  const bot = await db.getWhatsappBotById(botId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
+  if (bot.status !== 'active') throw new HttpError(409, 'bot_pending_pairing');
+  return bot.id;
+}
 
 /** What a client may set on an Organizational reminder; a missing field keeps its value or default. */
 export type ReminderInput = Partial<
@@ -18,22 +31,26 @@ export async function listReminders() {
   const personal = definitions.filter((d) => d.scope === 'personal');
   const customIds = definitions.filter((d) => d.scope !== 'personal' && d.target === 'custom').map((d) => d.id);
   const ownerPhones = [...new Set(personal.map((d) => d.ownerPhone).filter((phone) => phone != null))];
-  const [participantCounts, owners, healthById] = await Promise.all([
+  const [participantCounts, owners, healthById, bots] = await Promise.all([
     db.countReminderParticipantsForIds(customIds),
     db.listUsersByPhones(ownerPhones),
     db.getDeliveryHealthByReminderIds(personal.map((d) => d.id)),
+    db.listWhatsappBots().catch(() => []),
   ]);
   const ownerNames = new Map(owners.map((user) => [user.phone, user.name]));
+  const botNames = new Map(bots.map((bot) => [bot.id, bot.name]));
 
   return definitions.map((d) => {
+    const botName = d.botId ? (botNames.get(d.botId) ?? null) : null;
     if (d.scope === 'personal') {
       return mapReminderOut(d, {
         ownerName: ownerNames.get(d.ownerPhone ?? '') ?? null,
+        botName,
         deliverySummary: healthById.get(d.id),
       });
     }
     return {
-      ...mapReminderOut(d, { ownerName: null }),
+      ...mapReminderOut(d, { ownerName: null, botName }),
       ...(d.target === 'custom' && { participantCount: participantCounts.get(d.id) ?? 0 }),
     };
   });
@@ -54,18 +71,24 @@ async function editableReminder(id: string): Promise<ReminderDefinition> {
 
 export async function getReminder(id: string) {
   const reminder = await existingReminder(id);
+  const bot = reminder.botId ? await db.getWhatsappBotById(reminder.botId).catch(() => null) : null;
+  const botName = bot?.name ?? null;
   if (reminder.scope === 'personal') {
     const [owner, healthById] = await Promise.all([
       reminder.ownerPhone ? db.getUser(reminder.ownerPhone) : null,
       db.getDeliveryHealthByReminderIds([id]),
     ]);
     return {
-      reminder: mapReminderOut(reminder, { ownerName: owner?.name ?? null, deliverySummary: healthById.get(id) }),
+      reminder: mapReminderOut(reminder, {
+        ownerName: owner?.name ?? null,
+        botName,
+        deliverySummary: healthById.get(id),
+      }),
       participants: [],
     };
   }
   return {
-    reminder: mapReminderOut(reminder, { ownerName: null }),
+    reminder: mapReminderOut(reminder, { ownerName: null, botName }),
     participants: reminder.target === 'custom' ? await db.listReminderParticipantPhones(id) : [],
   };
 }
@@ -108,6 +131,17 @@ export async function saveReminder(input: ReminderInput, auth: WebAuth) {
   const existing = await db.getReminderDefinitionById(id);
   if (existing?.scope === 'personal') throw new HttpError(403, 'personal_reminder_readonly');
 
+  let botId: string | null;
+  if (input.botId !== undefined) {
+    botId = await validateAdminBotSelection(input.botId, auth);
+  } else if (existing) {
+    // Upsert of a live reminder without a sender preserves its existing choice.
+    botId = existing.botId ?? null;
+  } else {
+    // Legacy creation (or reviving a soft-deleted reminder) binds the current primary once.
+    botId = await resolveDefaultSenderBotId();
+  }
+
   const reminder: ReminderDefinition = {
     id,
     scope: 'organization',
@@ -131,6 +165,7 @@ export async function saveReminder(input: ReminderInput, auth: WebAuth) {
     respectWorkingDays: input.respectWorkingDays ?? true,
     respectMute: input.respectMute ?? true,
     isActive: input.isActive ?? true,
+    botId,
   };
   assertValidReminder(reminder);
   const revived = await db.upsertReminderDefinition(reminder);
@@ -139,7 +174,10 @@ export async function saveReminder(input: ReminderInput, auth: WebAuth) {
     action: 'reminder_upsert',
     targetType: 'reminder',
     targetId: id,
-    metadata: revived ? { revived: true } : {},
+    metadata: {
+      ...(revived ? { revived: true } : {}),
+      ...(input.botId !== undefined ? { botId } : {}),
+    },
   });
   return { id, revived };
 }
@@ -147,6 +185,10 @@ export async function saveReminder(input: ReminderInput, auth: WebAuth) {
 /** Changes only the fields that are present; null clears an optional one. */
 export async function updateReminder(id: string, input: ReminderInput, auth: WebAuth): Promise<void> {
   const existing = await editableReminder(id);
+  const botId =
+    input.botId !== undefined
+      ? await validateAdminBotSelection(input.botId, auth)
+      : (existing.botId ?? null);
   const scheduleType = input.scheduleType ?? existing.scheduleType ?? 'weekly';
   const reminder: ReminderDefinition = {
     ...existing,
@@ -155,6 +197,7 @@ export async function updateReminder(id: string, input: ReminderInput, auth: Web
     monthlyDayRule: scheduleType === 'monthly' ? existing.monthlyDayRule : null,
     ...input,
     id,
+    botId,
     scheduleType,
     ...(input.followupTemplate !== undefined && { followupTemplate: blankToNull(input.followupTemplate) }),
     ...(input.confirmedTemplate !== undefined && { confirmedTemplate: blankToNull(input.confirmedTemplate) }),
@@ -167,7 +210,7 @@ export async function updateReminder(id: string, input: ReminderInput, auth: Web
     action: 'reminder_patch',
     targetType: 'reminder',
     targetId: id,
-    metadata: {},
+    metadata: input.botId !== undefined ? { botId, previousBotId: existing.botId ?? null } : {},
   });
 }
 
@@ -245,20 +288,42 @@ export async function removeParticipant(id: string, phone: string, auth: WebAuth
   });
 }
 
-/** Test ad-hoc: queues the initial message now, whatever the schedule says. */
+/** Test ad-hoc: queues the initial message now via the reminder's assigned bot only. */
 export async function sendTestReminder(id: string, rawPhone: string | undefined, auth: WebAuth): Promise<string> {
   const phone = rawPhone?.trim();
   if (!phone) throw new HttpError(400, 'phone_required');
   const reminder = await editableReminder(id);
   const user = await db.getUser(phone);
   if (!user) throw new HttpError(400, 'unknown_user');
+
+  // Missing or invalid stored sender never falls back to primary.
+  if (!reminder.botId) throw new HttpError(409, 'sender_unmatched');
+  const bot = await db.getWhatsappBotById(reminder.botId);
+  if (!bot) throw new HttpError(409, 'sender_not_found');
+  if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
+  if (bot.status !== 'active') throw new HttpError(409, 'bot_pending_pairing');
+
+  const verifiedForBot = await db.isUserVerifiedForBot(user.phone, bot.id);
+  if (!verifiedForBot) {
+    throw new HttpError(409, 'recipient_unverified_for_bot', {
+      botId: bot.id,
+      botName: bot.name,
+      botPhone: bot.phone,
+      activationLink: bot.phone ? `https://wa.me/${bot.phone}?text=Halo` : null,
+    });
+  }
+  if (await isReachOutBlocked(user.phone, bot.id)) {
+    throw new HttpError(409, 'reachout_restricted', { botId: bot.id });
+  }
+
   const deliveryId = await dispatchInitial({
     mode: 'adhoc',
-    phone,
+    phone: user.phone,
     reminderId: id,
     name: user.name,
     maxFollowups: reminder.maxFollowups,
     date: getCurrentDate(),
+    botId: bot.id,
   });
   if (!deliveryId) throw new HttpError(503, 'dispatch_failed');
   await db.writeAdminAudit({
@@ -266,7 +331,7 @@ export async function sendTestReminder(id: string, rawPhone: string | undefined,
     action: 'reminder_test',
     targetType: 'reminder',
     targetId: id,
-    metadata: { phone, deliveryId },
+    metadata: { phone: user.phone, deliveryId, botId: bot.id },
   });
   return deliveryId;
 }

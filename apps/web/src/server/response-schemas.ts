@@ -29,6 +29,8 @@ export const reminder = z.object({
   unansweredStreak: z.number().optional(),
   autoPausedAt: z.string().nullish(),
   isActive: z.boolean(),
+  botId: z.string().nullish(),
+  botName: z.string().nullish(),
   participantCount: z.number().optional(),
   deliverySummary: z
     .object({
