@@ -113,6 +113,7 @@ export type SendOptions = {
   quoted?: WAMessage;
   beforeSend?: () => Promise<boolean>;
   lane?: OutboundPriority;
+  botId?: string;
 };
 
 type SendOverride = (
@@ -127,11 +128,30 @@ export function setSendMessageOverride(fn: SendOverride | null): void {
   sendOverride = fn;
 }
 
+async function isSpecifiedBotAllowedToSend(botId: string): Promise<boolean> {
+  const [{ getWhatsappBotById }, { canBotSend }] = await Promise.all([
+    import('../../repositories/whatsapp-bot.repository'),
+    import('../../services/whatsapp-bot.service'),
+  ]);
+  const bot = await getWhatsappBotById(botId);
+  if (!bot || !canBotSend(bot)) {
+    logger.warn(
+      { botId, status: bot?.status ?? 'missing' },
+      '[WhatsApp] Refusing outbound send for ineligible bot',
+    );
+    return false;
+  }
+  return true;
+}
+
 export async function sendMessage(
   phone: string,
   content: string | AnyMessageContent,
   options: SendOptions = {},
 ): Promise<unknown | null> {
+  if (options.botId && !(await isSpecifiedBotAllowedToSend(options.botId))) {
+    return null;
+  }
   if (sendOverride) return sendOverride(phone, content, options);
   return enqueueOutbound(async () => {
     if (!waState.sock || !waState.isReady) return null;

@@ -1023,6 +1023,22 @@ Requires a cookie session or an API key with `read` scope.
 
 ---
 
+### GET /api/v1/wa/bots
+
+Returns the registered WhatsApp sender accounts and `primaryBotId` with administrative state (`enabled` / `adminState`) reported separately from live connectivity (`connectionState` / `isReady`).
+
+Requires an admin cookie session (`adminRead`); responds with `Cache-Control: no-store`. Never exposes credentials, session IDs, QR codes, or pairing codes. During the single-account baseline, only the adopted primary account is exposed and `POST /api/v1/wa/bots` returns `404`.
+
+### GET /api/v1/wa/bots/:id
+
+Returns one WhatsApp bot summary (`{ bot }`). Requires an admin cookie session (`adminRead`); returns `404` (`bot_not_found`) if unknown.
+
+### PATCH /api/v1/wa/bots/:id
+
+Renames a WhatsApp bot (`{ name }`, 1–80 characters) without changing its ID, session, phone number, or primary designation. Requires an admin cookie session with `X-CSRF-Token` (`adminWrite`) and records a redacted `whatsapp_bot_rename` entry in `admin_audit_logs`.
+
+---
+
 ### GET /api/v1/wa/qr
 
 Returns the WhatsApp QR code and pairing status for the admin dashboard.

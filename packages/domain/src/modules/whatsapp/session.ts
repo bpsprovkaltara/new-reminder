@@ -444,6 +444,16 @@ export async function connectSocket(): Promise<WASocket> {
       metrics.reconnectSuccess.inc();
       const userJid = waState.sock?.user?.id;
       waState.adminPhone = userJid ? jidToPhone(userJid) : null;
+      void import('../../services/whatsapp-bot.service')
+        .then(({ adoptOriginalWhatsappBot }) =>
+          adoptOriginalWhatsappBot({
+            sessionId: getSessionId(),
+            fallbackPhone: waState.adminPhone,
+          }),
+        )
+        .catch((error: unknown) => {
+          logger.warn({ error }, '[WhatsApp] Bot adoption sync skipped');
+        });
       try {
         const { resumeReminderWorker } = await import('../../queues/reminder-queue');
         await resumeReminderWorker();

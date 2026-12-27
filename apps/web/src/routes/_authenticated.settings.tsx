@@ -31,6 +31,7 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
+import { WhatsappBotsSection } from '../components/WhatsappBotsSection'
 import { fadeIn, popIn } from '../lib/motion'
 import {
   useApiKeys,
@@ -2125,6 +2126,7 @@ export function SettingsPage() {
       <Tabs defaultValue="bot-health" className="space-y-4">
         <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="bot-health">Kesehatan Bot & Alert</TabsTrigger>
+          <TabsTrigger value="whatsapp-bots">Akun WhatsApp</TabsTrigger>
           <TabsTrigger value="external-sync">Sinkronisasi Eksternal</TabsTrigger>
           <TabsTrigger value="api-keys">Profil Aplikasi & API Keys</TabsTrigger>
           <TabsTrigger value="schedules">Jadwal & Mute</TabsTrigger>
@@ -2137,6 +2139,10 @@ export function SettingsPage() {
             data={settingsQuery.data}
             loading={settingsQuery.isLoading}
           />
+        </TabsContent>
+
+        <TabsContent value="whatsapp-bots">
+          <WhatsappBotsSection />
         </TabsContent>
 
         <TabsContent value="external-sync">

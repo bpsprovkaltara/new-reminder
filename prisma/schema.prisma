@@ -61,6 +61,12 @@ enum ReminderFollowupStrategy {
   progressive
 }
 
+enum WhatsappBotStatus {
+  pending_pairing
+  active
+  disabled
+}
+
 model User {
   phone             String       @id @map("phone")
   name              String       @map("name")
@@ -422,4 +428,29 @@ model WhatsappAuthState {
   updatedAt DateTime @updatedAt @map("updated_at")
   @@id([sessionId, key])
   @@map("whatsapp_auth_state")
+}
+
+model WhatsappBot {
+  id        String            @id @default(cuid()) @map("id")
+  name      String            @map("name")
+  sessionId String            @unique @map("session_id")
+  phone     String?           @unique @map("phone")
+  status    WhatsappBotStatus @default(pending_pairing) @map("status")
+  pairedAt  DateTime?         @map("paired_at") @db.Timestamptz(6)
+  createdAt DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime          @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  primaryConfig WhatsappSenderConfig?
+
+  @@map("whatsapp_bots")
+}
+
+model WhatsappSenderConfig {
+  id           String      @id @default("default") @map("id")
+  primaryBotId String      @unique @map("primary_bot_id")
+  updatedAt    DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  primaryBot WhatsappBot @relation(fields: [primaryBotId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@map("whatsapp_sender_config")
 }

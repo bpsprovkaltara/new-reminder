@@ -231,12 +231,14 @@ erDiagram
 | `admin_audit_logs` | `AdminAuditLog` | Actor/action/target/metadata audit. |
 | `notifications` | `Notification` | Multi-app transactional notifications, optional `topic`, status, queue ID, callback attempts/errors, `created_by_api_key_id`, and actor-scoped idempotency. |
 | `whatsapp_auth_state` | `WhatsappAuthState` | Sensitive Baileys sessions; session ID/key PK and TEXT data. |
+| `whatsapp_bots` | `WhatsappBot` | Named WhatsApp sender accounts (`id`, `name`, unique `session_id`, unique normalized `phone` once paired, administrative `status`: `pending_pairing` \| `active` \| `disabled`, `paired_at`). The single-account upgrade adopts the existing session as `bot_default` without re-pairing. |
+| `whatsapp_sender_config` | `WhatsappSenderConfig` | Singleton configuration (`id = 'default'`) referencing the sole `primary_bot_id` (FK to `whatsapp_bots.id`). |
 
 The schema and migrations define complete primary keys, uniqueness and indexes. The diagram does not express every SQL constraint.
 
 ## Enums
 
-`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. `ContactTrust`: cold/verified. `MuteSource`: self_service/menara_sync/admin. Callback status and target values follow the domain source.
+`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. `ContactTrust`: cold/verified. `MuteSource`: self_service/menara_sync/admin. `WhatsappBotStatus`: pending_pairing/active/disabled. Callback status and target values follow the domain source.
 
 ## Indexing strategy
 
