@@ -405,65 +405,267 @@ async function getPersonalReminderSettings(): Promise<{
   }
 }
 
-async function createPersonalReminderForUser(params: {
+type PersonalBotOption = {
+  id: string;
+  name: string;
+  phone: string | null;
+  connected: boolean;
+};
+
+type PersonalReminderDraft = {
+  step: 'message' | 'schedule' | 'time' | 'confirm_bot' | 'select_bot';
+  originBotId: string;
+  message?: string;
+  scheduleType?: 'once' | 'weekly' | 'monthly';
+  onceDate?: string | null;
+  days?: number[];
+  monthlyDayRule?: string | null;
+  time?: string;
+  options?: Array<{ id: string; name: string; phone: string | null }>;
+};
+
+function readPersonalDraftForBot(
+  flow: db.FlowStateRecord | null,
+  botId: string,
+): PersonalReminderDraft | null {
+  if (!flow || flow.kind !== 'personal_reminder' || !flow.data || typeof flow.data !== 'object') {
+    return null;
+  }
+  const raw = flow.data as Record<string, unknown>;
+  if (raw.drafts && typeof raw.drafts === 'object' && !Array.isArray(raw.drafts)) {
+    const entry = (raw.drafts as Record<string, unknown>)[botId];
+    return entry && typeof entry === 'object' ? (entry as PersonalReminderDraft) : null;
+  }
+  if ('step' in raw) {
+    const legacyBotId = typeof raw.originBotId === 'string' ? raw.originBotId : DEFAULT_BOT_ID;
+    if (legacyBotId === botId) return raw as unknown as PersonalReminderDraft;
+  }
+  return null;
+}
+
+async function listEligiblePersonalBots(phone: string): Promise<PersonalBotOption[]> {
+  const [bots, primaryId] = await Promise.all([
+    db.listWhatsappBots().catch(() => []),
+    db.getPrimaryWhatsappBotId().catch(() => null),
+  ]);
+  const activeBots = bots.filter((b) => b.status === 'active');
+  const sorted = [...activeBots].sort((a, b) => {
+    if (a.id === primaryId) return -1;
+    if (b.id === primaryId) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  const eligible: PersonalBotOption[] = [];
+  for (const bot of sorted) {
+    const verified = await db.isUserVerifiedForBot(phone, bot.id);
+    if (!verified) continue;
+    eligible.push({
+      id: bot.id,
+      name: bot.name,
+      phone: bot.phone,
+      connected: wa.isBotReady(bot.id),
+    });
+  }
+  return eligible;
+}
+
+function formatBotChoiceLine(opt: PersonalBotOption, index?: number): string {
+  const prefix = index !== undefined ? `${index + 1}. ` : '';
+  const phoneLabel = opt.phone ? ` (${opt.phone})` : '';
+  const disconnectedLabel = opt.connected ? '' : ' — _Sedang terputus_';
+  return `${prefix}*${opt.name}*${phoneLabel}${disconnectedLabel}`;
+}
+
+async function replyNoEligiblePersonalBots(msg: IncomingMessage): Promise<void> {
+  const bots = await db.listWhatsappBots().catch(() => []);
+  const activeBots = bots.filter((b) => b.status === 'active');
+  const lines = [
+    '🔒 Belum ada bot WhatsApp aktif yang terverifikasi untuk nomor Anda.',
+    'Simpan nomor bot dan kirim pesan sapaan (mis. *"Halo"*) terlebih dahulu agar Anda dapat membuat pengingat pribadi.',
+  ];
+  if (activeBots.length > 0) {
+    lines.push('', '*Bot aktif yang tersedia:*');
+    for (const bot of activeBots) {
+      const link = bot.phone ? ` — https://wa.me/${bot.phone}?text=Halo` : '';
+      lines.push(`• *${bot.name}*${bot.phone ? ` (${bot.phone})` : ''}${link}`);
+    }
+  }
+  await msg.reply(lines.join('\n'));
+}
+
+async function promptPersonalBotSelection(params: {
+  msg: IncomingMessage;
   phone: string;
+  originBotId: string;
   message: string;
   scheduleType: 'once' | 'weekly' | 'monthly';
   onceDate: string | null;
   days: number[];
   monthlyDayRule: string | null;
   time: string;
-  maxFollowups: number;
-}): Promise<db.ReminderDefinition> {
+}): Promise<void> {
+  const eligible = await listEligiblePersonalBots(params.phone);
+  if (eligible.length === 0) {
+    await db.updateScopedFlowDraft(params.phone, 'personal_reminder', params.originBotId, null);
+    await replyNoEligiblePersonalBots(params.msg);
+    return;
+  }
+
+  const scheduleLabel = formatPersonalScheduleLabel({
+    scheduleType: params.scheduleType,
+    onceDate: params.onceDate,
+    days: JSON.stringify(params.scheduleType === 'weekly' ? params.days : []),
+    monthlyDayRule: params.monthlyDayRule,
+  });
+
+  const baseDraft = {
+    originBotId: params.originBotId,
+    message: params.message,
+    scheduleType: params.scheduleType,
+    onceDate: params.onceDate,
+    days: params.days,
+    monthlyDayRule: params.monthlyDayRule,
+    time: params.time,
+    options: eligible.map((b) => ({ id: b.id, name: b.name, phone: b.phone })),
+  };
+
+  if (eligible.length === 1) {
+    const only = eligible[0]!;
+    await db.updateScopedFlowDraft(params.phone, 'personal_reminder', params.originBotId, {
+      ...baseDraft,
+      step: 'confirm_bot',
+    });
+    await params.msg.reply(
+      [
+        '🤖 *Konfirmasi Pengingat Pribadi*',
+        `• 📌 Pesan: *${buildPersonalReminderTitle(params.message)}*`,
+        `• 📅 Jadwal: ${scheduleLabel}`,
+        `• ⏰ Jam: *${params.time}*`,
+        `• 🤖 Bot pengirim: ${formatBotChoiceLine(only)}`,
+        '',
+        'Balas *ya* untuk menyimpan, atau *batal* untuk membatalkan.',
+      ].join('\n'),
+    );
+    return;
+  }
+
+  await db.updateScopedFlowDraft(params.phone, 'personal_reminder', params.originBotId, {
+    ...baseDraft,
+    step: 'select_bot',
+  });
+  const optionLines = eligible.map((opt, idx) => formatBotChoiceLine(opt, idx));
+  await params.msg.reply(
+    [
+      '🤖 *Pilih Bot Pengirim Pengingat Pribadi*',
+      `• 📌 Pesan: *${buildPersonalReminderTitle(params.message)}*`,
+      `• 📅 Jadwal: ${scheduleLabel}`,
+      `• ⏰ Jam: *${params.time}*`,
+      '',
+      ...optionLines,
+      '',
+      `Balas dengan nomor pilihan (*1*–*${eligible.length}*), atau *batal* untuk membatalkan.`,
+    ].join('\n'),
+  );
+}
+
+async function finalizePersonalReminderFromDraft(params: {
+  msg: IncomingMessage;
+  phone: string;
+  originBotId: string;
+  draft: PersonalReminderDraft;
+  chosenBotId: string;
+  chosenBotName: string;
+  chosenBotPhone: string | null;
+}): Promise<void> {
+  const settings = await getPersonalReminderSettings();
+  if (!settings.enabled) {
+    await db.updateScopedFlowDraft(params.phone, 'personal_reminder', params.originBotId, null);
+    await params.msg.reply('⚠️ Fitur *Pengingat Pribadi* sedang dinonaktifkan oleh administrator.');
+    return;
+  }
+
+  const scheduleType = params.draft.scheduleType ?? 'once';
   const id = `personal_${params.phone}_${randomBytes(4).toString('hex')}`;
+  const message = params.draft.message ?? 'Pengingat';
   const def: db.ReminderDefinition = {
     id,
     scope: 'personal',
     ownerPhone: params.phone,
-    title: buildPersonalReminderTitle(params.message),
-    time: params.time,
-    scheduleType: params.scheduleType,
-    onceDate: params.scheduleType === 'once' ? params.onceDate : null,
-    monthlyDayRule: params.scheduleType === 'monthly' ? params.monthlyDayRule : null,
-    days: JSON.stringify(params.scheduleType === 'weekly' ? params.days : []),
-    messageTemplate: buildPersonalReminderTemplate(params.message),
+    title: buildPersonalReminderTitle(message),
+    time: params.draft.time ?? '09:00',
+    scheduleType,
+    onceDate: scheduleType === 'once' ? (params.draft.onceDate ?? getCurrentDate()) : null,
+    monthlyDayRule: scheduleType === 'monthly' ? (params.draft.monthlyDayRule ?? null) : null,
+    days: JSON.stringify(scheduleType === 'weekly' ? (params.draft.days ?? []) : []),
+    messageTemplate: buildPersonalReminderTemplate(message),
     ackMode: 'any_reply',
     target: 'custom',
-    maxFollowups: params.maxFollowups,
+    maxFollowups: settings.maxFollowups,
     respectHolidays: false,
     respectWorkingDays: false,
-    // Recurring personal reminders respect active Mute windows (#cuti),
-    // while explicitly scheduled `once` personal reminders still fire during a mute window.
-    respectMute: params.scheduleType !== 'once',
+    respectMute: scheduleType !== 'once',
     unansweredStreak: 0,
     autoPausedAt: null,
     isActive: true,
+    botId: params.chosenBotId,
   };
-  await db.upsertReminderDefinition(def);
-  return def;
+
+  const result = await db.createPersonalReminderAtomic({
+    reminder: def,
+    botId: params.chosenBotId,
+    maxActivePerUser: settings.maxActivePerUser,
+  });
+  await db.updateScopedFlowDraft(params.phone, 'personal_reminder', params.originBotId, null);
+
+  if (!result.ok) {
+    if (result.reason === 'quota_full') {
+      await params.msg.reply(
+        `⚠️ Kuota pengingat pribadi aktif Anda sudah penuh (*${result.activeCount ?? settings.maxActivePerUser}/${settings.maxActivePerUser}*). Hapus salah satu melalui *#ingatanku* dan *#hapus <nomor>* terlebih dahulu.`,
+      );
+      return;
+    }
+    if (result.reason === 'bot_unavailable') {
+      await params.msg.reply(
+        `⚠️ Bot pengirim *${params.chosenBotName}* tidak lagi aktif saat menyimpan. Pengingat tidak disimpan; ulangi *#ingatkan* untuk memilih bot lain.`,
+      );
+      return;
+    }
+    await params.msg.reply(
+      `🔒 Anda belum terverifikasi pada bot pengirim *${params.chosenBotName}*. Pengingat tidak disimpan.`,
+    );
+    return;
+  }
+
+  const created = result.reminder;
+  await params.msg.reply(
+    [
+      '✅ *Pengingat Pribadi Tersimpan!*',
+      `• 📌 Pesan: *${created.title}*`,
+      `• 📅 Jadwal: ${formatPersonalScheduleLabel(created)}`,
+      `• ⏰ Jam: *${created.time}*`,
+      `• 🤖 Pengirim: *${params.chosenBotName}*${params.chosenBotPhone ? ` (${params.chosenBotPhone})` : ''}`,
+      `• 🔁 Maks follow-up: ${created.maxFollowups}×`,
+      `• 🆔 ID: \`${created.id}\``,
+      '',
+      'Ketik *#ingatanku* untuk melihat daftar atau *#hapus* untuk menghapus.',
+    ].join('\n'),
+  );
 }
 
 async function handlePersonalReminderFlow(
   msg: IncomingMessage,
   phone: string,
   body: string,
-  flow: db.FlowStateRecord,
+  receivingBotId: string,
+  data: PersonalReminderDraft,
 ): Promise<void> {
   const trimmed = body.trim();
   if (trimmed.toLowerCase() === 'batal' || trimmed.toLowerCase() === '#batal') {
-    await db.clearFlowState(phone);
+    await db.updateScopedFlowDraft(phone, 'personal_reminder', receivingBotId, null);
     await msg.reply('❌ Pembuatan pengingat pribadi dibatalkan.');
     return;
   }
 
-  const data = flow.data as {
-    step?: 'message' | 'schedule' | 'time';
-    message?: string;
-    scheduleType?: 'once' | 'weekly' | 'monthly';
-    onceDate?: string | null;
-    days?: number[];
-    monthlyDayRule?: string | null;
-  };
   const step = data.step ?? 'message';
 
   if (step === 'message') {
@@ -473,8 +675,10 @@ async function handlePersonalReminderFlow(
       );
       return;
     }
-    await db.saveFlowState(phone, 'personal_reminder', {
+    await db.updateScopedFlowDraft(phone, 'personal_reminder', receivingBotId, {
+      ...data,
       step: 'schedule',
+      originBotId: receivingBotId,
       message: trimmed,
     });
     await msg.reply(
@@ -503,9 +707,10 @@ async function handlePersonalReminderFlow(
       );
       return;
     }
-    await db.saveFlowState(phone, 'personal_reminder', {
+    await db.updateScopedFlowDraft(phone, 'personal_reminder', receivingBotId, {
       ...data,
       step: 'time',
+      originBotId: receivingBotId,
       scheduleType: parsed.scheduleType,
       onceDate: parsed.onceDate,
       days: parsed.days,
@@ -517,53 +722,86 @@ async function handlePersonalReminderFlow(
     return;
   }
 
-  // step === 'time'
-  const normalizedTime = normalizeHHMM(trimmed);
-  if (!normalizedTime) {
-    await msg.reply('❌ Format jam tidak valid. Gunakan format 24 jam *HH:MM* (mis. `09:30`), atau ketik *batal*.');
+  if (step === 'time') {
+    const normalizedTime = normalizeHHMM(trimmed);
+    if (!normalizedTime) {
+      await msg.reply('❌ Format jam tidak valid. Gunakan format 24 jam *HH:MM* (mis. `09:30`), atau ketik *batal*.');
+      return;
+    }
+
+    const settings = await getPersonalReminderSettings();
+    if (!settings.enabled) {
+      await db.updateScopedFlowDraft(phone, 'personal_reminder', receivingBotId, null);
+      await msg.reply('⚠️ Fitur *Pengingat Pribadi* sedang dinonaktifkan oleh administrator.');
+      return;
+    }
+
+    const activeCount = await db.countActivePersonalRemindersByOwner(phone);
+    if (activeCount >= settings.maxActivePerUser) {
+      await db.updateScopedFlowDraft(phone, 'personal_reminder', receivingBotId, null);
+      await msg.reply(
+        `⚠️ Kuota pengingat pribadi aktif Anda sudah penuh (*${activeCount}/${settings.maxActivePerUser}*). Hapus salah satu melalui *#ingatanku* dan *#hapus <nomor>* terlebih dahulu.`,
+      );
+      return;
+    }
+
+    await promptPersonalBotSelection({
+      msg,
+      phone,
+      originBotId: receivingBotId,
+      message: data.message ?? 'Pengingat',
+      scheduleType: data.scheduleType ?? 'once',
+      onceDate: data.onceDate ?? getCurrentDate(),
+      days: data.days ?? [],
+      monthlyDayRule: data.monthlyDayRule ?? null,
+      time: normalizedTime,
+    });
     return;
   }
 
-  const settings = await getPersonalReminderSettings();
-  if (!settings.enabled) {
-    await db.clearFlowState(phone);
-    await msg.reply('⚠️ Fitur *Pengingat Pribadi* sedang dinonaktifkan oleh administrator.');
+  const options = data.options ?? [];
+  if (step === 'confirm_bot') {
+    const lower = trimmed.toLowerCase();
+    if (!['ya', 'y', 'ok', 'oke', 'simpan', 'setuju', '1'].includes(lower)) {
+      await msg.reply('Balas *ya* untuk menyimpan pengingat pribadi, atau *batal* untuk membatalkan.');
+      return;
+    }
+    const chosen = options[0];
+    if (!chosen) {
+      await db.updateScopedFlowDraft(phone, 'personal_reminder', receivingBotId, null);
+      await replyNoEligiblePersonalBots(msg);
+      return;
+    }
+    await finalizePersonalReminderFromDraft({
+      msg,
+      phone,
+      originBotId: receivingBotId,
+      draft: data,
+      chosenBotId: chosen.id,
+      chosenBotName: chosen.name,
+      chosenBotPhone: chosen.phone,
+    });
     return;
   }
 
-  const activeCount = await db.countActivePersonalRemindersByOwner(phone);
-  if (activeCount >= settings.maxActivePerUser) {
-    await db.clearFlowState(phone);
+  // step === 'select_bot'
+  const idx = /^\d+$/.test(trimmed) ? Number.parseInt(trimmed, 10) - 1 : -1;
+  const chosen = idx >= 0 && idx < options.length ? options[idx] : undefined;
+  if (!chosen) {
     await msg.reply(
-      `⚠️ Kuota pengingat pribadi aktif Anda sudah penuh (*${activeCount}/${settings.maxActivePerUser}*). Hapus salah satu melalui *#ingatanku* dan *#hapus <nomor>* terlebih dahulu.`,
+      `❌ Pilihan tidak valid. Balas dengan angka *1*–*${options.length}*, atau ketik *batal* untuk membatalkan.`,
     );
     return;
   }
-
-  const created = await createPersonalReminderForUser({
+  await finalizePersonalReminderFromDraft({
+    msg,
     phone,
-    message: data.message ?? 'Pengingat',
-    scheduleType: data.scheduleType ?? 'once',
-    onceDate: data.onceDate ?? getCurrentDate(),
-    days: data.days ?? [],
-    monthlyDayRule: data.monthlyDayRule ?? null,
-    time: normalizedTime,
-    maxFollowups: settings.maxFollowups,
+    originBotId: receivingBotId,
+    draft: data,
+    chosenBotId: chosen.id,
+    chosenBotName: chosen.name,
+    chosenBotPhone: chosen.phone,
   });
-  await db.clearFlowState(phone);
-
-  await msg.reply(
-    [
-      '✅ *Pengingat Pribadi Tersimpan!*',
-      `• 📌 Pesan: *${created.title}*`,
-      `• 📅 Jadwal: ${formatPersonalScheduleLabel(created)}`,
-      `• ⏰ Jam: *${created.time}*`,
-      `• 🔁 Maks follow-up: ${created.maxFollowups}×`,
-      `• 🆔 ID: \`${created.id}\``,
-      '',
-      'Ketik *#ingatanku* untuk melihat daftar atau *#hapus* untuk menghapus.',
-    ].join('\n'),
-  );
 }
 
 async function cmdIngatkan(
@@ -581,14 +819,16 @@ async function cmdIngatkan(
 
   const user = await db.getUser(phone);
   const receivingBotId = msg.botId ?? DEFAULT_BOT_ID;
-  const verifiedForBot =
-    typeof db.isUserVerifiedForBot === 'function'
-      ? await db.isUserVerifiedForBot(phone, receivingBotId).catch(() => user?.contactTrust === 'verified')
-      : user?.contactTrust === 'verified';
-  if (!user || !verifiedForBot) {
+  if (!user) {
     await msg.reply(
       '🔒 Fitur *Pengingat Pribadi* hanya tersedia untuk *Verified contact*. Simpan nomor bot dan kirim pesan sapaan terlebih dahulu untuk menyelesaikan verifikasi kontak.',
     );
+    return;
+  }
+
+  const eligibleBots = await listEligiblePersonalBots(phone);
+  if (eligibleBots.length === 0) {
+    await replyNoEligiblePersonalBots(msg);
     return;
   }
 
@@ -602,7 +842,10 @@ async function cmdIngatkan(
 
   const argsText = body.slice('#ingatkan'.length).trim();
   if (!argsText) {
-    await db.saveFlowState(phone, 'personal_reminder', { step: 'message' });
+    await db.updateScopedFlowDraft(phone, 'personal_reminder', receivingBotId, {
+      step: 'message',
+      originBotId: receivingBotId,
+    });
     await msg.reply(
       [
         '📝 *Buat Pengingat Pribadi (Langkah 1/3)*',
@@ -639,27 +882,17 @@ async function cmdIngatkan(
     return;
   }
 
-  const created = await createPersonalReminderForUser({
+  await promptPersonalBotSelection({
+    msg,
     phone,
+    originBotId: receivingBotId,
     message: parsed.message,
     scheduleType: parsed.scheduleType,
     onceDate: parsed.onceDate,
     days: parsed.days,
     monthlyDayRule: parsed.monthlyDayRule,
     time: parsed.time,
-    maxFollowups: settings.maxFollowups,
   });
-
-  await msg.reply(
-    [
-      '✅ *Pengingat Pribadi Tersimpan!*',
-      `• 📌 Pesan: *${created.title}*`,
-      `• 📅 Jadwal: ${formatPersonalScheduleLabel(created)}`,
-      `• ⏰ Jam: *${created.time}*`,
-      `• 🔁 Maks follow-up: ${created.maxFollowups}×`,
-      `• 🆔 ID: \`${created.id}\``,
-    ].join('\n'),
-  );
 }
 
 async function cmdIngatanku(
@@ -704,7 +937,11 @@ async function cmdIngatanku(
     return;
   }
 
-  const settings = await getPersonalReminderSettings();
+  const [settings, bots] = await Promise.all([
+    getPersonalReminderSettings(),
+    db.listWhatsappBots().catch(() => []),
+  ]);
+  const botById = new Map(bots.map((b) => [b.id, b]));
   const activeCount = reminders.filter((r) => r.isActive).length;
   const hasAutoPaused = reminders.some((r) => !r.isActive && Boolean(r.autoPausedAt));
 
@@ -713,13 +950,20 @@ async function cmdIngatanku(
     '─────────────────────',
   ];
   reminders.forEach((r, idx) => {
-    const status = r.isActive
-      ? '🟢 Aktif'
-      : r.autoPausedAt
+    const bot = r.botId ? botById.get(r.botId) : null;
+    const botDisabled = bot?.status === 'disabled';
+    const senderLabel = bot
+      ? `${bot.name}${bot.phone ? ` (${bot.phone})` : ''}${botDisabled ? ' · Bot nonaktif' : ''}`
+      : (r.botId ?? 'Default');
+    const status = !r.isActive
+      ? r.autoPausedAt
         ? '⏸️ Dijeda otomatis (tidak dibalas)'
-        : '🔴 Nonaktif';
+        : '🔴 Nonaktif'
+      : botDisabled
+        ? '⏸️ Dijeda (bot nonaktif)'
+        : '🟢 Aktif';
     lines.push(
-      `${idx + 1}. *${r.title}*\n   ${status} · ⏰ ${r.time} · 📅 ${formatPersonalScheduleLabel(r)}\n   🆔 \`${r.id}\``,
+      `${idx + 1}. *${r.title}*\n   ${status} · ⏰ ${r.time} · 📅 ${formatPersonalScheduleLabel(r)}\n   🤖 Pengirim: ${senderLabel}\n   🆔 \`${r.id}\``,
     );
   });
   lines.push('', 'Hapus: `#hapus <nomor>`');
@@ -753,7 +997,13 @@ async function cmdHapus(
     return;
   }
 
-  await db.deleteReminderDefinition(target.id);
+  await stopFollowups('reminder_deleted', { reminderId: target.id });
+  const deliveryCount = await db.countDeliveriesForReminder(target.id).catch(() => 0);
+  if (deliveryCount > 0) {
+    await db.softDeleteReminderDefinition(target.id);
+  } else {
+    await db.deleteReminderDefinition(target.id);
+  }
   await msg.reply(`🗑️ Pengingat pribadi *${target.title}* berhasil dihapus.`);
 }
 
@@ -1925,8 +2175,9 @@ export async function handleMessage(msg: IncomingMessage): Promise<void> {
     await handleRegistration(msg, phone, body);
     return;
   }
-  if (flow?.kind === 'personal_reminder') {
-    await handlePersonalReminderFlow(msg, phone, body, flow);
+  const personalDraft = readPersonalDraftForBot(flow, receivingBotId);
+  if (personalDraft) {
+    await handlePersonalReminderFlow(msg, phone, body, receivingBotId, personalDraft);
     return;
   }
 

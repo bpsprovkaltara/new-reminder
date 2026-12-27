@@ -134,12 +134,21 @@ describe('Personal Reminders lifecycle — WhatsApp, Scheduler, Worker & Auto-Pa
 
     const step3 = fakeIncoming(phone, '09:45');
     await handleMessage(step3.msg);
-    assert.ok(step3.replies[0]?.includes('Pengingat Pribadi Tersimpan'));
+    assert.ok(step3.replies[0]?.includes('Konfirmasi Pengingat Pribadi'));
+    const confirm3 = fakeIncoming(phone, 'ya');
+    await handleMessage(confirm3.msg);
+    assert.ok(confirm3.replies[0]?.includes('Pengingat Pribadi Tersimpan'));
 
-    // 4. Single-line shortcut (monthly)
+    // 4. Single-line shortcut (monthly) -> requires explicit confirmation for single bot
     const shortcut = fakeIncoming(phone, '#ingatkan bulanan 15 10:15 Kirim SPJ bulanan');
     await handleMessage(shortcut.msg);
-    assert.ok(shortcut.replies[0]?.includes('Pengingat Pribadi Tersimpan'));
+    assert.ok(shortcut.replies[0]?.includes('Konfirmasi Pengingat Pribadi'));
+    const shortcutConfirm = fakeIncoming(phone, 'ya');
+    await handleMessage(shortcutConfirm.msg);
+    assert.ok(shortcutConfirm.replies[0]?.includes('Pengingat Pribadi Tersimpan'));
+
+    // Clear rate-limit entries before continuing the same-second multi-step test.
+    await getPrisma().rateLimit.deleteMany({ where: { phone } });
 
     // 5. #ingatanku lists both personal reminders
     const listReq = fakeIncoming(phone, '#ingatanku');
@@ -173,7 +182,9 @@ describe('Personal Reminders lifecycle — WhatsApp, Scheduler, Worker & Auto-Pa
     const phone = await seedUser('Pegawai Kuota', true);
 
     await handleMessage(fakeIncoming(phone, '#ingatkan 11:00 Tugas satu').msg);
+    await handleMessage(fakeIncoming(phone, 'ya').msg);
     await handleMessage(fakeIncoming(phone, '#ingatkan 12:00 Tugas dua').msg);
+    await handleMessage(fakeIncoming(phone, 'ya').msg);
 
     const third = fakeIncoming(phone, '#ingatkan 13:00 Tugas tiga');
     await handleMessage(third.msg);
@@ -201,6 +212,7 @@ describe('Personal Reminders lifecycle — WhatsApp, Scheduler, Worker & Auto-Pa
     const phone = await seedUser('Pegawai Unanswered', true);
     const createdReq = fakeIncoming(phone, '#ingatkan senin,selasa,rabu,kamis,jumat 08:30 Cek dashboard harian');
     await handleMessage(createdReq.msg);
+    await handleMessage(fakeIncoming(phone, 'ya').msg);
     const [personal] = await db.listPersonalRemindersByOwner(phone);
     assert.ok(personal);
 
@@ -276,7 +288,9 @@ describe('Personal Reminders lifecycle — WhatsApp, Scheduler, Worker & Auto-Pa
 
     // Create both a recurring (weekly Monday) and a `once` personal reminder at 09:15
     await handleMessage(fakeIncoming(phone, '#ingatkan senin 09:15 Cek rutin mingguan').msg);
+    await handleMessage(fakeIncoming(phone, 'ya').msg);
     await handleMessage(fakeIncoming(phone, '#ingatkan 2026-12-21 09:15 Kirim berkas penting').msg);
+    await handleMessage(fakeIncoming(phone, 'ya').msg);
 
     const mine = await db.listPersonalRemindersByOwner(phone);
     const recurring = mine.find((r) => r.scheduleType === 'weekly');
@@ -306,6 +320,7 @@ describe('Personal Reminders lifecycle — WhatsApp, Scheduler, Worker & Auto-Pa
 
     const secretText = 'Jadwal konsultasi medis rahasia';
     await handleMessage(fakeIncoming(ownerPhone, `#ingatkan 15:30 ${secretText}`).msg);
+    await handleMessage(fakeIncoming(ownerPhone, 'ya').msg);
     const [personal] = await db.listPersonalRemindersByOwner(ownerPhone);
     assert.ok(personal);
 

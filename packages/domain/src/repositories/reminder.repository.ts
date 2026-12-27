@@ -282,6 +282,100 @@ export async function listAutoPausedPersonalDefinitionsByOwner(
   return rows.map(mapReminderDefinition);
 }
 
+export type AtomicPersonalCreateResult =
+  | { ok: true; reminder: ReminderDefinition }
+  | { ok: false; reason: 'bot_unavailable' | 'bot_unverified' | 'quota_full'; activeCount?: number };
+
+/**
+ * Atomically rechecks target bot status, per-bot owner verification, and employee-wide
+ * active personal reminder quota under an advisory lock before saving (#125).
+ */
+export async function createPersonalDefinitionAtomic(
+  prisma: PrismaClient,
+  params: {
+    reminder: ReminderDefinition;
+    botId: string;
+    maxActivePerUser: number;
+  },
+): Promise<AtomicPersonalCreateResult> {
+  const ownerPhone = params.reminder.ownerPhone;
+  if (!ownerPhone) throw new Error('personal reminder requires ownerPhone');
+
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`personal_quota:${ownerPhone}`}))`;
+
+    const bot = await tx.whatsappBot.findUnique({
+      where: { id: params.botId },
+      select: { id: true, status: true },
+    });
+    if (!bot || bot.status !== 'active') {
+      return { ok: false, reason: 'bot_unavailable' };
+    }
+
+    const trustRow = await tx.userBotTrust.findUnique({
+      where: { phone_botId: { phone: ownerPhone, botId: params.botId } },
+      select: { contactTrust: true },
+    });
+    let verified = trustRow?.contactTrust === 'verified';
+    if (!verified && !trustRow && params.botId === 'bot_default') {
+      const user = await tx.user.findUnique({
+        where: { phone: ownerPhone },
+        select: { contactTrust: true },
+      });
+      verified = user?.contactTrust === 'verified';
+    }
+    if (!verified) {
+      return { ok: false, reason: 'bot_unverified' };
+    }
+
+    const activeCount = await tx.reminderDefinition.count({
+      where: {
+        scope: 'personal',
+        ownerPhone,
+        isActive: true,
+        ...notDeleted,
+      },
+    });
+    if (activeCount >= params.maxActivePerUser) {
+      return { ok: false, reason: 'quota_full', activeCount };
+    }
+
+    let daysJson: Prisma.InputJsonValue = [1, 2, 3, 4, 5];
+    try {
+      daysJson = JSON.parse(params.reminder.days) as Prisma.InputJsonValue;
+    } catch {
+      daysJson = [];
+    }
+
+    const created = await tx.reminderDefinition.create({
+      data: {
+        id: params.reminder.id,
+        scope: 'personal',
+        ownerPhone,
+        title: params.reminder.title,
+        time: params.reminder.time,
+        scheduleType: params.reminder.scheduleType ?? 'once',
+        onceDate: params.reminder.onceDate ?? null,
+        monthlyDayRule: params.reminder.monthlyDayRule ?? null,
+        days: daysJson,
+        messageTemplate: params.reminder.messageTemplate,
+        ackMode: params.reminder.ackMode ?? 'any_reply',
+        target: 'custom',
+        maxFollowups: params.reminder.maxFollowups,
+        respectHolidays: false,
+        respectWorkingDays: false,
+        respectMute: params.reminder.respectMute ?? true,
+        unansweredStreak: 0,
+        autoPausedAt: null,
+        isActive: true,
+        botId: params.botId,
+      },
+    });
+
+    return { ok: true, reminder: mapReminderDefinition(created) };
+  });
+}
+
 export async function incrementPersonalUnansweredStreak(
   prisma: PrismaClient,
   id: string,

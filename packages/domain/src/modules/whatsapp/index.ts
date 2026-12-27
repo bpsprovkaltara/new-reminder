@@ -10,6 +10,7 @@ import {
   connectBotSession,
   disconnectBotSession,
   isBotReady,
+  isMultiBotDoubleActive,
   multiBotTestDouble,
   shutdownAllBotSessions,
   startAllEnabledBotSessions,
@@ -154,7 +155,11 @@ export const wa = {
   onMessage,
   getClient,
   getIsReady,
-  isBotReady,
+  isBotReady: (botId: string): boolean => {
+    if (isMultiBotDoubleActive()) return isBotReady(botId);
+    if (botId === 'bot_default') return wa.getIsReady();
+    return isBotReady(botId);
+  },
   getReconnectAttempts,
   getOutboundQueueDepth,
   getAdminPhone,

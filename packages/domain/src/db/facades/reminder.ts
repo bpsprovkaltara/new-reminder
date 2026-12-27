@@ -63,6 +63,14 @@ export async function listAutoPausedPersonalRemindersByOwner(ownerPhone: string)
   return reminderRepo.listAutoPausedPersonalDefinitionsByOwner(p(), ownerPhone);
 }
 
+export async function createPersonalReminderAtomic(params: {
+  reminder: import('../types').ReminderDefinition;
+  botId: string;
+  maxActivePerUser: number;
+}) {
+  return reminderRepo.createPersonalDefinitionAtomic(p(), params);
+}
+
 export async function incrementPersonalReminderStreak(id: string) {
   return reminderRepo.incrementPersonalUnansweredStreak(p(), id);
 }
