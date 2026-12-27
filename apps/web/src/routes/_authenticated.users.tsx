@@ -191,7 +191,7 @@ export function UsersPage() {
   const effectiveBot =
     bots.find((b) => b.id === selectedBotId) ??
     bots.find((b) => b.isPrimary) ??
-    bots[0] ??
+    bots.at(0) ??
     null
   const effectiveBotId = effectiveBot?.id
   const activationLink = effectiveBot?.phone
@@ -278,7 +278,7 @@ export function UsersPage() {
   async function onCopyActivationLink() {
     if (!activationLink) return
     try {
-      await navigator.clipboard?.writeText(activationLink)
+      await navigator.clipboard.writeText(activationLink)
       toast({
         title: 'Link aktivasi disalin.',
         description: activationLink,

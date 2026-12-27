@@ -122,11 +122,11 @@ describe('users route per-bot verification (#122)', () => {
     // Clicking Send Activation Invite sends botId=bot_b.
     const inviteBtns = await waitFor(() => {
       const btns = document.querySelectorAll('button')
-      const matches = [...btns].filter((b) => /Send Activation Invite/i.test(b.textContent ?? ''))
+      const matches = [...btns].filter((b) => /Send Activation Invite/i.test(b.textContent))
       expect(matches.length).toBeGreaterThan(0)
       return matches
     })
-    fireEvent.click(inviteBtns[0]!)
+    fireEvent.click(inviteBtns[0])
 
     await waitFor(() => {
       const call = calls.find((c) => c.method === 'POST' && c.url === '/api/v1/users/628555000111/activation-invite')

@@ -233,6 +233,7 @@ erDiagram
 | `whatsapp_auth_state` | `WhatsappAuthState` | Sensitive Baileys sessions; session ID/key PK and TEXT data. |
 | `whatsapp_bots` | `WhatsappBot` | Named WhatsApp sender accounts (`id`, `name`, unique `session_id`, unique normalized `phone` once paired, administrative `status`: `pending_pairing` \| `active` \| `disabled`, `paired_at`). The single-account upgrade adopts the existing session as `bot_default` without re-pairing. |
 | `whatsapp_sender_config` | `WhatsappSenderConfig` | Singleton configuration (`id = 'default'`) referencing the sole `primary_bot_id` (FK to `whatsapp_bots.id`). |
+| `user_bot_trust` | `UserBotTrust` | Per-bot employee verification (`(phone, bot_id)` PK, `contact_trust`: `cold` \| `verified`, `verified_at`). Migration copies existing verified users to `bot_default` only; additional bots start cold. |
 
 The schema and migrations define complete primary keys, uniqueness and indexes. The diagram does not express every SQL constraint.
 

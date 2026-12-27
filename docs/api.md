@@ -1027,9 +1027,13 @@ Requires a cookie session or an API key with `read` scope.
 
 ### GET /api/v1/wa/bots
 
-Returns the registered WhatsApp sender accounts and `primaryBotId` with administrative state (`enabled` / `adminState`) reported separately from live connectivity (`connectionState` / `isReady`).
+Returns all registered WhatsApp sender accounts and `primaryBotId` with administrative state (`enabled` / `adminState`) reported separately from live connectivity (`connectionState` / `isReady`).
 
-Requires an admin cookie session (`adminRead`); responds with `Cache-Control: no-store`. Never exposes credentials, session IDs, QR codes, or pairing codes. During the single-account baseline, only the adopted primary account is exposed and `POST /api/v1/wa/bots` returns `404`.
+Requires an admin cookie session (`adminRead`); responds with `Cache-Control: no-store`. Never exposes credentials, session IDs, QR codes, or pairing codes.
+
+### POST /api/v1/wa/bots
+
+Registers a new WhatsApp bot account (`{ name }`) in `pending_pairing` status without sending any activation invitations. Requires an admin cookie session with `X-CSRF-Token` (`adminWrite`) and writes a `whatsapp_bot_create` audit entry.
 
 ### GET /api/v1/wa/bots/:id
 
@@ -1037,7 +1041,19 @@ Returns one WhatsApp bot summary (`{ bot }`). Requires an admin cookie session (
 
 ### PATCH /api/v1/wa/bots/:id
 
-Renames a WhatsApp bot (`{ name }`, 1–80 characters) without changing its ID, session, phone number, or primary designation. Requires an admin cookie session with `X-CSRF-Token` (`adminWrite`) and records a redacted `whatsapp_bot_rename` entry in `admin_audit_logs`.
+Renames a WhatsApp bot (`{ name }`, 1–80 characters) and/or toggles administrative availability (`{ enabled: boolean }`). Disabling a bot stops new scheduled sends and rejects new API key notifications (`409 bot_disabled`) for that bot without stalling other bots. Requires an admin cookie session with `X-CSRF-Token` (`adminWrite`) and records redacted audit entries (`whatsapp_bot_rename`, `whatsapp_bot_enable`, `whatsapp_bot_disable`).
+
+### GET /api/v1/wa/bots/:id/qr
+
+Returns the selected bot's QR code (`qr`, `dataUrl`) and pairing status (`botId`, `connected`, `pairing`). Requires an admin cookie session (`adminRead`) with `Cache-Control: no-store`.
+
+### POST /api/v1/wa/bots/:id/reconnect
+
+Triggers an administrative reconnect for the selected bot in the worker (proxied via `WORKER_HEALTH_URL` in split mode). Requires `adminWrite` and records a `whatsapp_bot_reconnect` audit entry.
+
+### PATCH /api/v1/wa/primary
+
+Switches the singleton `primaryBotId` (`{ botId }`) to another paired `active` bot for future system messages (health reports and unkeyed notifications). Already-queued jobs keep their original sender. Requires `adminWrite`, responds with `Cache-Control: no-store`, and records a `whatsapp_bot_set_primary` audit entry.
 
 ---
 
