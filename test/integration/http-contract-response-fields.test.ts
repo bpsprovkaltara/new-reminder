@@ -106,7 +106,7 @@ type Case = [url: string, top: string[], row: (body: any) => any, fields: string
 describe('responses carry exactly their declared fields', () => {
   test.each<Case>([
     ['/api/v1/analytics/completions', ['byReminder', 'completed', 'completionRate', 'date', 'sent'], (b) => b.byReminder.find((r: any) => r.reminderId === orgId), ['completions', 'reminderId', 'title']],
-    ['/api/v1/api-keys', ['keys'], (b) => b.keys[0], ['appCode', 'appLabel', 'createdAt', 'defaultCallbackUrl', 'hasWebhookSecret', 'id', 'keyPrefix', 'name', 'scopes', 'webhookSecretUpdatedAt']],
+    ['/api/v1/api-keys', ['keys'], (b) => b.keys[0], ['appCode', 'appLabel', 'botId', 'botName', 'createdAt', 'defaultCallbackUrl', 'hasWebhookSecret', 'id', 'keyPrefix', 'name', 'scopes', 'webhookSecretUpdatedAt']],
     ['/api/v1/audit-logs', ['logs'], (b) => b.logs[0], ['action', 'actorAdminId', 'actorApiKeyId', 'createdAt', 'id', 'metadata', 'targetId', 'targetType']],
     ['/api/v1/auth/me', ['email', 'id', 'kind'], (b) => b, ['email', 'id', 'kind']],
     [`/api/v1/deliveries?phone=${phone}`, ['items', 'nextCursor'], (b) => b.items[0], ['botId', 'botName', 'bullJobId', 'createdAt', 'date', 'followupSeq', 'id', 'kind', 'lastError', 'phone', 'reminderId', 'sentAt', 'skipReason', 'slotTime', 'status', 'updatedAt']],

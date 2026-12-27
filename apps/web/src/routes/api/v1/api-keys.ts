@@ -21,6 +21,8 @@ const apiKeyList = z.object({
       defaultCallbackUrl: z.string().nullable(),
       hasWebhookSecret: z.boolean(),
       webhookSecretUpdatedAt: z.string().nullable(),
+      botId: z.string().nullable(),
+      botName: z.string().nullable(),
       createdAt: z.string(),
     }),
   ),

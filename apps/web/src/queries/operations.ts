@@ -175,6 +175,7 @@ export function useCreateApiKey() {
       appCode?: string | null
       appLabel?: string | null
       defaultCallbackUrl?: string | null
+      botId?: string
       generateWebhookSecret?: boolean
     }) =>
       api<{
@@ -200,6 +201,7 @@ export function useUpdateApiKey(id: string) {
       appCode?: string | null
       appLabel?: string | null
       defaultCallbackUrl?: string | null
+      botId?: string
     }) =>
       api(`/api/v1/api-keys/${encodeURIComponent(id)}`, {
         method: 'PATCH',

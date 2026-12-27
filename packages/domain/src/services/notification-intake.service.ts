@@ -116,6 +116,17 @@ async function queueNotification(
     auth.kind === 'apiKey'
       ? (auth.botId ?? (await resolveDefaultSenderBotId()))
       : await resolveDefaultSenderBotId();
+  const senderBot = await db.getWhatsappBotById(senderBotId).catch(() => null);
+  if (!senderBot) {
+    throw new HttpError(409, 'sender_not_found');
+  }
+  if (senderBot.status === 'disabled') {
+    throw new HttpError(409, 'bot_disabled');
+  }
+  if (senderBot.status !== 'active') {
+    throw new HttpError(409, 'bot_pending_pairing');
+  }
+
   const { id } = await db.createNotificationQueued({
     phone,
     ...fields,

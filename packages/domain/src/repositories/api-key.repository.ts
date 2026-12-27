@@ -15,6 +15,8 @@ export type ApiKeyProfileRow = {
   defaultCallbackUrl: string | null;
   webhookSecretEnc: string | null;
   webhookSecretUpdatedAt: Date | null;
+  botId: string | null;
+  bot?: { id: string; name: string } | null;
   createdAt: Date;
 };
 
@@ -28,6 +30,8 @@ const PUBLIC_SELECT = {
   defaultCallbackUrl: true,
   webhookSecretEnc: true,
   webhookSecretUpdatedAt: true,
+  botId: true,
+  bot: { select: { id: true, name: true } },
   createdAt: true,
 } as const;
 
@@ -44,6 +48,8 @@ export function toPublicApiKey(row: ApiKeyProfileRow) {
     webhookSecretUpdatedAt: row.webhookSecretUpdatedAt
       ? row.webhookSecretUpdatedAt.toISOString()
       : null,
+    botId: row.botId ?? row.bot?.id ?? null,
+    botName: row.bot?.name ?? null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -122,6 +128,7 @@ export async function updateProfile(
     appCode?: string | null;
     appLabel?: string | null;
     defaultCallbackUrl?: string | null;
+    botId?: string;
   },
 ): Promise<ApiKeyProfileRow | null> {
   const existing = await prisma.apiKey.findFirst({
@@ -139,6 +146,7 @@ export async function updateProfile(
       ...(data.defaultCallbackUrl !== undefined
         ? { defaultCallbackUrl: data.defaultCallbackUrl }
         : {}),
+      ...(data.botId !== undefined ? { botId: data.botId } : {}),
     },
     select: PUBLIC_SELECT,
   });
