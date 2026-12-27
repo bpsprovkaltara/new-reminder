@@ -410,18 +410,6 @@ export async function connectSocket(): Promise<WASocket> {
         .catch((error: unknown) => {
           logger.warn({ error }, '[WhatsApp] Bot adoption sync skipped');
         });
-      try {
-        const { resumeReminderWorker } = await import('../../queues/reminder-queue');
-        await resumeReminderWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] resumeReminderWorker skipped');
-      }
-      try {
-        const { resumeNotificationWorker } = await import('../../queues/notification-queue');
-        await resumeNotificationWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] resumeNotificationWorker skipped');
-      }
       if (waState.sock) {
         void prefetchLidMappingsForKnownUsers(waState.sock);
       }
@@ -444,20 +432,8 @@ export async function connectSocket(): Promise<WASocket> {
         waState.zombieWatchdog = null;
       }
       // Record the drop; nothing is sent now (the socket is down and a routine reconnect is silent).
+      // Never pause shared queue consumers: other bots, webhooks, and deadline expiries must continue.
       if (wasReady) await noteDisconnected(Date.now());
-
-      try {
-        const { pauseReminderWorker } = await import('../../queues/reminder-queue');
-        await pauseReminderWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] pauseReminderWorker skipped');
-      }
-      try {
-        const { pauseNotificationWorker } = await import('../../queues/notification-queue');
-        await pauseNotificationWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] pauseNotificationWorker skipped');
-      }
 
       const statusCode = getDisconnectStatusCode(lastDisconnect?.error);
       if (shouldCountPairingCloseFailure(statusCode) && waState.sock && !waState.sock.authState.creds.registered && waState.lastPairingCode) {
@@ -523,6 +499,9 @@ export async function connectSocket(): Promise<WASocket> {
     // Baileys can emit different upsert types depending on the source (new message vs append/history-like events).
     // We only handle user-facing incoming messages, but both `notify` and `append` are relevant.
     if (type !== 'notify' && type !== 'append') return;
+    // Recheck DB status: a disabled bot must ignore incoming messages and stale events.
+    const defaultBot = await db.getWhatsappBotById(DEFAULT_BOT_ID).catch(() => null);
+    if (defaultBot && defaultBot.status !== 'active') return;
     for (const message of messages) {
       if (message.key.fromMe) continue;
       const messageId = message.key.id ?? '';

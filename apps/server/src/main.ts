@@ -69,22 +69,22 @@ async function bootstrap(): Promise<void> {
   logger.info(`[Http] role=${role} listening on ${env.HEALTH_BIND}:${env.PORT}`);
 
   if (needsWorker) {
+    // Start shared queue consumers once per worker process before any bot is ready
+    // so webhook callbacks and deadline expiries progress even with all bots offline.
+    startReminderWorker();
+    startNotificationWorker();
+    startNotificationWebhookWorker();
+    if (!env.NOTIFY_WEBHOOK_SECRET.trim()) {
+      logger.error(
+        '[Notify] NOTIFY_WEBHOOK_SECRET is empty — status callbacks DISABLED; callers will never receive SENT/FAILED updates',
+      );
+    }
     wa.onMessage(async (msg) => {
       try {
         await handleMessage(msg);
       } catch (error) {
         metrics.handlerErrors.inc();
         logger.error({ error }, '[Handler] Error');
-      }
-    });
-    wa.onReady(async () => {
-      startReminderWorker();
-      startNotificationWorker();
-      startNotificationWebhookWorker();
-      if (!env.NOTIFY_WEBHOOK_SECRET.trim()) {
-        logger.error(
-          '[Notify] NOTIFY_WEBHOOK_SECRET is empty — status callbacks DISABLED; callers will never receive SENT/FAILED updates',
-        );
       }
     });
     wa.createClient();

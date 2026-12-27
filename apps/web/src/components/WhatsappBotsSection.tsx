@@ -22,6 +22,7 @@ import {
   useCreateWhatsappBot,
   useReconnectWhatsappBot,
   useRenameWhatsappBot,
+  useToggleWhatsappBot,
   useWhatsappBotQr,
   useWhatsappBots,
 } from '../queries'
@@ -65,6 +66,7 @@ export function WhatsappBotsSection() {
   const botsQuery = useWhatsappBots()
   const createBot = useCreateWhatsappBot()
   const renameBot = useRenameWhatsappBot()
+  const toggleBot = useToggleWhatsappBot()
   const reconnectBot = useReconnectWhatsappBot()
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -124,6 +126,23 @@ export function WhatsappBotsSection() {
       setRenameTarget(null)
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  async function onToggleEnabled(bot: WhatsappBotSummary) {
+    const nextEnabled = bot.adminState !== 'active'
+    try {
+      await toggleBot.mutateAsync({ id: bot.id, enabled: nextEnabled })
+      showToast({
+        title: nextEnabled
+          ? `${bot.name} diaktifkan kembali.`
+          : `${bot.name} dinonaktifkan.`,
+      })
+    } catch (err) {
+      showToast({
+        title: `Gagal mengubah status ${bot.name}`,
+        description: err instanceof Error ? err.message : String(err),
+      })
     }
   }
 
@@ -201,6 +220,17 @@ export function WhatsappBotsSection() {
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             Sambungkan Ulang
           </Button>
+          {bot.adminState !== 'pending_pairing' ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={toggleBot.isPending}
+              onClick={() => void onToggleEnabled(bot)}
+            >
+              {bot.adminState === 'active' ? 'Nonaktifkan' : 'Aktifkan'}
+            </Button>
+          ) : null}
           <Button
             type="button"
             variant="outline"

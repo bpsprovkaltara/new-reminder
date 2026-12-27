@@ -144,12 +144,29 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
 
   const candidatePhones = [...userByPhone.keys()];
   const dueIds = dueDefinitions.map((d) => d.id);
-  const [mutedPhones, completedKeys] = await Promise.all([
+  const [mutedPhones, completedKeys, botsList, primaryBotId] = await Promise.all([
     db.listActiveMutedPhones(candidatePhones, date),
     db.listCompletedKeysForDate(candidatePhones, dueIds, date),
+    db.listWhatsappBots().catch(() => null),
+    db.getPrimaryWhatsappBotId().catch(() => null),
   ]);
+  const botById = botsList ? new Map(botsList.map((b) => [b.id, b])) : null;
 
   for (const reminder of dueDefinitions) {
+    // Capture one sender for this scheduled occurrence before recipient fan-out.
+    // Skip schedules falling due while the assigned bot is disabled (or pending pairing).
+    const senderBotId = reminder.botId ?? primaryBotId ?? undefined;
+    if (botById && senderBotId) {
+      const assignedBot = botById.get(senderBotId);
+      if (assignedBot && assignedBot.status !== 'active') {
+        logger.info(
+          { reminderId: reminder.id, botId: senderBotId, botStatus: assignedBot.status },
+          '[Scheduler] Skipping due reminder because assigned bot is not active',
+        );
+        continue;
+      }
+    }
+
     const policy = resolveEffectiveReminderPolicy(reminder, ops);
     let pool: db.UserRow[];
     if (reminder.scope === 'personal') {
@@ -188,6 +205,7 @@ async function dispatchRemindersForMinute(minuteLabel: string): Promise<void> {
           maxFollowups: policy.maxFollowups,
           date,
           slotTime: minuteLabel,
+          ...(senderBotId ? { botId: senderBotId } : {}),
         });
       } catch (error) {
         logger.error({ error, phone: user.phone }, '[Scheduler] Failed sending reminder');

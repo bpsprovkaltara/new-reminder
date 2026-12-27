@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Queue, Worker, type Job } from 'bullmq';
+import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
 import { throttleSend } from '../infra/outbound-throttle';
 import {
@@ -33,6 +33,23 @@ import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
 
 export const REMINDER_QUEUE_NAME = 'reminder-outbound';
+
+let botUnavailableRecheckDelayMs = 5_000;
+
+async function deferJobUntilBotAvailable(
+  job: Job<ReminderJobPayload>,
+  token: string | undefined,
+  expiresAtMs: number,
+  reason: string,
+): Promise<never> {
+  const remainingMs = expiresAtMs - Date.now();
+  if (token && remainingMs > 0) {
+    const delayMs = Math.max(50, Math.min(remainingMs, botUnavailableRecheckDelayMs));
+    await job.moveToDelayed(Date.now() + delayMs, token);
+    throw new DelayedError();
+  }
+  throw new Error(reason);
+}
 
 export type ReminderJobPayload =
   | {
@@ -227,7 +244,10 @@ async function processPersonalAutoPauseNoticeJob(
   logger.info({ reminderId: payload.reminderId, streak: payload.streak }, '[Queue] Personal auto-pause notice sent');
 }
 
-async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
+async function processReminderJob(
+  job: Job<ReminderJobPayload>,
+  token?: string,
+): Promise<void> {
   const payload = job.data;
   if (payload.kind === 'health_report') {
     await processHealthReportJob(job, payload);
@@ -288,9 +308,10 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     return;
   }
   const senderBotId = resolvedSender.botId;
+  let senderBot: { id: string; status: string; phone: string | null } | null = null;
   if (senderBotId && durableDelivery) {
-    const bot = await db.getWhatsappBotById(senderBotId);
-    if (!bot) {
+    senderBot = await db.getWhatsappBotById(senderBotId);
+    if (!senderBot) {
       logger.error(
         { jobId: job.id, deliveryId, reminderId: payload.reminderId, botId: senderBotId },
         '[Queue] Stopping reminder delivery because assigned sender bot does not exist',
@@ -300,9 +321,14 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     }
   }
 
+  // Always recheck fresh DB status + live connection before sending:
+  // a disabled or temporarily disconnected bot holds its job with a bounded delay until its original deadline.
+  if (senderBot && senderBot.status !== 'active') {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, `WhatsApp not ready (${senderBot.status})`);
+  }
   const botReady = senderBotId ? wa.isBotReady(senderBotId) : wa.getIsReady();
   if (!botReady) {
-    throw new Error('WhatsApp not ready');
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, 'WhatsApp not ready');
   }
 
   let message: string;
@@ -508,8 +534,8 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
   if (workerInstance) return workerInstance;
   workerInstance = new Worker<ReminderJobPayload>(
     REMINDER_QUEUE_NAME,
-    async (job) => {
-      await processReminderJob(job);
+    async (job, token) => {
+      await processReminderJob(job, token);
     },
     {
       connection: duplicateRedis(),
@@ -729,4 +755,8 @@ export async function enqueuePersonalAutoPauseNotice(params: {
 /** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */
 export const _test = {
   processReminderJob,
+  setBotUnavailableRecheckDelayMs(ms: number) {
+    botUnavailableRecheckDelayMs = Math.max(20, ms);
+  },
+  getWorkerInstance: () => workerInstance,
 };

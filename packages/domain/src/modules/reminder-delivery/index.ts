@@ -331,6 +331,18 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
       continue;
     }
 
+    const followupBotId = row.botId ?? def?.botId ?? null;
+    if (followupBotId) {
+      const bot = await db.getWhatsappBotById(followupBotId).catch(() => null);
+      if (bot && bot.status !== 'active') {
+        logger.info(
+          { reminderId, botId: followupBotId, botStatus: bot.status },
+          '[ReminderDelivery] Skipping due follow-up while assigned bot is paused',
+        );
+        continue;
+      }
+    }
+
     const template = policy?.followupTemplate ?? ops['schedules.defaultFollowupTemplate'] ?? null;
     await dispatchFollowup(row, reminderId, nowIso, template, def?.botId ?? null);
   }

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Queue, Worker, type Job } from 'bullmq';
+import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
 import { throttleSend } from '../infra/outbound-throttle';
 import {
@@ -30,6 +30,23 @@ import {
 
 export const NOTIFICATION_QUEUE_NAME = 'notification-outbound';
 export const NOTIFICATION_WEBHOOK_QUEUE_NAME = 'notification-webhook';
+
+let botUnavailableRecheckDelayMs = 5_000;
+
+async function deferNotificationUntilBotAvailable(
+  job: Job<NotificationJobPayload>,
+  token: string | undefined,
+  expiresAtMs: number,
+  reason: string,
+): Promise<never> {
+  const remainingMs = expiresAtMs - Date.now();
+  if (token && remainingMs > 0) {
+    const delayMs = Math.max(50, Math.min(remainingMs, botUnavailableRecheckDelayMs));
+    await job.moveToDelayed(Date.now() + delayMs, token);
+    throw new DelayedError();
+  }
+  throw new Error(reason);
+}
 
 export type NotificationJobPayload = {
   notificationId: string;
@@ -118,6 +135,7 @@ export async function enqueueNotificationWebhook(
 
 async function processNotificationJob(
   job: Job<NotificationJobPayload>,
+  token?: string,
 ): Promise<void> {
   const payload = job.data;
   const durableRow = await db.getNotification(payload.notificationId).catch(() => null);
@@ -195,9 +213,10 @@ async function processNotificationJob(
     return;
   }
   const senderBotId = resolvedSender.botId;
+  let senderBot: { id: string; status: string; phone: string | null } | null = null;
   if (senderBotId && durableRow) {
-    const bot = await db.getWhatsappBotById(senderBotId);
-    if (!bot) {
+    senderBot = await db.getWhatsappBotById(senderBotId);
+    if (!senderBot) {
       logger.error(
         { jobId: job.id, notificationId: payload.notificationId, botId: senderBotId },
         '[NotificationQueue] Stopping notification because assigned sender bot does not exist',
@@ -222,9 +241,19 @@ async function processNotificationJob(
     }
   }
 
+  // Always recheck fresh DB status + live connection before sending:
+  // hold disabled or temporarily disconnected work with bounded delay until original deadline.
+  if (senderBot && senderBot.status !== 'active') {
+    await deferNotificationUntilBotAvailable(
+      job,
+      token,
+      payload.expiresAtMs,
+      `WhatsApp not ready (${senderBot.status})`,
+    );
+  }
   const botReady = senderBotId ? wa.isBotReady(senderBotId) : wa.getIsReady();
   if (!botReady) {
-    throw new Error('WhatsApp not ready');
+    await deferNotificationUntilBotAvailable(job, token, payload.expiresAtMs, 'WhatsApp not ready');
   }
 
   if (await isReachOutBlocked(payload.phone, senderBotId)) {
@@ -450,8 +479,8 @@ export function startNotificationWorker(): Worker<NotificationJobPayload> {
   if (notificationWorkerInstance) return notificationWorkerInstance;
   notificationWorkerInstance = new Worker<NotificationJobPayload>(
     NOTIFICATION_QUEUE_NAME,
-    async (job) => {
-      await processNotificationJob(job);
+    async (job, token) => {
+      await processNotificationJob(job, token);
     },
     {
       connection: duplicateRedis(),
@@ -540,12 +569,10 @@ export async function closeNotificationQueue(): Promise<void> {
 
 export async function pauseNotificationWorker(): Promise<void> {
   if (notificationWorkerInstance) await notificationWorkerInstance.pause();
-  if (webhookWorkerInstance) await webhookWorkerInstance.pause();
 }
 
 export async function resumeNotificationWorker(): Promise<void> {
   if (notificationWorkerInstance) await notificationWorkerInstance.resume();
-  if (webhookWorkerInstance) await webhookWorkerInstance.resume();
 }
 
 export async function enqueueNotification(params: {
@@ -625,4 +652,9 @@ export async function enqueueBroadcast(params: {
 export const _test = {
   processNotificationJob,
   processNotificationWebhookJob,
+  setBotUnavailableRecheckDelayMs(ms: number) {
+    botUnavailableRecheckDelayMs = Math.max(20, ms);
+  },
+  getNotificationWorkerInstance: () => notificationWorkerInstance,
+  getWebhookWorkerInstance: () => webhookWorkerInstance,
 };

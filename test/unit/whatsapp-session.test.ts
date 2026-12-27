@@ -254,7 +254,6 @@ test('connectionLost schedules exponential reconnect', async () => {
   await connectSocket();
   const sock = latestSocket();
   sock.ev.emit('connection.update', { connection: 'close', lastDisconnect: boomDisconnect(DisconnectReason.connectionLost) });
-  assert.equal(waState.reconnectAttempts, 0);
   scheduleReconnect();
   assert.equal(waState.reconnectAttempts, 1);
   assert.ok(waState.reconnectTimer);

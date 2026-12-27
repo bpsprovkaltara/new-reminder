@@ -52,6 +52,25 @@ export function useRenameWhatsappBot() {
   })
 }
 
+export function useToggleWhatsappBot() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { id: string; enabled: boolean }) =>
+      api<{ bot: WhatsappBotSummary }>(
+        `/api/v1/wa/bots/${encodeURIComponent(input.id)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ enabled: input.enabled }),
+        },
+      ),
+    onSuccess: (_data, input) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.waBots })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.waBotQr(input.id) })
+      void queryClient.invalidateQueries({ queryKey: queryKeys.status })
+    },
+  })
+}
+
 export function useWhatsappBotQr(botId: string | null) {
   return useQuery<WhatsappBotQrResponse>({
     queryKey: botId ? queryKeys.waBotQr(botId) : ['wa', 'bots', 'none', 'qr'],

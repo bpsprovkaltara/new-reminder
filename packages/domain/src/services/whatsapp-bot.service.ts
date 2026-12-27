@@ -14,6 +14,7 @@ import { getSessionId, normalizePairingPhone } from '../modules/whatsapp/util';
 import {
   readBotQrFromWorker,
   readBotSnapshotsFromWorker,
+  requestBotDisconnectOnWorker,
   requestBotReconnectOnWorker,
   type WaSessionSnapshot,
 } from '../web/wa-status-proxy';
@@ -382,6 +383,69 @@ export async function renameWhatsappBot(
   ]);
   const snap = snapshotsMap ? (snapshotsMap[updated.id] ?? { state: 'connecting', isReady: false }) : null;
   return toWhatsappBotSummary(updated, primaryBotId, snap, true);
+}
+
+/**
+ * Disables or reactivates a single bot without affecting other bots' sessions, credentials,
+ * or assignments. Disabling closes only this bot's live socket; reactivating never revives
+ * deleted or independently paused reminders.
+ */
+export async function setWhatsappBotEnabled(
+  id: string,
+  enabled: boolean,
+  actorAdminId: string | null,
+): Promise<WhatsappBotSummary> {
+  const existing = await db.getWhatsappBotById(id);
+  if (!existing) throw new HttpError(404, 'bot_not_found');
+
+  if (enabled && !existing.phone) {
+    throw new HttpError(409, 'bot_pending_pairing');
+  }
+
+  const nextStatus: WhatsappBotStatus = enabled ? 'active' : 'disabled';
+  const changed = existing.status !== nextStatus;
+  const updated = changed ? await db.updateWhatsappBotStatus(existing.id, nextStatus) : existing;
+
+  if (!enabled) {
+    await requestBotDisconnectOnWorker(updated.id).catch(() => false);
+  } else if (changed) {
+    await requestBotReconnectOnWorker(updated.id).catch(() => false);
+  }
+
+  if (changed) {
+    await db.writeAdminAudit({
+      actorAdminId,
+      action: enabled ? 'whatsapp_bot_enable' : 'whatsapp_bot_disable',
+      targetType: 'whatsapp_bot',
+      targetId: updated.id,
+      metadata: { name: updated.name, previousStatus: existing.status, status: updated.status },
+    });
+  }
+
+  const [primaryBotId, snapshotsMap] = await Promise.all([
+    db.getPrimaryWhatsappBotId(),
+    readBotSnapshotsFromWorker(updated.id),
+  ]);
+  const snap = snapshotsMap ? (snapshotsMap[updated.id] ?? { state: 'connecting', isReady: false }) : null;
+  return toWhatsappBotSummary(updated, primaryBotId, snap, true);
+}
+
+export async function updateWhatsappBot(
+  id: string,
+  patch: { name?: string; enabled?: boolean },
+  actorAdminId: string | null,
+): Promise<WhatsappBotSummary> {
+  if (patch.name === undefined && patch.enabled === undefined) {
+    throw new HttpError(400, 'validation_error');
+  }
+  let summary: WhatsappBotSummary | null = null;
+  if (patch.name !== undefined) {
+    summary = await renameWhatsappBot(id, patch.name, actorAdminId);
+  }
+  if (patch.enabled !== undefined) {
+    summary = await setWhatsappBotEnabled(id, patch.enabled, actorAdminId);
+  }
+  return summary!;
 }
 
 export type BackfillSenderBindingsResult = {
