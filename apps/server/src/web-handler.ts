@@ -11,8 +11,8 @@ export type StartServer = {
 };
 
 const OPERATIONS_PATHS = new Set(['/livez', '/readyz', '/health', '/metrics', '/wa/status']);
-/** Everything under /api/ except the routes already moved to Start. */
-const LEGACY_API = /^\/api\/(?!v1\/auth\/)/;
+/** The routes not yet moved to Start; the dev proxy in apps/web/vite.config.ts has the same list. */
+const LEGACY_API = /^\/api\/v1\/(menara|notifications|reminders|users)\b/;
 
 function isDecodable(pathname: string): boolean {
   try {

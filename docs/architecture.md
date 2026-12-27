@@ -60,13 +60,15 @@ Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
 
 | Path | Answered by |
 |---|---|
-| `/api/v1/auth/*`, `/livez`, `/readyz`, `/health`, `/metrics`, `/wa/status` | TanStack Start routes |
-| Other `/api/*` | Fastify (`packages/domain/src/web/legacy-api.ts`), until the last route moves |
+| `/api/v1/` `menara`, `notifications`, `reminders` and `users` | Fastify (`packages/domain/src/web/legacy-api.ts`), until these routes move |
+| Other `/api/*`, `/livez`, `/readyz`, `/health`, `/metrics`, `/wa/status` | TanStack Start routes |
 | Everything else | Files in `apps/web/dist/client` or `WEB_DASHBOARD_STATIC_DIR`, otherwise the dashboard shell |
 
 The `scheduler` and `worker` roles use `health-handler.ts` and never load the Start bundle. The bundle imports `@new-reminder/domain` instead of containing it, so the routes and the process share one state.
 
 Each Start handler names one rule from `access` in `apps/web/src/server/access.ts`: `public`, `login`, `probe`, `signedIn`, `read`, `write`, `adminRead`, `adminWrite` or `healthToken`. The rule also applies `withHttpPolicy` (`packages/domain/src/web/http.ts`): Redis rate limit per client IP, JSON errors without internals, security headers, and the request metric labelled with the route template. Access is checked before the body is read. The client IP comes from the socket address that the server passes in the Start request context, then through `X-Forwarded-For` only as far as `WEB_TRUST_PROXY` allows.
+
+A handler reads its body with `parseBody` and returns stored data with `filteredJson`, which sends only the fields its schema names (`apps/web/src/server/body.ts`, `response.ts`). The field types in `body.ts` accept the loose values that API clients already send, such as numbers as text. Anything longer than a few steps belongs in `packages/domain/src/services`, where a refusal is an `HttpError`.
 
 ## Request flow
 

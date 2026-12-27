@@ -82,8 +82,8 @@ const ADMIN_WRITE: Route[] = [
   ['POST', '/api/v1/leaves/0/cancel'],
   ['POST', '/api/v1/menara/sync'],
   ['DELETE', `/api/v1/ops/reachout-blocks/${NO_PHONE}`],
-  // These two have required body fields, so they need a valid body to reach the guard.
-  ['PATCH', '/api/v1/settings', { settings: {} }],
+  ['PATCH', '/api/v1/settings'],
+  // Its body fields are required and Fastify checks them first (until #104), so it needs a valid body to reach the guard.
   ['POST', '/api/v1/users/bulk-action', { action: 'activate', phones: [NO_PHONE] }],
   ['POST', `/api/v1/users/${NO_PHONE}/activation-invite`],
 ];

@@ -18,7 +18,7 @@ const config = defineConfig({
     port: webPort,
     strictPort: true,
     // Only what is still on Fastify (apps/server/src/web-handler.ts); the rest runs in this process.
-    proxy: { '^/api/(?!v1/auth/)': { target: apiOrigin, changeOrigin: true } },
+    proxy: { '^/api/v1/(menara|notifications|reminders|users)\\b': { target: apiOrigin, changeOrigin: true } },
   },
   resolve: { tsconfigPaths: true },
   environments: {

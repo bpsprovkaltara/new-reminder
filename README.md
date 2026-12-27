@@ -14,7 +14,7 @@ service that can scale horizontally.
 - **Delivery audit trail**: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`.
 - **Fibonacci follow-up sequence** — 5, 8, 13, 21, 34 … minutes after the first
   send.
-- **REST API** (Fastify) and TanStack Start dashboard.
+- **REST API** and dashboard on TanStack Start; the last API routes are still moving from Fastify.
 - **Reminder targets** — reminders target all active employees (`all_active`) or
   a custom participant list (`custom`).
 - **Ad-hoc notification API** for other applications, with idempotency, SLA, and
@@ -31,8 +31,8 @@ service that can scale horizontally.
 
 | Package | Purpose |
 |---|---|
-| `fastify` ^5.12.7 | HTTP framework |
-| `@tanstack/react-start` | Dashboard (file routes + Vite), built as static SPA |
+| `fastify` ^5.12.7 | HTTP framework of the API routes not yet moved to TanStack Start |
+| `@tanstack/react-start` | API routes and dashboard (file routes + Vite; the dashboard is a static SPA) |
 | `@whiskeysockets/baileys` 7.0.0-rc14 | WhatsApp Web protocol (exact pin; ADR 0002) |
 | `prisma` / `@prisma/client` ^6.19.0 | PostgreSQL ORM |
 | `bullmq` ^5.34.5 | Redis-backed job queue |

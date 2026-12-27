@@ -241,6 +241,9 @@ describe('Multi-app ApiKey profiles & gateway intake (integration)', () => {
     assert.equal(patch.json().key.name, 'Kinara Prod');
     assert.equal(patch.json().key.appLabel, 'KINARA BPS');
     assert.equal(patch.json().key.defaultCallbackUrl, 'https://kinara.example.com/cb');
+    assert.equal(patch.json().key.hasWebhookSecret, true);
+    assert.ok(!/whsec_|webhookSecretEnc|keyHash/.test(patch.body), patch.body);
+    assert.ok(await getPrisma().adminAuditLog.findFirst({ where: { targetId: created.id, action: 'api_key_update' } }));
 
     const rotate = await app.inject({
       method: 'POST',
