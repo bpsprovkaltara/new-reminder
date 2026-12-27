@@ -2,7 +2,19 @@
 
 ## Unreleased
 
+### Removed
+
+- **Fastify dihapus; dasbor dan API kini sepenuhnya di TanStack Start** (ADR 0008). Tidak ada perubahan skema database, sehingga kembali ke versi lama cukup dengan memasang image sebelumnya. Path API yang rusak (mis. `%zz`) kini dijawab `400 {"error":"bad_request"}` tanpa kode internal Fastify.
+
 ### Changed (perilaku)
+
+- **Endpoint `notifications` kini dilayani TanStack Start, sehingga tidak ada lagi API di Fastify.** Path, status, JSON, idempotensi, jalur prioritas, dan callback bertanda tangan tidak berubah; Menara, Kinara, dan Suaraku tidak perlu menyesuaikan apa pun. Hanya request yang tidak sah yang dijawab lain: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`); body `text/plain` kini `415` (sebelumnya `400`); dan `GET /notifications/batch` atau `GET /notifications/` tanpa login kini `404` (sebelumnya `401`). `bun run dev:web` tidak lagi meneruskan request ke port API.
+
+- **Endpoint `reminders`, `users`, dan `menara` kini dilayani TanStack Start.** Path, status, dan JSON tidak berubah, kecuali untuk request yang tidak sah atau janggal: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah; body `text/plain` kini `415` (sebelumnya `400`); body pada endpoint yang tidak memakainya diabaikan, juga bila rusak atau kosong; query yang ditulis dua kali memakai nilai terakhir; path yang berakhir dengan `%20` selalu `404`, sehingga ID reminder yang berakhir dengan spasi tidak bisa dibuka; field opsional tidak lagi menerima nilai yang dibungkus daftar (mis. `"followupIntervalMinutes": ["15"]`); `phones` peserta yang berupa teks dijawab `phones_required` (sebelumnya `unknown_user`); dan nomor telepon hanya di-decode sekali.
+
+- **Endpoint pengiriman, analitik, hari libur, cuti, pengaturan, audit, overview, antrean, status WhatsApp, dan API key kini dilayani TanStack Start.** Path, status, dan JSON tidak berubah, kecuali untuk request yang tidak sah: pemanggil tanpa izin kini selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`), dan body pada endpoint yang tidak memakainya diabaikan. Tiga request janggal juga dijawab lain: body `text/plain` kini `415` (sebelumnya `400`), `year` atau `limit` ganda pada `GET /holidays` memakai nilai terakhir (sebelumnya `400`), dan `DELETE /ops/reachout-blocks/%20` kini `404` (sebelumnya `400`).
+
+- **Endpoint `/api/v1/auth/*` dan health kini dilayani TanStack Start lewat `Bun.serve`.** Path, status, dan JSON tidak berubah. Server role `web` dan `all` kini memuat `apps/web/dist/server`, jadi jalankan `bun run build:web` sebelum `bun run start`. Login dengan email atau password yang bukan teks kini dijawab `400 email_password_required`, sebelumnya `500`. Role `scheduler` dan `worker` membalas path tak dikenal dengan `404 {"error":"not_found"}`.
 
 - **Kode domain menjadi paket `@new-reminder/domain` di `packages/domain`, dan `apps/api` berganti nama menjadi `apps/server`.** Bun menjalankan TypeScript langsung di semua role, sehingga `build:api` dan `apps/api/dist` dihapus. Perintah di container memakai path baru, misalnya `bun packages/domain/src/scripts/bootstrap-web-admin.ts`.
 

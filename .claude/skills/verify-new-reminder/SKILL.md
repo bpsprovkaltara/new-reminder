@@ -5,7 +5,7 @@ description: Verifikasi dashboard new-reminder dan efek database uji dengan Play
 
 # Verifikasi new-reminder
 
-Baca `docs/testing.md` untuk layanan uji dan akun fiktif; pilih fitur di `features/README.md`. Jalankan dari worktree milik sesi sendiri. Siapkan dependensi dengan `bun install --frozen-lockfile`, Node 24 dan Chromium melalui `bunx playwright install chromium`. Buat `.env.test` sesuai `.env.test.example` dengan koneksi Postgres lokal untuk membuat DB uji serta Redis lokal DB 1–15; jangan salin atau tampilkan sandi. Akun dashboard uji berasal dari `prisma/test-accounts.ts`.
+Baca `docs/testing.md` untuk layanan uji dan akun fiktif; pilih fitur di `features/README.md`. Jalankan dari worktree milik sesi sendiri. Siapkan dependensi dengan `bun install --frozen-lockfile`, Node 22 dan Chromium melalui `bunx playwright install chromium`. Buat `.env.test` sesuai `.env.test.example` dengan koneksi Postgres lokal untuk membuat DB uji serta Redis lokal DB 1–15; jangan salin atau tampilkan sandi. Akun dashboard uji berasal dari `prisma/test-accounts.ts`.
 
 ## Launch dan doctor
 

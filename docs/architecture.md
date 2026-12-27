@@ -9,7 +9,7 @@ Business state and WhatsApp sessions persist in PostgreSQL; Redis provides queue
 | Layer | Resolved technology | Source |
 |---|---|---|
 | Package manager | Bun 1.4.5 | `packageManager` |
-| Backend | Fastify 5.12.7, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14 | `bun.lock` |
+| Backend | TanStack Start 1.170.3 on `Bun.serve`, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14 | `bun.lock` |
 | Dashboard | React 19.3.1, Vite 8.3.5, TanStack Start 1.170.3 | Runtime lock and `apps/web/package.json` |
 | Infrastructure | External PostgreSQL and Redis | `DATABASE_URL`, `REDIS_URL` and Compose |
 
@@ -18,7 +18,7 @@ Business state and WhatsApp sessions persist in PostgreSQL; Redis provides queue
 ```mermaid
 flowchart LR
   Admin[Administrator] --> Dashboard[React dashboard]
-  Dashboard -->|REST with session cookies and CSRF| Web[Fastify web role]
+  Dashboard -->|REST with session cookies and CSRF| Web[Web role]
   Integration[External application] -->|REST with scoped API key| Web
   Web -->|Notifications and reminder tests| Redis[(Redis and BullMQ)]
   Web -.->|Status and QR via worker HTTP in split mode| Worker[Worker with Baileys]
@@ -41,9 +41,10 @@ Employees receive reminders and reply through WhatsApp. Administrators use the d
 
 | Location | Responsibility |
 |---|---|
-| `apps/server/src/main.ts` | Process wiring by `REMINDER_ROLE` |
+| `apps/server/src` | Process wiring by `REMINDER_ROLE`, the HTTP server, and static files |
 | `packages/domain/src` | Configuration, interfaces, services, repositories, modules, queues, workers and adapters |
-| `apps/web/src/routes` | File-based SPA routes |
+| `apps/web/src/routes` | File-based dashboard pages, and the API and health routes |
+| `apps/web/src/server` | Access rules and response helpers for those routes |
 | `apps/web/src/queries` | TanStack Query server state |
 | `packages/shared` | Shared constants |
 | `prisma/schema.prisma`, `prisma/migrations/` | Database contract and schema changes |
@@ -51,7 +52,23 @@ Employees receive reminders and reply through WhatsApp. Administrators use the d
 
 `packages/domain` is the workspace package `@new-reminder/domain`. The server imports it by path, such as `@new-reminder/domain/infra/redis`, so every consumer in a process shares one Prisma client, Redis connection, metrics registry and WhatsApp session. Bun runs the TypeScript directly in every role; `tsc` only type-checks, using the web app's rules.
 
-Fastify serves the static dashboard build in `apps/web/dist/client`, or the configured `WEB_DASHBOARD_STATIC_DIR`. Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
+Do not manually edit generated `routeTree.gen.ts` or change the `src` symlink.
+
+## HTTP layer
+
+`apps/server/src/main.ts` runs `Bun.serve`. The `web` and `all` roles use `web-handler.ts`, which loads the built Start bundle (`apps/web/dist/server`) and chooses who answers:
+
+| Path | Answered by |
+|---|---|
+| `/api/*`, `/livez`, `/readyz`, `/health`, `/metrics`, `/wa/status` | TanStack Start routes |
+| `/api/*` ending in `%20` | `404`: Start drops the trailing space, which would reach another record |
+| Everything else | Files in `apps/web/dist/client` or `WEB_DASHBOARD_STATIC_DIR`, otherwise the dashboard shell |
+
+The `scheduler` and `worker` roles use `health-handler.ts` and never load the Start bundle. The bundle imports `@new-reminder/domain` instead of containing it, so the routes and the process share one state.
+
+Each Start handler names one rule from `access` in `apps/web/src/server/access.ts`: `public`, `login`, `probe`, `signedIn`, `read`, `write`, `adminRead`, `adminWrite` or `healthToken`. The rule also applies `withHttpPolicy` (`packages/domain/src/web/http.ts`): Redis rate limit per client IP, JSON errors without internals, security headers, and the request metric labelled with the route template. Access is checked before the body is read. The client IP comes from the socket address that the server passes in the Start request context, then through `X-Forwarded-For` only as far as `WEB_TRUST_PROXY` allows.
+
+A handler reads its body with `parseBody` and returns stored data with `filteredJson`, which sends only the fields its schema names (`apps/web/src/server/body.ts`, `response.ts`). The field types in `body.ts` accept the loose values that API clients already send, such as numbers as text. Anything longer than a few steps belongs in `packages/domain/src/services`, where a refusal is an `HttpError`.
 
 ## Request flow
 
@@ -104,7 +121,7 @@ The next follow-up time comes from the Fibonacci intervals and is persisted in `
 ```mermaid
 sequenceDiagram
   participant A as External application
-  participant F as Fastify web role
+  participant F as Web role
   participant P as PostgreSQL
   participant R as Redis and BullMQ
   participant W as WhatsApp worker
@@ -187,9 +204,10 @@ WhatsApp/Baileys can disconnect or reject outreach; readiness and reconciliation
 - Prisma centralizes typed schema, queries and reviewable migrations.
 - Fibonacci follow-ups increase intervals while remaining subject to eligibility, SLA and `maxFollowups`.
 - PostgreSQL auth state avoids dependence on the legacy auth directory.
+- TanStack Start serves both the dashboard and the API, so there is one web framework; see [ADR 0008](adr/0008-tanstack-start-as-the-only-web-framework.md).
 
 See the immutable [ADR 0001](adr/0001-record-architecture-decisions.md).
 
 ## Exceptions
 
-Worker discovery/status can expose sensitive pairing data; check actual route permissions before integration. The dashboard is an SPA, not a generic TanStack server-functions/API-route implementation.
+Worker discovery/status can expose sensitive pairing data; check actual route permissions before integration. The dashboard is an SPA that calls the REST API; it does not use TanStack server functions.

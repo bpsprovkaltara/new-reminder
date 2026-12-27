@@ -76,6 +76,12 @@ describe('reminders', () => {
     [{ followupIntervalMinutes: '15' }, { followupIntervalMinutes: 15 }],
     [{ followupIntervalMinutes: '' }, { followupIntervalMinutes: null }],
     [{ followupTemplate: 5 }, { followupTemplate: '5' }],
+    [{ followupTemplate: ' ', confirmedTemplate: null }, { followupTemplate: null, confirmedTemplate: null }],
+    [{ ackMode: null, ackKeywords: null }, { ackMode: null, ackKeywords: null }],
+    [{ followupStrategy: null, followupIntervals: null }, { followupStrategy: null, followupIntervals: null }],
+    [{ time: ['09:30'], target: ['custom'] }, { time: '09:30', target: 'custom' }],
+    [{ days: ['[1,2]'] }, { days: [1, 2] }],
+    [{ maxFollowups: [2] }, { maxFollowups: 2 }],
     // Fields the API does not let a client set are dropped, not refused.
     [{ scope: 'personal', ownerPhone: phone, unansweredStreak: 9 }, { scope: 'organization', ownerPhone: null, unansweredStreak: 0 }],
   ])('%j is stored as %j', async (sent, stored) => {
@@ -97,6 +103,16 @@ describe('reminders', () => {
     [{ days: null }],
     [{ target: '' }],
     [{ scheduleType: null }],
+    [{ maxFollowups: 101 }],
+    [{ days: [7] }],
+    [{ days: 'senin' }],
+    [{ days: true }],
+    [{ days: [null] }],
+    [{ ackMode: '' }],
+    [{ ackKeywords: [{}] }],
+    [{ followupIntervalMinutes: 0 }],
+    [{ followupIntervals: [1441] }],
+    [{ time: null }],
   ])('%j -> 400 validation_error', async (sent) => {
     assertApiError(await upsert(sent), 400, 'validation_error');
   });
@@ -133,6 +149,18 @@ describe('reminders', () => {
     const url = `/api/v1/reminders/${reminderId}/participants`;
     assert.equal((await send('POST', url, { phones: [Number(phone)] })).statusCode, 200);
     assert.deepEqual(await read(url), { phones: [phone] });
+  });
+
+  test('participants must be a list of registered phones; the refusal names the unknown one', async () => {
+    assert.equal((await upsert({ target: 'custom' })).statusCode, 200);
+    const url = `/api/v1/reminders/${reminderId}/participants`;
+    for (const phones of [undefined, null, [], {}, 5]) {
+      assertApiError(await send('POST', url, { phones }), 400, 'phones_required');
+    }
+    assertApiError(await send('POST', url, { phones: [{}] }), 400, 'validation_error');
+    const unknown = await send('POST', url, { phones: [phone, 6280000000000] });
+    assert.equal(unknown.statusCode, 400);
+    assert.deepEqual(unknown.json(), { error: 'unknown_user', phone: '6280000000000' });
   });
 });
 
@@ -219,6 +247,18 @@ describe('users', () => {
     assert.deepEqual((await readUser()).hariKerja, [3, 4]);
   });
 
+  test.each<[object]>([
+    [{ reminderPagi: '7:00' }],
+    [{ reminderSore: null }],
+    [{ hariKerja: [7] }],
+    [{ hariKerja: null }],
+    [{ maxFollowups: -1 }],
+    [{ role: 'owner' }],
+    [{ name: {} }],
+  ])('patch %j -> 400 validation_error', async (sent) => {
+    assertApiError(await sendAsAdmin('PATCH', `/api/v1/users/${phone}`, sent), 400, 'validation_error');
+  });
+
   test('bulk CSV: null counts as missing, a number as text', async () => {
     assertApiError(await send('POST', '/api/v1/users/bulk', { csv: null }), 400, 'csv_required');
     const res = await send('POST', '/api/v1/users/bulk', { csv: 5 });
@@ -232,7 +272,7 @@ describe('users', () => {
     assert.equal(res.statusCode, 200, res.body);
     assert.deepEqual(res.json(), { succeeded: [phone], skipped: [] });
 
-    for (const phones of [[], [phone, phone], undefined]) {
+    for (const phones of [[], [''], null, [phone, phone], [phone, Number(phone)], undefined]) {
       assertApiError(await bulk({ phones }), 400, 'validation_error');
     }
   });
@@ -275,6 +315,39 @@ describe('dashboard-only routes', () => {
     assert.equal(patched.statusCode, 200, patched.body);
     assert.equal(patched.json().key.name, '6');
     assert.deepEqual(patched.json().key.scopes, ['write']);
+  });
+
+  test('null text counts as missing; a one-item list counts as its item', async () => {
+    const holiday = (fields: object) => sendAsAdmin('POST', '/api/v1/holidays', { date: HOLIDAY, name: 'x', ...fields });
+    assertApiError(await holiday({ name: null }), 400, 'date_and_name_required');
+    assertApiError(await sendAsAdmin('POST', '/api/v1/holidays', {}), 400, 'date_and_name_required');
+    assert.equal((await holiday({ date: [HOLIDAY], name: ['y'], isNational: null })).statusCode, 200);
+    const [stored] = (await read(`/api/v1/holidays?year=${HOLIDAY.slice(0, 4)}`)).holidays;
+    assert.equal(stored.name, 'y');
+    assertApiError(await sendAsAdmin('POST', '/api/v1/leaves', { reason: 'x' }), 400, 'phone_start_end_required');
+    assertApiError(await sendAsAdmin('POST', '/api/v1/api-keys', { name: null }), 400, 'name_required');
+  });
+
+  test.each<[method: string, url: string, body: unknown]>([
+    ['POST', '/api/v1/holidays', null],
+    ['POST', '/api/v1/holidays', { date: HOLIDAY, name: {} }],
+    ['POST', '/api/v1/holidays', { date: HOLIDAY, name: ['a', 'b'] }],
+    ['POST', '/api/v1/holidays', { date: null, name: 'x' }],
+    ['POST', '/api/v1/holidays', { date: HOLIDAY, name: 'x', isNational: 'ya' }],
+    ['POST', '/api/v1/leaves', { phone, startDate: '2097-02-01', endDate: '' }],
+    ['POST', '/api/v1/leaves', { phone, startDate: '2097-02-01', endDate: '2097-02-02', reason: {} }],
+    ['POST', '/api/v1/api-keys', { name: 'x', scopes: {} }],
+    ['POST', '/api/v1/api-keys', { name: 'x', scopes: [['a', 'b']] }],
+    ['POST', '/api/v1/api-keys', { name: 'x', generateWebhookSecret: 'ya' }],
+    ['PATCH', '/api/v1/api-keys/http-contract-missing', { appCode: {} }],
+    ['PATCH', '/api/v1/api-keys/http-contract-missing', { appCode: ['a'] }],
+    ['PATCH', '/api/v1/settings', {}],
+    ['PATCH', '/api/v1/settings', { settings: null }],
+    ['PATCH', '/api/v1/settings', { settings: [] }],
+  ])('%s %s %j -> 400 validation_error', async (method, url, body) => {
+    const headers = { ...who.admin.write.headers, 'content-type': 'application/json' };
+    const res = await app.inject({ method, url, payload: JSON.stringify(body), cookies: who.admin.cookies, headers });
+    assertApiError(res, 400, 'validation_error');
   });
 
   test('setting values are not coerced; an unknown setting is refused', async () => {

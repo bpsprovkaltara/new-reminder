@@ -14,7 +14,7 @@ service that can scale horizontally.
 - **Delivery audit trail**: `QUEUED → SENT / FAILED / SKIPPED / EXPIRED`.
 - **Fibonacci follow-up sequence** — 5, 8, 13, 21, 34 … minutes after the first
   send.
-- **REST API** (Fastify) and TanStack Start dashboard.
+- **REST API** and dashboard on TanStack Start.
 - **Reminder targets** — reminders target all active employees (`all_active`) or
   a custom participant list (`custom`).
 - **Ad-hoc notification API** for other applications, with idempotency, SLA, and
@@ -31,20 +31,18 @@ service that can scale horizontally.
 
 | Package | Purpose |
 |---|---|
-| `fastify` ^5.12.7 | HTTP framework |
-| `@tanstack/react-start` | Dashboard (file routes + Vite), built as static SPA |
+| `@tanstack/react-start` | API routes and dashboard (file routes + Vite; the dashboard is a static SPA) |
 | `@whiskeysockets/baileys` 7.0.0-rc14 | WhatsApp Web protocol (exact pin; ADR 0002) |
 | `prisma` / `@prisma/client` ^6.19.0 | PostgreSQL ORM |
 | `bullmq` ^5.34.5 | Redis-backed job queue |
 | `ioredis` ^5.4.2 | Redis client |
-| `@fastify/cookie`, `@fastify/rate-limit`, `@fastify/static` | Cookies, rate limit, SPA assets |
 | `jsonwebtoken` ^9.0.3 + `Bun.password` | Admin authentication |
 | `pino` ^10.3.1 | Structured logging |
 | `prom-client` ^15.1.3 | Prometheus metrics |
 | `@sentry/node` ^10.50.0 | Error tracking (optional) |
 | `typescript` ^5.8.3 | Type-checking only |
 
-**Runtime:** Bun 1.4.5 · Bun workspaces monorepo (`workspaces` in `package.json`) · Node.js 22 for the test runner.
+**Runtime:** Bun 1.4.5 · Bun workspaces monorepo (`workspaces` in `package.json`) · Node.js 22 for development tools.
 
 ### Workspace layout
 
@@ -52,7 +50,7 @@ service that can scale horizontally.
 |---|---|---|
 | `apps/server` | `server` | Process wiring by `REMINDER_ROLE` |
 | `apps/web` | `web` | TanStack Start + React + Vite |
-| `packages/domain` | `@new-reminder/domain` | Fastify routes, services, Prisma, BullMQ, Baileys |
+| `packages/domain` | `@new-reminder/domain` | Services, Prisma, BullMQ, Baileys |
 | `packages/shared` | `@new-reminder/shared` | Shared constants |
 
 Domain code lives under `packages/domain/src/`. The root `src` path is a
@@ -68,10 +66,10 @@ decides which components are enabled:
 
 | Role | Components |
 |---|---|
-| `all` | Fastify/dashboard + scheduler + Baileys + all workers |
+| `all` | API/dashboard + scheduler + Baileys + all workers |
 | `scheduler` | Scheduler and HTTP health only; no Baileys connection |
 | `worker` | Baileys, reminder worker, notification worker, webhook worker |
-| `web` | Fastify REST + static dashboard; no scheduler and no Baileys |
+| `web` | REST API + static dashboard; no scheduler and no Baileys |
 
 All roles connect to PostgreSQL and Redis. A single WhatsApp account **must
 not** be owned by more than one worker process at a time. Baileys auth state is
@@ -95,14 +93,14 @@ stored via Prisma and keyed by `BAILEYS_SESSION_ID`.
 Jobs that exceed `REMINDER_SLA_MINUTES` or `NOTIFY_SLA_MINUTES` end as
 `EXPIRED` — they are not sent late.
 
-Resolved versions are sourced from `bun.lock`. Fastify 5.12.7, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14, React 19.3.1 and Vite 8.3.5. Values marked `^` in the table are manifest constraints.
+Resolved versions are sourced from `bun.lock`. TanStack Start 1.170.3, Prisma 6.19.3, BullMQ 5.81.5, Baileys 7.0.0-rc14, React 19.3.1 and Vite 8.3.5. Values marked `^` in the table are manifest constraints.
 
 ## Quick start
 
 ### Prerequisites
 
 - Bun 1.4.5 (`packageManager`; pnpm/npm rejected by `preinstall`)
-- Node.js 22 (`.nvmrc`) for tests
+- Node.js 22 (`.nvmrc`) for development tools: web tests, lint and E2E
 - PostgreSQL 16+
 - Redis 7+
 
@@ -151,7 +149,7 @@ bun run web:bootstrap-admin -- admin@example.com 'StrongPassword123!'
 # Build API + dashboard
 bun run build
 
-# Dev: Fastify API (port 3005, `API_PORT`) + TanStack Start UI (port 5175, `WEB_PORT`, proxies /api)
+# Dev: built server (port 3005, `API_PORT`) + UI and API routes from source (port 5175, `WEB_PORT`)
 bun run dev:stack
 # Open http://localhost:5175
 ```
@@ -171,7 +169,7 @@ docker compose up -d --build
 |---|---|---|
 | `reminder-scheduler` | 3000 | Job enqueue + health |
 | `reminder-worker` | 3001 | Baileys + queue consumers |
-| `reminder-web` | 3002 | Fastify REST + SPA |
+| `reminder-web` | 3002 | REST API + SPA |
 
 Full guide — QR scan procedure, WhatsApp session storage in Postgres, and
 incident handling — is in [`docs/operations.md`](docs/operations.md).
@@ -223,16 +221,16 @@ Run from the repository root with Node 22 (see `.nvmrc`).
 |---|---|
 | `bun run dev` | Monolith (`REMINDER_ROLE=all`, watch mode) |
 | `bun run dev:api` | Web-role API, watch mode |
-| `bun run dev:web` | TanStack Start UI (proxies `/api` to API) |
+| `bun run dev:web` | UI and API routes from source |
 | `bun run dev:stack` | API + UI together |
 | `bun run start` | Production monolith |
 | `bun run start:scheduler` | Scheduler role |
 | `bun run start:worker` | Worker role (Baileys + queues) |
 | `bun run start:web` | Web role (REST + serve SPA build) |
-| `bun run build` / `build:web` | Build the dashboard; the server runs from TypeScript source |
+| `bun run build` / `build:web` | Build the dashboard and the Start routes the server loads; the rest runs from TypeScript source |
 | `bun run lint` | Type-check the domain package and the server |
 | `bun run check` | Pre-PR gate: typecheck API+web, lint web, web tests, and full root tests (CI runs with Postgres/Redis) |
-| `bun run test` | Node test runner for `test/`, `test/unit/`, `test/integration/` |
+| `bun run test` | Vitest for `test/unit/` and `test/integration/`, then the web tests |
 | `bun run test:integration` | Integration tests only |
 | `bun run test:e2e` | Playwright: dashboard smoke in headless Chromium ([testing](docs/testing.md#end-to-end-tests)) |
 | `bun run users:import -- <csv>` | Bulk employee import from CSV |
@@ -395,9 +393,9 @@ is an upsert — existing numbers get their names updated.
 | Endpoint | Auth | Notes |
 |---|---|---|
 | `GET /livez` | — | Liveness probe; returns `{status:"live",role}` |
-| `GET /readyz` | — | Readiness probe: DB, Redis, WhatsApp (worker/all roles only) |
-| `GET /health` | Optional `HEALTH_TOKEN` | Full detail including scheduler state |
-| `GET /metrics` | — | Prometheus text-format metrics |
+| `GET /readyz` | — | Readiness probe: DB and Redis |
+| `GET /health` | — | Same checks; returns `{status,role}` |
+| `GET /metrics` | `HEALTH_TOKEN` | Prometheus text-format metrics |
 
 ### Directory layout
 
@@ -417,11 +415,11 @@ packages/
 │   ├── queues/                 # BullMQ queues and workers
 │   ├── repositories/           # One file per Prisma model
 │   ├── services/               # Eligibility, follow-up, quick replies
-│   ├── web/                    # Fastify server + auth helpers
+│   ├── web/                    # HTTP policy, auth, and health
 │   └── scripts/                # import-users.ts, bootstrap-web-admin.ts
 └── shared/                     # Shared constants
 prisma/schema.prisma            # Full database schema
-test/                           # Unit + integration tests (Node test runner)
+test/                           # Unit + integration tests (Vitest)
 docs/                           # Architecture, API, deployment, runbook, ADR
 ```
 
@@ -448,7 +446,7 @@ In short (full conventions and Definition of Done: `AGENTS.md`):
   transitions that prevent duplicate sends.
 - Preserve role separation: `web` code must not silently start Baileys or the
   scheduler.
-- New routes follow the `/api/v1` prefix, auth hooks, schema validation, error
+- New routes follow the `/api/v1` prefix, `access` rules, schema validation, error
   format, rate limits, and audit for admin mutations.
 - Align `.env.example`, API documentation, and changelog when contracts change.
 
@@ -465,7 +463,7 @@ in [testing](docs/testing.md).
 | Root/API unit | `bun run test:unit` |
 | Full suite | `bun run test` |
 | Coverage | `bun run test:coverage` |
-| Prisma/Fastify integration | `bun run test:integration` with `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
+| Prisma/HTTP integration | `bun run test:integration` with `TEST_DATABASE_URL` ([testing](docs/testing.md)) |
 | Web React/TanStack | `bun run --cwd apps/web typecheck`, `bun run --cwd apps/web lint`, `bun run --cwd apps/web test` |
 | Web coverage | `bun run --cwd apps/web test:coverage` |
 | Dashboard build | `bun run --cwd apps/web build` |
@@ -492,7 +490,7 @@ granted.
   hashes.
 - Server-to-server integration uses API keys via bearer or `X-Api-Key`,
   respecting `read`/`write` scope. API keys are not cookies; do not disable route
-  auth hooks.
+  access rules.
 - Status webhooks are HMAC-SHA256 signed over the raw JSON body using
   `NOTIFY_WEBHOOK_SECRET`. Changes to body serialization or the `X-Signature`
   header are contract changes.
@@ -524,7 +522,7 @@ as a public issue.
 | [docs/migrations.md](docs/migrations.md) | Migration notes |
 | [docs/notification-integration-guide.md](docs/notification-integration-guide.md) | Notification API integration |
 | [docs/testing.md](docs/testing.md) | Test commands and scenarios |
-| [docs/adr/0001-record-architecture-decisions.md](docs/adr/0001-record-architecture-decisions.md) | Architecture decision record |
+| [docs/adr/](docs/adr/0001-record-architecture-decisions.md) | Architecture decision records |
 | [apps/server/README.md](apps/server/README.md) | Server process |
 | [packages/domain/README.md](packages/domain/README.md) | Domain package |
 | [apps/web/README.md](apps/web/README.md) | Web package |

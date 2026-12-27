@@ -2,8 +2,7 @@ import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { uniquePhone } from './support/real-deps';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
@@ -24,11 +23,10 @@ let keyWriteId: string;
 let keyReadId: string;
 
 describe('/api/v1/reminders routes (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     const prisma = getPrisma();
     const w = await prisma.apiKey.create({
       data: { name: 'rem-routes-write', keyPrefix: KEY_WRITE.slice(0, 12), keyHash: hashApiKey(KEY_WRITE), scopes: ['read', 'write'] },
@@ -246,6 +244,47 @@ describe('/api/v1/reminders routes (integration)', () => {
     assert.equal(res.statusCode, 200);
     const audit = await getPrisma().adminAuditLog.findFirst({ where: { targetId: id, action: 'reminder_active' } });
     assert.deepEqual(audit?.metadata, { isActive: false });
+  });
+
+  test('a path that ends in a space never reaches the reminder without it', async () => {
+    const id = `space-${Date.now()}`;
+    await getPrisma().reminderDefinition.create({ data: { id, title: 'x', time: '08:00', messageTemplate: 'm' } });
+    try {
+      for (const method of ['GET', 'PATCH', 'DELETE'] as const) {
+        const res = await app.inject({
+          method,
+          url: `/api/v1/reminders/${id}%20`,
+          headers: { 'x-api-key': KEY_WRITE },
+          ...(method === 'PATCH' && { payload: { title: 'salah' } }),
+        });
+        assert.equal(res.statusCode, 404, `${method} ${res.body}`);
+      }
+      const kept = await getPrisma().reminderDefinition.findUniqueOrThrow({ where: { id } });
+      assert.equal(kept.title, 'x');
+    } finally {
+      await getPrisma().reminderDefinition.deleteMany({ where: { id } });
+    }
+  });
+
+  test('PATCH /reminders/:id drops the date or day rule of the old schedule type', async () => {
+    const id = `schedule-${Date.now()}`;
+    await getPrisma().reminderDefinition.create({
+      data: { id, title: 'x', time: '08:00', messageTemplate: 'm', scheduleType: 'once', onceDate: '2098-01-02' },
+    });
+    const patch = async (payload: object) => {
+      const res = await app.inject({ method: 'PATCH', url: `/api/v1/reminders/${id}`, headers: { 'x-api-key': KEY_WRITE }, payload });
+      assert.equal(res.statusCode, 200, res.body);
+      return getPrisma().reminderDefinition.findUniqueOrThrow({ where: { id } });
+    };
+    try {
+      assert.equal((await patch({ title: 'y' })).onceDate, '2098-01-02');
+      const monthly = await patch({ scheduleType: 'monthly', monthlyDayRule: '15' });
+      assert.deepEqual([monthly.onceDate, monthly.monthlyDayRule], [null, '15']);
+      assert.equal((await patch({ scheduleType: 'weekly' })).monthlyDayRule, null);
+    } finally {
+      await getPrisma().adminAuditLog.deleteMany({ where: { targetId: id } });
+      await getPrisma().reminderDefinition.deleteMany({ where: { id } });
+    }
   });
 
   test('DELETE /reminders/:id hard-deletes when no deliveries', async () => {

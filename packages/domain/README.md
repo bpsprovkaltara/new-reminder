@@ -1,6 +1,6 @@
 # @new-reminder/domain
 
-Fastify routes, services, repositories, queues, the scheduler and the WhatsApp session. The root `src` symlink points to `src` here.
+Services, repositories, queues, the scheduler and the WhatsApp session. The root `src` symlink points to `src` here.
 
 ## Usage
 

@@ -1,13 +1,13 @@
 import { describe, test, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
 import { bunPasswordHasher } from '../../src/adapters/auth/bun-password-hasher';
 import { signAccess, COOKIE_ACCESS, COOKIE_CSRF } from '../../src/web/auth';
+import * as notifications from '../../src/db/database';
 import * as notificationQueue from '../../src/queues/notification-queue';
 import { env } from '../../src/config/env';
 
@@ -26,11 +26,10 @@ let keyOtherId: string;
 let adminId: string;
 
 describe('/api/v1/notifications routes (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     const prisma = getPrisma();
     const hash = await bunPasswordHasher.hash(`Notif-Routes-${RUN}`);
     const admin = await prisma.adminUser.create({
@@ -275,5 +274,149 @@ describe('/api/v1/notifications routes (integration)', () => {
     });
     assert.equal(res.statusCode, 200);
     assert.ok(Array.isArray(res.json().items));
+  });
+
+  const post = (url: string, payload: object, key = KEY_WRITE) =>
+    app.inject({ method: 'POST', url: `/api/v1/notifications${url}`, headers: { 'x-api-key': key }, payload });
+  const postBatch = async (payload: object) => {
+    const res = await post('/batch', payload);
+    if (res.statusCode === 200) {
+      for (const { notification } of res.json().results) if (notification) createdNotificationIds.push(notification.id);
+    }
+    return res;
+  };
+  const LONG = 'x'.repeat(5000);
+
+  // Each request has a second mistake that must stay unreported: the first check wins.
+  test.each<[string, object, object]>([
+    ['priority before topic', { priority: 'high', topic: 'x'.repeat(81) }, { error: 'invalid_priority' }],
+    ['topic before the target', { topic: 'x'.repeat(81) }, { error: 'invalid_topic' }],
+    ['target before the length', { message: LONG }, { error: 'phone_message_required' }],
+    ['length before the phone', { message: LONG, phone: '1' }, { error: 'message_too_long', maxLength: 4096 }],
+    ['phone and recipient together', { message: 'x', phone: USER_PHONE, recipient: { phone: USER_PHONE } }, { error: 'invalid_recipient' }],
+    ['two selectors', { message: 'x', recipient: { phone: USER_PHONE, nip: '1' } }, { error: 'invalid_recipient' }],
+    ['recipient before the callback', { message: 'x', phone: '628000000001', callbackUrl: 'ftp://x' }, { error: 'unknown_user' }],
+  ])('POST names one mistake: %s', async (_name, payload, body) => {
+    const res = await post('', payload);
+    assert.equal(res.statusCode, 400, res.body);
+    assert.deepEqual(res.json(), body);
+  });
+
+  test('a queued message is audited even when reading it back fails', async () => {
+    vi.spyOn(notifications, 'getNotification').mockRejectedValueOnce(new Error('db down'));
+    const idempotencyKey = `idem-audit-${RUN}`;
+    assert.equal((await post('', { phone: USER_PHONE, message: 'x', idempotencyKey })).statusCode, 500);
+    const { id } = await getPrisma().notification.findFirstOrThrow({ where: { idempotencyKey } });
+    createdNotificationIds.push(id);
+    const audit = await getPrisma().adminAuditLog.findFirst({ where: { targetId: id } });
+    assert.equal(audit?.action, 'notification_create');
+  });
+
+  test('a repeated idempotency key wins over a bad callback, but not over an unknown recipient', async () => {
+    const idempotencyKey = `idem-order-${RUN}`;
+    const first = await post('', { phone: USER_PHONE, message: 'x', idempotencyKey });
+    const { id } = first.json().notification;
+    createdNotificationIds.push(id);
+    const again = await post('', { phone: USER_PHONE, message: 'lain', idempotencyKey, callbackUrl: 'http://127.0.0.1/' });
+    assert.equal(again.statusCode, 200, again.body);
+    assert.equal(again.json().notification.id, id);
+    const unknown = await post('', { phone: '628000000001', message: 'x', idempotencyKey });
+    assert.equal(unknown.json().error, 'unknown_user');
+    // In a batch the key is looked up first.
+    const batch = await postBatch({ items: [{ phone: '628000000001', message: 'x', idempotencyKey }] });
+    assert.deepEqual(batch.json().summary, { total: 1, queued: 0, deduplicated: 1, failed: 0 });
+    assert.equal(batch.json().results[0].notification.id, id);
+  });
+
+  test.each<[string, object, number, object]>([
+    ['no items', {}, 400, { error: 'batch_items_required' }],
+    ['an empty list', { items: [] }, 400, { error: 'batch_items_required' }],
+    ['101 items', { items: Array(101).fill({}), priority: 'high' }, 400, { error: 'batch_too_large', maxItems: 100 }],
+    ['a wrong default priority', { items: [{}], priority: 'high', topic: 'x'.repeat(81) }, 400, { error: 'invalid_priority' }],
+    ['a long default topic', { items: [{}], topic: 'x'.repeat(81), callbackUrl: 'ftp://x' }, 400, { error: 'invalid_topic' }],
+    ['a wrong default callback', { items: [{}], callbackUrl: 'ftp://x' }, 400, { error: 'invalid_callback_url' }],
+    ['an unsafe default callback', { items: [{}], callbackUrl: 'http://127.0.0.1/' }, 400, { error: 'unsafe_callback_url' }],
+  ])('batch with %s is refused as a whole', async (_name, payload, status, body) => {
+    const res = await postBatch(payload);
+    assert.equal(res.statusCode, status, res.body);
+    assert.deepEqual(res.json(), body);
+  });
+
+  test('batch reports each item on its own, in order, and audits only the totals', async () => {
+    vi.spyOn(notificationQueue, 'enqueueNotification').mockRejectedValueOnce(new Error('redis down'));
+    const key = (name: string) => `${name}-${RUN}`;
+    const to = { recipient: { phone: USER_PHONE } };
+    const callbackUrl = 'https://93.184.216.34/default';
+    const res = await postBatch({
+      topic: 'Bawaan',
+      priority: 'urgent',
+      callbackUrl,
+      items: [
+        { ...to, message: 'antrean mati', idempotencyKey: key('down') },
+        { ...to, message: 'x', idempotencyKey: '  ' },
+        { priority: 'high', idempotencyKey: key('message') },
+        { ...to, message: 'x', priority: 'high', topic: 'x'.repeat(81), idempotencyKey: key('priority') },
+        { ...to, message: LONG, topic: 'x'.repeat(81), idempotencyKey: key('topic') },
+        { message: LONG, idempotencyKey: key('length') },
+        { message: 'x', idempotencyKey: key('target') },
+        { message: 'x', phone: '1', idempotencyKey: key('phone') },
+        { message: 'x', phone: '628000000001', callbackUrl: 'ftp://x', idempotencyKey: key('unknown') },
+        { ...to, message: 'x', callbackUrl: 'http://10.0.0.5/', idempotencyKey: key('unsafe') },
+        { ...to, message: 'x', callbackUrl: 'ftp://x', idempotencyKey: key('scheme') },
+        { ...to, message: ' satu ', idempotencyKey: ` ${key('ok')} ` },
+        { ...to, message: 'dua', topic: 'Sendiri', priority: 'normal', callbackUrl: 'https://93.184.216.34/own', idempotencyKey: key('own') },
+        { ...to, message: 'tiga', idempotencyKey: key('ok') },
+      ],
+    });
+    assert.equal(res.statusCode, 200, res.body);
+    const { ok, summary, results } = res.json();
+    assert.equal(ok, true);
+    assert.deepEqual(summary, { total: 14, queued: 2, deduplicated: 1, failed: 11 });
+    const failure = (index: number, error: string, name: string) => ({ index, ok: false, error, idempotencyKey: key(name) });
+    assert.deepEqual(results.slice(0, 11), [
+      failure(0, 'enqueue_failed', 'down'),
+      { index: 1, ok: false, error: 'idempotency_key_required' },
+      failure(2, 'message_required', 'message'),
+      failure(3, 'invalid_priority', 'priority'),
+      failure(4, 'invalid_topic', 'topic'),
+      failure(5, 'message_too_long', 'length'),
+      failure(6, 'invalid_recipient', 'target'),
+      failure(7, 'invalid_phone', 'phone'),
+      failure(8, 'unknown_user', 'unknown'),
+      failure(9, 'unsafe_callback_url', 'unsafe'),
+      failure(10, 'invalid_callback_url', 'scheme'),
+    ]);
+    const [plain, own, repeated] = results.slice(11);
+    assert.equal(plain.deduplicated, false);
+    assert.equal(plain.notification.message, '*[Bawaan]*\nsatu');
+    assert.equal(plain.notification.callbackUrl, callbackUrl);
+    assert.equal(plain.notification.idempotencyKey, key('ok'));
+    assert.equal(own.notification.message, '*[Sendiri]*\ndua');
+    assert.equal(own.notification.callbackUrl, 'https://93.184.216.34/own');
+    assert.equal(repeated.deduplicated, true);
+    assert.equal(repeated.notification.id, plain.notification.id);
+
+    const jobs = await notificationQueue.getNotificationQueue().getJobs(['waiting', 'delayed', 'prioritized']);
+    const lane = (id: string) => jobs.find((job) => job.data.notificationId === id)?.data.priority;
+    assert.equal(lane(plain.notification.id), 'urgent');
+    assert.equal(lane(own.notification.id), 'normal');
+
+    const down = await getPrisma().notification.findFirstOrThrow({ where: { idempotencyKey: key('down') } });
+    createdNotificationIds.push(down.id);
+    assert.equal(down.status, 'FAILED');
+    const audits = await getPrisma().adminAuditLog.findMany({ where: { actorApiKeyId: keyWriteId, action: 'notification_batch_create' }, orderBy: { createdAt: 'desc' } });
+    assert.deepEqual(audits[0]?.metadata, summary);
+    assert.equal(audits[0]?.targetId, null);
+  });
+
+  test('a negative page size reads as 1, and 0 as the default', async () => {
+    const list = async (take: string) =>
+      (await app.inject({ url: `/api/v1/notifications?take=${take}`, headers: { 'x-api-key': KEY_WRITE } })).json();
+    const { id } = (await post('', { phone: USER_PHONE, message: 'a' })).json().notification;
+    createdNotificationIds.push(id, (await post('', { phone: USER_PHONE, message: 'b' })).json().notification.id);
+    const page = await list('-5');
+    assert.equal(page.items.length, 1);
+    assert.equal(page.nextCursor !== null, true);
+    assert.equal((await list('0')).items.length > 1, true);
   });
 });

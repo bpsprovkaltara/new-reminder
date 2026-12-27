@@ -8,16 +8,14 @@ vi.hoisted(() => {
   process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
 });
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 
-let app: FastifyInstance;
+let app: WebApp;
 
 beforeAll(async () => {
   app = await buildWebApp();
-  await app.ready();
   // Stub the one Prisma call the login handler makes to look up the admin, so this
   // never touches a real database. Always resolves null -> simulates an email that
   // doesn't exist, which is exactly the branch that used to `return` before calling

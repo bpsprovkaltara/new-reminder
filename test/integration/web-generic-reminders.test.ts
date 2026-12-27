@@ -1,7 +1,6 @@
 import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { signAccess, COOKIE_ACCESS, COOKIE_CSRF } from '../../src/web/auth';
@@ -12,11 +11,10 @@ const CSRF = 'csrf-generic-reminders';
 const reminderIds: string[] = [];
 
 describe('Generic Reminder Engine & Operational Settings HTTP API (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
   });
 
   afterEach(async () => {

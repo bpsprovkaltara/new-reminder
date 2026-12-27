@@ -6,7 +6,7 @@
     "#/*": "./src/*"
   },
   "scripts": {
-    "dev": "vite dev",
+    "dev": "REMINDER_ROLE=web bun --bun vite dev",
     "generate-routes": "tsr generate",
     "build": "NODE_ENV=production bun --bun vite build",
     "preview": "vite preview",
@@ -20,6 +20,7 @@
   },
   "dependencies": {
     "@hookform/resolvers": "5.4.0",
+    "@new-reminder/domain": "workspace:*",
     "@new-reminder/shared": "workspace:*",
     "@tailwindcss/vite": "^4.1.18",
     "@tanstack/react-devtools": "0.10.8",
@@ -48,6 +49,7 @@
     "@tanstack/router-cli": "1.168.4",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/react": "^16.3.0",
+    "@types/bun": "1.4.5",
     "@types/node": "^22.10.2",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

@@ -23,10 +23,9 @@ function toBool(value: string | undefined, fallback: boolean): boolean {
 const DEFAULT_TRUSTED_PROXIES = 'loopback,uniquelocal';
 
 /**
- * Fastify trustProxy as the proxy addresses to trust, never `true` (every hop) nor a hop
- * count: both let a direct client pick req.ip via a forged X-Forwarded-For, defeating IP
- * rate limits (fastify >=5.12 rejects hop counts). Unset/`true` → private networks,
- * `false`/`0` → off, otherwise a comma list of IP/CIDR or proxy-addr names (`loopback`, ...).
+ * The proxy addresses to trust, never every hop nor a hop count: both let a direct client
+ * pick its IP via a forged X-Forwarded-For, defeating IP rate limits. Unset/`true` → private
+ * networks, `false`/`0` → off, otherwise a comma list of IP/CIDR or range names (`loopback`, ...).
  */
 function toTrustProxy(value: string | undefined): string | false {
   const v = value?.trim().toLowerCase();

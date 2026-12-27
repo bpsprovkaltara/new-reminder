@@ -4,8 +4,7 @@ import { lookup } from 'node:dns/promises';
 
 vi.mock('node:dns/promises', { spy: true });
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { bunPasswordHasher } from '../../src/adapters/auth/bun-password-hasher';
@@ -36,11 +35,10 @@ const createdNotificationIds: string[] = [];
 let adminId: string;
 
 describe('Multi-app ApiKey profiles & gateway intake (integration)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     const prisma = getPrisma();
     const hash = await bunPasswordHasher.hash(`MultiApp-${RUN}`);
     const admin = await prisma.adminUser.create({
@@ -243,6 +241,9 @@ describe('Multi-app ApiKey profiles & gateway intake (integration)', () => {
     assert.equal(patch.json().key.name, 'Kinara Prod');
     assert.equal(patch.json().key.appLabel, 'KINARA BPS');
     assert.equal(patch.json().key.defaultCallbackUrl, 'https://kinara.example.com/cb');
+    assert.equal(patch.json().key.hasWebhookSecret, true);
+    assert.ok(!/whsec_|webhookSecretEnc|keyHash/.test(patch.body), patch.body);
+    assert.ok(await getPrisma().adminAuditLog.findFirst({ where: { targetId: created.id, action: 'api_key_update' } }));
 
     const rotate = await app.inject({
       method: 'POST',

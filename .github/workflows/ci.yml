@@ -128,6 +128,8 @@ jobs:
               echo "ready after ${i}x2s"
               # /readyz ignores the dashboard; a deep link is 404 when the SPA build is missing from the image.
               curl -fsS -o /dev/null "http://127.0.0.1:${port}/login"
+              # 401 from the guard, not a 500: the Start bundle and the domain load in the image.
+              [ "$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port}/api/v1/auth/me")" = 401 ]
               exit 0
             fi
             sleep 2

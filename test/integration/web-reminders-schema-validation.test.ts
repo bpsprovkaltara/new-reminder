@@ -16,20 +16,18 @@ vi.hoisted(() => {
   process.env.WEB_JWT_ACCESS_SECRET = process.env.WEB_JWT_ACCESS_SECRET ?? 'x'.repeat(32);
 });
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { hashApiKey } from '../../src/repositories/api-key.repository';
 
 const WRITE_KEY_RAW = 'nrk_schema_test_write_key_000000000000';
 
-let app: FastifyInstance;
+let app: WebApp;
 let upsertCalls: unknown[] = [];
 
 beforeAll(async () => {
   app = await buildWebApp();
-  await app.ready();
 
   const prisma = getPrisma() as unknown as {
     apiKey: { findMany: (args: unknown) => Promise<unknown[]> };

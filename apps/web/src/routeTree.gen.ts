@@ -10,7 +10,11 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
+import { Route as HealthRouteImport } from './routes/health'
+import { Route as LivezRouteImport } from './routes/livez'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as MetricsRouteImport } from './routes/metrics'
+import { Route as ReadyzRouteImport } from './routes/readyz'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated.index'
 import { Route as AuthenticatedSplatRouteImport } from './routes/_authenticated.$'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated.audit'
@@ -21,15 +25,79 @@ import { Route as AuthenticatedRemindersRouteImport } from './routes/_authentica
 import { Route as AuthenticatedScheduleRouteImport } from './routes/_authenticated.schedule'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated.settings'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated.users'
+import { Route as ApiSplatRouteImport } from './routes/api/$'
+import { Route as WaStatusRouteImport } from './routes/wa.status'
 import { Route as AuthenticatedReminderIdRouteImport } from './routes/_authenticated.reminder.$id'
+import { Route as ApiV1ApiKeysRouteImport } from './routes/api/v1/api-keys'
+import { Route as ApiV1AuditLogsRouteImport } from './routes/api/v1/audit-logs'
+import { Route as ApiV1DeliveriesRouteImport } from './routes/api/v1/deliveries'
+import { Route as ApiV1HolidaysRouteImport } from './routes/api/v1/holidays'
+import { Route as ApiV1LeavesRouteImport } from './routes/api/v1/leaves'
+import { Route as ApiV1NotificationsRouteImport } from './routes/api/v1/notifications'
+import { Route as ApiV1OverviewRouteImport } from './routes/api/v1/overview'
+import { Route as ApiV1RemindersRouteImport } from './routes/api/v1/reminders'
+import { Route as ApiV1SettingsRouteImport } from './routes/api/v1/settings'
+import { Route as ApiV1StatusRouteImport } from './routes/api/v1/status'
+import { Route as ApiV1UsersRouteImport } from './routes/api/v1/users'
+import { Route as ApiV1AnalyticsCompletionsRouteImport } from './routes/api/v1/analytics/completions'
+import { Route as ApiV1ApiKeysIdRouteImport } from './routes/api/v1/api-keys/$id'
+import { Route as ApiV1AuthLoginRouteImport } from './routes/api/v1/auth/login'
+import { Route as ApiV1AuthLogoutRouteImport } from './routes/api/v1/auth/logout'
+import { Route as ApiV1AuthMeRouteImport } from './routes/api/v1/auth/me'
+import { Route as ApiV1AuthRefreshRouteImport } from './routes/api/v1/auth/refresh'
+import { Route as ApiV1HolidaysDateRouteImport } from './routes/api/v1/holidays/$date'
+import { Route as ApiV1HolidaysSyncRouteImport } from './routes/api/v1/holidays/sync'
+import { Route as ApiV1MenaraSyncRouteImport } from './routes/api/v1/menara/sync'
+import { Route as ApiV1NotificationsIdRouteImport } from './routes/api/v1/notifications/$id'
+import { Route as ApiV1NotificationsBatchRouteImport } from './routes/api/v1/notifications/batch'
+import { Route as ApiV1OpsQueuesRouteImport } from './routes/api/v1/ops/queues'
+import { Route as ApiV1OpsReachoutBlocksRouteImport } from './routes/api/v1/ops/reachout-blocks'
+import { Route as ApiV1RemindersIdRouteImport } from './routes/api/v1/reminders/$id'
+import { Route as ApiV1ScheduleTodayRouteImport } from './routes/api/v1/schedule/today'
+import { Route as ApiV1UsersPhoneRouteImport } from './routes/api/v1/users/$phone'
+import { Route as ApiV1UsersBulkRouteImport } from './routes/api/v1/users/bulk'
+import { Route as ApiV1UsersBulkActionRouteImport } from './routes/api/v1/users/bulk-action'
+import { Route as ApiV1UsersMenaraAnomaliesRouteImport } from './routes/api/v1/users/menara-anomalies'
+import { Route as ApiV1UsersMenaraPendingInviteCountRouteImport } from './routes/api/v1/users/menara-pending-invite-count'
+import { Route as ApiV1WaQrRouteImport } from './routes/api/v1/wa/qr'
+import { Route as ApiV1WaStatusRouteImport } from './routes/api/v1/wa/status'
+import { Route as ApiV1ApiKeysIdRevokeRouteImport } from './routes/api/v1/api-keys/$id.revoke'
+import { Route as ApiV1ApiKeysIdRotateWebhookSecretRouteImport } from './routes/api/v1/api-keys/$id.rotate-webhook-secret'
+import { Route as ApiV1LeavesIdCancelRouteImport } from './routes/api/v1/leaves/$id.cancel'
+import { Route as ApiV1OpsReachoutBlocksPhoneRouteImport } from './routes/api/v1/ops/reachout-blocks/$phone'
+import { Route as ApiV1RemindersIdActiveRouteImport } from './routes/api/v1/reminders/$id.active'
+import { Route as ApiV1RemindersIdParticipantsRouteImport } from './routes/api/v1/reminders/$id.participants'
+import { Route as ApiV1RemindersIdTestRouteImport } from './routes/api/v1/reminders/$id/test'
+import { Route as ApiV1UsersPhoneActivationInviteRouteImport } from './routes/api/v1/users/$phone.activation-invite'
+import { Route as ApiV1RemindersIdParticipantsPhoneRouteImport } from './routes/api/v1/reminders/$id.participants.$phone'
 
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HealthRoute = HealthRouteImport.update({
+  id: '/health',
+  path: '/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LivezRoute = LivezRouteImport.update({
+  id: '/livez',
+  path: '/livez',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LoginRoute = LoginRouteImport.update({
   id: '/login',
   path: '/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MetricsRoute = MetricsRouteImport.update({
+  id: '/metrics',
+  path: '/metrics',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ReadyzRoute = ReadyzRouteImport.update({
+  id: '/readyz',
+  path: '/readyz',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
@@ -82,15 +150,247 @@ const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const ApiSplatRoute = ApiSplatRouteImport.update({
+  id: '/api/$',
+  path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WaStatusRoute = WaStatusRouteImport.update({
+  id: '/wa/status',
+  path: '/wa/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedReminderIdRoute = AuthenticatedReminderIdRouteImport.update({
   id: '/reminder/$id',
   path: '/reminder/$id',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const ApiV1ApiKeysRoute = ApiV1ApiKeysRouteImport.update({
+  id: '/api/v1/api-keys',
+  path: '/api/v1/api-keys',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuditLogsRoute = ApiV1AuditLogsRouteImport.update({
+  id: '/api/v1/audit-logs',
+  path: '/api/v1/audit-logs',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1DeliveriesRoute = ApiV1DeliveriesRouteImport.update({
+  id: '/api/v1/deliveries',
+  path: '/api/v1/deliveries',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1HolidaysRoute = ApiV1HolidaysRouteImport.update({
+  id: '/api/v1/holidays',
+  path: '/api/v1/holidays',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1LeavesRoute = ApiV1LeavesRouteImport.update({
+  id: '/api/v1/leaves',
+  path: '/api/v1/leaves',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1NotificationsRoute = ApiV1NotificationsRouteImport.update({
+  id: '/api/v1/notifications',
+  path: '/api/v1/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1OverviewRoute = ApiV1OverviewRouteImport.update({
+  id: '/api/v1/overview',
+  path: '/api/v1/overview',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1RemindersRoute = ApiV1RemindersRouteImport.update({
+  id: '/api/v1/reminders',
+  path: '/api/v1/reminders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1SettingsRoute = ApiV1SettingsRouteImport.update({
+  id: '/api/v1/settings',
+  path: '/api/v1/settings',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1StatusRoute = ApiV1StatusRouteImport.update({
+  id: '/api/v1/status',
+  path: '/api/v1/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1UsersRoute = ApiV1UsersRouteImport.update({
+  id: '/api/v1/users',
+  path: '/api/v1/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AnalyticsCompletionsRoute =
+  ApiV1AnalyticsCompletionsRouteImport.update({
+    id: '/api/v1/analytics/completions',
+    path: '/api/v1/analytics/completions',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const ApiV1ApiKeysIdRoute = ApiV1ApiKeysIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiV1ApiKeysRoute,
+} as any)
+const ApiV1AuthLoginRoute = ApiV1AuthLoginRouteImport.update({
+  id: '/api/v1/auth/login',
+  path: '/api/v1/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthLogoutRoute = ApiV1AuthLogoutRouteImport.update({
+  id: '/api/v1/auth/logout',
+  path: '/api/v1/auth/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthMeRoute = ApiV1AuthMeRouteImport.update({
+  id: '/api/v1/auth/me',
+  path: '/api/v1/auth/me',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthRefreshRoute = ApiV1AuthRefreshRouteImport.update({
+  id: '/api/v1/auth/refresh',
+  path: '/api/v1/auth/refresh',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1HolidaysDateRoute = ApiV1HolidaysDateRouteImport.update({
+  id: '/$date',
+  path: '/$date',
+  getParentRoute: () => ApiV1HolidaysRoute,
+} as any)
+const ApiV1HolidaysSyncRoute = ApiV1HolidaysSyncRouteImport.update({
+  id: '/sync',
+  path: '/sync',
+  getParentRoute: () => ApiV1HolidaysRoute,
+} as any)
+const ApiV1MenaraSyncRoute = ApiV1MenaraSyncRouteImport.update({
+  id: '/api/v1/menara/sync',
+  path: '/api/v1/menara/sync',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1NotificationsIdRoute = ApiV1NotificationsIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiV1NotificationsRoute,
+} as any)
+const ApiV1NotificationsBatchRoute = ApiV1NotificationsBatchRouteImport.update({
+  id: '/batch',
+  path: '/batch',
+  getParentRoute: () => ApiV1NotificationsRoute,
+} as any)
+const ApiV1OpsQueuesRoute = ApiV1OpsQueuesRouteImport.update({
+  id: '/api/v1/ops/queues',
+  path: '/api/v1/ops/queues',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1OpsReachoutBlocksRoute = ApiV1OpsReachoutBlocksRouteImport.update({
+  id: '/api/v1/ops/reachout-blocks',
+  path: '/api/v1/ops/reachout-blocks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1RemindersIdRoute = ApiV1RemindersIdRouteImport.update({
+  id: '/$id',
+  path: '/$id',
+  getParentRoute: () => ApiV1RemindersRoute,
+} as any)
+const ApiV1ScheduleTodayRoute = ApiV1ScheduleTodayRouteImport.update({
+  id: '/api/v1/schedule/today',
+  path: '/api/v1/schedule/today',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1UsersPhoneRoute = ApiV1UsersPhoneRouteImport.update({
+  id: '/$phone',
+  path: '/$phone',
+  getParentRoute: () => ApiV1UsersRoute,
+} as any)
+const ApiV1UsersBulkRoute = ApiV1UsersBulkRouteImport.update({
+  id: '/bulk',
+  path: '/bulk',
+  getParentRoute: () => ApiV1UsersRoute,
+} as any)
+const ApiV1UsersBulkActionRoute = ApiV1UsersBulkActionRouteImport.update({
+  id: '/bulk-action',
+  path: '/bulk-action',
+  getParentRoute: () => ApiV1UsersRoute,
+} as any)
+const ApiV1UsersMenaraAnomaliesRoute =
+  ApiV1UsersMenaraAnomaliesRouteImport.update({
+    id: '/menara-anomalies',
+    path: '/menara-anomalies',
+    getParentRoute: () => ApiV1UsersRoute,
+  } as any)
+const ApiV1UsersMenaraPendingInviteCountRoute =
+  ApiV1UsersMenaraPendingInviteCountRouteImport.update({
+    id: '/menara-pending-invite-count',
+    path: '/menara-pending-invite-count',
+    getParentRoute: () => ApiV1UsersRoute,
+  } as any)
+const ApiV1WaQrRoute = ApiV1WaQrRouteImport.update({
+  id: '/api/v1/wa/qr',
+  path: '/api/v1/wa/qr',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1WaStatusRoute = ApiV1WaStatusRouteImport.update({
+  id: '/api/v1/wa/status',
+  path: '/api/v1/wa/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1ApiKeysIdRevokeRoute = ApiV1ApiKeysIdRevokeRouteImport.update({
+  id: '/revoke',
+  path: '/revoke',
+  getParentRoute: () => ApiV1ApiKeysIdRoute,
+} as any)
+const ApiV1ApiKeysIdRotateWebhookSecretRoute =
+  ApiV1ApiKeysIdRotateWebhookSecretRouteImport.update({
+    id: '/rotate-webhook-secret',
+    path: '/rotate-webhook-secret',
+    getParentRoute: () => ApiV1ApiKeysIdRoute,
+  } as any)
+const ApiV1LeavesIdCancelRoute = ApiV1LeavesIdCancelRouteImport.update({
+  id: '/$id/cancel',
+  path: '/$id/cancel',
+  getParentRoute: () => ApiV1LeavesRoute,
+} as any)
+const ApiV1OpsReachoutBlocksPhoneRoute =
+  ApiV1OpsReachoutBlocksPhoneRouteImport.update({
+    id: '/$phone',
+    path: '/$phone',
+    getParentRoute: () => ApiV1OpsReachoutBlocksRoute,
+  } as any)
+const ApiV1RemindersIdActiveRoute = ApiV1RemindersIdActiveRouteImport.update({
+  id: '/active',
+  path: '/active',
+  getParentRoute: () => ApiV1RemindersIdRoute,
+} as any)
+const ApiV1RemindersIdParticipantsRoute =
+  ApiV1RemindersIdParticipantsRouteImport.update({
+    id: '/participants',
+    path: '/participants',
+    getParentRoute: () => ApiV1RemindersIdRoute,
+  } as any)
+const ApiV1RemindersIdTestRoute = ApiV1RemindersIdTestRouteImport.update({
+  id: '/test',
+  path: '/test',
+  getParentRoute: () => ApiV1RemindersIdRoute,
+} as any)
+const ApiV1UsersPhoneActivationInviteRoute =
+  ApiV1UsersPhoneActivationInviteRouteImport.update({
+    id: '/activation-invite',
+    path: '/activation-invite',
+    getParentRoute: () => ApiV1UsersPhoneRoute,
+  } as any)
+const ApiV1RemindersIdParticipantsPhoneRoute =
+  ApiV1RemindersIdParticipantsPhoneRouteImport.update({
+    id: '/$phone',
+    path: '/$phone',
+    getParentRoute: () => ApiV1RemindersIdParticipantsRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
+  '/health': typeof HealthRoute
+  '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
+  '/metrics': typeof MetricsRoute
+  '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
@@ -100,10 +400,58 @@ export interface FileRoutesByFullPath {
   '/schedule': typeof AuthenticatedScheduleRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/$': typeof ApiSplatRoute
+  '/wa/status': typeof WaStatusRoute
   '/reminder/$id': typeof AuthenticatedReminderIdRoute
+  '/api/v1/api-keys': typeof ApiV1ApiKeysRouteWithChildren
+  '/api/v1/audit-logs': typeof ApiV1AuditLogsRoute
+  '/api/v1/deliveries': typeof ApiV1DeliveriesRoute
+  '/api/v1/holidays': typeof ApiV1HolidaysRouteWithChildren
+  '/api/v1/leaves': typeof ApiV1LeavesRouteWithChildren
+  '/api/v1/notifications': typeof ApiV1NotificationsRouteWithChildren
+  '/api/v1/overview': typeof ApiV1OverviewRoute
+  '/api/v1/reminders': typeof ApiV1RemindersRouteWithChildren
+  '/api/v1/settings': typeof ApiV1SettingsRoute
+  '/api/v1/status': typeof ApiV1StatusRoute
+  '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
+  '/api/v1/api-keys/$id': typeof ApiV1ApiKeysIdRouteWithChildren
+  '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
+  '/api/v1/auth/logout': typeof ApiV1AuthLogoutRoute
+  '/api/v1/auth/me': typeof ApiV1AuthMeRoute
+  '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
+  '/api/v1/holidays/$date': typeof ApiV1HolidaysDateRoute
+  '/api/v1/holidays/sync': typeof ApiV1HolidaysSyncRoute
+  '/api/v1/menara/sync': typeof ApiV1MenaraSyncRoute
+  '/api/v1/notifications/$id': typeof ApiV1NotificationsIdRoute
+  '/api/v1/notifications/batch': typeof ApiV1NotificationsBatchRoute
+  '/api/v1/ops/queues': typeof ApiV1OpsQueuesRoute
+  '/api/v1/ops/reachout-blocks': typeof ApiV1OpsReachoutBlocksRouteWithChildren
+  '/api/v1/reminders/$id': typeof ApiV1RemindersIdRouteWithChildren
+  '/api/v1/schedule/today': typeof ApiV1ScheduleTodayRoute
+  '/api/v1/users/$phone': typeof ApiV1UsersPhoneRouteWithChildren
+  '/api/v1/users/bulk': typeof ApiV1UsersBulkRoute
+  '/api/v1/users/bulk-action': typeof ApiV1UsersBulkActionRoute
+  '/api/v1/users/menara-anomalies': typeof ApiV1UsersMenaraAnomaliesRoute
+  '/api/v1/users/menara-pending-invite-count': typeof ApiV1UsersMenaraPendingInviteCountRoute
+  '/api/v1/wa/qr': typeof ApiV1WaQrRoute
+  '/api/v1/wa/status': typeof ApiV1WaStatusRoute
+  '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
+  '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
+  '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
+  '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
+  '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
+  '/api/v1/reminders/$id/participants': typeof ApiV1RemindersIdParticipantsRouteWithChildren
+  '/api/v1/reminders/$id/test': typeof ApiV1RemindersIdTestRoute
+  '/api/v1/users/$phone/activation-invite': typeof ApiV1UsersPhoneActivationInviteRoute
+  '/api/v1/reminders/$id/participants/$phone': typeof ApiV1RemindersIdParticipantsPhoneRoute
 }
 export interface FileRoutesByTo {
+  '/health': typeof HealthRoute
+  '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
+  '/metrics': typeof MetricsRoute
+  '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
@@ -113,13 +461,61 @@ export interface FileRoutesByTo {
   '/schedule': typeof AuthenticatedScheduleRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/users': typeof AuthenticatedUsersRoute
+  '/api/$': typeof ApiSplatRoute
+  '/wa/status': typeof WaStatusRoute
   '/': typeof AuthenticatedIndexRoute
   '/reminder/$id': typeof AuthenticatedReminderIdRoute
+  '/api/v1/api-keys': typeof ApiV1ApiKeysRouteWithChildren
+  '/api/v1/audit-logs': typeof ApiV1AuditLogsRoute
+  '/api/v1/deliveries': typeof ApiV1DeliveriesRoute
+  '/api/v1/holidays': typeof ApiV1HolidaysRouteWithChildren
+  '/api/v1/leaves': typeof ApiV1LeavesRouteWithChildren
+  '/api/v1/notifications': typeof ApiV1NotificationsRouteWithChildren
+  '/api/v1/overview': typeof ApiV1OverviewRoute
+  '/api/v1/reminders': typeof ApiV1RemindersRouteWithChildren
+  '/api/v1/settings': typeof ApiV1SettingsRoute
+  '/api/v1/status': typeof ApiV1StatusRoute
+  '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
+  '/api/v1/api-keys/$id': typeof ApiV1ApiKeysIdRouteWithChildren
+  '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
+  '/api/v1/auth/logout': typeof ApiV1AuthLogoutRoute
+  '/api/v1/auth/me': typeof ApiV1AuthMeRoute
+  '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
+  '/api/v1/holidays/$date': typeof ApiV1HolidaysDateRoute
+  '/api/v1/holidays/sync': typeof ApiV1HolidaysSyncRoute
+  '/api/v1/menara/sync': typeof ApiV1MenaraSyncRoute
+  '/api/v1/notifications/$id': typeof ApiV1NotificationsIdRoute
+  '/api/v1/notifications/batch': typeof ApiV1NotificationsBatchRoute
+  '/api/v1/ops/queues': typeof ApiV1OpsQueuesRoute
+  '/api/v1/ops/reachout-blocks': typeof ApiV1OpsReachoutBlocksRouteWithChildren
+  '/api/v1/reminders/$id': typeof ApiV1RemindersIdRouteWithChildren
+  '/api/v1/schedule/today': typeof ApiV1ScheduleTodayRoute
+  '/api/v1/users/$phone': typeof ApiV1UsersPhoneRouteWithChildren
+  '/api/v1/users/bulk': typeof ApiV1UsersBulkRoute
+  '/api/v1/users/bulk-action': typeof ApiV1UsersBulkActionRoute
+  '/api/v1/users/menara-anomalies': typeof ApiV1UsersMenaraAnomaliesRoute
+  '/api/v1/users/menara-pending-invite-count': typeof ApiV1UsersMenaraPendingInviteCountRoute
+  '/api/v1/wa/qr': typeof ApiV1WaQrRoute
+  '/api/v1/wa/status': typeof ApiV1WaStatusRoute
+  '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
+  '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
+  '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
+  '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
+  '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
+  '/api/v1/reminders/$id/participants': typeof ApiV1RemindersIdParticipantsRouteWithChildren
+  '/api/v1/reminders/$id/test': typeof ApiV1RemindersIdTestRoute
+  '/api/v1/users/$phone/activation-invite': typeof ApiV1UsersPhoneActivationInviteRoute
+  '/api/v1/reminders/$id/participants/$phone': typeof ApiV1RemindersIdParticipantsPhoneRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_authenticated': typeof AuthenticatedRouteWithChildren
+  '/health': typeof HealthRoute
+  '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
+  '/metrics': typeof MetricsRoute
+  '/readyz': typeof ReadyzRoute
   '/_authenticated/$': typeof AuthenticatedSplatRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
   '/_authenticated/deliveries': typeof AuthenticatedDeliveriesRoute
@@ -129,14 +525,62 @@ export interface FileRoutesById {
   '/_authenticated/schedule': typeof AuthenticatedScheduleRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
+  '/api/$': typeof ApiSplatRoute
+  '/wa/status': typeof WaStatusRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/reminder/$id': typeof AuthenticatedReminderIdRoute
+  '/api/v1/api-keys': typeof ApiV1ApiKeysRouteWithChildren
+  '/api/v1/audit-logs': typeof ApiV1AuditLogsRoute
+  '/api/v1/deliveries': typeof ApiV1DeliveriesRoute
+  '/api/v1/holidays': typeof ApiV1HolidaysRouteWithChildren
+  '/api/v1/leaves': typeof ApiV1LeavesRouteWithChildren
+  '/api/v1/notifications': typeof ApiV1NotificationsRouteWithChildren
+  '/api/v1/overview': typeof ApiV1OverviewRoute
+  '/api/v1/reminders': typeof ApiV1RemindersRouteWithChildren
+  '/api/v1/settings': typeof ApiV1SettingsRoute
+  '/api/v1/status': typeof ApiV1StatusRoute
+  '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
+  '/api/v1/api-keys/$id': typeof ApiV1ApiKeysIdRouteWithChildren
+  '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
+  '/api/v1/auth/logout': typeof ApiV1AuthLogoutRoute
+  '/api/v1/auth/me': typeof ApiV1AuthMeRoute
+  '/api/v1/auth/refresh': typeof ApiV1AuthRefreshRoute
+  '/api/v1/holidays/$date': typeof ApiV1HolidaysDateRoute
+  '/api/v1/holidays/sync': typeof ApiV1HolidaysSyncRoute
+  '/api/v1/menara/sync': typeof ApiV1MenaraSyncRoute
+  '/api/v1/notifications/$id': typeof ApiV1NotificationsIdRoute
+  '/api/v1/notifications/batch': typeof ApiV1NotificationsBatchRoute
+  '/api/v1/ops/queues': typeof ApiV1OpsQueuesRoute
+  '/api/v1/ops/reachout-blocks': typeof ApiV1OpsReachoutBlocksRouteWithChildren
+  '/api/v1/reminders/$id': typeof ApiV1RemindersIdRouteWithChildren
+  '/api/v1/schedule/today': typeof ApiV1ScheduleTodayRoute
+  '/api/v1/users/$phone': typeof ApiV1UsersPhoneRouteWithChildren
+  '/api/v1/users/bulk': typeof ApiV1UsersBulkRoute
+  '/api/v1/users/bulk-action': typeof ApiV1UsersBulkActionRoute
+  '/api/v1/users/menara-anomalies': typeof ApiV1UsersMenaraAnomaliesRoute
+  '/api/v1/users/menara-pending-invite-count': typeof ApiV1UsersMenaraPendingInviteCountRoute
+  '/api/v1/wa/qr': typeof ApiV1WaQrRoute
+  '/api/v1/wa/status': typeof ApiV1WaStatusRoute
+  '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
+  '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
+  '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
+  '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
+  '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
+  '/api/v1/reminders/$id/participants': typeof ApiV1RemindersIdParticipantsRouteWithChildren
+  '/api/v1/reminders/$id/test': typeof ApiV1RemindersIdTestRoute
+  '/api/v1/users/$phone/activation-invite': typeof ApiV1UsersPhoneActivationInviteRoute
+  '/api/v1/reminders/$id/participants/$phone': typeof ApiV1RemindersIdParticipantsPhoneRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/health'
+    | '/livez'
     | '/login'
+    | '/metrics'
+    | '/readyz'
     | '/$'
     | '/audit'
     | '/deliveries'
@@ -146,10 +590,58 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/settings'
     | '/users'
+    | '/api/$'
+    | '/wa/status'
     | '/reminder/$id'
+    | '/api/v1/api-keys'
+    | '/api/v1/audit-logs'
+    | '/api/v1/deliveries'
+    | '/api/v1/holidays'
+    | '/api/v1/leaves'
+    | '/api/v1/notifications'
+    | '/api/v1/overview'
+    | '/api/v1/reminders'
+    | '/api/v1/settings'
+    | '/api/v1/status'
+    | '/api/v1/users'
+    | '/api/v1/analytics/completions'
+    | '/api/v1/api-keys/$id'
+    | '/api/v1/auth/login'
+    | '/api/v1/auth/logout'
+    | '/api/v1/auth/me'
+    | '/api/v1/auth/refresh'
+    | '/api/v1/holidays/$date'
+    | '/api/v1/holidays/sync'
+    | '/api/v1/menara/sync'
+    | '/api/v1/notifications/$id'
+    | '/api/v1/notifications/batch'
+    | '/api/v1/ops/queues'
+    | '/api/v1/ops/reachout-blocks'
+    | '/api/v1/reminders/$id'
+    | '/api/v1/schedule/today'
+    | '/api/v1/users/$phone'
+    | '/api/v1/users/bulk'
+    | '/api/v1/users/bulk-action'
+    | '/api/v1/users/menara-anomalies'
+    | '/api/v1/users/menara-pending-invite-count'
+    | '/api/v1/wa/qr'
+    | '/api/v1/wa/status'
+    | '/api/v1/api-keys/$id/revoke'
+    | '/api/v1/api-keys/$id/rotate-webhook-secret'
+    | '/api/v1/leaves/$id/cancel'
+    | '/api/v1/ops/reachout-blocks/$phone'
+    | '/api/v1/reminders/$id/active'
+    | '/api/v1/reminders/$id/participants'
+    | '/api/v1/reminders/$id/test'
+    | '/api/v1/users/$phone/activation-invite'
+    | '/api/v1/reminders/$id/participants/$phone'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/health'
+    | '/livez'
     | '/login'
+    | '/metrics'
+    | '/readyz'
     | '/$'
     | '/audit'
     | '/deliveries'
@@ -159,12 +651,60 @@ export interface FileRouteTypes {
     | '/schedule'
     | '/settings'
     | '/users'
+    | '/api/$'
+    | '/wa/status'
     | '/'
     | '/reminder/$id'
+    | '/api/v1/api-keys'
+    | '/api/v1/audit-logs'
+    | '/api/v1/deliveries'
+    | '/api/v1/holidays'
+    | '/api/v1/leaves'
+    | '/api/v1/notifications'
+    | '/api/v1/overview'
+    | '/api/v1/reminders'
+    | '/api/v1/settings'
+    | '/api/v1/status'
+    | '/api/v1/users'
+    | '/api/v1/analytics/completions'
+    | '/api/v1/api-keys/$id'
+    | '/api/v1/auth/login'
+    | '/api/v1/auth/logout'
+    | '/api/v1/auth/me'
+    | '/api/v1/auth/refresh'
+    | '/api/v1/holidays/$date'
+    | '/api/v1/holidays/sync'
+    | '/api/v1/menara/sync'
+    | '/api/v1/notifications/$id'
+    | '/api/v1/notifications/batch'
+    | '/api/v1/ops/queues'
+    | '/api/v1/ops/reachout-blocks'
+    | '/api/v1/reminders/$id'
+    | '/api/v1/schedule/today'
+    | '/api/v1/users/$phone'
+    | '/api/v1/users/bulk'
+    | '/api/v1/users/bulk-action'
+    | '/api/v1/users/menara-anomalies'
+    | '/api/v1/users/menara-pending-invite-count'
+    | '/api/v1/wa/qr'
+    | '/api/v1/wa/status'
+    | '/api/v1/api-keys/$id/revoke'
+    | '/api/v1/api-keys/$id/rotate-webhook-secret'
+    | '/api/v1/leaves/$id/cancel'
+    | '/api/v1/ops/reachout-blocks/$phone'
+    | '/api/v1/reminders/$id/active'
+    | '/api/v1/reminders/$id/participants'
+    | '/api/v1/reminders/$id/test'
+    | '/api/v1/users/$phone/activation-invite'
+    | '/api/v1/reminders/$id/participants/$phone'
   id:
     | '__root__'
     | '/_authenticated'
+    | '/health'
+    | '/livez'
     | '/login'
+    | '/metrics'
+    | '/readyz'
     | '/_authenticated/$'
     | '/_authenticated/audit'
     | '/_authenticated/deliveries'
@@ -174,13 +714,85 @@ export interface FileRouteTypes {
     | '/_authenticated/schedule'
     | '/_authenticated/settings'
     | '/_authenticated/users'
+    | '/api/$'
+    | '/wa/status'
     | '/_authenticated/'
     | '/_authenticated/reminder/$id'
+    | '/api/v1/api-keys'
+    | '/api/v1/audit-logs'
+    | '/api/v1/deliveries'
+    | '/api/v1/holidays'
+    | '/api/v1/leaves'
+    | '/api/v1/notifications'
+    | '/api/v1/overview'
+    | '/api/v1/reminders'
+    | '/api/v1/settings'
+    | '/api/v1/status'
+    | '/api/v1/users'
+    | '/api/v1/analytics/completions'
+    | '/api/v1/api-keys/$id'
+    | '/api/v1/auth/login'
+    | '/api/v1/auth/logout'
+    | '/api/v1/auth/me'
+    | '/api/v1/auth/refresh'
+    | '/api/v1/holidays/$date'
+    | '/api/v1/holidays/sync'
+    | '/api/v1/menara/sync'
+    | '/api/v1/notifications/$id'
+    | '/api/v1/notifications/batch'
+    | '/api/v1/ops/queues'
+    | '/api/v1/ops/reachout-blocks'
+    | '/api/v1/reminders/$id'
+    | '/api/v1/schedule/today'
+    | '/api/v1/users/$phone'
+    | '/api/v1/users/bulk'
+    | '/api/v1/users/bulk-action'
+    | '/api/v1/users/menara-anomalies'
+    | '/api/v1/users/menara-pending-invite-count'
+    | '/api/v1/wa/qr'
+    | '/api/v1/wa/status'
+    | '/api/v1/api-keys/$id/revoke'
+    | '/api/v1/api-keys/$id/rotate-webhook-secret'
+    | '/api/v1/leaves/$id/cancel'
+    | '/api/v1/ops/reachout-blocks/$phone'
+    | '/api/v1/reminders/$id/active'
+    | '/api/v1/reminders/$id/participants'
+    | '/api/v1/reminders/$id/test'
+    | '/api/v1/users/$phone/activation-invite'
+    | '/api/v1/reminders/$id/participants/$phone'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
+  HealthRoute: typeof HealthRoute
+  LivezRoute: typeof LivezRoute
   LoginRoute: typeof LoginRoute
+  MetricsRoute: typeof MetricsRoute
+  ReadyzRoute: typeof ReadyzRoute
+  ApiSplatRoute: typeof ApiSplatRoute
+  WaStatusRoute: typeof WaStatusRoute
+  ApiV1ApiKeysRoute: typeof ApiV1ApiKeysRouteWithChildren
+  ApiV1AuditLogsRoute: typeof ApiV1AuditLogsRoute
+  ApiV1DeliveriesRoute: typeof ApiV1DeliveriesRoute
+  ApiV1HolidaysRoute: typeof ApiV1HolidaysRouteWithChildren
+  ApiV1LeavesRoute: typeof ApiV1LeavesRouteWithChildren
+  ApiV1NotificationsRoute: typeof ApiV1NotificationsRouteWithChildren
+  ApiV1OverviewRoute: typeof ApiV1OverviewRoute
+  ApiV1RemindersRoute: typeof ApiV1RemindersRouteWithChildren
+  ApiV1SettingsRoute: typeof ApiV1SettingsRoute
+  ApiV1StatusRoute: typeof ApiV1StatusRoute
+  ApiV1UsersRoute: typeof ApiV1UsersRouteWithChildren
+  ApiV1AnalyticsCompletionsRoute: typeof ApiV1AnalyticsCompletionsRoute
+  ApiV1AuthLoginRoute: typeof ApiV1AuthLoginRoute
+  ApiV1AuthLogoutRoute: typeof ApiV1AuthLogoutRoute
+  ApiV1AuthMeRoute: typeof ApiV1AuthMeRoute
+  ApiV1AuthRefreshRoute: typeof ApiV1AuthRefreshRoute
+  ApiV1MenaraSyncRoute: typeof ApiV1MenaraSyncRoute
+  ApiV1OpsQueuesRoute: typeof ApiV1OpsQueuesRoute
+  ApiV1OpsReachoutBlocksRoute: typeof ApiV1OpsReachoutBlocksRouteWithChildren
+  ApiV1ScheduleTodayRoute: typeof ApiV1ScheduleTodayRoute
+  ApiV1WaQrRoute: typeof ApiV1WaQrRoute
+  ApiV1WaStatusRoute: typeof ApiV1WaStatusRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -192,11 +804,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/health': {
+      id: '/health'
+      path: '/health'
+      fullPath: '/health'
+      preLoaderRoute: typeof HealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/livez': {
+      id: '/livez'
+      path: '/livez'
+      fullPath: '/livez'
+      preLoaderRoute: typeof LivezRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/login': {
       id: '/login'
       path: '/login'
       fullPath: '/login'
       preLoaderRoute: typeof LoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/metrics': {
+      id: '/metrics'
+      path: '/metrics'
+      fullPath: '/metrics'
+      preLoaderRoute: typeof MetricsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/readyz': {
+      id: '/readyz'
+      path: '/readyz'
+      fullPath: '/readyz'
+      preLoaderRoute: typeof ReadyzRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_authenticated/': {
@@ -269,12 +909,320 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/api/$': {
+      id: '/api/$'
+      path: '/api/$'
+      fullPath: '/api/$'
+      preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wa/status': {
+      id: '/wa/status'
+      path: '/wa/status'
+      fullPath: '/wa/status'
+      preLoaderRoute: typeof WaStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated/reminder/$id': {
       id: '/_authenticated/reminder/$id'
       path: '/reminder/$id'
       fullPath: '/reminder/$id'
       preLoaderRoute: typeof AuthenticatedReminderIdRouteImport
       parentRoute: typeof AuthenticatedRoute
+    }
+    '/api/v1/api-keys': {
+      id: '/api/v1/api-keys'
+      path: '/api/v1/api-keys'
+      fullPath: '/api/v1/api-keys'
+      preLoaderRoute: typeof ApiV1ApiKeysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/audit-logs': {
+      id: '/api/v1/audit-logs'
+      path: '/api/v1/audit-logs'
+      fullPath: '/api/v1/audit-logs'
+      preLoaderRoute: typeof ApiV1AuditLogsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/deliveries': {
+      id: '/api/v1/deliveries'
+      path: '/api/v1/deliveries'
+      fullPath: '/api/v1/deliveries'
+      preLoaderRoute: typeof ApiV1DeliveriesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/holidays': {
+      id: '/api/v1/holidays'
+      path: '/api/v1/holidays'
+      fullPath: '/api/v1/holidays'
+      preLoaderRoute: typeof ApiV1HolidaysRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/leaves': {
+      id: '/api/v1/leaves'
+      path: '/api/v1/leaves'
+      fullPath: '/api/v1/leaves'
+      preLoaderRoute: typeof ApiV1LeavesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/notifications': {
+      id: '/api/v1/notifications'
+      path: '/api/v1/notifications'
+      fullPath: '/api/v1/notifications'
+      preLoaderRoute: typeof ApiV1NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/overview': {
+      id: '/api/v1/overview'
+      path: '/api/v1/overview'
+      fullPath: '/api/v1/overview'
+      preLoaderRoute: typeof ApiV1OverviewRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/reminders': {
+      id: '/api/v1/reminders'
+      path: '/api/v1/reminders'
+      fullPath: '/api/v1/reminders'
+      preLoaderRoute: typeof ApiV1RemindersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/settings': {
+      id: '/api/v1/settings'
+      path: '/api/v1/settings'
+      fullPath: '/api/v1/settings'
+      preLoaderRoute: typeof ApiV1SettingsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/status': {
+      id: '/api/v1/status'
+      path: '/api/v1/status'
+      fullPath: '/api/v1/status'
+      preLoaderRoute: typeof ApiV1StatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/users': {
+      id: '/api/v1/users'
+      path: '/api/v1/users'
+      fullPath: '/api/v1/users'
+      preLoaderRoute: typeof ApiV1UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/analytics/completions': {
+      id: '/api/v1/analytics/completions'
+      path: '/api/v1/analytics/completions'
+      fullPath: '/api/v1/analytics/completions'
+      preLoaderRoute: typeof ApiV1AnalyticsCompletionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/api-keys/$id': {
+      id: '/api/v1/api-keys/$id'
+      path: '/$id'
+      fullPath: '/api/v1/api-keys/$id'
+      preLoaderRoute: typeof ApiV1ApiKeysIdRouteImport
+      parentRoute: typeof ApiV1ApiKeysRoute
+    }
+    '/api/v1/auth/login': {
+      id: '/api/v1/auth/login'
+      path: '/api/v1/auth/login'
+      fullPath: '/api/v1/auth/login'
+      preLoaderRoute: typeof ApiV1AuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/logout': {
+      id: '/api/v1/auth/logout'
+      path: '/api/v1/auth/logout'
+      fullPath: '/api/v1/auth/logout'
+      preLoaderRoute: typeof ApiV1AuthLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/me': {
+      id: '/api/v1/auth/me'
+      path: '/api/v1/auth/me'
+      fullPath: '/api/v1/auth/me'
+      preLoaderRoute: typeof ApiV1AuthMeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/refresh': {
+      id: '/api/v1/auth/refresh'
+      path: '/api/v1/auth/refresh'
+      fullPath: '/api/v1/auth/refresh'
+      preLoaderRoute: typeof ApiV1AuthRefreshRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/holidays/$date': {
+      id: '/api/v1/holidays/$date'
+      path: '/$date'
+      fullPath: '/api/v1/holidays/$date'
+      preLoaderRoute: typeof ApiV1HolidaysDateRouteImport
+      parentRoute: typeof ApiV1HolidaysRoute
+    }
+    '/api/v1/holidays/sync': {
+      id: '/api/v1/holidays/sync'
+      path: '/sync'
+      fullPath: '/api/v1/holidays/sync'
+      preLoaderRoute: typeof ApiV1HolidaysSyncRouteImport
+      parentRoute: typeof ApiV1HolidaysRoute
+    }
+    '/api/v1/menara/sync': {
+      id: '/api/v1/menara/sync'
+      path: '/api/v1/menara/sync'
+      fullPath: '/api/v1/menara/sync'
+      preLoaderRoute: typeof ApiV1MenaraSyncRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/notifications/$id': {
+      id: '/api/v1/notifications/$id'
+      path: '/$id'
+      fullPath: '/api/v1/notifications/$id'
+      preLoaderRoute: typeof ApiV1NotificationsIdRouteImport
+      parentRoute: typeof ApiV1NotificationsRoute
+    }
+    '/api/v1/notifications/batch': {
+      id: '/api/v1/notifications/batch'
+      path: '/batch'
+      fullPath: '/api/v1/notifications/batch'
+      preLoaderRoute: typeof ApiV1NotificationsBatchRouteImport
+      parentRoute: typeof ApiV1NotificationsRoute
+    }
+    '/api/v1/ops/queues': {
+      id: '/api/v1/ops/queues'
+      path: '/api/v1/ops/queues'
+      fullPath: '/api/v1/ops/queues'
+      preLoaderRoute: typeof ApiV1OpsQueuesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/ops/reachout-blocks': {
+      id: '/api/v1/ops/reachout-blocks'
+      path: '/api/v1/ops/reachout-blocks'
+      fullPath: '/api/v1/ops/reachout-blocks'
+      preLoaderRoute: typeof ApiV1OpsReachoutBlocksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/reminders/$id': {
+      id: '/api/v1/reminders/$id'
+      path: '/$id'
+      fullPath: '/api/v1/reminders/$id'
+      preLoaderRoute: typeof ApiV1RemindersIdRouteImport
+      parentRoute: typeof ApiV1RemindersRoute
+    }
+    '/api/v1/schedule/today': {
+      id: '/api/v1/schedule/today'
+      path: '/api/v1/schedule/today'
+      fullPath: '/api/v1/schedule/today'
+      preLoaderRoute: typeof ApiV1ScheduleTodayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/users/$phone': {
+      id: '/api/v1/users/$phone'
+      path: '/$phone'
+      fullPath: '/api/v1/users/$phone'
+      preLoaderRoute: typeof ApiV1UsersPhoneRouteImport
+      parentRoute: typeof ApiV1UsersRoute
+    }
+    '/api/v1/users/bulk': {
+      id: '/api/v1/users/bulk'
+      path: '/bulk'
+      fullPath: '/api/v1/users/bulk'
+      preLoaderRoute: typeof ApiV1UsersBulkRouteImport
+      parentRoute: typeof ApiV1UsersRoute
+    }
+    '/api/v1/users/bulk-action': {
+      id: '/api/v1/users/bulk-action'
+      path: '/bulk-action'
+      fullPath: '/api/v1/users/bulk-action'
+      preLoaderRoute: typeof ApiV1UsersBulkActionRouteImport
+      parentRoute: typeof ApiV1UsersRoute
+    }
+    '/api/v1/users/menara-anomalies': {
+      id: '/api/v1/users/menara-anomalies'
+      path: '/menara-anomalies'
+      fullPath: '/api/v1/users/menara-anomalies'
+      preLoaderRoute: typeof ApiV1UsersMenaraAnomaliesRouteImport
+      parentRoute: typeof ApiV1UsersRoute
+    }
+    '/api/v1/users/menara-pending-invite-count': {
+      id: '/api/v1/users/menara-pending-invite-count'
+      path: '/menara-pending-invite-count'
+      fullPath: '/api/v1/users/menara-pending-invite-count'
+      preLoaderRoute: typeof ApiV1UsersMenaraPendingInviteCountRouteImport
+      parentRoute: typeof ApiV1UsersRoute
+    }
+    '/api/v1/wa/qr': {
+      id: '/api/v1/wa/qr'
+      path: '/api/v1/wa/qr'
+      fullPath: '/api/v1/wa/qr'
+      preLoaderRoute: typeof ApiV1WaQrRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/wa/status': {
+      id: '/api/v1/wa/status'
+      path: '/api/v1/wa/status'
+      fullPath: '/api/v1/wa/status'
+      preLoaderRoute: typeof ApiV1WaStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/api-keys/$id/revoke': {
+      id: '/api/v1/api-keys/$id/revoke'
+      path: '/revoke'
+      fullPath: '/api/v1/api-keys/$id/revoke'
+      preLoaderRoute: typeof ApiV1ApiKeysIdRevokeRouteImport
+      parentRoute: typeof ApiV1ApiKeysIdRoute
+    }
+    '/api/v1/api-keys/$id/rotate-webhook-secret': {
+      id: '/api/v1/api-keys/$id/rotate-webhook-secret'
+      path: '/rotate-webhook-secret'
+      fullPath: '/api/v1/api-keys/$id/rotate-webhook-secret'
+      preLoaderRoute: typeof ApiV1ApiKeysIdRotateWebhookSecretRouteImport
+      parentRoute: typeof ApiV1ApiKeysIdRoute
+    }
+    '/api/v1/leaves/$id/cancel': {
+      id: '/api/v1/leaves/$id/cancel'
+      path: '/$id/cancel'
+      fullPath: '/api/v1/leaves/$id/cancel'
+      preLoaderRoute: typeof ApiV1LeavesIdCancelRouteImport
+      parentRoute: typeof ApiV1LeavesRoute
+    }
+    '/api/v1/ops/reachout-blocks/$phone': {
+      id: '/api/v1/ops/reachout-blocks/$phone'
+      path: '/$phone'
+      fullPath: '/api/v1/ops/reachout-blocks/$phone'
+      preLoaderRoute: typeof ApiV1OpsReachoutBlocksPhoneRouteImport
+      parentRoute: typeof ApiV1OpsReachoutBlocksRoute
+    }
+    '/api/v1/reminders/$id/active': {
+      id: '/api/v1/reminders/$id/active'
+      path: '/active'
+      fullPath: '/api/v1/reminders/$id/active'
+      preLoaderRoute: typeof ApiV1RemindersIdActiveRouteImport
+      parentRoute: typeof ApiV1RemindersIdRoute
+    }
+    '/api/v1/reminders/$id/participants': {
+      id: '/api/v1/reminders/$id/participants'
+      path: '/participants'
+      fullPath: '/api/v1/reminders/$id/participants'
+      preLoaderRoute: typeof ApiV1RemindersIdParticipantsRouteImport
+      parentRoute: typeof ApiV1RemindersIdRoute
+    }
+    '/api/v1/reminders/$id/test': {
+      id: '/api/v1/reminders/$id/test'
+      path: '/test'
+      fullPath: '/api/v1/reminders/$id/test'
+      preLoaderRoute: typeof ApiV1RemindersIdTestRouteImport
+      parentRoute: typeof ApiV1RemindersIdRoute
+    }
+    '/api/v1/users/$phone/activation-invite': {
+      id: '/api/v1/users/$phone/activation-invite'
+      path: '/activation-invite'
+      fullPath: '/api/v1/users/$phone/activation-invite'
+      preLoaderRoute: typeof ApiV1UsersPhoneActivationInviteRouteImport
+      parentRoute: typeof ApiV1UsersPhoneRoute
+    }
+    '/api/v1/reminders/$id/participants/$phone': {
+      id: '/api/v1/reminders/$id/participants/$phone'
+      path: '/$phone'
+      fullPath: '/api/v1/reminders/$id/participants/$phone'
+      preLoaderRoute: typeof ApiV1RemindersIdParticipantsPhoneRouteImport
+      parentRoute: typeof ApiV1RemindersIdParticipantsRoute
     }
   }
 }
@@ -311,9 +1259,193 @@ const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(
   AuthenticatedRouteChildren,
 )
 
+interface ApiV1ApiKeysIdRouteChildren {
+  ApiV1ApiKeysIdRevokeRoute: typeof ApiV1ApiKeysIdRevokeRoute
+  ApiV1ApiKeysIdRotateWebhookSecretRoute: typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
+}
+
+const ApiV1ApiKeysIdRouteChildren: ApiV1ApiKeysIdRouteChildren = {
+  ApiV1ApiKeysIdRevokeRoute: ApiV1ApiKeysIdRevokeRoute,
+  ApiV1ApiKeysIdRotateWebhookSecretRoute:
+    ApiV1ApiKeysIdRotateWebhookSecretRoute,
+}
+
+const ApiV1ApiKeysIdRouteWithChildren = ApiV1ApiKeysIdRoute._addFileChildren(
+  ApiV1ApiKeysIdRouteChildren,
+)
+
+interface ApiV1ApiKeysRouteChildren {
+  ApiV1ApiKeysIdRoute: typeof ApiV1ApiKeysIdRouteWithChildren
+}
+
+const ApiV1ApiKeysRouteChildren: ApiV1ApiKeysRouteChildren = {
+  ApiV1ApiKeysIdRoute: ApiV1ApiKeysIdRouteWithChildren,
+}
+
+const ApiV1ApiKeysRouteWithChildren = ApiV1ApiKeysRoute._addFileChildren(
+  ApiV1ApiKeysRouteChildren,
+)
+
+interface ApiV1HolidaysRouteChildren {
+  ApiV1HolidaysDateRoute: typeof ApiV1HolidaysDateRoute
+  ApiV1HolidaysSyncRoute: typeof ApiV1HolidaysSyncRoute
+}
+
+const ApiV1HolidaysRouteChildren: ApiV1HolidaysRouteChildren = {
+  ApiV1HolidaysDateRoute: ApiV1HolidaysDateRoute,
+  ApiV1HolidaysSyncRoute: ApiV1HolidaysSyncRoute,
+}
+
+const ApiV1HolidaysRouteWithChildren = ApiV1HolidaysRoute._addFileChildren(
+  ApiV1HolidaysRouteChildren,
+)
+
+interface ApiV1LeavesRouteChildren {
+  ApiV1LeavesIdCancelRoute: typeof ApiV1LeavesIdCancelRoute
+}
+
+const ApiV1LeavesRouteChildren: ApiV1LeavesRouteChildren = {
+  ApiV1LeavesIdCancelRoute: ApiV1LeavesIdCancelRoute,
+}
+
+const ApiV1LeavesRouteWithChildren = ApiV1LeavesRoute._addFileChildren(
+  ApiV1LeavesRouteChildren,
+)
+
+interface ApiV1NotificationsRouteChildren {
+  ApiV1NotificationsIdRoute: typeof ApiV1NotificationsIdRoute
+  ApiV1NotificationsBatchRoute: typeof ApiV1NotificationsBatchRoute
+}
+
+const ApiV1NotificationsRouteChildren: ApiV1NotificationsRouteChildren = {
+  ApiV1NotificationsIdRoute: ApiV1NotificationsIdRoute,
+  ApiV1NotificationsBatchRoute: ApiV1NotificationsBatchRoute,
+}
+
+const ApiV1NotificationsRouteWithChildren =
+  ApiV1NotificationsRoute._addFileChildren(ApiV1NotificationsRouteChildren)
+
+interface ApiV1RemindersIdParticipantsRouteChildren {
+  ApiV1RemindersIdParticipantsPhoneRoute: typeof ApiV1RemindersIdParticipantsPhoneRoute
+}
+
+const ApiV1RemindersIdParticipantsRouteChildren: ApiV1RemindersIdParticipantsRouteChildren =
+  {
+    ApiV1RemindersIdParticipantsPhoneRoute:
+      ApiV1RemindersIdParticipantsPhoneRoute,
+  }
+
+const ApiV1RemindersIdParticipantsRouteWithChildren =
+  ApiV1RemindersIdParticipantsRoute._addFileChildren(
+    ApiV1RemindersIdParticipantsRouteChildren,
+  )
+
+interface ApiV1RemindersIdRouteChildren {
+  ApiV1RemindersIdActiveRoute: typeof ApiV1RemindersIdActiveRoute
+  ApiV1RemindersIdParticipantsRoute: typeof ApiV1RemindersIdParticipantsRouteWithChildren
+  ApiV1RemindersIdTestRoute: typeof ApiV1RemindersIdTestRoute
+}
+
+const ApiV1RemindersIdRouteChildren: ApiV1RemindersIdRouteChildren = {
+  ApiV1RemindersIdActiveRoute: ApiV1RemindersIdActiveRoute,
+  ApiV1RemindersIdParticipantsRoute:
+    ApiV1RemindersIdParticipantsRouteWithChildren,
+  ApiV1RemindersIdTestRoute: ApiV1RemindersIdTestRoute,
+}
+
+const ApiV1RemindersIdRouteWithChildren =
+  ApiV1RemindersIdRoute._addFileChildren(ApiV1RemindersIdRouteChildren)
+
+interface ApiV1RemindersRouteChildren {
+  ApiV1RemindersIdRoute: typeof ApiV1RemindersIdRouteWithChildren
+}
+
+const ApiV1RemindersRouteChildren: ApiV1RemindersRouteChildren = {
+  ApiV1RemindersIdRoute: ApiV1RemindersIdRouteWithChildren,
+}
+
+const ApiV1RemindersRouteWithChildren = ApiV1RemindersRoute._addFileChildren(
+  ApiV1RemindersRouteChildren,
+)
+
+interface ApiV1UsersPhoneRouteChildren {
+  ApiV1UsersPhoneActivationInviteRoute: typeof ApiV1UsersPhoneActivationInviteRoute
+}
+
+const ApiV1UsersPhoneRouteChildren: ApiV1UsersPhoneRouteChildren = {
+  ApiV1UsersPhoneActivationInviteRoute: ApiV1UsersPhoneActivationInviteRoute,
+}
+
+const ApiV1UsersPhoneRouteWithChildren = ApiV1UsersPhoneRoute._addFileChildren(
+  ApiV1UsersPhoneRouteChildren,
+)
+
+interface ApiV1UsersRouteChildren {
+  ApiV1UsersPhoneRoute: typeof ApiV1UsersPhoneRouteWithChildren
+  ApiV1UsersBulkRoute: typeof ApiV1UsersBulkRoute
+  ApiV1UsersBulkActionRoute: typeof ApiV1UsersBulkActionRoute
+  ApiV1UsersMenaraAnomaliesRoute: typeof ApiV1UsersMenaraAnomaliesRoute
+  ApiV1UsersMenaraPendingInviteCountRoute: typeof ApiV1UsersMenaraPendingInviteCountRoute
+}
+
+const ApiV1UsersRouteChildren: ApiV1UsersRouteChildren = {
+  ApiV1UsersPhoneRoute: ApiV1UsersPhoneRouteWithChildren,
+  ApiV1UsersBulkRoute: ApiV1UsersBulkRoute,
+  ApiV1UsersBulkActionRoute: ApiV1UsersBulkActionRoute,
+  ApiV1UsersMenaraAnomaliesRoute: ApiV1UsersMenaraAnomaliesRoute,
+  ApiV1UsersMenaraPendingInviteCountRoute:
+    ApiV1UsersMenaraPendingInviteCountRoute,
+}
+
+const ApiV1UsersRouteWithChildren = ApiV1UsersRoute._addFileChildren(
+  ApiV1UsersRouteChildren,
+)
+
+interface ApiV1OpsReachoutBlocksRouteChildren {
+  ApiV1OpsReachoutBlocksPhoneRoute: typeof ApiV1OpsReachoutBlocksPhoneRoute
+}
+
+const ApiV1OpsReachoutBlocksRouteChildren: ApiV1OpsReachoutBlocksRouteChildren =
+  {
+    ApiV1OpsReachoutBlocksPhoneRoute: ApiV1OpsReachoutBlocksPhoneRoute,
+  }
+
+const ApiV1OpsReachoutBlocksRouteWithChildren =
+  ApiV1OpsReachoutBlocksRoute._addFileChildren(
+    ApiV1OpsReachoutBlocksRouteChildren,
+  )
+
 const rootRouteChildren: RootRouteChildren = {
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
+  HealthRoute: HealthRoute,
+  LivezRoute: LivezRoute,
   LoginRoute: LoginRoute,
+  MetricsRoute: MetricsRoute,
+  ReadyzRoute: ReadyzRoute,
+  ApiSplatRoute: ApiSplatRoute,
+  WaStatusRoute: WaStatusRoute,
+  ApiV1ApiKeysRoute: ApiV1ApiKeysRouteWithChildren,
+  ApiV1AuditLogsRoute: ApiV1AuditLogsRoute,
+  ApiV1DeliveriesRoute: ApiV1DeliveriesRoute,
+  ApiV1HolidaysRoute: ApiV1HolidaysRouteWithChildren,
+  ApiV1LeavesRoute: ApiV1LeavesRouteWithChildren,
+  ApiV1NotificationsRoute: ApiV1NotificationsRouteWithChildren,
+  ApiV1OverviewRoute: ApiV1OverviewRoute,
+  ApiV1RemindersRoute: ApiV1RemindersRouteWithChildren,
+  ApiV1SettingsRoute: ApiV1SettingsRoute,
+  ApiV1StatusRoute: ApiV1StatusRoute,
+  ApiV1UsersRoute: ApiV1UsersRouteWithChildren,
+  ApiV1AnalyticsCompletionsRoute: ApiV1AnalyticsCompletionsRoute,
+  ApiV1AuthLoginRoute: ApiV1AuthLoginRoute,
+  ApiV1AuthLogoutRoute: ApiV1AuthLogoutRoute,
+  ApiV1AuthMeRoute: ApiV1AuthMeRoute,
+  ApiV1AuthRefreshRoute: ApiV1AuthRefreshRoute,
+  ApiV1MenaraSyncRoute: ApiV1MenaraSyncRoute,
+  ApiV1OpsQueuesRoute: ApiV1OpsQueuesRoute,
+  ApiV1OpsReachoutBlocksRoute: ApiV1OpsReachoutBlocksRouteWithChildren,
+  ApiV1ScheduleTodayRoute: ApiV1ScheduleTodayRoute,
+  ApiV1WaQrRoute: ApiV1WaQrRoute,
+  ApiV1WaStatusRoute: ApiV1WaStatusRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

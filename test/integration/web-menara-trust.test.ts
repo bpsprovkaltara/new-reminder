@@ -6,8 +6,7 @@ vi.hoisted(() => {
   process.env.MENARA_API_KEY = 'web-trust-key';
 });
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { disconnectPrisma, getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { COOKIE_ACCESS, COOKIE_CSRF, signAccess } from '../../src/web/auth';
@@ -26,11 +25,10 @@ const createdMenaraIds: string[] = [];
 const originalFetch = globalThis.fetch;
 
 describe('Web API Menara authority, anomalies, sync, and activation invite (Seam 1)', () => {
-  let app: FastifyInstance;
+  let app: WebApp;
 
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
   });
 
   afterEach(async () => {
@@ -126,12 +124,15 @@ describe('Web API Menara authority, anomalies, sync, and activation invite (Seam
     // Reject name mutation
     const patchName = await adminReq('PATCH', `/api/v1/users/${empPhone}`, { name: 'Edited Locally' });
     assert.equal(patchName.statusCode, 409);
-    assert.equal(patchName.json().error, 'menara_managed_field');
+    assert.deepEqual(patchName.json(), { error: 'menara_managed_field', fields: ['name'] });
+    const upsertName = await adminReq('POST', '/api/v1/users', { phone: empPhone, name: 'Edited Locally' });
+    assert.equal(upsertName.statusCode, 409);
+    assert.deepEqual(upsertName.json(), { error: 'menara_managed_field', fields: ['name'] });
 
     // Reject phone mutation
     const patchPhone = await adminReq('PATCH', `/api/v1/users/${empPhone}`, { phone: '6281234567890' });
     assert.equal(patchPhone.statusCode, 409);
-    assert.equal(patchPhone.json().error, 'menara_managed_field');
+    assert.deepEqual(patchPhone.json(), { error: 'menara_managed_field', fields: ['phone'] });
 
     // Reject hard-delete
     const del = await adminReq('DELETE', `/api/v1/users/${empPhone}`);
@@ -221,6 +222,32 @@ describe('Web API Menara authority, anomalies, sync, and activation invite (Seam
 
     const synced = await getPrisma().user.findUniqueOrThrow({ where: { phone: newPhone } });
     assert.equal(synced.contactTrust, 'cold');
+    const audit = await getPrisma().adminAuditLog.findFirstOrThrow({ where: { actorAdminId: ADMIN_ID, action: 'menara_sync' } });
+    assert.equal((audit.metadata as { mode: string }).mode, 'snapshot'); // nothing synced yet, so not incremental
+  });
+
+  test('POST /menara/sync continues from the stored cursor, unless a snapshot is asked for', async () => {
+    await getPrisma().setting.create({ data: { key: 'menara_sync_cursor', value: '5' } });
+    globalThis.fetch = (async (url: string) =>
+      Response.json(
+        String(url).includes('/snapshot')
+          ? { success: true, data: [], snapshotCursor: '9', nextAfterId: null, hasMore: false }
+          : { success: true, data: [], nextCursor: '5', hasMore: false },
+      )) as unknown as typeof fetch;
+    for (const [payload, mode] of [[undefined, 'incremental'], [{ mode: 'snapshot' }, 'snapshot']] as const) {
+      const res = await adminReq('POST', '/api/v1/menara/sync', payload);
+      assert.equal(res.statusCode, 200, res.body);
+      assert.equal(res.json().summary.mode, mode);
+    }
+  });
+
+  test('POST /menara/sync needs no body and names what went wrong at Menara', async () => {
+    globalThis.fetch = (async () => new Response('{}', { status: 401 })) as unknown as typeof fetch;
+    for (const payload of [undefined, { mode: 'snapshot' }]) {
+      const res = await adminReq('POST', '/api/v1/menara/sync', payload);
+      assert.equal(res.statusCode, 502);
+      assert.deepEqual(res.json(), { error: 'menara_sync_failed', code: 'HTTP_ERROR' });
+    }
   });
 
   test('POST /users/:phone/activation-invite queues invite for Cold user and rejects Verified user', async () => {

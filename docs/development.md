@@ -5,7 +5,7 @@
 | Tool | Version source or requirement |
 |---|---|
 | Bun | Root `packageManager`: 1.4.5; API and Docker runtime |
-| Node.js | 22 (`.nvmrc`, engines); E2E tooling only. API tests run Vitest in Bun |
+| Node.js | 22 (`.nvmrc`, engines); web tests, lint and E2E. API tests run Vitest in Bun |
 | TypeScript/frameworks | `bun.lock` |
 | PostgreSQL/Redis | Separate local/test services; never use production |
 
@@ -27,7 +27,9 @@ bun run dev
 
 The `all` role starts WhatsApp for initial pairing. To develop the dashboard without a bot connection, run `bun run dev:api` and `bun run dev:web` in separate terminals, or use `bun run dev:stack`.
 
-The default development ports are API `3005` and frontend `5175`. Run `bun run dev:stack` for both. For another worktree, set distinct `API_PORT` and `WEB_PORT` in the shell before starting the stack; the frontend proxy uses the same `API_PORT`. Vite fails if its port is occupied. These development settings do not change production ports. The proxy is `server.proxy` in `apps/web/vite.config.ts`. After `bun run build:web`, the API on port 3005 also serves the built dashboard, which is the simplest way to test WhatsApp pairing with role `all`.
+The default development ports are API `3005` and frontend `5175`. Run `bun run dev:stack` for both. For another worktree, set distinct `API_PORT` and `WEB_PORT` in the shell before starting the stack. Vite fails if its port is occupied. These development settings do not change production ports.
+
+Vite runs the TanStack Start routes itself, with the real domain, and reloads them when you edit a route or `packages/domain`. It does not need the server on port 3005, which runs the built bundle in `apps/web/dist`: `start:dev` builds it when it is missing, and you rebuild with `bun run build:web` after changing a route. That server also serves the built dashboard, which is the simplest way to test WhatsApp pairing with role `all`.
 
 ## Environment
 
@@ -40,7 +42,7 @@ Review `bunfig.toml` and `package.json` before changing dependencies: `linker = 
 | Root command | Purpose |
 |---|---|
 | `bun run dev` / `dev:api` / `dev:web` / `dev:stack` | All roles, web API role, Vite, or both |
-| `bun run build` / `build:web` | Build the dashboard; the server has no build step |
+| `bun run build` / `build:web` | Build the dashboard and the Start routes that the server loads |
 | `bun run start` / `start:scheduler` / `start:worker` / `start:web` | Run roles from the TypeScript source |
 | `bun run lint` | Run `tsc --noEmit` for the domain package and the server |
 | `bun run test` / `test:unit` / `test:integration` / `test:coverage` | Vitest in Bun; `test` and `test:coverage` also run web checks |
@@ -63,8 +65,8 @@ The project has no separate branch or commit conventions. Preserve work in progr
 
 1. Read AGENTS, source and callers; establish the contract and tests.
 2. Route data changes through schema, SQL migration, repository and facade. Do not create a second implementation under the root `src` symlink.
-3. Put business logic in domain services/modules and keep Fastify web routes thin.
-4. Apply read/write guards, CSRF on cookie mutations, body/response schemas and camelCase mappers.
+3. Put business logic in domain services/modules and keep routes thin: parse, call the domain, respond. An API route is a file under `apps/web/src/routes/api`; see [the HTTP layer](architecture.md#http-layer).
+4. Name an `access` rule on every handler and add `ANY: notFound`. Parse the body with a Zod schema and send database rows through `filteredJson`.
 5. Add query hooks/UI when needed; Vite/TanStack generates the route tree.
 6. Update API/config/domain documentation and run relevant checks.
 
@@ -97,7 +99,7 @@ bun run --cwd apps/web test:coverage
 
 Integration global setup creates `new_reminder_<slug>_test` from `TEST_DATABASE_URL`; `test/support/test-env.ts` sets `DATABASE_URL_TEST`, test Redis (DB 1–15) and a per-worktree queue prefix. Missing `TEST_DATABASE_URL` fails integration setup instead of skipping tests. The legacy `RUN_INTEGRATION_TESTS=1` mode using the development database was removed. See [testing](testing.md) for isolation and accounts.
 
-Root `vitest.config.ts` enforces a global 80% API/shared threshold for lines, functions, branches and statements. Frontend Vitest/jsdom uses separate thresholds for files listed in `apps/web/vitest.config.ts`; API coverage does not include the frontend.
+Root `vitest.config.mts` enforces a global 80% API/shared threshold for lines, functions, branches and statements. Frontend Vitest/jsdom uses separate thresholds for files listed in `apps/web/vitest.config.ts`; API coverage includes the server part of the web app, not the dashboard.
 
 ## Debugging
 

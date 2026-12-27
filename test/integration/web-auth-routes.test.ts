@@ -1,8 +1,7 @@
 import { describe, test, beforeAll, afterAll, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 
-import type { FastifyInstance } from 'fastify';
-import { buildWebApp } from '../../src/web/server';
+import { buildWebApp, type WebApp } from './support/web-app';
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { bunPasswordHasher } from '../../src/adapters/auth/bun-password-hasher';
@@ -19,7 +18,7 @@ const ADMIN_EMAIL = `web-auth-routes-${RUN}@test.local`;
 const ADMIN_PASSWORD = `Test-Auth-Routes-${RUN}`;
 const KEY_READ = `nrk_auth_routes_r_${RUN}_000000000000000`;
 
-let app: FastifyInstance;
+let app: WebApp;
 let adminId: string;
 let keyReadId: string;
 
@@ -42,7 +41,6 @@ function mergeCookies(...maps: Record<string, string>[]): Record<string, string>
 describe('/api/v1/auth routes (integration, beyond the guards in http-contract-access.test)', () => {
   beforeAll(async () => {
     app = await buildWebApp();
-    await app.ready();
     const hash = await bunPasswordHasher.hash(ADMIN_PASSWORD);
     const admin = await getPrisma().adminUser.create({
       data: { email: ADMIN_EMAIL, passwordHash: hash },
