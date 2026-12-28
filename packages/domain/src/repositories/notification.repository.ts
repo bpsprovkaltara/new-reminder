@@ -75,6 +75,8 @@ export async function markFailedEnqueue(prisma: PrismaClient, id: string, messag
     data: {
       status: 'FAILED',
       lastError: message.slice(0, 4000),
+      // Nothing was queued: free the key, or the caller's retry would only get this row back.
+      idempotencyKey: null,
     },
   });
 }

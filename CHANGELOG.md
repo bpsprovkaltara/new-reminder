@@ -56,6 +56,7 @@
 
 ### Fixed
 
+- **Kirim ulang setelah `503 enqueue_failed` kini benar-benar mengirim.** Sebelumnya `idempotencyKey` tetap terpakai oleh notifikasi yang gagal masuk antrean, sehingga percobaan ulang hanya menerima baris `FAILED` itu kembali dan pesannya tidak pernah terkirim.
 - `POST /reminders/:id/participants` memvalidasi semua nomor sebelum menulis; nomor tak dikenal tidak lagi menyisakan participant sebagian tanpa audit.
 - QR/pairing code di dashboard kembali tampil: worker melayani `/wa/qr` (dilindungi `HEALTH_TOKEN`), dan role `all` membacanya langsung.
 - Label `route` metrik `web_http_requests` kini template route (mis. `/api/v1/users/:phone`), bukan URL mentah berisi nomor HP. Request tanpa route tercatat `unmatched`.
