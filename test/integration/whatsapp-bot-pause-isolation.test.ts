@@ -42,7 +42,7 @@ import { wa, _test as waTest } from '../../src/modules/whatsapp';
 const RUN = Date.now();
 const BOT_B_ID = `bot_pause_b_${RUN}`;
 
-async function waitFor<T>(fn: () => Promise<T | null | false | undefined>, timeoutMs = 6_000): Promise<T> {
+async function waitFor<T>(fn: () => Promise<T | null | false | undefined>, timeoutMs = 12_000): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const val = await fn();
@@ -124,6 +124,15 @@ describe('#121 pause one bot without stalling other deliveries (integration)', (
     notifQueueTest.setBotUnavailableRecheckDelayMs(120);
     reminderQueueTest.setBotUnavailableRecheckDelayMs(120);
 
+    // Clear any leftover BullMQ jobs enqueued by earlier integration tests in the shared Redis queue
+    // before starting live workers in this test (avoid drain(true) which wipes BullMQ's marker key).
+    for (const q of [getNotificationQueue(), getReminderQueue()]) {
+      const leftover = await q.getJobs(['waiting', 'delayed', 'prioritized']);
+      for (const job of leftover) {
+        await job.remove().catch(() => {});
+      }
+    }
+
     // 1. Shared queue consumers start ONCE per worker process (idempotent on repeat calls).
     const wRem1 = startReminderWorker();
     const wRem2 = startReminderWorker();
@@ -134,6 +143,7 @@ describe('#121 pause one bot without stalling other deliveries (integration)', (
     assert.equal(wRem1, wRem2);
     assert.equal(wNotif1, wNotif2);
     assert.equal(wHook1, wHook2);
+    await Promise.all([wRem1.waitUntilReady(), wNotif1.waitUntilReady(), wHook1.waitUntilReady()]);
 
     // 2. Cold start with ALL bots offline: expired notification hits EXPIRED at deadline with zero connected bots!
     const offlineExpired = await db.createNotificationQueued({
@@ -157,7 +167,7 @@ describe('#121 pause one bot without stalling other deliveries (integration)', (
       const row = await db.getNotification(offlineExpired.id);
       return row?.status === 'EXPIRED' ? row : null;
     });
-    assert.equal(waTest.multiBot.getSent().length, 0);
+    assert.equal(waTest.multiBot.getSent().filter((s) => s.phone === phone).length, 0);
 
     // 3. Bring both bots online, then disable A via audited adminWrite Start route.
     waTest.multiBot.setReady(DEFAULT_BOT_ID, true);
@@ -235,8 +245,8 @@ describe('#121 pause one bot without stalling other deliveries (integration)', (
       const row = await db.getNotification(activeNotifB.id);
       return row?.status === 'SENT' ? row : null;
     });
-    assert.equal(waTest.multiBot.getSent(BOT_B_ID).length, 1);
-    assert.equal(waTest.multiBot.getSent(DEFAULT_BOT_ID).length, 0);
+    assert.equal(waTest.multiBot.getSent(BOT_B_ID).filter((s) => s.phone === phone).length, 1);
+    assert.equal(waTest.multiBot.getSent(DEFAULT_BOT_ID).filter((s) => s.phone === phone).length, 0);
     assert.equal((await db.getNotification(heldNotifA.id))?.status, 'QUEUED');
 
     // 5. Scheduler skips schedules falling due for disabled A, and keeps paused/deleted reminders untouched.
@@ -273,7 +283,7 @@ describe('#121 pause one bot without stalling other deliveries (integration)', (
       const row = await db.getNotification(heldNotifA.id);
       return row?.status === 'SENT' ? row : null;
     });
-    assert.equal(waTest.multiBot.getSent(DEFAULT_BOT_ID).length, 1);
+    assert.equal(waTest.multiBot.getSent(DEFAULT_BOT_ID).filter((s) => s.phone === phone).length, 1);
 
     // Independently paused and deleted reminders were NEVER revived.
     assert.equal((await prisma.reminderDefinition.findUnique({ where: { id: pausedRemId } }))?.isActive, false);

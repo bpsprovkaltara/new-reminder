@@ -12,3 +12,4 @@ export const getPrimaryWhatsappBotId = whatsappBotRepo.getPrimaryWhatsappBotId;
 export const getPrimaryWhatsappBot = whatsappBotRepo.getPrimaryWhatsappBot;
 export const ensurePrimaryWhatsappBotConfig = whatsappBotRepo.ensurePrimaryWhatsappBotConfig;
 export const setPrimaryWhatsappBot = whatsappBotRepo.setPrimaryWhatsappBot;
+export const backfillUnboundSenderBindings = whatsappBotRepo.backfillUnboundSenderBindings;

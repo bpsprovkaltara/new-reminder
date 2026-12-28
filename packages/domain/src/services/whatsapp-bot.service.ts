@@ -6,7 +6,6 @@ import type {
   WhatsappBotSummary,
 } from '@new-reminder/shared';
 import * as db from '../db/database';
-import { getPrisma } from '../infra/prisma';
 import * as waAuthRepo from '../repositories/wa-auth.repository';
 import type { WhatsappBotRecord } from '../repositories/whatsapp-bot.repository';
 import { env } from '../config/env';
@@ -509,30 +508,10 @@ export async function backfillSenderBindings(
   options: AdoptOriginalBotOptions = {},
 ): Promise<BackfillSenderBindingsResult> {
   const { bot } = await adoptOriginalWhatsappBot(options);
-  const prisma = getPrisma();
-  const [
-    reminderDefinitions,
-    apiKeys,
-    reminderDeliveries,
-    notifications,
-    autoResendStates,
-    pendingReminderContexts,
-  ] = await prisma.$transaction([
-    prisma.reminderDefinition.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
-    prisma.apiKey.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
-    prisma.reminderDelivery.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
-    prisma.notification.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
-    prisma.autoResendState.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
-    prisma.pendingReminderContext.updateMany({ where: { botId: null }, data: { botId: bot.id } }),
-  ]);
+  const counts = await db.backfillUnboundSenderBindings(bot.id);
   return {
     originalBotId: bot.id,
-    reminderDefinitions: reminderDefinitions.count,
-    apiKeys: apiKeys.count,
-    reminderDeliveries: reminderDeliveries.count,
-    notifications: notifications.count,
-    autoResendStates: autoResendStates.count,
-    pendingReminderContexts: pendingReminderContexts.count,
+    ...counts,
   };
 }
 

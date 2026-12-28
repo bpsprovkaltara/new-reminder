@@ -87,7 +87,12 @@ async function bootstrap(): Promise<void> {
         logger.error({ error }, '[Handler] Error');
       }
     });
-    wa.createClient();
+    const defaultBot = await db.getWhatsappBotById('bot_default').catch(() => null);
+    if (!defaultBot || defaultBot.status !== 'disabled') {
+      wa.createClient();
+    } else {
+      logger.info('[App] Skipping default WhatsApp bot connect because bot_default is disabled');
+    }
     void wa.startAllEnabledBotSessions().catch((error: unknown) => {
       logger.error({ error }, '[App] Failed starting secondary bot sessions');
     });

@@ -220,4 +220,46 @@ describe('#128 blast preview and confirmation from a selected bot (integration)'
       'audit metadata must never include blast message text',
     );
   });
+
+  test('starting #broadcast on Bot B does not clobber an active #ingatkan draft on Bot A', async () => {
+    const admin = uniquePhone();
+    const verifiedB = uniquePhone();
+    createdPhones.push(admin, verifiedB);
+
+    await db.upsertUser(admin, 'Admin CrossFlow', 'admin');
+    await db.promoteUserToVerified(admin, DEFAULT_BOT_ID);
+    await db.promoteUserToVerified(admin, BOT_B_ID);
+    await db.upsertUser(verifiedB, 'Pegawai CrossFlow B', 'user');
+    await db.promoteUserToVerified(verifiedB, BOT_B_ID);
+
+    waTest.multiBot.enable();
+    waTest.multiBot.registerBot({ botId: DEFAULT_BOT_ID, sessionId: 'default', phone: '6280000000001', isReady: true });
+    waTest.multiBot.registerBot({ botId: BOT_B_ID, sessionId: `session_blast_b_${RUN}`, phone: BOT_B_PHONE, isReady: true });
+
+    const sendInbound = async (botId: string, phone: string, body: string): Promise<string[]> => {
+      const m = makeMsg(phone, body, botId);
+      await handleMessage(m.msg as never);
+      return m.replies;
+    };
+
+    // 1. Admin starts #ingatkan on Bot A (waiting for schedule/bot confirmation).
+    const rPersonal = await sendInbound(DEFAULT_BOT_ID, admin, '#ingatkan');
+    assert.match(rPersonal[0] ?? '', /Pengingat Pribadi|Apa isi pengingat/i);
+
+    // 2. Same admin starts #broadcast on Bot B in parallel.
+    const rBlast = await sendInbound(BOT_B_ID, admin, '#broadcast Pengumuman paralel aman');
+    assert.match(rBlast[0] ?? '', /Pilih Akun Pengirim Broadcast/i);
+
+    // 3. Continuing #ingatkan on Bot A still advances the personal draft (not clobbered by #broadcast!).
+    const rPersonalNext = await sendInbound(DEFAULT_BOT_ID, admin, 'Cek berkas sore');
+    assert.match(rPersonalNext[0] ?? '', /Kapan pengingat|jadwal|jam/i);
+
+    // 4. Continuing #broadcast on Bot B still accepts the bot choice (not clobbered by #ingatkan!).
+    const rBlastNext = await sendInbound(BOT_B_ID, admin, '2');
+    assert.match(rBlastNext[0] ?? '', /Pratinjau Broadcast/i);
+
+    // Clean up both drafts.
+    await sendInbound(DEFAULT_BOT_ID, admin, 'batal');
+    await sendInbound(BOT_B_ID, admin, 'BATAL');
+  });
 });

@@ -50,6 +50,8 @@ export type ManagedBotSession = {
   reconnectBusy: boolean;
   reconnectCooldown: boolean;
   saveCredsRef: (() => Promise<void>) | null;
+  phoneVerified: boolean;
+  pendingCredsSave: boolean;
   lastPairingCode: string | null;
   lastPairingPhone: string | null;
   lastPairingGeneratedAt: string | null;
@@ -133,6 +135,8 @@ function createManagedSession(botId: string, sessionId: string): ManagedBotSessi
     reconnectBusy: false,
     reconnectCooldown: false,
     saveCredsRef: null,
+    phoneVerified: false,
+    pendingCredsSave: false,
     lastPairingCode: null,
     lastPairingPhone: null,
     lastPairingGeneratedAt: null,
@@ -437,6 +441,8 @@ export async function connectBotSession(botId: string): Promise<void> {
 
   const { state, saveCreds } = await useDBAuthState(session.sessionId);
   session.saveCredsRef = saveCreds;
+  session.phoneVerified = false;
+  session.pendingCredsSave = false;
   const baileysLogger = logger.child({ lib: 'baileys', botId: bot.id });
   const { version } = await resolveWaVersion();
   const generation = session.socketGeneration + 1;
@@ -465,7 +471,12 @@ export async function connectBotSession(botId: string): Promise<void> {
   sock.ev.on('creds.update', async () => {
     if (generation !== session.socketGeneration) return;
     session.lastEventAt = Date.now();
-    // Do not persist unverified credentials while a mismatch/duplicate check is pending on a paired bot.
+    // Buffer creds until connection open verifies the authenticated phone so a mismatched/duplicate
+    // pairing can never overwrite stored credentials.
+    if (!session.phoneVerified) {
+      session.pendingCredsSave = true;
+      return;
+    }
     if (session.saveCredsRef) await session.saveCredsRef();
   });
 
@@ -503,6 +514,7 @@ export async function connectBotSession(botId: string): Promise<void> {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      session.phoneVerified = false;
       session.lastQr = qr;
       session.lastQrGeneratedAt = new Date().toISOString();
     }
@@ -516,6 +528,7 @@ export async function connectBotSession(botId: string): Promise<void> {
           { botId: bot.id, reason: verification.error },
           '[WhatsApp] Rejecting authenticated number for bot without overwriting trusted credentials',
         );
+        session.pendingCredsSave = false;
         session.lastIncident = verification.error;
         session.isReady = false;
         session.lastQr = null;
@@ -527,6 +540,11 @@ export async function connectBotSession(botId: string): Promise<void> {
         return;
       }
 
+      session.phoneVerified = true;
+      if (session.pendingCredsSave && session.saveCredsRef) {
+        session.pendingCredsSave = false;
+        await session.saveCredsRef();
+      }
       session.isReady = true;
       session.adminPhone = verification.phone;
       session.lastQr = null;

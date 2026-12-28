@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env';
+import * as db from '../db/database';
 import { getPrisma } from '../infra/prisma';
 import { getRedisConnection } from '../infra/redis';
 import { metrics } from '../metrics';
@@ -57,7 +58,7 @@ export async function waStatusResponse(request?: Request): Promise<Response> {
     getWaSessionSnapshot,
   } = await import('../modules/whatsapp/session-status');
   if (botId) {
-    const bot = await getPrisma().whatsappBot.findUnique({ where: { id: botId }, select: { id: true, sessionId: true } });
+    const bot = await db.getWhatsappBotById(botId);
     if (!bot) throw new HttpError(404, 'bot_not_found');
     const snap = await getBotSessionSnapshot(bot.id, bot.sessionId);
     return jsonResponse(snap, NO_STORE);
@@ -69,7 +70,7 @@ export async function waStatusResponse(request?: Request): Promise<Response> {
 export async function waQrResponse(request?: Request): Promise<Response> {
   const botId = request ? new URL(request.url).searchParams.get('botId')?.trim() || undefined : undefined;
   if (botId) {
-    const bot = await getPrisma().whatsappBot.findUnique({ where: { id: botId }, select: { id: true, sessionId: true } });
+    const bot = await db.getWhatsappBotById(botId);
     if (!bot) throw new HttpError(404, 'bot_not_found');
     const { buildBotQrPayload } = await import('../modules/whatsapp/qr');
     return jsonResponse(await buildBotQrPayload(bot.id, bot.sessionId), NO_STORE);
@@ -79,7 +80,7 @@ export async function waQrResponse(request?: Request): Promise<Response> {
 }
 
 export async function waBotReconnectResponse(botId: string): Promise<Response> {
-  const bot = await getPrisma().whatsappBot.findUnique({ where: { id: botId }, select: { id: true, status: true } });
+  const bot = await db.getWhatsappBotById(botId);
   if (!bot) throw new HttpError(404, 'bot_not_found');
   if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
   const { connectBotSession } = await import('../modules/whatsapp/registry');
@@ -88,7 +89,7 @@ export async function waBotReconnectResponse(botId: string): Promise<Response> {
 }
 
 export async function waBotDisconnectResponse(botId: string): Promise<Response> {
-  const bot = await getPrisma().whatsappBot.findUnique({ where: { id: botId }, select: { id: true } });
+  const bot = await db.getWhatsappBotById(botId);
   if (!bot) throw new HttpError(404, 'bot_not_found');
   const { disconnectBotSession } = await import('../modules/whatsapp/registry');
   await disconnectBotSession(bot.id);

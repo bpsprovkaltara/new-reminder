@@ -127,3 +127,43 @@ export async function setPrimaryWhatsappBot(botId: string): Promise<string> {
   });
   return row.primaryBotId;
 }
+
+export type BackfillUnboundCounts = {
+  reminderDefinitions: number;
+  apiKeys: number;
+  reminderDeliveries: number;
+  notifications: number;
+  autoResendStates: number;
+  pendingReminderContexts: number;
+};
+
+/**
+ * Atomically binds any NULL `bot_id` rows across all 6 sender-bound tables to `botId`
+ * without ever overwriting existing assignments.
+ */
+export async function backfillUnboundSenderBindings(botId: string): Promise<BackfillUnboundCounts> {
+  const client = prisma();
+  const [
+    reminderDefinitions,
+    apiKeys,
+    reminderDeliveries,
+    notifications,
+    autoResendStates,
+    pendingReminderContexts,
+  ] = await client.$transaction([
+    client.reminderDefinition.updateMany({ where: { botId: null }, data: { botId } }),
+    client.apiKey.updateMany({ where: { botId: null }, data: { botId } }),
+    client.reminderDelivery.updateMany({ where: { botId: null }, data: { botId } }),
+    client.notification.updateMany({ where: { botId: null }, data: { botId } }),
+    client.autoResendState.updateMany({ where: { botId: null }, data: { botId } }),
+    client.pendingReminderContext.updateMany({ where: { botId: null }, data: { botId } }),
+  ]);
+  return {
+    reminderDefinitions: reminderDefinitions.count,
+    apiKeys: apiKeys.count,
+    reminderDeliveries: reminderDeliveries.count,
+    notifications: notifications.count,
+    autoResendStates: autoResendStates.count,
+    pendingReminderContexts: pendingReminderContexts.count,
+  };
+}

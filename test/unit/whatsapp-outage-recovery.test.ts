@@ -131,6 +131,8 @@ beforeEach(() => {
   hoisted.settings.minOutageMinutes = 30;
   vi.spyOn(db, 'getAllAdmins').mockResolvedValue([{ phone: ADMIN } as never]);
   vi.spyOn(db, 'getAllActiveUsers').mockResolvedValue([]);
+  vi.spyOn(db, 'getWhatsappBotBySessionId').mockResolvedValue(null);
+  vi.spyOn(db, 'getPrimaryWhatsappBotId').mockResolvedValue(null);
   setSendMessageOverride(async (phone, content) => {
     sent.push({ phone, text: String(content) });
     return { key: { id: 'x' } };

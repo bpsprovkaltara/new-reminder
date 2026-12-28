@@ -16,7 +16,7 @@ import { getCurrentTime } from '../../config/time';
 import * as db from '../../db/database';
 import { getRedisConnection, REDIS_KEY_PREFIX } from '../../infra/redis';
 import { processInboundMessageOnce } from '../../infra/inbound-message-dedup';
-import { startOwnerHeartbeat, waitForSessionOwner } from '../../infra/wa-owner';
+import { startOwnerHeartbeat, stopOwnerHeartbeat, waitForSessionOwner } from '../../infra/wa-owner';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import {
@@ -170,8 +170,10 @@ export async function notifyAdmins(
     logger.warn({ error }, '[WhatsApp] Failed to fetch admins for notification');
   }
 
+  const primaryBotId = (await db.getPrimaryWhatsappBotId().catch(() => null)) ?? DEFAULT_BOT_ID;
+  const sendOpts = primaryBotId !== DEFAULT_BOT_ID ? { botId: primaryBotId } : undefined;
   for (const phone of targets) {
-    await sendMessage(phone, message);
+    await sendMessage(phone, message, sendOpts);
   }
 }
 
@@ -276,6 +278,8 @@ export async function connectSocket(): Promise<WASocket> {
   startOwnerHeartbeat(getSessionId(), onSessionOwnerLost);
   const { state, saveCreds } = await useDBAuthState(getSessionId());
   waState.saveCredsRef = saveCreds;
+  waState.phoneVerified = Boolean(state.creds.registered);
+  waState.pendingCredsSave = false;
   const baileysLogger = logger.child({ lib: 'baileys' });
   const { version, source } = await resolveWaVersion();
   logger.info({ version, source }, '[WhatsApp] Using WA version');
@@ -326,6 +330,11 @@ export async function connectSocket(): Promise<WASocket> {
   waState.sock.ev.on('creds.update', async () => {
     if (generation !== waState.socketGeneration) return;
     waState.lastEventAt = Date.now();
+    // Do not persist unverified pairing credentials until connection open verifies the phone.
+    if (!waState.phoneVerified) {
+      waState.pendingCredsSave = true;
+      return;
+    }
     if (waState.saveCredsRef) await waState.saveCredsRef();
   });
 
@@ -368,6 +377,7 @@ export async function connectSocket(): Promise<WASocket> {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      waState.phoneVerified = false;
       waState.lastQr = qr;
       waState.lastQrGeneratedAt = new Date().toISOString();
       armPairingWaitAlert();
@@ -379,6 +389,39 @@ export async function connectSocket(): Promise<WASocket> {
     }
 
     if (connection === 'open') {
+      const userJid = waState.sock?.user?.id;
+      const authPhone = userJid ? jidToPhone(userJid) : null;
+      const existingBot = await db.getWhatsappBotBySessionId(getSessionId()).catch(() => null);
+      if (existingBot && authPhone) {
+        const { verifyAuthenticatedBotPhone } = await import('../../services/whatsapp-bot.service');
+        const verification = await verifyAuthenticatedBotPhone(existingBot.id, authPhone);
+        if (!verification.ok) {
+          logger.error(
+            { botId: existingBot.id, reason: verification.error },
+            '[WhatsApp] Rejecting authenticated number for default bot without persisting unverified credentials',
+          );
+          waState.pendingCredsSave = false;
+          waState.isReady = false;
+          waState.lastQr = null;
+          waState.lastQrGeneratedAt = null;
+          waState.socketGeneration += 1;
+          try {
+            waState.sock?.end(new Error(`Rejected authentication: ${verification.error}`));
+          } catch {
+            // Best-effort close.
+          }
+          waState.sock = null;
+          stopOwnerHeartbeat(getSessionId());
+          return;
+        }
+      }
+      if (generation !== waState.socketGeneration) return;
+
+      waState.phoneVerified = true;
+      if (waState.pendingCredsSave && waState.saveCredsRef) {
+        waState.pendingCredsSave = false;
+        await waState.saveCredsRef();
+      }
       waState.isReady = true;
       waState.lastEventAt = Date.now();
       startZombieWatchdog(generation);
@@ -398,8 +441,7 @@ export async function connectSocket(): Promise<WASocket> {
       }
       clearPairingWaitTimer();
       metrics.reconnectSuccess.inc();
-      const userJid = waState.sock?.user?.id;
-      waState.adminPhone = userJid ? jidToPhone(userJid) : null;
+      waState.adminPhone = authPhone;
       void import('../../services/whatsapp-bot.service')
         .then(({ adoptOriginalWhatsappBot }) =>
           adoptOriginalWhatsappBot({

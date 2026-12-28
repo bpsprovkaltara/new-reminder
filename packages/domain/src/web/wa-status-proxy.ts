@@ -154,7 +154,7 @@ export async function readWaSessionSnapshot(): Promise<WaSessionSnapshot | null>
   }
 
   if (env.REMINDER_ROLE === 'all') {
-    if (primaryBotId) {
+    if (primaryBotId && primaryBotId !== 'bot_default') {
       const { getBotSessionSnapshot } = await import('../modules/whatsapp/session-status');
       const snap = await getBotSessionSnapshot(primaryBotId);
       return { state: snap.state, isReady: snap.isReady };
@@ -163,7 +163,10 @@ export async function readWaSessionSnapshot(): Promise<WaSessionSnapshot | null>
     return getWaSessionSnapshot();
   }
   try {
-    const path = primaryBotId ? `/wa/status?botId=${encodeURIComponent(primaryBotId)}` : '/wa/status';
+    const path =
+      primaryBotId && primaryBotId !== 'bot_default'
+        ? `/wa/status?botId=${encodeURIComponent(primaryBotId)}`
+        : '/wa/status';
     const res = await fetchFromWorker(path);
     if (waStatusProxyCode(res.ok) !== 200) return null;
     const body = (await res.json()) as { state?: unknown; isReady?: unknown };

@@ -26,7 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Textarea } from '@/components/ui/textarea'
 import { useToast } from '@/hooks/use-toast'
 import { ChevronLeft } from 'lucide-react'
-import { parseDaysJson, previewTemplate } from '../api'
+import { ApiError, parseDaysJson, previewTemplate } from '../api'
 import { DayOfWeekPicker } from '../components/DayOfWeekPicker'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
@@ -144,6 +144,12 @@ export function ReminderDetailPage() {
   const [phonesToAdd, setPhonesToAdd] = useState('')
   const [previewName, setPreviewName] = useState('Budi')
   const [testPhone, setTestPhone] = useState('')
+  const [testActivationNotice, setTestActivationNotice] = useState<{
+    message: string
+    botName?: string
+    botPhone?: string | null
+    activationLink?: string | null
+  } | null>(null)
   const [confirm, setConfirm] = useState<ConfirmKind | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
   const { toast: showToast } = useToast()
@@ -267,6 +273,7 @@ export function ReminderDetailPage() {
     if (!phone) return
     setBusy(true)
     setError(null)
+    setTestActivationNotice(null)
     try {
       const res = await testReminder.mutateAsync(phone)
       showToast({
@@ -274,6 +281,30 @@ export function ReminderDetailPage() {
         description: `deliveryId: ${res.deliveryId ?? '—'}`,
       })
     } catch (err) {
+      if (err instanceof ApiError && err.body && typeof err.body === 'object') {
+        const body = err.body as Record<string, unknown>
+        if (body.error === 'recipient_unverified_for_bot') {
+          const botName = typeof body.botName === 'string' ? body.botName : reminder?.botName ?? undefined
+          const botPhone = typeof body.botPhone === 'string' ? body.botPhone : null
+          const activationLink =
+            typeof body.activationLink === 'string'
+              ? body.activationLink
+              : botPhone
+                ? `https://wa.me/${botPhone}?text=${encodeURIComponent('Halo')}`
+                : null
+          const msg =
+            typeof body.message === 'string'
+              ? body.message
+              : `Nomor penerima belum terverifikasi untuk pengirim ${botName ?? 'bot ini'}. Minta penerima mengirim pesan pertama ke bot tersebut terlebih dahulu.`
+          setTestActivationNotice({
+            message: msg,
+            botName,
+            botPhone,
+            activationLink,
+          })
+          return
+        }
+      }
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusy(false)
@@ -875,6 +906,52 @@ export function ReminderDetailPage() {
                   </Button>
                 </div>
               </div>
+              {testActivationNotice ? (
+                <div
+                  role="alert"
+                  className="space-y-2 rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"
+                >
+                  <p className="font-medium text-destructive">
+                    Penerima belum terverifikasi untuk{' '}
+                    {testActivationNotice.botName ?? 'bot pengirim ini'}
+                  </p>
+                  <p className="text-muted-foreground">
+                    {testActivationNotice.message}
+                  </p>
+                  {testActivationNotice.botPhone ? (
+                    <p className="font-mono text-xs text-muted-foreground">
+                      Nomor bot: +{testActivationNotice.botPhone}
+                    </p>
+                  ) : null}
+                  {testActivationNotice.activationLink ? (
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <a
+                        href={testActivationNotice.activationLink}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-xs font-medium text-primary underline underline-offset-4"
+                      >
+                        Buka tautan aktivasi WhatsApp ({testActivationNotice.activationLink})
+                      </a>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          if (testActivationNotice.activationLink) {
+                            void navigator.clipboard.writeText(
+                              testActivationNotice.activationLink,
+                            )
+                            showToast({ title: 'Tautan aktivasi disalin.' })
+                          }
+                        }}
+                      >
+                        Salin tautan
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
         </TabsContent>

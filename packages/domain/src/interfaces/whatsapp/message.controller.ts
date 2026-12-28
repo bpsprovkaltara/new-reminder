@@ -428,10 +428,19 @@ function readPersonalDraftForBot(
   flow: db.FlowStateRecord | null,
   botId: string,
 ): PersonalReminderDraft | null {
-  if (!flow || flow.kind !== 'personal_reminder' || !flow.data || typeof flow.data !== 'object') {
+  if (!flow || !flow.data || typeof flow.data !== 'object') {
     return null;
   }
   const raw = flow.data as Record<string, unknown>;
+  if (raw.draftsByKind && typeof raw.draftsByKind === 'object' && !Array.isArray(raw.draftsByKind)) {
+    const kindMap = (raw.draftsByKind as Record<string, unknown>).personal_reminder;
+    if (kindMap && typeof kindMap === 'object' && !Array.isArray(kindMap)) {
+      const entry = (kindMap as Record<string, unknown>)[botId];
+      return entry && typeof entry === 'object' ? (entry as PersonalReminderDraft) : null;
+    }
+    return null;
+  }
+  if (flow.kind !== 'personal_reminder') return null;
   if (raw.drafts && typeof raw.drafts === 'object' && !Array.isArray(raw.drafts)) {
     const entry = (raw.drafts as Record<string, unknown>)[botId];
     return entry && typeof entry === 'object' ? (entry as PersonalReminderDraft) : null;
@@ -1378,10 +1387,19 @@ function readBroadcastDraftForBot(
   flow: db.FlowStateRecord | null,
   botId: string,
 ): BroadcastDraft | null {
-  if (!flow || flow.kind !== 'broadcast' || !flow.data || typeof flow.data !== 'object') {
+  if (!flow || !flow.data || typeof flow.data !== 'object') {
     return null;
   }
   const raw = flow.data as Record<string, unknown>;
+  if (raw.draftsByKind && typeof raw.draftsByKind === 'object' && !Array.isArray(raw.draftsByKind)) {
+    const kindMap = (raw.draftsByKind as Record<string, unknown>).broadcast;
+    if (kindMap && typeof kindMap === 'object' && !Array.isArray(kindMap)) {
+      const entry = (kindMap as Record<string, unknown>)[botId];
+      return entry && typeof entry === 'object' ? (entry as BroadcastDraft) : null;
+    }
+    return null;
+  }
+  if (flow.kind !== 'broadcast') return null;
   if (raw.drafts && typeof raw.drafts === 'object' && !Array.isArray(raw.drafts)) {
     const entry = (raw.drafts as Record<string, unknown>)[botId];
     return entry && typeof entry === 'object' ? (entry as BroadcastDraft) : null;
