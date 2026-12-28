@@ -16,7 +16,7 @@ function NotFound() {
         Alamat yang Anda tuju tidak tersedia atau telah dipindahkan.
       </p>
       <Button asChild>
-        <Link to="/">Kembali ke Ringkasan</Link>
+        <Link to="/dashboard">Kembali ke Ringkasan</Link>
       </Button>
     </div>
   )

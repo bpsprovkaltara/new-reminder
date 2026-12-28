@@ -3,11 +3,11 @@ import { z } from 'zod'
 import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { FormField } from '@/components/ui/form-field'
 import { Input } from '@/components/ui/input'
-import { fadeIn } from '@/lib/motion'
-import { NewRemindersMark } from '../components/NewRemindersMark'
+import { ApiError } from '../api'
+import { ReminderPhone } from '../components/PublicArt'
+import { PublicBrand } from '../components/PublicBrand'
 import { useLogin } from '../queries'
 
 const loginSearchSchema = z.object({
@@ -15,9 +15,17 @@ const loginSearchSchema = z.object({
 })
 
 export const Route = createFileRoute('/login')({
+  head: () => ({ meta: [{ title: 'Masuk · New Reminders' }] }),
   validateSearch: (search) => loginSearchSchema.parse(search),
   component: LoginPage,
 })
+
+function loginErrorMessage(error: unknown): string {
+  const status = error instanceof ApiError ? error.status : 0
+  if (status === 401) return 'Email atau password salah. Coba lagi.'
+  if (status === 429) return 'Terlalu banyak percobaan. Tunggu sebentar.'
+  return 'Belum bisa masuk. Periksa koneksi, lalu coba lagi.'
+}
 
 function LoginPage() {
   const { redirect: redirectTo } = Route.useSearch()
@@ -25,80 +33,61 @@ function LoginPage() {
   const login = useLogin()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState<string | null>(null)
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    setError(null)
     try {
       await login.mutateAsync({ email, password })
-      navigate({ href: redirectTo || '/' })
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+    } catch {
+      return // login.error shows it
     }
+    void navigate({ href: redirectTo || '/dashboard' })
   }
 
   return (
-    <main className="login-screen w-full bg-gradient-to-br from-background via-background to-muted/30 p-4 sm:p-6">
-      <div className="w-full max-w-sm animate-page-in">
-        <Card className="login-card w-full shadow-sm">
-          <CardHeader className="space-y-1 px-6 pb-4 pt-6 text-center sm:px-8 sm:pb-5 sm:pt-8">
-            <NewRemindersMark className="mx-auto mb-2 size-14 text-content-brand" />
-            <CardTitle className="font-display text-2xl tracking-tight text-foreground">
-              Reminder Ops
-            </CardTitle>
-            <p className="text-sm leading-5 text-muted-foreground">
-              Masuk untuk mengelola pengingat WhatsApp
-            </p>
-          </CardHeader>
-          <CardContent className="px-6 pb-6 pt-0 sm:px-8 sm:pb-8">
-            <form
-              onSubmit={(e) => void onSubmit(e)}
-              className="flex flex-col gap-4"
-              aria-label="Form login"
-              aria-busy={login.isPending || undefined}
-            >
-              <FormField id="email" label="Email">
-                <Input
-                  id="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  autoFocus
-                  value={email}
-                  onChange={(ev) => setEmail(ev.target.value)}
-                />
-              </FormField>
-              <FormField id="password" label="Password">
-                <Input
-                  id="password"
-                  type="password"
-                  required
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(ev) => setPassword(ev.target.value)}
-                />
-              </FormField>
-              {error ? (
-                <p
-                  role="alert"
-                  className={`rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-sm text-destructive ${fadeIn}`}
-                >
-                  {error}
-                </p>
-              ) : null}
-              <Button
-                type="submit"
-                className="w-full"
-                loading={login.isPending}
-                disabled={login.isPending}
-              >
-                Masuk
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-    </main>
+    <div className="public-page public-login">
+      <header>
+        <PublicBrand />
+        <ReminderPhone className="public-art" />
+      </header>
+      <main>
+        <form
+          onSubmit={(e) => void onSubmit(e)}
+          aria-label="Form login"
+          aria-busy={login.isPending || undefined}
+        >
+          <h1>Masuk</h1>
+          <FormField id="email" label="Email">
+            <Input
+              id="email"
+              type="email"
+              required
+              autoComplete="email"
+              autoFocus
+              aria-describedby="login-error"
+              value={email}
+              onChange={(ev) => setEmail(ev.target.value)}
+            />
+          </FormField>
+          <FormField id="password" label="Password">
+            <Input
+              id="password"
+              type="password"
+              required
+              autoComplete="current-password"
+              aria-describedby="login-error"
+              value={password}
+              onChange={(ev) => setPassword(ev.target.value)}
+            />
+          </FormField>
+          <p id="login-error" role="alert">
+            {login.error ? loginErrorMessage(login.error) : null}
+          </p>
+          <Button type="submit" loading={login.isPending}>
+            Masuk
+          </Button>
+        </form>
+      </main>
+    </div>
   )
 }

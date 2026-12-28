@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import type { Me } from '@new-reminder/shared'
 import { api, fetchWaQr } from '../api'
 import { queryKeys } from '../lib/query-keys'
@@ -15,17 +20,20 @@ export type WhatsAppStatusDetail = {
   }
 }
 
+/** The signed-in account, or null without a session. Route guards read it too. */
+export const meQuery = queryOptions({
+  queryKey: queryKeys.me,
+  queryFn: async () => {
+    try {
+      return await api<Me>('/api/v1/auth/me')
+    } catch {
+      return null
+    }
+  },
+})
+
 export function useMe() {
-  return useQuery({
-    queryKey: queryKeys.me,
-    queryFn: async () => {
-      try {
-        return await api<Me>('/api/v1/auth/me')
-      } catch {
-        return null
-      }
-    },
-  })
+  return useQuery(meQuery)
 }
 
 export function useLogin() {

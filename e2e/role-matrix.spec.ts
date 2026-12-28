@@ -12,6 +12,7 @@ test.describe('admin@test.local', () => {
 
   test('halaman utama dan halaman admin terbuka', async ({ page }) => {
     await page.goto('/');
+    await expect(page).toHaveURL((url) => url.pathname === '/dashboard');
     await expect(page.getByRole('heading', { level: 1, name: 'Ringkasan' })).toBeVisible();
     await page.goto('/users');
     await expect(page).toHaveURL((url) => url.pathname === '/users');
@@ -30,6 +31,13 @@ test.describe('admin@test.local', () => {
   });
 });
 
+test('tanpa sesi: / menampilkan landing page yang menuju /login', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Biar tidak terlewat' })).toBeVisible();
+  await page.getByRole('main').getByRole('link', { name: 'Masuk' }).click();
+  await expect(page).toHaveURL((url) => url.pathname === '/login');
+});
+
 test('tanpa sesi: halaman dashboard dikembalikan ke /login', async ({ page }) => {
   await page.goto('/users');
   await expect(page).toHaveURL((url) => url.pathname === '/login' && url.searchParams.get('redirect') === '/users');
@@ -37,6 +45,6 @@ test('tanpa sesi: halaman dashboard dikembalikan ke /login', async ({ page }) =>
 
 test('sandi salah ditolak', async ({ page }) => {
   await logIn(page, 'admin@test.local', `${TEST_PASSWORD}-salah`);
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText('Email atau password salah. Coba lagi.');
   await expect(page).toHaveURL((url) => url.pathname === '/login');
 });

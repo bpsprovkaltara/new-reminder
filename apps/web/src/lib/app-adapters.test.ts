@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeNavigationId,
+  activeNavigationIdFromPath,
   deliveryFilterReset,
   offsetPagination,
   shouldAutoFetchDeliveryFilters,
@@ -11,11 +12,14 @@ describe('dashboard adapters', () => {
   it('maps detail routes to their active parent', () => {
     expect(activeNavigationId('reminder')).toBe('reminders')
     expect(activeNavigationId('users')).toBe('users')
+    expect(activeNavigationIdFromPath('/reminder/r1')).toBe('reminders')
+    expect(activeNavigationIdFromPath('/users')).toBe('users')
+    expect(activeNavigationIdFromPath('/dashboard')).toBe('overview')
   })
 
   it('forms monitoring and operational groups', () => {
     const groups = toNavigationGroups(
-      [{ key: 'overview', href: '/', label: 'Ringkasan' }],
+      [{ key: 'overview', href: '/dashboard', label: 'Ringkasan' }],
       [{ key: 'users', href: '/users', label: 'Pengguna' }],
     )
     expect(groups.map(({ label }) => label)).toEqual([

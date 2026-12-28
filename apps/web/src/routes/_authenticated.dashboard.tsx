@@ -116,7 +116,7 @@ function normalizeOverviewData(value: unknown): OverviewData {
   }
 }
 
-export const Route = createFileRoute('/_authenticated/')({
+export const Route = createFileRoute('/_authenticated/dashboard')({
   staticData: { label: 'Ringkasan' },
   component: OverviewRoute,
 })

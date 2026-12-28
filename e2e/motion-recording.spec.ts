@@ -31,7 +31,7 @@ test.describe('desktop', () => {
     test.setTimeout(90_000);
     const sidebarNav = page.getByRole('navigation', { name: 'Menu' });
 
-    await page.goto('/');
+    await page.goto('/dashboard');
     await expect(pageHeading(page, 'Ringkasan')).toBeVisible();
     await pause(page);
 
