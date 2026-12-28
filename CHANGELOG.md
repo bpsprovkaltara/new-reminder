@@ -51,6 +51,7 @@
 
 ### Security
 
+- **Log tidak lagi memuat isi sesi enkripsi WhatsApp.** `libsignal` mencetak seluruh objek sesi, termasuk kunci privat, setiap kali sesi ditutup, dibuka, atau dihapus. Dependensi itu kini di-patch sehingga hanya teks kejadiannya yang tercetak. Perlakukan log lama sebagai rahasia.
 - fastify ≥5.12.5, @fastify/static ≥10.1.2, fast-uri dan brace-expansion dipatch: menutup advisory auth bypass, path traversal, X-Forwarded spoofing (trustProxy hop-count), SSRF parser URI, dan DoS glob.
 
 ### Fixed
