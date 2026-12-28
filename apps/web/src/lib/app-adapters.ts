@@ -11,7 +11,8 @@ export function activeNavigationId(view: string): string {
 }
 
 export function activeNavigationIdFromPath(pathname: string): string {
-  const seg = pathname.replace(/^\/+/, '').split('/')[0] || 'overview'
+  const seg = pathname.replace(/^\/+/, '').split('/')[0]
+  if (seg === 'dashboard') return 'overview'
   if (seg === 'reminder') return 'reminders'
   return seg
 }

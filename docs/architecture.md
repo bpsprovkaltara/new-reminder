@@ -43,7 +43,7 @@ Employees receive reminders and reply through WhatsApp. Administrators use the d
 |---|---|
 | `apps/server/src` | Process wiring by `REMINDER_ROLE`, the HTTP server, and static files |
 | `packages/domain/src` | Configuration, interfaces, services, repositories, modules, queues, workers and adapters |
-| `apps/web/src/routes` | File-based dashboard pages, and the API and health routes |
+| `apps/web/src/routes` | File-based pages (public `/` and `/login`, the dashboard from `/dashboard`), and the API and health routes |
 | `apps/web/src/server` | Access rules and response helpers for those routes |
 | `apps/web/src/queries` | TanStack Query server state |
 | `packages/shared` | Shared constants |

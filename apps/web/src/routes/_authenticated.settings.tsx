@@ -68,7 +68,7 @@ type DefaultFollowupStrategy = 'none' | 'periodic' | 'progressive'
 export const Route = createFileRoute('/_authenticated/settings')({
   staticData: { label: 'Pengaturan' },
   beforeLoad: ({ context }) => {
-    if (context.me.kind !== 'admin') throw redirect({ to: '/' })
+    if (context.me.kind !== 'admin') throw redirect({ to: '/dashboard' })
   },
   component: SettingsPage,
 })

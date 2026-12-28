@@ -79,7 +79,7 @@ type NavItem = {
 const MONITORING_ITEMS: NavItem[] = [
   {
     key: 'overview',
-    href: '/',
+    href: '/dashboard',
     label: 'Ringkasan',
     icon: <LayoutDashboard className="size-4" />,
   },

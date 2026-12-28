@@ -63,7 +63,7 @@ describe('overview route (/)', () => {
       }),
     )
     const { findAllByText, findByText, findByRole } = renderWithRouter({
-      initialEntries: ['/'],
+      initialEntries: ['/dashboard'],
     })
 
     expect((await findAllByText('Ringkasan')).length).toBeGreaterThanOrEqual(1)

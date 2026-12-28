@@ -9,15 +9,16 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as LivezRouteImport } from './routes/livez'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ReadyzRouteImport } from './routes/readyz'
-import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated.index'
 import { Route as AuthenticatedSplatRouteImport } from './routes/_authenticated.$'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated.audit'
+import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
 import { Route as AuthenticatedDeliveriesRouteImport } from './routes/_authenticated.deliveries'
 import { Route as AuthenticatedHolidaysRouteImport } from './routes/_authenticated.holidays'
 import { Route as AuthenticatedLeavesRouteImport } from './routes/_authenticated.leaves'
@@ -71,6 +72,11 @@ import { Route as ApiV1RemindersIdTestRouteImport } from './routes/api/v1/remind
 import { Route as ApiV1UsersPhoneActivationInviteRouteImport } from './routes/api/v1/users/$phone.activation-invite'
 import { Route as ApiV1RemindersIdParticipantsPhoneRouteImport } from './routes/api/v1/reminders/$id.participants.$phone'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
@@ -100,11 +106,6 @@ const ReadyzRoute = ReadyzRouteImport.update({
   path: '/readyz',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedSplatRoute = AuthenticatedSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -113,6 +114,11 @@ const AuthenticatedSplatRoute = AuthenticatedSplatRouteImport.update({
 const AuthenticatedAuditRoute = AuthenticatedAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedDeliveriesRoute = AuthenticatedDeliveriesRouteImport.update({
@@ -385,7 +391,7 @@ const ApiV1RemindersIdParticipantsPhoneRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof AuthenticatedIndexRoute
+  '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
@@ -393,6 +399,7 @@ export interface FileRoutesByFullPath {
   '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
   '/leaves': typeof AuthenticatedLeavesRoute
@@ -447,6 +454,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/reminders/$id/participants/$phone': typeof ApiV1RemindersIdParticipantsPhoneRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
@@ -454,6 +462,7 @@ export interface FileRoutesByTo {
   '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
   '/leaves': typeof AuthenticatedLeavesRoute
@@ -463,7 +472,6 @@ export interface FileRoutesByTo {
   '/users': typeof AuthenticatedUsersRoute
   '/api/$': typeof ApiSplatRoute
   '/wa/status': typeof WaStatusRoute
-  '/': typeof AuthenticatedIndexRoute
   '/reminder/$id': typeof AuthenticatedReminderIdRoute
   '/api/v1/api-keys': typeof ApiV1ApiKeysRouteWithChildren
   '/api/v1/audit-logs': typeof ApiV1AuditLogsRoute
@@ -510,6 +518,7 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/health': typeof HealthRoute
   '/livez': typeof LivezRoute
@@ -518,6 +527,7 @@ export interface FileRoutesById {
   '/readyz': typeof ReadyzRoute
   '/_authenticated/$': typeof AuthenticatedSplatRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
+  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/deliveries': typeof AuthenticatedDeliveriesRoute
   '/_authenticated/holidays': typeof AuthenticatedHolidaysRoute
   '/_authenticated/leaves': typeof AuthenticatedLeavesRoute
@@ -527,7 +537,6 @@ export interface FileRoutesById {
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/api/$': typeof ApiSplatRoute
   '/wa/status': typeof WaStatusRoute
-  '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/reminder/$id': typeof AuthenticatedReminderIdRoute
   '/api/v1/api-keys': typeof ApiV1ApiKeysRouteWithChildren
   '/api/v1/audit-logs': typeof ApiV1AuditLogsRoute
@@ -583,6 +592,7 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/$'
     | '/audit'
+    | '/dashboard'
     | '/deliveries'
     | '/holidays'
     | '/leaves'
@@ -637,6 +647,7 @@ export interface FileRouteTypes {
     | '/api/v1/reminders/$id/participants/$phone'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/health'
     | '/livez'
     | '/login'
@@ -644,6 +655,7 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/$'
     | '/audit'
+    | '/dashboard'
     | '/deliveries'
     | '/holidays'
     | '/leaves'
@@ -653,7 +665,6 @@ export interface FileRouteTypes {
     | '/users'
     | '/api/$'
     | '/wa/status'
-    | '/'
     | '/reminder/$id'
     | '/api/v1/api-keys'
     | '/api/v1/audit-logs'
@@ -699,6 +710,7 @@ export interface FileRouteTypes {
     | '/api/v1/reminders/$id/participants/$phone'
   id:
     | '__root__'
+    | '/'
     | '/_authenticated'
     | '/health'
     | '/livez'
@@ -707,6 +719,7 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/_authenticated/$'
     | '/_authenticated/audit'
+    | '/_authenticated/dashboard'
     | '/_authenticated/deliveries'
     | '/_authenticated/holidays'
     | '/_authenticated/leaves'
@@ -716,7 +729,6 @@ export interface FileRouteTypes {
     | '/_authenticated/users'
     | '/api/$'
     | '/wa/status'
-    | '/_authenticated/'
     | '/_authenticated/reminder/$id'
     | '/api/v1/api-keys'
     | '/api/v1/audit-logs'
@@ -763,6 +775,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   HealthRoute: typeof HealthRoute
   LivezRoute: typeof LivezRoute
@@ -797,6 +810,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated': {
       id: '/_authenticated'
       path: ''
@@ -839,13 +859,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReadyzRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/': {
-      id: '/_authenticated/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof AuthenticatedIndexRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/$': {
       id: '/_authenticated/$'
       path: '/$'
@@ -858,6 +871,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/audit'
       preLoaderRoute: typeof AuthenticatedAuditRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/dashboard': {
+      id: '/_authenticated/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/deliveries': {
@@ -1230,6 +1250,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedSplatRoute: typeof AuthenticatedSplatRoute
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
+  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDeliveriesRoute: typeof AuthenticatedDeliveriesRoute
   AuthenticatedHolidaysRoute: typeof AuthenticatedHolidaysRoute
   AuthenticatedLeavesRoute: typeof AuthenticatedLeavesRoute
@@ -1237,13 +1258,13 @@ interface AuthenticatedRouteChildren {
   AuthenticatedScheduleRoute: typeof AuthenticatedScheduleRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
-  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedReminderIdRoute: typeof AuthenticatedReminderIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSplatRoute: AuthenticatedSplatRoute,
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
+  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDeliveriesRoute: AuthenticatedDeliveriesRoute,
   AuthenticatedHolidaysRoute: AuthenticatedHolidaysRoute,
   AuthenticatedLeavesRoute: AuthenticatedLeavesRoute,
@@ -1251,7 +1272,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedScheduleRoute: AuthenticatedScheduleRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
-  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedReminderIdRoute: AuthenticatedReminderIdRoute,
 }
 
@@ -1416,6 +1436,7 @@ const ApiV1OpsReachoutBlocksRouteWithChildren =
   )
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   HealthRoute: HealthRoute,
   LivezRoute: LivezRoute,

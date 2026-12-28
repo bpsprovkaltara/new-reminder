@@ -23,7 +23,7 @@ type LogRow = {
 export const Route = createFileRoute('/_authenticated/audit')({
   staticData: { label: 'Audit Log' },
   beforeLoad: ({ context }) => {
-    if (context.me.kind !== 'admin') throw redirect({ to: '/' })
+    if (context.me.kind !== 'admin') throw redirect({ to: '/dashboard' })
   },
   component: AuditPage,
 })

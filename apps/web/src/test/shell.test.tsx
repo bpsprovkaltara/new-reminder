@@ -73,7 +73,7 @@ describe('authenticated shell', () => {
       '/api/v1/schedule/today': { date: '2026-08-15', reminders: [] },
     })
     const { findAllByRole, findByText, router } = renderWithRouter({
-      initialEntries: ['/'],
+      initialEntries: ['/dashboard'],
     })
 
     await findByText('Pengguna aktif')
@@ -92,7 +92,7 @@ describe('authenticated shell', () => {
       '/api/v1/auth/logout': { ok: true },
     })
     const { findAllByRole, router } = renderWithRouter({
-      initialEntries: ['/'],
+      initialEntries: ['/dashboard'],
     })
 
     const logoutButtons = await findAllByRole('button', { name: 'Keluar' })
@@ -113,7 +113,7 @@ describe('authenticated shell', () => {
         adminPhone: null,
       },
     })
-    const { findByRole } = renderWithRouter({ initialEntries: ['/'] })
+    const { findByRole } = renderWithRouter({ initialEntries: ['/dashboard'] })
 
     expect(
       await findByRole('button', { name: 'Status WhatsApp: Tersambung' }),
@@ -123,7 +123,7 @@ describe('authenticated shell', () => {
   it('renders 0 for SENT when deliveryCounts has no SENT key', async () => {
     stubRoutes({ ...SHELL_ROUTES })
     const { findByText, queryByText } = renderWithRouter({
-      initialEntries: ['/'],
+      initialEntries: ['/dashboard'],
     })
 
     expect(await findByText('0 konfirmasi / 0 terkirim')).toBeTruthy()
