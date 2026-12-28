@@ -78,6 +78,7 @@
     "unrs-resolver"
   ],
   "patchedDependencies": {
-    "whatsapp-rust-bridge@0.5.4": "patches/whatsapp-rust-bridge@0.5.4.patch"
+    "whatsapp-rust-bridge@0.5.4": "patches/whatsapp-rust-bridge@0.5.4.patch",
+    "libsignal@6.0.0": "patches/libsignal@6.0.0.patch"
   }
 }

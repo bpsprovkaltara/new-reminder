@@ -193,6 +193,28 @@ describe('/api/v1/notifications routes (integration)', () => {
     spy.mockRestore();
   });
 
+  test('a retry with the same idempotency key after an enqueue failure queues the message', async () => {
+    const spy = vi.spyOn(notificationQueue, 'enqueueNotification').mockRejectedValueOnce(new Error('redis down'));
+    const send = () =>
+      app.inject({
+        method: 'POST',
+        url: '/api/v1/notifications',
+        headers: { 'x-api-key': KEY_WRITE },
+        payload: { phone: USER_PHONE, message: 'enqueue-retry', idempotencyKey: `retry-${RUN}` },
+      });
+    const failed = (await send()).json() as { error: string; id: string };
+    assert.equal(failed.error, 'enqueue_failed');
+    const retried = (await send()).json() as { notification: { id: string; status: string }; deduplicated?: boolean };
+    createdNotificationIds.push(failed.id, retried.notification.id);
+    assert.equal(retried.notification.status, 'QUEUED');
+    assert.equal(retried.deduplicated, undefined);
+    assert.notEqual(retried.notification.id, failed.id);
+    assert.equal(spy.mock.calls.length, 2);
+    // Once queued, the key is taken again.
+    assert.equal((await send()).json().notification.id, retried.notification.id);
+    spy.mockRestore();
+  });
+
   test('GET by id -> 404 for other API key owner', async () => {
     const create = await app.inject({
       method: 'POST',
@@ -401,9 +423,10 @@ describe('/api/v1/notifications routes (integration)', () => {
     assert.equal(lane(plain.notification.id), 'urgent');
     assert.equal(lane(own.notification.id), 'normal');
 
-    const down = await getPrisma().notification.findFirstOrThrow({ where: { idempotencyKey: key('down') } });
+    const down = await getPrisma().notification.findFirstOrThrow({ where: { message: { endsWith: 'antrean mati' }, phone: USER_PHONE } });
     createdNotificationIds.push(down.id);
     assert.equal(down.status, 'FAILED');
+    assert.equal(down.idempotencyKey, null);
     const audits = await getPrisma().adminAuditLog.findMany({ where: { actorApiKeyId: keyWriteId, action: 'notification_batch_create' }, orderBy: { createdAt: 'desc' } });
     assert.deepEqual(audits[0]?.metadata, summary);
     assert.equal(audits[0]?.targetId, null);

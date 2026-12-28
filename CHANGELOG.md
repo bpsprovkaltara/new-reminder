@@ -51,10 +51,12 @@
 
 ### Security
 
+- **Log tidak lagi memuat isi sesi enkripsi WhatsApp.** `libsignal` mencetak seluruh objek sesi, termasuk kunci privat, setiap kali sesi ditutup, dibuka, atau dihapus. Dependensi itu kini di-patch sehingga hanya teks kejadiannya yang tercetak. Perlakukan log lama sebagai rahasia.
 - fastify ≥5.12.5, @fastify/static ≥10.1.2, fast-uri dan brace-expansion dipatch: menutup advisory auth bypass, path traversal, X-Forwarded spoofing (trustProxy hop-count), SSRF parser URI, dan DoS glob.
 
 ### Fixed
 
+- **Kirim ulang setelah `503 enqueue_failed` kini benar-benar mengirim.** Sebelumnya `idempotencyKey` tetap terpakai oleh notifikasi yang gagal masuk antrean, sehingga percobaan ulang hanya menerima baris `FAILED` itu kembali dan pesannya tidak pernah terkirim.
 - `POST /reminders/:id/participants` memvalidasi semua nomor sebelum menulis; nomor tak dikenal tidak lagi menyisakan participant sebagian tanpa audit.
 - QR/pairing code di dashboard kembali tampil: worker melayani `/wa/qr` (dilindungi `HEALTH_TOKEN`), dan role `all` membacanya langsung.
 - Label `route` metrik `web_http_requests` kini template route (mis. `/api/v1/users/:phone`), bukan URL mentah berisi nomor HP. Request tanpa route tercatat `unmatched`.
