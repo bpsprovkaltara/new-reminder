@@ -22,7 +22,7 @@ import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.serv
 import { operationalSettings } from '../services/operational-settings.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
 import { deterministicDailyShuffle } from '../infra/wave-pool';
-import { isMenaraSyncConfigured, runMenaraIncremental, runMenaraSnapshot } from '../services/menara-sync.service';
+import { MenaraSyncError, isMenaraSyncConfigured, runMenaraIncremental, runMenaraSnapshot } from '../services/menara-sync.service';
 
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
@@ -36,7 +36,7 @@ let lastTickAt: string | null = null;
 let lastTickDurationMs = 0;
 let lastMenaraSyncAt = 0;
 let menaraSyncInFlight: Promise<void> | null = null;
-let lastMenaraSnapshotDate = getCurrentDate();
+let lastMenaraSnapshotDate: string | null = null;
 function parseMinuteLabel(label: string): number {
   const [h, m] = label.split(':').map(Number);
   return h * 60 + m;
@@ -311,9 +311,16 @@ async function maybeRunMenaraSync(): Promise<void> {
   lastMenaraSyncAt = Date.now();
   const today = getCurrentDate();
   menaraSyncInFlight = runMenaraIncremental()
-    .then(async () => {
-      // Once a day, a full pass links pegawai whose phone conflict was solved elsewhere.
-      if (lastMenaraSnapshotDate === today) return;
+    .then(() => undefined, (error: unknown) => error)
+    .then(async (failure) => {
+      // The first snapshot is started by hand, never by the scheduler.
+      const needsFirstSnapshot = failure instanceof MenaraSyncError && failure.code === 'INITIAL_SNAPSHOT_REQUIRED';
+      if (needsFirstSnapshot || lastMenaraSnapshotDate === today) {
+        if (failure) throw failure;
+        return;
+      }
+      // Once a day (and after a restart), a full pass retries phone conflicts solved elsewhere
+      // and gets past an event the incremental sync cannot read.
       await runMenaraSnapshot({ dryRun: false });
       lastMenaraSnapshotDate = today;
     })

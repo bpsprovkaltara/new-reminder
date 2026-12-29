@@ -166,4 +166,13 @@ describe('Menara sync against PostgreSQL', () => {
       globalThis.fetch = answer;
     }
   });
+
+  test('runs that start together apply each change once', async () => {
+    const prisma = getPrisma();
+    await prisma.setting.update({ where: { key: 'menara_sync_cursor' }, data: { value: '400' } });
+    changes = Array.from({ length: 20 }, (_, i) => ({ cursor: String(401 + i), action: 'UPSERT', pegawai: pegawai(100 + i) }));
+    const runs = await Promise.all([1, 2, 3, 4].map(() => runMenaraIncremental()));
+    assert.equal(runs.reduce((total, run) => total + run.roster, 0), 20);
+    assert.deepEqual(runs.map((run) => run.toCursor), ['420', '420', '420', '420']);
+  });
 });

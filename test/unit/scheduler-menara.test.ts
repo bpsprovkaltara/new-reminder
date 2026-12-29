@@ -1,6 +1,9 @@
 import { expect, test, vi } from 'vitest';
 
 const sync = vi.hoisted(() => ({
+  MenaraSyncError: class extends Error {
+    constructor(public code: string) { super(code); }
+  },
   isMenaraSyncConfigured: () => true,
   runMenaraIncremental: vi.fn(async () => undefined),
   runMenaraSnapshot: vi.fn(async () => undefined),
@@ -19,23 +22,27 @@ async function tick(time: string) {
   await vi.advanceTimersByTimeAsync(0);
 }
 
-test('Menara sync runs every interval and adds one full snapshot a day, retried until it succeeds', async () => {
+const calls = () => [sync.runMenaraIncremental.mock.calls.length, sync.runMenaraSnapshot.mock.calls.length];
+
+test('Menara sync runs every interval and one full snapshot a day, even when an event cannot be read', async () => {
   vi.useFakeTimers();
-  await tick('2027-08-25T08:00'); // settles the process start date
-  sync.runMenaraIncremental.mockClear();
-  sync.runMenaraSnapshot.mockClear();
+  sync.runMenaraIncremental.mockRejectedValueOnce(new sync.MenaraSyncError('INITIAL_SNAPSHOT_REQUIRED'));
+  await tick('2027-08-25T08:00');
+  expect(calls()).toEqual([1, 0]); // never starts the first snapshot by itself
 
   await tick('2027-08-25T08:05');
-  expect(sync.runMenaraIncremental).toHaveBeenCalledTimes(0);
+  expect(calls()).toEqual([1, 0]);
   await tick('2027-08-25T08:10');
-  expect(sync.runMenaraIncremental).toHaveBeenCalledTimes(1);
-  expect(sync.runMenaraSnapshot).toHaveBeenCalledTimes(0);
+  expect(calls()).toEqual([2, 1]);
+  await tick('2027-08-25T08:20');
+  expect(calls()).toEqual([3, 1]);
 
   sync.runMenaraSnapshot.mockRejectedValueOnce(new Error('down'));
   await tick('2027-08-26T08:00');
+  expect(calls()).toEqual([4, 2]);
+  sync.runMenaraIncremental.mockRejectedValueOnce(new sync.MenaraSyncError('CONTRACT_ERROR'));
   await tick('2027-08-26T08:10');
   await tick('2027-08-26T08:20');
-  expect(sync.runMenaraIncremental).toHaveBeenCalledTimes(4);
-  expect(sync.runMenaraSnapshot).toHaveBeenCalledTimes(2);
+  expect(calls()).toEqual([6, 3]);
   vi.useRealTimers();
 });

@@ -266,8 +266,8 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
     if (!rec.deleted && rec.status !== ACTIVE) {
       await ensureMenaraMute(tx, linked.phone, rec.status);
     }
-    if (active) return 'missingPhone';
-    return linked.isActive ? 'deactivated' : 'unchanged';
+    if (linked.isActive) return 'deactivated';
+    return active ? 'missingPhone' : 'unchanged';
   }
 
   if (linked && linked.phone === phone) {

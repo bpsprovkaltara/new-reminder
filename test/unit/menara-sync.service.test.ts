@@ -116,8 +116,9 @@ test('applyPegawai keeps phone-less pegawai roster-only, then links once Menara 
 test('applyPegawai deactivates a linked user whose phone disappears and reactivates when it returns', async () => {
   const rows = [user({ menaraPegawaiId: 'm1' })];
   const { tx } = fakeTx(rows, new Map([['m1', eligible]]));
-  assert.equal(await applyPegawai(tx, pegawai({ nomorHp: null })), 'missingPhone');
+  assert.equal(await applyPegawai(tx, pegawai({ nomorHp: null })), 'deactivated');
   assert.equal(rows[0].isActive, false);
+  assert.equal(await applyPegawai(tx, pegawai({ nomorHp: null })), 'missingPhone');
   assert.equal(await applyPegawai(tx, pegawai()), 'updated');
   assert.equal(rows[0].isActive, true);
 });
