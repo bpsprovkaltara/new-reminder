@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Security
+
+- **Opsi `sensitive` pada `POST /api/v1/notifications` dan `/batch` untuk kode masuk.** Pegawai menerima pesannya seperti biasa, tetapi database, respons API, dan dasbor hanya menyimpan `[isi pesan disembunyikan]`, dan Redis menghapus teksnya begitu job terkirim, kedaluwarsa, atau gagal. Tanpa opsi ini tidak ada yang berubah; tidak ada perubahan skema database.
+
 ### Removed
 
 - **Fastify dihapus; dasbor dan API kini sepenuhnya di TanStack Start** (ADR 0008). Tidak ada perubahan skema database, sehingga kembali ke versi lama cukup dengan memasang image sebelumnya. Path API yang rusak (mis. `%zz`) kini dijawab `400 {"error":"bad_request"}` tanpa kode internal Fastify.

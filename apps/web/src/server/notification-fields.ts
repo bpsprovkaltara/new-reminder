@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { text } from './body'
+import { flag, text } from './body'
 
 /** One notification as an application sends it. The domain names what is missing or wrong. */
 export const notificationFields = z.object({
@@ -12,4 +12,5 @@ export const notificationFields = z.object({
   callbackUrl: text.optional(),
   idempotencyKey: text.optional(),
   priority: text.optional(),
+  sensitive: flag.optional(),
 })

@@ -1081,6 +1081,7 @@ Requires an API key with `write` scope or a cookie session with CSRF protection.
 | `priority` | No | Outbound lane: `urgent` (zero wave delay, high BullMQ priority) or `normal` (default; routed through 5-minute Wave pools). Invalid values return `400 invalid_priority` |
 | `idempotencyKey` | No | Deduplicates within the API key scope (`{app}:{module}:{entityId}:{event}` recommended). A duplicate returns the existing notification with `deduplicated: true` |
 | `callbackUrl` | No | Validated HTTP(S) callback override. Defaults to the API key profile's `defaultCallbackUrl`, then `NOTIFY_DEFAULT_CALLBACK_URL` |
+| `sensitive` | No | `true` for a text nobody may read back, such as a login code (default `false`). WhatsApp shows it as sent, but the database, API responses and dashboard hold only `[isi pesan disembunyikan]`, and Redis drops the queued text once the job is sent, expired or failed. The batch endpoint also accepts it at the top level, for items that do not name their own |
 
 **200 response**
 

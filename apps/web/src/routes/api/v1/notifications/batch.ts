@@ -7,7 +7,7 @@ import { parseBody } from '#/server/body'
 import { notificationFields } from '#/server/notification-fields'
 
 const notificationBatch = notificationFields
-  .pick({ topic: true, priority: true, callbackUrl: true })
+  .pick({ topic: true, priority: true, callbackUrl: true, sensitive: true })
   .extend({ items: z.array(notificationFields).optional() })
 
 export const Route = createFileRoute('/api/v1/notifications/batch')({
