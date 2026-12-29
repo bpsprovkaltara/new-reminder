@@ -11,6 +11,9 @@ export type ParseCsvResult = {
   skipped: Array<{ line: number; reason: string }>;
 };
 
+/** Stands in for the phone (primary key) of a Menara user whose number went to someone else. Never active. */
+export const NO_NUMBER_PREFIX = 'no-number:';
+
 export function normalizePhone(rawPhone: string): string | null {
   const compact = rawPhone.replace(/[^\d+]/g, '').replace(/^\+/, '');
   const normalized = compact.startsWith('0') ? `62${compact.slice(1)}` : compact;

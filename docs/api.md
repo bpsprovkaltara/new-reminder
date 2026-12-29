@@ -625,6 +625,7 @@ Skip reasons:
 | `user_inactive` | `invite` skipped an inactive user |
 | `already_verified` | `invite` skipped a Verified contact |
 | `menara_linked` | `delete` skipped a Menara-linked user |
+| `missing_phone` | `activate` skipped a user whose number went to someone else and who has no new one in Menara (`PATCH` answers 409) |
 
 **200 response**
 

@@ -178,52 +178,20 @@ async function findLocalRecipient(
     return { ok: false, error: 'unknown_user' };
   }
 
-  if (selector.kind === 'menaraPegawaiId') {
-    const user = await prisma.user.findUnique({
-      where: { menaraPegawaiId: selector.value },
-      select: {
-        phone: true,
-        name: true,
-        isActive: true,
-        contactTrust: true,
-        menaraPegawaiId: true,
-      },
-    });
-    if (user) return { ok: true, user };
-
-    const roster = await prisma.menaraPegawai.findUnique({
-      where: { id: selector.value },
-      select: { id: true, deleted: true, nomorHp: true },
-    });
-    if (roster && !roster.deleted && (!roster.nomorHp || !normalizePhone(roster.nomorHp))) {
-      return { ok: false, error: 'recipient_missing_phone' };
-    }
-    return { ok: false, error: 'unknown_user' };
-  }
-
-  // selector.kind === 'nip'
   const roster = await prisma.menaraPegawai.findFirst({
-    where: { nip: selector.value, deleted: false },
+    where: selector.kind === 'nip' ? { nip: selector.value, deleted: false } : { id: selector.value },
     select: {
-      id: true,
+      deleted: true,
       nomorHp: true,
       user: {
-        select: {
-          phone: true,
-          name: true,
-          isActive: true,
-          contactTrust: true,
-          menaraPegawaiId: true,
-        },
+        select: { phone: true, name: true, isActive: true, contactTrust: true, menaraPegawaiId: true },
       },
     },
   });
-  if (roster?.user) {
-    return { ok: true, user: roster.user };
-  }
-  if (roster && (!roster.nomorHp || !normalizePhone(roster.nomorHp))) {
-    return { ok: false, error: 'recipient_missing_phone' };
-  }
+  const phone = roster?.nomorHp ? normalizePhone(roster.nomorHp) : null;
+  // The linked row can still be on a number Menara has since taken away: that may be someone else's phone now.
+  if (roster?.user && (roster.deleted || roster.user.phone === phone)) return { ok: true, user: roster.user };
+  if (roster && !roster.deleted && (!phone || roster.user)) return { ok: false, error: 'recipient_missing_phone' };
   return { ok: false, error: 'unknown_user' };
 }
 

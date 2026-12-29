@@ -161,6 +161,7 @@ const BULK_SKIP_LABELS: Record<string, string> = {
   user_inactive: 'pengguna tidak aktif',
   already_verified: 'sudah terverifikasi',
   menara_linked: 'tertaut Menara',
+  missing_phone: 'belum punya nomor di Menara',
 }
 
 export function UsersPage() {
@@ -848,7 +849,7 @@ function UserEditModal({
           disabled={busy}
         />
         <Label htmlFor="user-edit-active" className="cursor-pointer font-normal">
-          Pengguna aktif (menerima reminder)
+          Pengguna aktif (menerima reminder, hak admin bot berlaku)
         </Label>
       </div>
       <FormField

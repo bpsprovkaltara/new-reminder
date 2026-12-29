@@ -11,6 +11,9 @@ import { closeRedis } from '../../src/infra/redis';
 import { closeReminderQueue, getReminderQueue } from '../../src/queues/reminder-queue';
 import { updateUserField } from '../../src/repositories/user.repository';
 import { runMenaraIncremental, runMenaraSnapshot } from '../../src/services/menara-sync.service';
+import { resolveNotificationRecipient } from '../../src/services/recipient-resolver.service';
+import { updateUser } from '../../src/services/user.service';
+import type { WebAuth } from '../../src/web/auth';
 
 const stamp = String(Date.now()).slice(-8);
 const id = (n: number) => `menara-it-${stamp}-${n}`;
@@ -133,16 +136,39 @@ describe('Menara sync against PostgreSQL', () => {
       changes = pegawaiList.map((p, i) => ({ cursor: String(cursor + BigInt(i + 1)), action: p.deleted ? 'DELETE' : 'UPSERT', pegawai: p }));
       return runMenaraIncremental();
     };
-    const personalReminder = (n: number, title: string) => getPrisma().reminderDefinition.create({
-      data: { id: `rem-${stamp}-${title}`, scope: 'personal', ownerPhone: phone(n), title, time: '09:00', messageTemplate: 'x' },
+    /** Gives the user on number n a personal reminder, a place in an organization reminder, a leave and own working days. */
+    const giveData = async (n: number, name: string) => {
+      const prisma = getPrisma();
+      const base = { time: '09:00', messageTemplate: 'x' };
+      await prisma.reminderDefinition.create({ data: { ...base, id: `own-${stamp}-${name}`, title: name, scope: 'personal', ownerPhone: phone(n) } });
+      await prisma.reminderDefinition.upsert({ where: { id: `org-${stamp}` }, create: { ...base, id: `org-${stamp}`, title: 'org', target: 'custom' }, update: {} });
+      await prisma.reminderParticipant.create({ data: { reminderId: `org-${stamp}`, phone: phone(n) } });
+      await prisma.leaveRequest.create({ data: { phone: phone(n), startDate: '2026-01-01', endDate: '2099-01-01', reason: name, status: 'approved' } });
+      await prisma.user.update({ where: { phone: phone(n) }, data: { hariKerja: [6] } });
+    };
+    /** Everything giveData gave, as found on this pegawai's current row. */
+    const dataOf = async (pegawaiId: number) => {
+      const found = await getPrisma().user.findUniqueOrThrow({
+        where: { menaraPegawaiId: id(pegawaiId) },
+        include: { personalReminders: true, reminderParticipants: true, leaveRequests: { where: { status: 'approved' } } },
+      });
+      return [found.personalReminders.map((r) => r.title), found.reminderParticipants.length, found.leaveRequests.map((l) => l.reason), found.hariKerja];
+    };
+    const all = (name: string) => [[name], 1, [name], [6]];
+    const nothing = [[], 0, [], [1, 2, 3, 4, 5]];
+    const owners = async (...ns: number[]) => Promise.all(ns.map(async (n) => { const r = await row(n); return [r?.menaraPegawaiId, r?.isActive]; }));
+    const parkedRows = () => getPrisma().user.count({ where: { phone: { startsWith: `no-number:menara-it-${stamp}` } } });
+    afterAll(async () => {
+      const prisma = getPrisma();
+      await prisma.reminderDefinition.deleteMany({ where: { id: { endsWith: stamp, startsWith: 'org-' } } });
+      await prisma.user.deleteMany({ where: { phone: { startsWith: `no-number:menara-it-${stamp}` } } });
     });
 
-    test('the new owner is on and inherits nothing; personal data follows the person', async () => {
+    test('the new owner is on and inherits nothing; the data follows the person', async () => {
       const prisma = getPrisma();
       await sync(pegawai(10, { nomorHp: nomor(10) }));
       await prisma.user.update({ where: { phone: phone(10) }, data: { role: 'admin', contactTrust: 'verified', verifiedAt: new Date() } });
-      const reminder = await personalReminder(10, 'moves');
-      await prisma.leaveRequest.create({ data: { phone: phone(10), startDate: '2026-01-01', endDate: '2099-01-01', reason: 'cuti', status: 'approved' } });
+      await giveData(10, 'a10');
       await prisma.flowState.create({ data: { phone: phone(10), kind: 'x' } });
 
       await sync(pegawai(10, { nomorHp: nomor(11) }));
@@ -150,60 +176,112 @@ describe('Menara sync against PostgreSQL', () => {
       assert.deepEqual([released?.isActive, released?.role, released?.menaraPegawaiId], [false, 'user', null]);
       const moved = await row(11);
       assert.deepEqual([moved?.menaraPegawaiId, moved?.isActive, moved?.role, moved?.contactTrust], [id(10), true, 'user', 'cold']);
-      assert.equal((await prisma.reminderDefinition.findUniqueOrThrow({ where: { id: reminder.id } })).ownerPhone, phone(11));
+      assert.deepEqual(await dataOf(10), all('a10'));
 
       assert.equal((await sync(pegawai(12, { nomorHp: nomor(10) }))).counts.adopted, 1);
       const owner = await row(10);
       assert.deepEqual([owner?.menaraPegawaiId, owner?.isActive, owner?.role, owner?.contactTrust, owner?.verifiedAt], [id(12), true, 'user', 'cold', null]);
-      assert.equal(await prisma.leaveRequest.count({ where: { phone: phone(10), status: 'approved' } }), 0);
-      assert.equal(await prisma.leaveRequest.count({ where: { phone: phone(11), status: 'approved' } }), 1);
+      assert.deepEqual(await dataOf(12), nothing);
       assert.equal(await prisma.flowState.count({ where: { phone: phone(10) } }), 0);
     });
 
-    test('a number is free once its owner has no number or was deleted, and private reminders close', async () => {
-      const prisma = getPrisma();
+    test('someone without a number is parked with their data until they get one', async () => {
       await sync(pegawai(20, { nomorHp: nomor(20) }));
-      const reminder = await personalReminder(20, 'closes');
+      await giveData(20, 'a20');
       await sync(pegawai(20, { nomorHp: null }));
       assert.equal((await sync(pegawai(21, { nomorHp: nomor(20) }))).counts.phoneConflict, 0);
-      assert.deepEqual([(await row(20))?.menaraPegawaiId, (await row(20))?.isActive], [id(21), true]);
-      const closed = await prisma.reminderDefinition.findUniqueOrThrow({ where: { id: reminder.id } });
-      assert.deepEqual([closed.isActive, closed.deletedAt !== null], [false, true]);
+      assert.deepEqual(await owners(20), [[id(21), true]]);
+      assert.deepEqual(await dataOf(21), nothing);
+      const parked = await getPrisma().user.findUniqueOrThrow({ where: { menaraPegawaiId: id(20) } });
+      assert.deepEqual([parked.phone, parked.isActive], [`no-number:${id(20)}`, false]);
+      await assert.rejects(
+        () => updateUser(parked.phone, { isActive: true }, { kind: 'admin', adminId: 'x', email: 'x@example.test' } as WebAuth),
+        { code: 'missing_phone' },
+      );
+
+      await sync(pegawai(20, { nomorHp: nomor(22) }));
+      assert.deepEqual(await owners(22), [[id(20), true]]);
+      assert.deepEqual(await dataOf(20), all('a20'));
+      assert.equal(await parkedRows(), 0);
 
       await sync(pegawai(21, { nomorHp: nomor(20), deleted: true }));
-      await sync(pegawai(22, { nomorHp: nomor(20) }));
-      assert.equal((await row(20))?.menaraPegawaiId, id(22));
+      await sync(pegawai(23, { nomorHp: nomor(20) }));
+      assert.deepEqual(await owners(20), [[id(23), true]]);
+      await getPrisma().user.delete({ where: { phone: `no-number:${id(21)}` } });
     });
 
-    test('two people who trade numbers each get their own, in one run or in two', async () => {
-      await sync(pegawai(30, { nomorHp: nomor(30) }), pegawai(31, { nomorHp: nomor(31) }));
-      assert.equal((await sync(pegawai(30, { nomorHp: nomor(31) }), pegawai(31, { nomorHp: nomor(30) }))).counts.phoneConflict, 0);
-      assert.deepEqual([(await row(30))?.menaraPegawaiId, (await row(31))?.menaraPegawaiId], [id(31), id(30)]);
-      assert.deepEqual([(await row(30))?.isActive, (await row(31))?.isActive], [true, true]);
+    test('swaps and cycles keep everyone\'s data, in any order', async () => {
+      const [a, b, c] = [30, 31, 32];
+      await sync(...[a, b, c].map((n) => pegawai(n, { nomorHp: nomor(n) })));
+      for (const n of [a, b, c]) await giveData(n, `p${n}`);
+      const everyone = async () => assert.deepEqual([await dataOf(a), await dataOf(b), await dataOf(c)], [a, b, c].map((n) => all(`p${n}`)));
 
-      const first = await sync(pegawai(30, { nomorHp: nomor(30) }));
-      assert.deepEqual(first.skipped, [{ menaraPegawaiId: id(30), reason: 'phoneConflict' }]);
-      assert.equal((await row(31))?.isActive, false); // no longer this person's number: no more messages there
-      assert.equal((await row(30))?.menaraPegawaiId, id(31));
-      assert.equal((await sync(pegawai(31, { nomorHp: nomor(31) }))).counts.phoneConflict, 0);
-      assert.deepEqual([(await row(30))?.menaraPegawaiId, (await row(31))?.menaraPegawaiId], [id(30), id(31)]);
-      assert.deepEqual([(await row(30))?.isActive, (await row(31))?.isActive], [true, true]);
+      await sync(pegawai(a, { nomorHp: nomor(b) }), pegawai(b, { nomorHp: nomor(a) }));
+      assert.deepEqual(await owners(a, b, c), [[id(b), true], [id(a), true], [id(c), true]]);
+      await everyone();
+
+      const orders = [[a, b, c], [a, c, b], [b, a, c], [b, c, a], [c, a, b], [c, b, a]];
+      let holds: Record<number, number> = { [a]: b, [b]: a, [c]: c };
+      for (const order of orders) {
+        holds = { [a]: holds[b]!, [b]: holds[c]!, [c]: holds[a]! }; // everyone takes the next one's number
+        assert.equal((await sync(...order.map((n) => pegawai(n, { nomorHp: nomor(holds[n]!) })))).counts.phoneConflict, 0);
+        assert.deepEqual(await owners(...[a, b, c].map((n) => holds[n]!)), [a, b, c].map((n) => [id(n), true]));
+        await everyone();
+      }
+      assert.equal(await parkedRows(), 0);
+    });
+
+    test('a swap entered in two steps waits for the second one, and sends nothing to the old number meanwhile', async () => {
+      const [a, b] = [40, 41];
+      await sync(pegawai(a, { nomorHp: nomor(a) }), pegawai(b, { nomorHp: nomor(b) }));
+      await giveData(a, 'a40');
+      const first = await sync(pegawai(a, { nomorHp: nomor(b) }));
+      assert.deepEqual(first.skipped, [{ menaraPegawaiId: id(a), reason: 'phoneConflict' }]);
+      assert.deepEqual(await owners(a, b), [[id(a), false], [id(b), true]]);
+      assert.deepEqual(await resolveNotificationRecipient({ kind: 'menaraPegawaiId', value: id(a) }), { ok: false, error: 'recipient_missing_phone' });
+      assert.equal((await sync(pegawai(b, { nomorHp: nomor(a) }))).counts.phoneConflict, 0);
+      assert.deepEqual(await owners(a, b), [[id(b), true], [id(a), true]]);
+      assert.deepEqual(await dataOf(a), all('a40'));
+    });
+
+    test('a chain entered from the top keeps the data of the one in the middle', async () => {
+      const [a, b, c] = [50, 51, 52];
+      await sync(...[a, b, c].map((n) => pegawai(n, { nomorHp: nomor(n) })));
+      await giveData(b, 'b51');
+      await sync(pegawai(a, { nomorHp: nomor(b) }));
+      await sync(pegawai(b, { nomorHp: nomor(c) }));
+      assert.deepEqual(await owners(b), [[id(a), true]]);
+      await sync(pegawai(c, { nomorHp: nomor(53) }));
+      assert.deepEqual(await owners(b, c, 53), [[id(a), true], [id(b), true], [id(c), true]]);
+      assert.deepEqual(await dataOf(b), all('b51'));
+    });
+
+    test('a third claim on a swapped number does not push out its new owner', async () => {
+      const [a, b, c] = [60, 61, 62];
+      await sync(...[a, b, c].map((n) => pegawai(n, { nomorHp: nomor(n) })));
+      await giveData(b, 'b61');
+      await giveData(c, 'c62');
+      const run = await sync(pegawai(a, { nomorHp: nomor(b) }), pegawai(b, { nomorHp: nomor(c) }), pegawai(c, { nomorHp: nomor(b) }));
+      assert.deepEqual(run.skipped, [{ menaraPegawaiId: id(a), reason: 'phoneConflict' }]);
+      assert.deepEqual(await owners(b, c), [[id(c), true], [id(b), true]]);
+      assert.deepEqual([await dataOf(b), await dataOf(c)], [all('b61'), all('c62')]);
+      await sync(pegawai(a, { nomorHp: null }));
     });
 
     test('someone an admin turned off stays off on a new number, also after losing the old one', async () => {
-      await sync(pegawai(40, { nomorHp: nomor(40) }));
-      await updateUserField(getPrisma(), phone(40), 'isActive', false);
-      await sync(pegawai(40, { nomorHp: nomor(41) }));
-      assert.equal((await row(41))?.isActive, false);
+      await sync(pegawai(70, { nomorHp: nomor(70) }));
+      await updateUserField(getPrisma(), phone(70), 'isActive', false);
+      await sync(pegawai(70, { nomorHp: nomor(71) }));
+      assert.deepEqual(await owners(71), [[id(70), false]]);
 
-      await sync(pegawai(40, { nomorHp: null }));
-      await sync(pegawai(42, { nomorHp: nomor(41) }));
-      assert.deepEqual([(await row(41))?.menaraPegawaiId, (await row(41))?.isActive], [id(42), true]);
-      await sync(pegawai(40, { nomorHp: nomor(43) }));
-      assert.deepEqual([(await row(43))?.menaraPegawaiId, (await row(43))?.isActive], [id(40), false]);
-      await updateUserField(getPrisma(), phone(43), 'isActive', true);
-      await sync(pegawai(40, { nomorHp: nomor(44) }));
-      assert.equal((await row(44))?.isActive, true);
+      await sync(pegawai(70, { nomorHp: null }));
+      await sync(pegawai(72, { nomorHp: nomor(71) }));
+      assert.deepEqual(await owners(71), [[id(72), true]]);
+      await sync(pegawai(70, { nomorHp: nomor(73) }));
+      assert.deepEqual(await owners(73), [[id(70), false]]);
+      await updateUserField(getPrisma(), phone(73), 'isActive', true);
+      await sync(pegawai(70, { nomorHp: nomor(74) }));
+      assert.deepEqual(await owners(74), [[id(70), true]]);
     });
   });
 

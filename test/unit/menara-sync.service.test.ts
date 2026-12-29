@@ -148,8 +148,8 @@ test('applyPegawai moves the link on phone change and deactivates the old number
   const rows = [user({ menaraPegawaiId: 'm1' })];
   const { tx } = fakeTx(rows, new Map([['m1', eligible]]));
   assert.equal(await applyPegawai(tx, pegawai({ nomorHp: '+62 811-0000-0002' })), 'phoneChanged');
-  assert.deepEqual(rows[0], { ...user({}), isActive: false, deactivatedByMenara: true, contactTrust: 'cold', verifiedAt: null });
-  assert.deepEqual(rows[1], { phone: '6281100000002', name: 'Budi', role: 'user', isActive: true, deactivatedByMenara: false, menaraPegawaiId: 'm1' });
+  const summary = rows.map((r) => [r.phone, r.role, r.isActive, r.deactivatedByMenara, r.menaraPegawaiId]);
+  assert.deepEqual(summary, [['6281100000001', 'user', false, true, null], ['6281100000002', 'user', true, false, 'm1']]);
 });
 
 test('applyPegawai takes access away even when the new phone belongs to someone else', async () => {
