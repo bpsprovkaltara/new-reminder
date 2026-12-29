@@ -177,7 +177,7 @@ export async function listAdminPhones(
   prisma: PrismaClient,
 ): Promise<Array<{ phone: string }>> {
   return prisma.user.findMany({
-    where: { role: 'admin' },
+    where: { role: 'admin', isActive: true },
     select: { phone: true },
   });
 }

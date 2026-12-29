@@ -6,6 +6,7 @@ import { auditActor, type WebAuth } from '../web/auth';
 import { HttpError } from '../web/http';
 import { mapReminderOut } from '../web/mappers';
 import { isValidMonthlyDayRule, isValidOnceDate } from './reminder-schedule.service';
+import { NO_NUMBER_PREFIX } from './user-import.service';
 
 /** What a client may set on an Organizational reminder; a missing field keeps its value or default. */
 export type ReminderInput = Partial<
@@ -251,7 +252,7 @@ export async function sendTestReminder(id: string, rawPhone: string | undefined,
   if (!phone) throw new HttpError(400, 'phone_required');
   const reminder = await editableReminder(id);
   const user = await db.getUser(phone);
-  if (!user) throw new HttpError(400, 'unknown_user');
+  if (!user || phone.startsWith(NO_NUMBER_PREFIX)) throw new HttpError(400, 'unknown_user');
   const deliveryId = await dispatchInitial({
     mode: 'adhoc',
     phone,
