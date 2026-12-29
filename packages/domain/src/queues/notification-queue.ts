@@ -478,6 +478,8 @@ export async function enqueueNotification(params: {
   priority?: OutboundPriority;
   trusted?: boolean;
   skipColdFooter?: boolean;
+  /** Redis drops the job, with its text, as soon as it is sent, expired or failed. */
+  sensitive?: boolean;
 }): Promise<void> {
   const [slot, slaMs] = await Promise.all([
     allocateWaveSlot({ priority: params.priority ?? 'normal' }),
@@ -502,6 +504,7 @@ export async function enqueueNotification(params: {
     jobId,
     delay: slot.delayMs,
     priority: slot.bullPriority,
+    ...(params.sensitive && { removeOnComplete: true, removeOnFail: true }),
   });
 }
 
