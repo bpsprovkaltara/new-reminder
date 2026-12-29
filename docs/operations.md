@@ -139,7 +139,7 @@ bun packages/domain/src/scripts/bootstrap-web-admin.ts admin@example.com 'Strong
 
 #### Menara pegawai sync
 
-The scheduler syncs employees from Menara (`/api/sync/v1/pegawai/{snapshot,changes}`, the contract Kinara uses) every `MENARA_SYNC_INTERVAL_MINUTES` when `MENARA_BASE_URL` and `MENARA_API_KEY` (scope `pegawai:read`) are set. Run the snapshot once before that; incremental sync refuses to start without its cursor (`settings.menara_sync_cursor`).
+The scheduler syncs employees from Menara (`/api/sync/v1/pegawai/{snapshot,changes}`, the contract Kinara uses) every `MENARA_SYNC_INTERVAL_MINUTES` (default 10), plus one full snapshot a day, when `MENARA_BASE_URL` and `MENARA_API_KEY` (scope `pegawai:read`) are set. Run the snapshot once before that; incremental sync refuses to start without its cursor (`settings.menara_sync_cursor`).
 
 ```bash
 bun run users:sync-menara -- --snapshot --dry-run   # report only, rolled back
@@ -148,13 +148,15 @@ bun run users:sync-menara -- --snapshot             # apply and store cursor
 
 - Every pegawai is stored in `menara_pegawai` (NIP, name, unit, position, status, raw `nomorHp`), phone or not. Menara is the only place to enter or change phone numbers; a `users` row is created or linked once Menara has a valid `nomorHp`.
 - Users are matched by `menara_pegawai_id`, then adopted by normalized `nomorHp`. Role and reminder settings are never changed; the name follows Menara.
-- Only `AKTIF` pegawai with a valid phone are active. Other statuses, tombstones and pegawai missing from a snapshot set `is_active=false`. A user is reactivated only when Menara returns to `AKTIF`, so a local pause survives.
+- Only `AKTIF` pegawai with a valid phone are active. Other statuses, tombstones and pegawai missing from a snapshot set `is_active=false`. A user is turned on again only if the sync turned it off (`deactivated_by_menara`), so a user an admin turned off in the dashboard stays off.
 - Pegawai without a valid phone (`missingPhone`) stay roster-only. A phone already linked to another pegawai (`phoneConflict`) is skipped and surfaced in the Web Admin **Users → Anomali Menara** tab (`GET /api/v1/users/menara-anomalies`).
 - Newly synced Menara employees start as `Cold contacts` (`contact_trust = 'cold'`); scheduled organizational reminders and `#broadcast` blasts skip them until they send an inbound WhatsApp message (which atomically promotes them to `Verified contact`, clears any ack-463 reach-out block, and replies with the official bot `vCard`) or respond to a manual per-user activation invite (`POST /api/v1/users/:phone/activation-invite`).
 - `Verified contacts` can create employee-owned `Personal reminders` via WhatsApp (`#ingatkan` interactive wizard or single-line shortcut, `#ingatanku`, `#hapus`), governed by Live Operational Settings under **Personal & Trust** (`personalReminders.enabled`, `personalReminders.maxActivePerUser` default 5, `personalReminders.maxFollowups` default 2, `personalReminders.unansweredAutoPauseThreshold` default 3). Consecutive unanswered occurrences automatically pause the personal reminder and enqueue a one-time notice; employees re-enable via `#ingatanku aktif <no>` or `#aktif`. Recurring personal reminders respect `#cuti` Mute windows, while explicit `once` personal reminders still fire during a mute.
 - When Menara sync is configured and `externalSync.menaraAuthorityEnabled` is true (default), unknown WhatsApp senders do not auto-register; they receive a rate-limited polite reply directing them to register or update their number in Menara. Menara-linked users lock `name` and `phone` locally and reject hard-deletion in favor of `isActive: false`.
 - When the phone changes, the old row is unlinked and deactivated (its history stays on the old number), and a row for the new number is created or adopted.
 - Users without `menara_pegawai_id` (dashboard, CSV, WhatsApp) are never touched.
+- A field absent from the payload keeps the stored value; `null` clears it. An empty snapshot stops with `EMPTY_SNAPSHOT` and changes nothing.
+- The scheduler, on-demand lookups and the dashboard button may overlap: writes take turns on a PostgreSQL advisory lock, and a page fetched from an outdated cursor is dropped.
 
 #### Volume & backup
 

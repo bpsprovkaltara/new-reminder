@@ -66,6 +66,8 @@ model User {
   name              String       @map("name")
   role              String       @default("user") @map("role")
   isActive          Boolean      @default(true) @map("is_active")
+  /// True when the Menara sync turned isActive off; only then may the sync turn it on again.
+  deactivatedByMenara Boolean    @default(false) @map("deactivated_by_menara")
   contactTrust      ContactTrust @default(cold) @map("contact_trust")
   verifiedAt        DateTime?    @map("verified_at") @db.Timestamptz(6)
   reminderPagi      String       @default("07:25") @map("reminder_pagi")

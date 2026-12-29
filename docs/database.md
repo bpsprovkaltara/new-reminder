@@ -13,6 +13,7 @@ erDiagram
         string name
         string role
         boolean is_active
+        boolean deactivated_by_menara
         string reminder_pagi
         string reminder_sore
         boolean uses_default_pagi

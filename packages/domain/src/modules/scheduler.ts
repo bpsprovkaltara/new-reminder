@@ -22,7 +22,7 @@ import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.serv
 import { operationalSettings } from '../services/operational-settings.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
 import { deterministicDailyShuffle } from '../infra/wave-pool';
-import { isMenaraSyncConfigured, runMenaraIncremental } from '../services/menara-sync.service';
+import { isMenaraSyncConfigured, runMenaraIncremental, runMenaraSnapshot } from '../services/menara-sync.service';
 
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
@@ -36,6 +36,7 @@ let lastTickAt: string | null = null;
 let lastTickDurationMs = 0;
 let lastMenaraSyncAt = 0;
 let menaraSyncInFlight: Promise<void> | null = null;
+let lastMenaraSnapshotDate = getCurrentDate();
 function parseMinuteLabel(label: string): number {
   const [h, m] = label.split(':').map(Number);
   return h * 60 + m;
@@ -308,8 +309,14 @@ async function maybeRunMenaraSync(): Promise<void> {
   }
   if (Date.now() - lastMenaraSyncAt < intervalMinutes * 60_000) return;
   lastMenaraSyncAt = Date.now();
+  const today = getCurrentDate();
   menaraSyncInFlight = runMenaraIncremental()
-    .then(() => undefined)
+    .then(async () => {
+      // Once a day, a full pass links pegawai whose phone conflict was solved elsewhere.
+      if (lastMenaraSnapshotDate === today) return;
+      await runMenaraSnapshot({ dryRun: false });
+      lastMenaraSnapshotDate = today;
+    })
     .catch((error: unknown) => {
       // Codes/messages only: Prisma errors can carry phone values.
       const code = error instanceof Error && 'code' in error ? String(error.code) : 'MENARA_SYNC_FAILED';
@@ -413,4 +420,5 @@ export const _test = {
   },
   dispatchRemindersForMinute,
   processDailyOperations,
+  maybeRunMenaraSync,
 };
