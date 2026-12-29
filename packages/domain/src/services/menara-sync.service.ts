@@ -265,8 +265,10 @@ const NEW_USER_SETTINGS = {
 async function moveUserData(tx: Prisma.TransactionClient, from: User, to: string): Promise<void> {
   const { phone, reminderPagi, reminderSore, usesDefaultPagi, usesDefaultSore, maxFollowups } = from;
   await liftMenaraMute(tx, phone);
+  // Past leave is history of the number, except on a parked row, which is deleted afterwards.
+  const current = { status: { in: ['pending', 'approved'] }, endDate: { gte: getCurrentDate() } };
   await tx.leaveRequest.updateMany({
-    where: { phone, status: { in: ['pending', 'approved'] }, endDate: { gte: getCurrentDate() } },
+    where: { phone, ...(phone.startsWith(NO_NUMBER_PREFIX) ? {} : current) },
     data: { phone: to },
   });
   await tx.reminderDefinition.updateMany({ where: { ownerPhone: phone }, data: { ownerPhone: to } });
@@ -295,9 +297,9 @@ async function moveUserData(tx: Prisma.TransactionClient, from: User, to: string
 /** Frees a number for its next owner; the previous one keeps their data on a row without a number. */
 async function parkUser(tx: Prisma.TransactionClient, user: User, pegawaiId: string): Promise<void> {
   const phone = `${NO_NUMBER_PREFIX}${pegawaiId}`;
-  await tx.user.create({
-    data: { phone, name: user.name, role: 'user', isActive: false, deactivatedByMenara: !turnedOffByAdmin(user) },
-  });
+  const row = { name: user.name, role: 'user', isActive: false, deactivatedByMenara: !turnedOffByAdmin(user) };
+  // The version before this one leaves the row behind, so after a rollback it can already exist.
+  await tx.user.upsert({ where: { phone }, create: { phone, ...row }, update: row });
   await moveUserData(tx, user, phone);
   await tx.user.update({ where: { phone }, data: { menaraPegawaiId: pegawaiId } });
 }

@@ -189,6 +189,7 @@ describe('Menara sync against PostgreSQL', () => {
       await sync(pegawai(20, { nomorHp: nomor(20) }));
       await giveData(20, 'a20');
       await sync(pegawai(20, { nomorHp: null }));
+      await getPrisma().user.create({ data: { phone: `no-number:${id(20)}`, name: 'left by an older version' } });
       assert.equal((await sync(pegawai(21, { nomorHp: nomor(20) }))).counts.phoneConflict, 0);
       assert.deepEqual(await owners(20), [[id(21), true]]);
       assert.deepEqual(await dataOf(21), nothing);
@@ -199,14 +200,18 @@ describe('Menara sync against PostgreSQL', () => {
         { code: 'missing_phone' },
       );
 
+      await getPrisma().leaveRequest.create({ data: { phone: parked.phone, startDate: '2026-01-01', endDate: '2026-01-02', reason: 'past', status: 'rejected' } });
+
       await sync(pegawai(20, { nomorHp: nomor(22) }));
       assert.deepEqual(await owners(22), [[id(20), true]]);
       assert.deepEqual(await dataOf(20), all('a20'));
+      assert.equal(await getPrisma().leaveRequest.count({ where: { phone: phone(22), reason: 'past' } }), 1);
       assert.equal(await parkedRows(), 0);
 
       await sync(pegawai(21, { nomorHp: nomor(20), deleted: true }));
       await sync(pegawai(23, { nomorHp: nomor(20) }));
       assert.deepEqual(await owners(20), [[id(23), true]]);
+      assert.deepEqual(await resolveNotificationRecipient({ kind: 'menaraPegawaiId', value: id(21) }), { ok: false, error: 'recipient_missing_phone' });
       await getPrisma().user.delete({ where: { phone: `no-number:${id(21)}` } });
     });
 

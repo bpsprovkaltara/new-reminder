@@ -6,7 +6,7 @@ import {
   isMenaraSyncConfigured,
   runMenaraIncremental,
 } from './menara-sync.service';
-import { normalizePhone } from './user-import.service';
+import { NO_NUMBER_PREFIX, normalizePhone } from './user-import.service';
 
 const logger = rootLogger.child({ module: 'recipient-resolver' });
 
@@ -190,8 +190,9 @@ async function findLocalRecipient(
   });
   const phone = roster?.nomorHp ? normalizePhone(roster.nomorHp) : null;
   // The linked row can still be on a number Menara has since taken away: that may be someone else's phone now.
-  if (roster?.user && (roster.deleted || roster.user.phone === phone)) return { ok: true, user: roster.user };
-  if (roster && !roster.deleted && (!phone || roster.user)) return { ok: false, error: 'recipient_missing_phone' };
+  const parked = roster?.user?.phone.startsWith(NO_NUMBER_PREFIX);
+  if (roster?.user && !parked && (roster.deleted || roster.user.phone === phone)) return { ok: true, user: roster.user };
+  if (roster && (parked || (!roster.deleted && (!phone || roster.user)))) return { ok: false, error: 'recipient_missing_phone' };
   return { ok: false, error: 'unknown_user' };
 }
 
