@@ -247,18 +247,52 @@ async function upsertRoster(tx: Prisma.TransactionClient, rec: MenaraPegawai): P
   await tx.menaraPegawai.upsert({ where: { id: rec.id }, create: { id: rec.id, ...data }, update: data });
 }
 
+const rosterPhone = (row: { nomorHp: string | null }): string | null => (row.nomorHp ? normalizePhone(row.nomorHp) : null);
+const turnedOffByAdmin = (user: { isActive: boolean; deactivatedByMenara: boolean }): boolean =>
+  !user.isActive && !user.deactivatedByMenara;
+
 /**
- * Upserts one Menara pegawai into the roster, then into `users` (keyed by phone) when it is
- * eligible. Never touches role or reminder preferences. isActive is turned on only for a user
- * this sync turned off (deactivatedByMenara), so a dashboard deactivation always survives.
+ * Takes a number away from the person who used it, so its next owner inherits nothing. Personal data
+ * follows the person to `to`, or is closed when they have no new number. Admin rights and trust belong
+ * to the old number's owner and are never carried over. Delivery and attendance history stays.
  */
-export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPegawai): Promise<MenaraSyncOutcome> {
-  const previous = await tx.menaraPegawai.findUnique({ where: { id: rec.id } });
-  await upsertRoster(tx, rec);
-  const nomorHp = rec.nomorHp === undefined ? previous?.nomorHp : rec.nomorHp;
-  const phone = nomorHp ? normalizePhone(nomorHp) : null;
+async function releaseNumber(tx: Prisma.TransactionClient, phone: string, to: string | null): Promise<void> {
+  await liftMenaraMute(tx, phone);
+  await tx.leaveRequest.updateMany({
+    where: { phone, status: { in: ['pending', 'approved'] }, endDate: { gte: getCurrentDate() } },
+    data: to ? { phone: to } : { status: 'cancelled' },
+  });
+  await tx.reminderDefinition.updateMany({
+    where: { ownerPhone: phone, deletedAt: null },
+    data: to ? { ownerPhone: to } : { isActive: false, deletedAt: new Date() },
+  });
+  if (to) {
+    const joined = await tx.reminderParticipant.findMany({ where: { phone } });
+    await tx.reminderParticipant.createMany({ data: joined.map((row) => ({ ...row, phone: to })), skipDuplicates: true });
+  }
+  await tx.reminderParticipant.deleteMany({ where: { phone } });
+  await tx.autoResendState.deleteMany({ where: { phone } });
+  await tx.flowState.deleteMany({ where: { phone } });
+  await tx.pendingReminderContext.deleteMany({ where: { phone } });
+  await tx.user.update({
+    where: { phone },
+    data: {
+      menaraPegawaiId: null, isActive: false, deactivatedByMenara: true,
+      role: 'user', contactTrust: 'cold', verifiedAt: null,
+    },
+  });
+}
+
+/**
+ * Brings `users` (keyed by phone) in line with one roster row. Never touches reminder preferences.
+ * isActive is turned on only for a user this sync turned off (deactivatedByMenara), so a dashboard
+ * deactivation always survives. `moving` holds the pegawai already being moved, so a swap ends.
+ */
+async function linkPegawai(tx: Prisma.TransactionClient, id: string, moving: string[] = []): Promise<MenaraSyncOutcome> {
+  const rec = await tx.menaraPegawai.findUniqueOrThrow({ where: { id } });
+  const phone = rosterPhone(rec);
   const active = !rec.deleted && rec.status === ACTIVE;
-  const linked = await tx.user.findUnique({ where: { menaraPegawaiId: rec.id } });
+  let linked = await tx.user.findUnique({ where: { menaraPegawaiId: id } });
 
   if (!active || !phone) {
     if (!linked) return active ? 'missingPhone' : 'ignored';
@@ -278,27 +312,45 @@ export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPega
     return 'updated';
   }
 
-  const byPhone = await tx.user.findUnique({ where: { phone } });
-  if (byPhone?.menaraPegawaiId && byPhone.menaraPegawaiId !== rec.id) return 'phoneConflict';
+  let target = await tx.user.findUnique({ where: { phone } });
+  if (target?.menaraPegawaiId) {
+    const holder = await tx.menaraPegawai.findUniqueOrThrow({ where: { id: target.menaraPegawaiId } });
+    if (!holder.deleted && rosterPhone(holder) === phone) {
+      // Two pegawai claim this number. The old number is no longer this person's either way.
+      if (linked?.isActive) await tx.user.update({ where: { phone: linked.phone }, data: { isActive: false, deactivatedByMenara: true } });
+      return 'phoneConflict';
+    }
+    // The holder has left this number: move them first, so their data goes along.
+    if (!moving.includes(holder.id)) await linkPegawai(tx, holder.id, [...moving, id]);
+    target = await tx.user.findUniqueOrThrow({ where: { phone } });
+    if (target.menaraPegawaiId) {
+      await tx.menaraPegawai.update({ where: { id: holder.id }, data: { userDisabled: turnedOffByAdmin(target) } });
+      await releaseNumber(tx, phone, null);
+      target = await tx.user.findUniqueOrThrow({ where: { phone } });
+    }
+    linked = await tx.user.findUnique({ where: { menaraPegawaiId: id } }); // a swap releases it on the way
+  }
 
-  const wasActive = linked ? linked.isActive || linked.deactivatedByMenara : true;
-  if (linked) {
-    // Phone changed: history stays on the old number (phone is the PK), the old row goes inactive.
-    await liftMenaraMute(tx, linked.phone);
-    await tx.user.update({ where: { phone: linked.phone }, data: { menaraPegawaiId: null, isActive: false, deactivatedByMenara: false } });
-  }
-  if (byPhone) {
+  const { userDisabled } = await tx.menaraPegawai.findUniqueOrThrow({ where: { id } });
+  const keepOff = (linked ? turnedOffByAdmin(linked) : userDisabled) || (target !== null && turnedOffByAdmin(target));
+  const data = { name: rec.namaLengkap, menaraPegawaiId: id, isActive: !keepOff, deactivatedByMenara: false };
+  if (linked) await tx.user.update({ where: { phone: linked.phone }, data: { menaraPegawaiId: null } });
+  if (target) {
     await liftMenaraMute(tx, phone);
-    await tx.user.update({
-      where: { phone },
-      data: { name: rec.namaLengkap, menaraPegawaiId: rec.id, ...(linked && wasActive ? { isActive: true, deactivatedByMenara: false } : {}) },
-    });
-    return linked ? 'phoneChanged' : 'adopted';
+    await tx.user.update({ where: { phone }, data });
+  } else {
+    await tx.user.create({ data: { phone, role: 'user', ...data } });
   }
-  await tx.user.create({
-    data: { phone, name: rec.namaLengkap, role: 'user', isActive: wasActive, menaraPegawaiId: rec.id },
-  });
-  return linked ? 'phoneChanged' : 'created';
+  if (linked) await releaseNumber(tx, linked.phone, phone);
+  if (userDisabled) await tx.menaraPegawai.update({ where: { id }, data: { userDisabled: false } });
+  if (linked) return 'phoneChanged';
+  return target ? 'adopted' : 'created';
+}
+
+/** Upserts one Menara pegawai into the roster, then into `users` when it is eligible. */
+export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPegawai): Promise<MenaraSyncOutcome> {
+  await upsertRoster(tx, rec);
+  return linkPegawai(tx, rec.id);
 }
 
 function emptySummary(mode: MenaraSyncSummary['mode'], dryRun: boolean, fromCursor: string | null): MenaraSyncSummary {
@@ -317,13 +369,33 @@ function emptySummary(mode: MenaraSyncSummary['mode'], dryRun: boolean, fromCurs
   };
 }
 
+/** The whole page goes into the roster first, so the order of two people trading numbers does not matter. */
 async function applyAll(tx: Prisma.TransactionClient, records: MenaraPegawai[], summary: MenaraSyncSummary) {
-  for (const rec of records) {
-    const outcome = await applyPegawai(tx, rec);
+  for (const rec of records) await upsertRoster(tx, rec);
+  for (const { id } of records) {
+    const outcome = await linkPegawai(tx, id);
     summary.roster += 1;
-    summary.counts[outcome] += 1;
-    if (outcome === 'phoneConflict') summary.skipped.push({ menaraPegawaiId: rec.id, reason: outcome });
+    if (outcome !== 'phoneConflict') summary.counts[outcome] += 1; // counted below, unless solved by then
   }
+
+  // Everyone still waiting for their number, also from earlier runs: it may have come free just now.
+  const roster = await tx.menaraPegawai.findMany({
+    where: { deleted: false, status: ACTIVE, nomorHp: { not: null } },
+    select: { id: true, nomorHp: true, user: { select: { phone: true } } },
+  });
+  let waiting = roster.filter((row) => rosterPhone(row) && rosterPhone(row) !== row.user?.phone).map((row) => row.id);
+  for (;;) {
+    const blocked: string[] = [];
+    for (const id of waiting) {
+      const outcome = await linkPegawai(tx, id);
+      if (outcome === 'phoneConflict') blocked.push(id);
+      else summary.counts[outcome] += 1;
+    }
+    if (blocked.length === waiting.length) break;
+    waiting = blocked;
+  }
+  summary.counts.phoneConflict = waiting.length;
+  summary.skipped = waiting.map((menaraPegawaiId) => ({ menaraPegawaiId, reason: 'phoneConflict' as const }));
 }
 
 async function readCursor(db: Pick<Prisma.TransactionClient, 'setting'> = getPrisma()): Promise<string | null> {
@@ -374,9 +446,10 @@ export async function runMenaraSnapshot({ dryRun }: { dryRun: boolean }): Promis
       if (current !== null && current !== summary.fromCursor && BigInt(current) > BigInt(anchor!)) {
         throw new MenaraSyncError('SNAPSHOT_SUPERSEDED', 'Sinkronisasi lain sudah menyimpan data yang lebih baru; jalankan ulang');
       }
-      await applyAll(tx, records, summary);
       const seen = records.map((r) => r.id);
+      // First, so that a number held by someone who left Menara is free for its new owner.
       await tx.menaraPegawai.updateMany({ where: { id: { notIn: seen }, deleted: false }, data: { deleted: true } });
+      await applyAll(tx, records, summary);
       const gone = await tx.user.updateMany({
         where: { menaraPegawaiId: { not: null, notIn: seen }, isActive: true },
         data: { isActive: false, deactivatedByMenara: true },

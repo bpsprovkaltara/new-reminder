@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { uniquePhone } from './support/real-deps';
 
 import { getPrisma, disconnectPrisma } from '../../src/infra/prisma';
+import { isAdmin } from '../../src/db/database';
 import * as userRepo from '../../src/repositories/user.repository';
 import { closeRedis } from '../../src/infra/redis';
 import { closeReminderQueue, getReminderQueue } from '../../src/queues/reminder-queue';
@@ -80,6 +81,19 @@ describe('ReminderDelivery lifecycle: Follow-up dispatch', () => {
     assert.ok(job, 'job harus ada di antrean');
     assert.equal(job.data.kind, 'followup');
     assert.equal(job.data.deliveryId, deliveries[0]!.id);
+  });
+
+  test('user nonaktif tidak menerima Follow-up dan kehilangan hak admin bot', async () => {
+    const phone = await seedDueFollowup();
+    await userRepo.updateUserField(getPrisma(), phone, 'role', 'admin');
+    assert.equal(await isAdmin(phone), true);
+    await userRepo.updateUserField(getPrisma(), phone, 'isActive', false);
+    assert.equal(await isAdmin(phone), false);
+
+    await dispatchDueFollowups(NOW);
+
+    const { deliveries, state, job } = await observe(phone);
+    assert.deepEqual([deliveries.length, state, job], [0, null, undefined]);
   });
 
   test('enqueue gagal membatalkan claim dan row, lalu tick berikutnya berhasil', { timeout: 15_000 }, async () => {

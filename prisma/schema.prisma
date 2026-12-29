@@ -106,6 +106,8 @@ model MenaraPegawai {
   deleted         Boolean   @default(false) @map("deleted")
   /// Raw value from Menara; normalized only when linking a user.
   nomorHp         String?   @map("nomor_hp")
+  /// An admin had turned this pegawai's user off when their number went to someone else; stays off on a new number.
+  userDisabled    Boolean   @default(false) @map("user_disabled")
   menaraUpdatedAt DateTime? @map("menara_updated_at") @db.Timestamptz(6)
   syncedAt        DateTime  @default(now()) @updatedAt @map("synced_at") @db.Timestamptz(6)
 

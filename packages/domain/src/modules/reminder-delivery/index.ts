@@ -113,7 +113,8 @@ export type StopReason =
   | 'on_leave'
   | 'limit_reached'
   | 'daily_cleanup'
-  | 'reminder_deleted';
+  | 'reminder_deleted'
+  | 'user_inactive';
 
 /** Which Follow-up state a stop removes: one reminder, a leave period, or everything before a date. */
 export type StopScope =
@@ -273,6 +274,12 @@ export async function dispatchDueFollowups(nowIso: string = getCurrentDateTimeIs
     const scope = { phone: row.phone, date: row.date, reminderId };
     if (attendance) {
       await stopFollowups('attendance_recorded', scope);
+      continue;
+    }
+
+    const recipient = await db.getUser(row.phone);
+    if (!recipient?.isActive) {
+      await stopFollowups('user_inactive', scope);
       continue;
     }
 

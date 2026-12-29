@@ -18,17 +18,30 @@ import {
 type Row = { phone: string; name: string; isActive: boolean; role: string; menaraPegawaiId: string | null; deactivatedByMenara?: boolean };
 type RosterRow = { deleted: boolean; status: string; nomorHp: string | null; nip?: string };
 
-/** In-memory stand-in for the user and menaraPegawai delegates applyPegawai uses. */
+const none = async () => ({ count: 0 });
+
+/** In-memory stand-in for the user and menaraPegawai delegates applyPegawai uses; what else moves with a number is tested on PostgreSQL. */
 function fakeTx(rows: Row[], roster = new Map<string, RosterRow>()) {
   const find = (where: Partial<Row>) =>
     rows.find((r) => (where.phone ? r.phone === where.phone : r.menaraPegawaiId === where.menaraPegawaiId)) ?? null;
   const tx = {
     menaraPegawai: {
       findUnique: async ({ where }: { where: { id: string } }) => (roster.has(where.id) ? { ...roster.get(where.id) } : null),
+      findUniqueOrThrow: async ({ where }: { where: { id: string } }) => {
+        const row = roster.get(where.id);
+        if (!row) throw new Error('not found');
+        return { ...row, id: where.id };
+      },
       upsert: async ({ where, create, update }: { where: { id: string }; create: RosterRow; update: RosterRow }) => {
         roster.set(where.id, { ...(roster.get(where.id) ?? create), ...update });
       },
     },
+    leaveRequest: { findFirst: async () => null, create: none, updateMany: none },
+    reminderDefinition: { updateMany: none },
+    reminderParticipant: { findMany: async () => [], createMany: none, deleteMany: none },
+    autoResendState: { deleteMany: none },
+    flowState: { deleteMany: none },
+    pendingReminderContext: { deleteMany: none },
     user: {
       findUnique: async ({ where }: { where: Partial<Row> }) => {
         const row = find(where);
@@ -64,7 +77,7 @@ test('applyPegawai creates an active user with normalized phone and a roster row
   const rows: Row[] = [];
   const { tx, roster } = fakeTx(rows);
   assert.equal(await applyPegawai(tx, pegawai()), 'created');
-  assert.deepEqual(rows[0], { phone: '6281100000001', name: 'Budi', role: 'user', isActive: true, menaraPegawaiId: 'm1' });
+  assert.deepEqual(rows[0], { phone: '6281100000001', name: 'Budi', role: 'user', isActive: true, deactivatedByMenara: false, menaraPegawaiId: 'm1' });
   assert.equal(roster.get('m1')?.nip, '199001012015031001');
   assert.equal(await applyPegawai(tx, pegawai()), 'unchanged');
 });
@@ -72,7 +85,7 @@ test('applyPegawai creates an active user with normalized phone and a roster row
 test('applyPegawai adopts an existing local user by phone without touching isActive or role', async () => {
   const rows = [user({ isActive: false, role: 'admin' })];
   assert.equal(await applyPegawai(fakeTx(rows).tx, pegawai()), 'adopted');
-  assert.deepEqual(rows[0], { phone: '6281100000001', name: 'Budi', isActive: false, role: 'admin', menaraPegawaiId: 'm1' });
+  assert.deepEqual(rows[0], { phone: '6281100000001', name: 'Budi', isActive: false, role: 'admin', deactivatedByMenara: false, menaraPegawaiId: 'm1' });
 });
 
 test('applyPegawai turns a user on again only if the sync turned it off', async () => {
@@ -135,8 +148,8 @@ test('applyPegawai moves the link on phone change and deactivates the old number
   const rows = [user({ menaraPegawaiId: 'm1' })];
   const { tx } = fakeTx(rows, new Map([['m1', eligible]]));
   assert.equal(await applyPegawai(tx, pegawai({ nomorHp: '+62 811-0000-0002' })), 'phoneChanged');
-  assert.deepEqual(rows[0], { ...user({}), isActive: false, deactivatedByMenara: false });
-  assert.deepEqual(rows[1], { phone: '6281100000002', name: 'Budi', role: 'user', isActive: true, menaraPegawaiId: 'm1' });
+  assert.deepEqual(rows[0], { ...user({}), isActive: false, deactivatedByMenara: true, contactTrust: 'cold', verifiedAt: null });
+  assert.deepEqual(rows[1], { phone: '6281100000002', name: 'Budi', role: 'user', isActive: true, deactivatedByMenara: false, menaraPegawaiId: 'm1' });
 });
 
 test('applyPegawai takes access away even when the new phone belongs to someone else', async () => {
@@ -148,7 +161,7 @@ test('applyPegawai takes access away even when the new phone belongs to someone 
 
 test('applyPegawai reports a phone already linked to another pegawai', async () => {
   const rows = [user({ menaraPegawaiId: 'm2', name: 'Ani' })];
-  assert.equal(await applyPegawai(fakeTx(rows).tx, pegawai()), 'phoneConflict');
+  assert.equal(await applyPegawai(fakeTx(rows, new Map([['m2', eligible]])).tx, pegawai()), 'phoneConflict');
   assert.equal(rows[0].name, 'Ani');
   assert.equal(rows.length, 1);
 });
