@@ -9,6 +9,7 @@ vi.hoisted(() => {
 import { disconnectPrisma, getPrisma } from '../../src/infra/prisma';
 import { closeRedis } from '../../src/infra/redis';
 import { closeReminderQueue, getReminderQueue } from '../../src/queues/reminder-queue';
+import { updateUserField } from '../../src/repositories/user.repository';
 import { runMenaraIncremental, runMenaraSnapshot } from '../../src/services/menara-sync.service';
 
 const stamp = String(Date.now()).slice(-8);
@@ -96,5 +97,82 @@ describe('Menara sync against PostgreSQL', () => {
     await runMenaraSnapshot({ dryRun: false });
     assert.equal((await prisma.user.findUniqueOrThrow({ where: { phone: phone(1) } })).isActive, false);
     assert.equal((await prisma.menaraPegawai.findUniqueOrThrow({ where: { id: id(1) } })).deleted, true);
+  });
+
+  test('a user an admin turned off stays off; one the sync turned off comes back', async () => {
+    const prisma = getPrisma();
+    const active = async () => (await prisma.user.findUniqueOrThrow({ where: { phone: phone(5) } })).isActive;
+    const sync = async (cursor: number, status: string) => {
+      await prisma.setting.update({ where: { key: 'menara_sync_cursor' }, data: { value: String(cursor - 1) } });
+      changes = [{ cursor: String(cursor), action: 'UPSERT', pegawai: pegawai(5, { status, nomorHp: `0899${stamp}5` }) }];
+      await runMenaraIncremental();
+      return active();
+    };
+    assert.equal(await sync(301, 'AKTIF'), true);
+    assert.equal(await sync(302, 'CUTI'), false);
+    await updateUserField(prisma, phone(5), 'isActive', false); // saved again without a change
+    assert.equal(await sync(303, 'AKTIF'), true);
+
+    await updateUserField(prisma, phone(5), 'isActive', false);
+    assert.equal(await sync(304, 'CUTI'), false);
+    assert.equal(await sync(305, 'AKTIF'), false);
+
+    await updateUserField(prisma, phone(5), 'isActive', true);
+    assert.equal(await sync(306, 'PENSIUN'), false);
+    await updateUserField(prisma, phone(5), 'isActive', true); // an admin overrides, then turns it off
+    await updateUserField(prisma, phone(5), 'isActive', false);
+    assert.equal(await sync(307, 'AKTIF'), false);
+  });
+
+  test('an empty snapshot changes nothing', async () => {
+    const prisma = getPrisma();
+    const before = await prisma.menaraPegawai.findMany({ where: { id: { startsWith: `menara-it-${stamp}` } }, orderBy: { id: 'asc' } });
+    assert.ok(before.some((row) => !row.deleted));
+    snapshot = [];
+    await assert.rejects(() => runMenaraSnapshot({ dryRun: false }), { code: 'EMPTY_SNAPSHOT' });
+    assert.deepEqual(
+      await prisma.menaraPegawai.findMany({ where: { id: { startsWith: `menara-it-${stamp}` } }, orderBy: { id: 'asc' } }),
+      before,
+    );
+  });
+
+  test('a run that another run overtook drops its stale page', async () => {
+    const prisma = getPrisma();
+    const setCursor = (value: string) => prisma.setting.update({ where: { key: 'menara_sync_cursor' }, data: { value } });
+    await setCursor('200');
+    changes = [{ cursor: '201', action: 'UPSERT', pegawai: pegawai(4, { namaLengkap: 'Usang' }) }];
+    const answer = globalThis.fetch;
+    let overtaken = false;
+    globalThis.fetch = (async (input: string | URL | Request) => {
+      const response = await answer(input);
+      if (!overtaken) {
+        overtaken = true;
+        await setCursor('201');
+        changes = [];
+      }
+      return response;
+    }) as typeof fetch;
+    try {
+      const summary = await runMenaraIncremental();
+      assert.deepEqual([summary.roster, summary.toCursor], [0, '201']);
+      assert.equal(await prisma.menaraPegawai.count({ where: { id: id(4) } }), 0);
+
+      await setCursor('150');
+      overtaken = false;
+      snapshot = [pegawai(4, { namaLengkap: 'Usang' })];
+      await assert.rejects(() => runMenaraSnapshot({ dryRun: false }), { code: 'SNAPSHOT_SUPERSEDED' });
+      assert.equal(await prisma.menaraPegawai.count({ where: { id: id(4) } }), 0);
+    } finally {
+      globalThis.fetch = answer;
+    }
+  });
+
+  test('runs that start together apply each change once', async () => {
+    const prisma = getPrisma();
+    await prisma.setting.update({ where: { key: 'menara_sync_cursor' }, data: { value: '400' } });
+    changes = Array.from({ length: 20 }, (_, i) => ({ cursor: String(401 + i), action: 'UPSERT', pegawai: pegawai(100 + i) }));
+    const runs = await Promise.all([1, 2, 3, 4].map(() => runMenaraIncremental()));
+    assert.equal(runs.reduce((total, run) => total + run.roster, 0), 20);
+    assert.deepEqual(runs.map((run) => run.toCursor), ['420', '420', '420', '420']);
   });
 });

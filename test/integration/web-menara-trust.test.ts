@@ -228,10 +228,15 @@ describe('Web API Menara authority, anomalies, sync, and activation invite (Seam
 
   test('POST /menara/sync continues from the stored cursor, unless a snapshot is asked for', async () => {
     await getPrisma().setting.create({ data: { key: 'menara_sync_cursor', value: '5' } });
+    const pegawai = {
+      id: `menara-snap-${RUN}`, nip: '199001012020121001', namaLengkap: 'Tanpa Nomor',
+      nomorHp: null, status: 'AKTIF', deleted: false,
+    };
+    createdMenaraIds.push(pegawai.id);
     globalThis.fetch = (async (url: string) =>
       Response.json(
         String(url).includes('/snapshot')
-          ? { success: true, data: [], snapshotCursor: '9', nextAfterId: null, hasMore: false }
+          ? { success: true, data: [pegawai], snapshotCursor: '9', nextAfterId: null, hasMore: false }
           : { success: true, data: [], nextCursor: '5', hasMore: false },
       )) as unknown as typeof fetch;
     for (const [payload, mode] of [[undefined, 'incremental'], [{ mode: 'snapshot' }, 'snapshot']] as const) {
