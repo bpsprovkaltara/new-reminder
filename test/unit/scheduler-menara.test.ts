@@ -40,9 +40,13 @@ test('Menara sync runs every interval and one full snapshot a day, even when an 
   sync.runMenaraSnapshot.mockRejectedValueOnce(new Error('down'));
   await tick('2027-08-26T08:00');
   expect(calls()).toEqual([4, 2]);
-  sync.runMenaraIncremental.mockRejectedValueOnce(new sync.MenaraSyncError('CONTRACT_ERROR'));
+  // Menara rejects the cursor (restored from a backup): wait for a person, take no snapshot.
+  sync.runMenaraIncremental.mockRejectedValueOnce(new sync.MenaraSyncError('HTTP_ERROR'));
   await tick('2027-08-26T08:10');
+  expect(calls()).toEqual([5, 2]);
+  sync.runMenaraIncremental.mockRejectedValueOnce(new sync.MenaraSyncError('CONTRACT_ERROR'));
   await tick('2027-08-26T08:20');
-  expect(calls()).toEqual([6, 3]);
+  await tick('2027-08-26T08:30');
+  expect(calls()).toEqual([7, 3]);
   vi.useRealTimers();
 });

@@ -313,12 +313,12 @@ async function maybeRunMenaraSync(): Promise<void> {
   menaraSyncInFlight = runMenaraIncremental()
     .then(() => undefined, (error: unknown) => error)
     .then(async (failure) => {
-      // The first snapshot is started by hand, never by the scheduler.
-      const needsFirstSnapshot = failure instanceof MenaraSyncError && failure.code === 'INITIAL_SNAPSHOT_REQUIRED';
-      if (needsFirstSnapshot || lastMenaraSnapshotDate === today) {
-        if (failure) throw failure;
-        return;
-      }
+      const unreadableEvent = failure instanceof MenaraSyncError && failure.code === 'CONTRACT_ERROR';
+      // Any other failure (no first snapshot yet, a cursor Menara rejects) needs a person: a
+      // snapshot here could replace newer data with an older roster.
+      if (failure && (!unreadableEvent || lastMenaraSnapshotDate === today)) throw failure;
+      if (lastMenaraSnapshotDate === today) return;
+      if (unreadableEvent) logger.error({ code: failure.code }, '[Scheduler] Menara event unreadable; running a full snapshot');
       // Once a day (and after a restart), a full pass retries phone conflicts solved elsewhere
       // and gets past an event the incremental sync cannot read.
       await runMenaraSnapshot({ dryRun: false });
