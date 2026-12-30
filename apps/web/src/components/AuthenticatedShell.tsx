@@ -31,6 +31,7 @@ import { fadeIn } from '../lib/motion'
 import { useLogout } from '../queries'
 import { AppBreadcrumb } from './AppBreadcrumb'
 import { NewRemindersMark } from './NewRemindersMark'
+import { NewRemindersWordmark } from './NewRemindersWordmark'
 import { WaStatusPopover } from './WaStatusPopover'
 
 class ErrorBoundary extends Component<
@@ -230,16 +231,11 @@ export function AuthenticatedShell() {
       }}
       renderLink={renderDashboardLink}
       desktopBreakpoint="md"
-      logo={
-        <span className="flex items-center gap-2 font-display text-base font-semibold">
-          <NewRemindersMark className="size-7" />
-          Reminder Ops
-        </span>
-      }
+      logo={<NewRemindersWordmark className="h-9" />}
       collapsedLogo={
         <>
           <NewRemindersMark className="size-7" />
-          <span className="sr-only">Reminder Ops</span>
+          <span className="sr-only">New Reminders</span>
         </>
       }
       sidebarFooter={footer}

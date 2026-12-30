@@ -61,15 +61,10 @@
   position: relative;
   z-index: 1;
   display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 18px;
-  font-weight: 500;
 }
 
 .public-brand svg {
-  width: 34px;
-  height: 34px;
+  height: 40px;
 }
 
 .public-link {
@@ -335,7 +330,7 @@
   background: var(--public-orange);
 }
 
-/* The mark's dot is the same orange as this panel. */
+/* The logo's dot is the same orange as this panel. */
 .public-login .public-brand path {
   fill: currentColor;
 }
@@ -392,6 +387,10 @@
 @media (max-width: 820px) {
   .public-wrap {
     width: calc(100% - 40px);
+  }
+
+  .public-brand svg {
+    height: 36px;
   }
 
   .public-nav {

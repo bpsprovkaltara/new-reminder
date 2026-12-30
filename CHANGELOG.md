@@ -16,6 +16,8 @@
 
 ### Changed (perilaku)
 
+- **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.
+
 - **Endpoint `notifications` kini dilayani TanStack Start, sehingga tidak ada lagi API di Fastify.** Path, status, JSON, idempotensi, jalur prioritas, dan callback bertanda tangan tidak berubah; Menara, Kinara, dan Suaraku tidak perlu menyesuaikan apa pun. Hanya request yang tidak sah yang dijawab lain: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`); body `text/plain` kini `415` (sebelumnya `400`); dan `GET /notifications/batch` atau `GET /notifications/` tanpa login kini `404` (sebelumnya `401`). `bun run dev:web` tidak lagi meneruskan request ke port API.
 
 - **Endpoint `reminders`, `users`, dan `menara` kini dilayani TanStack Start.** Path, status, dan JSON tidak berubah, kecuali untuk request yang tidak sah atau janggal: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah; body `text/plain` kini `415` (sebelumnya `400`); body pada endpoint yang tidak memakainya diabaikan, juga bila rusak atau kosong; query yang ditulis dua kali memakai nilai terakhir; path yang berakhir dengan `%20` selalu `404`, sehingga ID reminder yang berakhir dengan spasi tidak bisa dibuka; field opsional tidak lagi menerima nilai yang dibungkus daftar (mis. `"followupIntervalMinutes": ["15"]`); `phones` peserta yang berupa teks dijawab `phones_required` (sebelumnya `unknown_user`); dan nomor telepon hanya di-decode sekali.
