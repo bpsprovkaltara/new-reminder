@@ -8,6 +8,8 @@
 
 ### Security
 
+- **Akses pengelola dasbor kini diperiksa ulang di setiap request.** Pengelola bisa ditautkan ke pegawai Menara lewat `web:bootstrap-admin -- <email> --menara-id <id>`, tanpa kata sandi lokal. Pengelola yang dinonaktifkan, atau yang pegawainya terhapus atau tidak lagi `AKTIF`/`CUTI`, langsung ditolak. Sesi SSO berakhir paling lama 12 jam sejak login. `ACCOUNTS_ALLOW_PASSWORD_LOGIN=emergency_only` menolak login kata sandi bagi pengelola yang tertaut. Sesi yang sudah ada tetap berlaku. Ada migrasi database.
+
 - **Opsi `sensitive` pada `POST /api/v1/notifications` dan `/batch` untuk kode masuk.** Pegawai menerima pesannya seperti biasa, tetapi database, respons API, dan dasbor hanya menyimpan `[isi pesan disembunyikan]`, dan Redis menghapus teksnya begitu job terkirim, kedaluwarsa, atau gagal. Tanpa opsi ini tidak ada yang berubah; tidak ada perubahan skema database.
 
 ### Removed
@@ -19,6 +21,8 @@
 - **Landing page publik di `/` dan tampilan baru halaman login.** Dashboard pindah dari `/` ke `/dashboard`; admin yang masih punya sesi langsung diarahkan ke sana saat membuka `/`. Login yang gagal kini menampilkan pesan yang bisa dibaca, bukan kode error API.
 
 ### Changed (perilaku)
+
+- **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.
 
 - **Endpoint `notifications` kini dilayani TanStack Start, sehingga tidak ada lagi API di Fastify.** Path, status, JSON, idempotensi, jalur prioritas, dan callback bertanda tangan tidak berubah; Menara, Kinara, dan Suaraku tidak perlu menyesuaikan apa pun. Hanya request yang tidak sah yang dijawab lain: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`); body `text/plain` kini `415` (sebelumnya `400`); dan `GET /notifications/batch` atau `GET /notifications/` tanpa login kini `404` (sebelumnya `401`). `bun run dev:web` tidak lagi meneruskan request ke port API.
 

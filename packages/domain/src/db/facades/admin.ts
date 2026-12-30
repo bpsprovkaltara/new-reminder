@@ -8,8 +8,40 @@ export async function findAdminUserByEmail(email: string) {
   return adminUserRepo.findByEmail(p(), email);
 }
 
-export async function findAdminUserById(id: string) {
-  return adminUserRepo.findById(p(), id);
+export async function findAdminByMenaraId(menaraPegawaiId: string) {
+  return adminUserRepo.findEligibleAdmin(p(), { menaraPegawaiId });
+}
+
+export async function findAdminUserById(id: string, familyId?: string, sso = false) {
+  return adminUserRepo.findEligibleAdmin(p(), { id }, familyId, sso);
+}
+
+const cutoverId = 'accounts-sso-cutover';
+
+export async function hasSsoCutover() {
+  return !!await p().adminAuditLog.findUnique({ where: { id: cutoverId }, select: { id: true } });
+}
+
+/** A unique audit entry serializes the first enabled boot across web replicas. */
+export async function cutOverAdminSessions() {
+  await p().$transaction(async (tx) => {
+    const marker = await tx.adminAuditLog.createMany({
+      data: [{ id: cutoverId, action: 'sso_cutover', targetType: 'admin_sessions' }],
+      skipDuplicates: true,
+    });
+    if (marker.count) {
+      await tx.adminRefreshToken.updateMany({ where: { revokedAt: null }, data: { revokedAt: new Date() } });
+    }
+  });
+}
+
+export async function bootstrapMenaraAdmin(email: string, menaraPegawaiId: string) {
+  return p().adminUser.upsert({
+    where: { email, AND: { menaraPegawaiId: null } },
+    create: { email, menaraPegawaiId },
+    update: { menaraPegawaiId },
+    select: { id: true },
+  });
 }
 
 export async function createAdminUser(email: string, passwordHash: string) {
@@ -42,10 +74,6 @@ export async function rotateAdminRefreshToken(
   params: Parameters<typeof adminRefreshRepo.rotateToken>[1],
 ) {
   return adminRefreshRepo.rotateToken(p(), params);
-}
-
-export async function revokeAdminRefreshById(id: string) {
-  return adminRefreshRepo.revokeById(p(), id);
 }
 
 export async function listApiKeysActive() {

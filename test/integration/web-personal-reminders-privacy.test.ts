@@ -23,6 +23,7 @@ describe('Personal Reminders privacy masking & Settings HTTP API (integration)',
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: ADMIN_ID, email: 'privacy@test' } });
     app = await buildWebApp();
   });
 
@@ -43,6 +44,7 @@ describe('Personal Reminders privacy masking & Settings HTTP API (integration)',
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: ADMIN_ID } });
     await app.close();
     await closeRedis();
     await disconnectPrisma();

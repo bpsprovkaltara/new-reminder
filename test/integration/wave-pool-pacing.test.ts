@@ -41,6 +41,7 @@ describe('Wave pool, priority lanes, blast policy, and queue observability (inte
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: ADMIN_ID, email: 'wave@test' } });
     await db.connect();
     waTest.setIsReady(true);
     app = await buildWebApp();
@@ -63,6 +64,7 @@ describe('Wave pool, priority lanes, blast policy, and queue observability (inte
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: ADMIN_ID } });
     await getNotificationQueue().obliterate({ force: true }).catch(() => undefined);
     await getReminderQueue().obliterate({ force: true }).catch(() => undefined);
     await closeNotificationQueue();

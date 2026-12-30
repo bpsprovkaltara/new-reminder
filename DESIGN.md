@@ -75,6 +75,8 @@ Data tables have sticky headers, hover and focus-within row states, normal and d
 
 ## Public pages
 
+The logo is `NewRemindersWordmark` wherever the name fits, sized by height. `NewRemindersMark` stands alone only where just an icon fits: the collapsed sidebar and the favicon.
+
 The landing page (`/`) and login (`/login`) share one look that the dashboard does not use. Their styles live in `apps/web/src/styles/public.css` under `.public-page`, which remaps a few tokens so the Button and Input primitives follow it.
 
 - Color: amber-500 panels and navy-950 on cream. Text on orange is always navy-950.

@@ -24,6 +24,19 @@ describe('WEB_TRUST_PROXY', () => {
   });
 });
 
+describe('ACCOUNTS_ALLOW_PASSWORD_LOGIN', () => {
+  it('kosong → true, huruf besar diterima', () => {
+    for (const value of [undefined, '', ' ', 'TRUE']) assert.equal(_test.toPasswordLogin(value), 'true');
+    assert.equal(_test.toPasswordLogin('Emergency_Only '), 'emergency_only');
+  });
+
+  it('salah ketik menggagalkan start', () => {
+    for (const value of ['emergency-only', 'false', '1']) {
+      assert.throws(() => _test.toPasswordLogin(value), /ACCOUNTS_ALLOW_PASSWORD_LOGIN/);
+    }
+  });
+});
+
 describe('toInt', () => {
   it('kosong → fallback', () => {
     assert.equal(_test.toInt(undefined, 5), 5);
