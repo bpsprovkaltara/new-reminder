@@ -24,13 +24,29 @@ if (!server) {
 const slug = worktreeSlug();
 
 // Port dipilih sekali di proses utama; worker mewarisi lewat env.
-process.env.E2E_PORT ??= execFileSync(process.execPath, [
-  '-e',
-  "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})",
-])
-  .toString()
-  .trim();
+const freePort = () =>
+  execFileSync(process.execPath, [
+    '-e',
+    "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})",
+  ])
+    .toString()
+    .trim();
+process.env.E2E_PORT ??= freePort();
+process.env.E2E_SSO_PORT ??= freePort();
 const baseURL = `http://127.0.0.1:${process.env.E2E_PORT}`;
+const serverEnv = {
+  REMINDER_ROLE: 'web',
+  HEALTH_BIND: '127.0.0.1',
+  DATABASE_URL: databaseUrl(server, testDatabaseNames(slug, '_e2e').run),
+  REDIS_URL: testRedisUrl(process.env.TEST_REDIS_URL?.trim() || undefined),
+  // Antrean dan key E2E terpisah dari suite Vitest worktree yang sama.
+  REDIS_KEY_PREFIX: redisKeyPrefix(`${slug}_e2e`),
+  WEB_JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
+  WEB_COOKIE_SECURE: 'false',
+  // Semua request E2E datang dari 127.0.0.1 dan counter ada di Redis lintas run;
+  // batas produksi (300/menit) membuat suite penuh kena 429 secara acak.
+  WEB_RATE_LIMIT_MAX: '100000',
+};
 const build = process.env.E2E_SKIP_BUILD === '1' ? '' : 'bun run build:web && ';
 
 export default defineConfig({
@@ -51,25 +67,26 @@ export default defineConfig({
     { name: 'setup', testMatch: /\.setup\.ts$/ },
     { name: 'chromium', use: { ...devices['Desktop Chrome'] }, dependencies: ['setup'] },
   ],
-  webServer: {
-    command: `bun e2e/setup-db.ts && ${build}bun apps/server/src/main.ts`,
-    url: `${baseURL}/readyz`,
-    reuseExistingServer: false,
-    timeout: 600_000,
-    stdout: 'pipe',
-    env: {
-      REMINDER_ROLE: 'web',
-      PORT: process.env.E2E_PORT,
-      HEALTH_BIND: '127.0.0.1',
-      DATABASE_URL: databaseUrl(server, testDatabaseNames(slug, '_e2e').run),
-      REDIS_URL: testRedisUrl(process.env.TEST_REDIS_URL?.trim() || undefined),
-      // Antrean dan key E2E terpisah dari suite Vitest worktree yang sama.
-      REDIS_KEY_PREFIX: redisKeyPrefix(`${slug}_e2e`),
-      WEB_JWT_ACCESS_SECRET: randomBytes(32).toString('hex'),
-      WEB_COOKIE_SECURE: 'false',
-      // Semua request E2E datang dari 127.0.0.1 dan counter ada di Redis lintas run;
-      // batas produksi (300/menit) membuat suite penuh kena 429 secara acak.
-      WEB_RATE_LIMIT_MAX: '100000',
+  // Dijalankan berurutan: server SSO memakai build dan DB yang disiapkan server pertama.
+  webServer: [
+    {
+      command: `bun e2e/setup-db.ts && ${build}bun apps/server/src/main.ts`,
+      url: `${baseURL}/readyz`,
+      reuseExistingServer: false,
+      timeout: 600_000,
+      stdout: 'pipe',
+      env: { ...serverEnv, PORT: process.env.E2E_PORT },
     },
-  },
+    {
+      command: 'bun e2e/sso-server.ts',
+      url: `http://127.0.0.1:${process.env.E2E_SSO_PORT}/readyz`,
+      reuseExistingServer: false,
+      stdout: 'pipe',
+      env: {
+        ...serverEnv,
+        PORT: process.env.E2E_SSO_PORT,
+        WEB_PUBLIC_URL: `http://localhost:${process.env.E2E_SSO_PORT}`,
+      },
+    },
+  ],
 });

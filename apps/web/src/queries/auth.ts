@@ -41,6 +41,8 @@ export const ssoStatusQuery = queryOptions({
   queryFn: async () => {
     const res = await fetch('/api/v1/auth/sso/status', {
       credentials: 'include',
+      // On failure the login page falls back to the password form.
+      signal: AbortSignal.timeout(5000),
     })
     if (!res.ok) throw new Error(`SSO status ${res.status}`)
     return (await res.json()) as { enabled: boolean }

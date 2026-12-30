@@ -1,7 +1,8 @@
 import { createHash, generateKeyPairSync, randomUUID } from 'node:crypto';
 import jwt from 'jsonwebtoken';
 
-export function fakeAccounts() {
+/** `people` = Google accounts and their claims, for tests that use a real browser. */
+export function fakeAccounts(people: Record<string, Record<string, unknown>> = {}) {
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const wrongKey = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey;
   const key = { ...publicKey.export({ format: 'jwk' }), kid: 'test', alg: 'RS256', use: 'sig' };
@@ -23,7 +24,7 @@ export function fakeAccounts() {
         });
       }
       if (pathname === '/api/auth/jwks') return Response.json({ keys: [key] });
-      if (pathname !== '/api/auth/oauth2/token') return new Response(null, { status: 404 });
+      if (pathname !== '/api/auth/oauth2/token') return page(request) ?? new Response(null, { status: 404 });
       const body = new URLSearchParams(await request.text());
       const code = body.get('code') ?? '';
       const grant = grants.get(code);
@@ -48,6 +49,40 @@ export function fakeAccounts() {
   });
   const origin = 'http://localhost:' + server.port;
   const issuer = origin + '/api/auth';
+
+  function approve(query: URLSearchParams, claims: Record<string, unknown>) {
+    const code = randomUUID();
+    grants.set(code, { query, claims });
+    return '/api/v1/auth/sso/callback?' + new URLSearchParams({ code, state: query.get('state')! });
+  }
+
+  /** What a browser sees: the login page, the answer from Google, and logout. */
+  function page(request: Request): Response | null {
+    const { pathname, searchParams: query, href } = new URL(request.url);
+    const go = (location: string, cookie?: string) =>
+      new Response(null, { status: 302, headers: { location, ...(cookie && { 'set-cookie': cookie }) } });
+    if (pathname === '/api/auth/oauth2/authorize') {
+      const callback = query.get('redirect_uri')!;
+      const claims = people[new Bun.CookieMap(request.headers.get('cookie') ?? '').get('accounts_test') ?? ''];
+      if (claims) return go(new URL(approve(query, claims), callback).href);
+      if (query.get('prompt') === 'none') {
+        return go(callback + '?' + new URLSearchParams({ error: 'login_required', state: query.get('state')! }));
+      }
+      const google = 'https://accounts.google.com/o/oauth2/v2/auth?' +
+        new URLSearchParams({ redirect_uri: issuer + '/callback/google', state: btoa(href) });
+      return new Response(
+        `<!doctype html><title>Accounts</title><button onclick="location.assign('${google}')">Masuk dengan Google</button>`,
+        { headers: { 'content-type': 'text/html' } },
+      );
+    }
+    if (pathname === '/api/auth/callback/google') {
+      return go(atob(query.get('state')!), `accounts_test=${query.get('code')}; Path=/; HttpOnly; SameSite=Lax`);
+    }
+    if (pathname === '/api/auth/oauth2/end-session') {
+      return go(query.get('post_logout_redirect_uri')!, 'accounts_test=; Path=/; Max-Age=0');
+    }
+    return null;
+  }
   return {
     config: {
       ACCOUNTS_URL: origin, ACCOUNTS_CLIENT_ID: client, ACCOUNTS_CLIENT_SECRET: secret,
@@ -55,11 +90,7 @@ export function fakeAccounts() {
     },
     tokens,
     faults,
-    approve(query: URLSearchParams, claims: Record<string, unknown>) {
-      const code = randomUUID();
-      grants.set(code, { query, claims });
-      return '/api/v1/auth/sso/callback?' + new URLSearchParams({ code, state: query.get('state')! });
-    },
+    approve,
     stop: () => server.stop(true),
   };
 }

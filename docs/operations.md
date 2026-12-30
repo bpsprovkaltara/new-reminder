@@ -75,7 +75,9 @@ automatically or to SSO-only admins created with `--menara-id` (their
   either create a new break-glass admin email as above or set its Argon2id
   `password_hash` in `admin_users` before disabling SSO (generate the hash with
   `NEW_PASSWORD='<password>' bun -e "console.log(await Bun.password.hash(process.env.NEW_PASSWORD!, { algorithm: 'argon2id' }))"`
-  and update that row in PostgreSQL).
+  and update that row in PostgreSQL). Admins linked to Menara can use a
+  password only while `ACCOUNTS_ALLOW_PASSWORD_LOGIN=true`; set it too when
+  production runs `emergency_only`.
 
 ## Build and image
 
