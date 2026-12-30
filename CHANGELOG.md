@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **Halaman depan dan login kini bergerak halus.** Judul, keterangan dan tombol naik bergiliran, gambar ponsel mendarat sebelum gelembungnya muncul, dan panel halaman depan, titik jadwal, gelembung balasan serta bulan sabit muncul saat digulir. Semua lewat CSS tanpa library baru, dan mati bila pengguna meminta gerak dikurangi.
+- **Halaman depan dan login kini bergerak halus.** Judul, keterangan dan tombol naik bergiliran, termasuk tombol SSO dan tautan akses admin darurat di halaman masuk, gambar ponsel mendarat sebelum gelembungnya muncul, dan panel halaman depan, titik jadwal, gelembung balasan serta bulan sabit muncul saat digulir. Semua lewat CSS tanpa library baru, dan mati bila pengguna meminta gerak dikurangi.
 
 ### Security
 

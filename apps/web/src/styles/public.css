@@ -530,25 +530,46 @@
     animation: public-fade 0.6s var(--public-ease) both;
   }
 
-  /* Hero and login: title, text and button rise in turn. */
+  /*
+   * Hero and login: title, text and button rise in turn. On the login page this is
+   * the SSO card (title, error line, SSO button, "Akses admin darurat") or the
+   * local form behind that link.
+   */
   .public-hero__copy > *,
-  .public-login form > * {
+  .public-login form > *,
+  .public-login__panel > * {
     animation: public-rise 0.9s var(--public-ease) both;
     animation-delay: calc(0.1s + var(--public-step, 0) * 0.14s);
   }
 
   .public-hero__copy > :nth-child(2),
-  .public-login form > :nth-child(2) {
+  .public-login form > :nth-child(2),
+  .public-login__panel > :nth-child(2) {
     --public-step: 1;
   }
 
   .public-hero__copy > :nth-child(3),
-  .public-login form > :nth-child(3) {
+  .public-login form > :nth-child(3),
+  .public-login__panel > :nth-child(3) {
     --public-step: 2;
   }
 
-  .public-login form > :nth-child(n + 4) {
+  .public-login form > :nth-child(n + 4),
+  .public-login__panel > :nth-child(n + 4) {
     --public-step: 3;
+  }
+
+  /*
+   * "Memuat opsi masuk…" shows only while the SSO status loads. It fades in after
+   * a short wait, so a quick answer never flashes it, and its title does not rise
+   * twice before the real card.
+   */
+  .public-login__panel[role='status'] {
+    animation: public-fade 0.3s 0.4s var(--public-ease) both;
+  }
+
+  .public-login__panel[role='status'] > * {
+    animation: none;
   }
 
   /* The phone settles in before its two bubbles pop out of it. */
