@@ -92,13 +92,3 @@ export async function rotateToken(
     throw err;
   }
 }
-
-export async function revokeById(
-  prisma: PrismaClient,
-  id: string,
-): Promise<void> {
-  await prisma.adminRefreshToken.updateMany({
-    where: { id, revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
-}

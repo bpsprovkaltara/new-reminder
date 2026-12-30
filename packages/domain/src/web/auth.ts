@@ -39,11 +39,11 @@ export function assertWebSecrets(): void {
   }
 }
 
-export function signAccess(adminId: string, email: string, sessionExpiresAt: Date | null = null): string {
+export function signAccess(adminId: string, email: string, sessionExpiresAt: Date | null = null, familyId?: string): string {
   const expires = Math.floor(Date.now() / 1000) + env.WEB_ACCESS_TOKEN_TTL_SECONDS;
   const exp = sessionExpiresAt ? Math.min(expires, Math.floor(sessionExpiresAt.getTime() / 1000)) : expires;
   return jwt.sign(
-    { sub: adminId, email, typ: 'access', exp },
+    { sub: adminId, email, typ: 'access', exp, familyId, authMethod: sessionExpiresAt ? 'sso' : 'password' },
     env.WEB_JWT_ACCESS_SECRET,
     {
       algorithm: 'HS256',
@@ -51,9 +51,7 @@ export function signAccess(adminId: string, email: string, sessionExpiresAt: Dat
   );
 }
 
-export function verifyAccessToken(
-  token: string,
-): { sub: string; email: string } | null {
+export function verifyAccessToken(token: string) {
   try {
     const p = jwt.verify(token, env.WEB_JWT_ACCESS_SECRET, {
       algorithms: ['HS256'],
@@ -64,10 +62,20 @@ export function verifyAccessToken(
       typeof p.email !== 'string'
     )
       return null;
-    return { sub: p.sub, email: p.email };
+    return { sub: p.sub, email: p.email, familyId: typeof p.familyId === 'string' ? p.familyId : undefined, sso: p.authMethod === 'sso' };
   } catch {
     return null;
   }
+}
+
+export async function adminFromAccess(token?: string | null) {
+  const claims = token && verifyAccessToken(token);
+  if (!claims) return null;
+  // Pre-cutover access JWTs have no family to revoke. Rollback must not resurrect them.
+  if (!claims.familyId && (env.ACCOUNTS_SSO_ENABLED || await db.hasSsoCutover())) return null;
+  const admin = await db.findAdminUserById(claims.sub, claims.familyId, claims.sso);
+  if (!admin && claims.familyId) await db.revokeAdminRefreshFamily(claims.familyId);
+  return admin;
 }
 
 export type PresentedCredentials = {
@@ -92,8 +100,7 @@ export async function authenticate({ authorization, apiKey, accessCookie }: Pres
     };
   }
   if (!accessCookie) throw new HttpError(401, 'unauthorized');
-  const claims = verifyAccessToken(accessCookie);
-  const admin = claims && await db.findAdminUserById(claims.sub);
+  const admin = await adminFromAccess(accessCookie);
   if (!admin) throw new HttpError(401, 'invalid_token');
   return { kind: 'admin', adminId: admin.id, email: admin.email };
 }

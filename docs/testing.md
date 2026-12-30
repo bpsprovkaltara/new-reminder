@@ -22,6 +22,11 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 
 ## HTTP contract tests
 
+`bun run test:integration web-accounts-sso.test.ts web-admin-sso.test.ts`
+uses the web handler, an isolated database and a local Accounts stand-in
+with RSA keys. It needs no live Accounts credentials. Browser verification
+covers document redirects, cookie handling across origins and tab completion.
+
 `test/integration/http-contract-*.test.ts` record the HTTP behavior that the dashboard and the integrated applications rely on: access rules per route, HEAD and unknown paths, unreadable bodies, rate limits, body coercion, and response fields. They describe the wire, not the framework.
 
 `test/support/http-client.ts` offers the `inject()` call shape for any `Request` to `Response` handler. `buildWebApp()` in `test/integration/support/web-app.ts` returns it for the handler that the `web` role runs; `startWebApp()` adds a stand-in dashboard and a client IP with its own rate limit. A new API route needs a row in the access table of `http-contract-access.test.ts`.

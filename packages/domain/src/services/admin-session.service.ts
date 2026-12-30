@@ -5,7 +5,7 @@ import * as db from '../db/database';
 import { hashToken, signAccess } from '../web/auth';
 
 /** Raw tokens for the browser; only the hash of `refresh` is stored. */
-export type SessionTokens = { access: string; refresh: string; csrf: string; sessionExpiresAt: Date | null };
+export type SessionTokens = { familyId: string; access: string; refresh: string; csrf: string; sessionExpiresAt: Date | null };
 
 type RefreshFailure = 'invalid_refresh' | 'refresh_reuse' | 'expired_refresh' | 'invalid_admin';
 
@@ -27,9 +27,14 @@ function newRefreshToken(adminUserId: string, familyId: string, sessionExpiresAt
   };
 }
 
-const tokensFor = (admin: { id: string; email: string }, refresh: string, sessionExpiresAt: Date | null): SessionTokens => ({
+const tokensFor = (
+  admin: { id: string; email: string },
+  refresh: string,
+  { familyId, sessionExpiresAt }: ReturnType<typeof newRefreshToken>['row'],
+): SessionTokens => ({
+  familyId,
   sessionExpiresAt,
-  access: signAccess(admin.id, admin.email, sessionExpiresAt),
+  access: signAccess(admin.id, admin.email, sessionExpiresAt, familyId),
   refresh,
   csrf: randomBytes(16).toString('hex'),
 });
@@ -71,7 +76,7 @@ async function startSession(admin: { id: string; email: string }, action: 'login
     targetId: admin.id,
     metadata: {},
   });
-  return { email: admin.email, tokens: tokensFor(admin, refresh, row.sessionExpiresAt) };
+  return { email: admin.email, tokens: tokensFor(admin, refresh, row) };
 }
 
 /** Swaps a refresh token for a new one. A token used twice revokes every token descended from its login. */
@@ -83,7 +88,7 @@ export async function refreshAdminSession(raw: string): Promise<SessionTokens | 
     return 'refresh_reuse';
   }
   if (current.expiresAt <= new Date()) return 'expired_refresh';
-  const admin = await db.findAdminUserById(current.adminUserId);
+  const admin = await db.findAdminUserById(current.adminUserId, undefined, !!current.sessionExpiresAt);
   if (!admin) {
     // Otherwise a copied token works again once the admin is reactivated.
     await db.revokeAdminRefreshFamily(current.familyId);
@@ -96,10 +101,12 @@ export async function refreshAdminSession(raw: string): Promise<SessionTokens | 
     await db.revokeAdminRefreshFamily(current.familyId);
     return 'refresh_reuse';
   }
-  return tokensFor(admin, refresh, row.sessionExpiresAt);
+  return tokensFor(admin, refresh, row);
 }
 
-export async function logoutAdmin(raw: string): Promise<void> {
+export async function logoutAdmin(raw: string) {
   const current = await db.findAdminRefreshAnyByHash(hashToken(raw));
-  if (current && !current.revokedAt) await db.revokeAdminRefreshById(current.id);
+  if (!current) return null;
+  await db.revokeAdminRefreshFamily(current.familyId);
+  return current;
 }

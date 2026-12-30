@@ -12,9 +12,19 @@ export async function findByEmail(prisma: PrismaClient, email: string) {
   return prisma.adminUser.findUnique({ where: { ...eligible, email: email.toLowerCase().trim() } });
 }
 
-export async function findEligibleAdmin(prisma: PrismaClient, key: { id: string } | { menaraPegawaiId: string }) {
+export async function findEligibleAdmin(
+  prisma: PrismaClient,
+  key: { id: string } | { menaraPegawaiId: string },
+  familyId?: string,
+  sso = false,
+) {
   return prisma.adminUser.findUnique({
-    where: { ...eligible, ...key },
+    where: {
+      ...eligible,
+      ...key,
+      ...(sso && { AND: { menaraPegawaiId: { not: null } } }),
+      ...(familyId && { refreshTokens: { some: { familyId, revokedAt: null, expiresAt: { gt: new Date() } } } }),
+    },
     select: { id: true, email: true },
   });
 }
