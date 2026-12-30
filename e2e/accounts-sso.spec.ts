@@ -79,6 +79,8 @@ test('sesi Accounts yang masih ada langsung membuka aplikasi tanpa klik', async 
   await signIn(page, '/schedule');
   await context.clearCookies({ name: /^web_/ });
   await page.goto('/users');
+  // Shell SPA sudah beralamat /users sebelum pemeriksaan senyap; menu baru ada setelah sesinya jadi.
+  await expect(page.getByRole('link', { name: 'Keluar' })).toBeVisible();
   await expect(page).toHaveURL(at('/users'));
   expect(await sessionCookies(context)).toHaveLength(1);
 
