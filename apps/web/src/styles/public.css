@@ -353,10 +353,26 @@
   place-items: center;
 }
 
-.public-login form {
+.public-login form,
+.public-login__panel {
   display: grid;
   width: min(376px, 100%);
   gap: 20px;
+}
+
+.public-login__secondary {
+  justify-self: center;
+  padding-block: 6px;
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.public-login__status {
+  min-height: 1.55em;
+  font-size: 15px;
+  opacity: 0.8;
 }
 
 .public-login h1 {

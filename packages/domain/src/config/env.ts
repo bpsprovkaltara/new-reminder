@@ -124,6 +124,11 @@ export const env = {
     return 'all';
   })(),
   /** JWT + dashboard (required when REMINDER_ROLE=web) */
+  ACCOUNTS_SSO_ENABLED: process.env.ACCOUNTS_SSO_ENABLED === 'true',
+  ACCOUNTS_URL: process.env.ACCOUNTS_URL ?? '',
+  ACCOUNTS_CLIENT_ID: process.env.ACCOUNTS_CLIENT_ID ?? '',
+  ACCOUNTS_CLIENT_SECRET: process.env.ACCOUNTS_CLIENT_SECRET ?? '',
+  WEB_PUBLIC_URL: process.env.WEB_PUBLIC_URL ?? '',
   ACCOUNTS_ALLOW_PASSWORD_LOGIN: toPasswordLogin(process.env.ACCOUNTS_ALLOW_PASSWORD_LOGIN),
   WEB_JWT_ACCESS_SECRET: process.env.WEB_JWT_ACCESS_SECRET ?? '',
   WEB_ACCESS_TOKEN_TTL_SECONDS: toInt(process.env.WEB_ACCESS_TOKEN_TTL_SECONDS, 900, 'WEB_ACCESS_TOKEN_TTL_SECONDS'),

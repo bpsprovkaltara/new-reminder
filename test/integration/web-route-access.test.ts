@@ -4,6 +4,10 @@ import { access, notFound } from '../../apps/web/src/server/access';
 
 /** The only routes that answer a caller who presents nothing. Adding one is a security decision. */
 const PUBLIC = [
+  'GET /api/v1/auth/sso/callback',
+  'GET /api/v1/auth/sso/status',
+  'GET /auth/sso/logout',
+  'GET /auth/sso/start',
   'GET /health',
   'GET /livez',
   'GET /readyz',

@@ -5,7 +5,7 @@ import * as db from '../db/database';
 import { hashToken, signAccess } from '../web/auth';
 
 /** Raw tokens for the browser; only the hash of `refresh` is stored. */
-export type SessionTokens = { access: string; refresh: string; csrf: string; sessionExpiresAt: Date | null };
+export type SessionTokens = { familyId: string; access: string; refresh: string; csrf: string; sessionExpiresAt: Date | null };
 
 type RefreshFailure = 'invalid_refresh' | 'refresh_reuse' | 'expired_refresh' | 'invalid_admin';
 
@@ -27,9 +27,14 @@ function newRefreshToken(adminUserId: string, familyId: string, sessionExpiresAt
   };
 }
 
-const tokensFor = (admin: { id: string; email: string }, refresh: string, sessionExpiresAt: Date | null): SessionTokens => ({
+const tokensFor = (
+  admin: { id: string; email: string },
+  refresh: string,
+  { familyId, sessionExpiresAt }: ReturnType<typeof newRefreshToken>['row'],
+): SessionTokens => ({
+  familyId,
   sessionExpiresAt,
-  access: signAccess(admin.id, admin.email, sessionExpiresAt),
+  access: signAccess(admin.id, admin.email, sessionExpiresAt, familyId),
   refresh,
   csrf: randomBytes(16).toString('hex'),
 });
@@ -50,7 +55,7 @@ export async function loginAdmin(
   if (!admin?.passwordHash || !ok) return null;
   if (admin.menaraPegawaiId !== null && env.ACCOUNTS_ALLOW_PASSWORD_LOGIN !== 'true') return null;
 
-  return startSession(admin, 'login');
+  return startSession(admin, env.ACCOUNTS_SSO_ENABLED ? 'emergency_local_login' : 'login');
 }
 
 /** Called only with the verified Accounts menara_id claim. */
@@ -60,7 +65,10 @@ export async function loginAdminByMenaraId(menaraPegawaiId: string) {
   return admin ? startSession(admin, 'sso_login') : null;
 }
 
-async function startSession(admin: { id: string; email: string }, action: 'login' | 'sso_login') {
+async function startSession(
+  admin: { id: string; email: string },
+  action: 'login' | 'emergency_local_login' | 'sso_login',
+) {
   const sessionExpiresAt = action === 'sso_login' ? new Date(Date.now() + 43_200_000) : null;
   const { refresh, row } = newRefreshToken(admin.id, randomUUID(), sessionExpiresAt);
   await db.createAdminRefreshToken(row);
@@ -71,7 +79,7 @@ async function startSession(admin: { id: string; email: string }, action: 'login
     targetId: admin.id,
     metadata: {},
   });
-  return { email: admin.email, tokens: tokensFor(admin, refresh, row.sessionExpiresAt) };
+  return { email: admin.email, tokens: tokensFor(admin, refresh, row) };
 }
 
 /** Swaps a refresh token for a new one. A token used twice revokes every token descended from its login. */
@@ -83,7 +91,7 @@ export async function refreshAdminSession(raw: string): Promise<SessionTokens | 
     return 'refresh_reuse';
   }
   if (current.expiresAt <= new Date()) return 'expired_refresh';
-  const admin = await db.findAdminUserById(current.adminUserId);
+  const admin = await db.findAdminUserById(current.adminUserId, undefined, !!current.sessionExpiresAt);
   if (!admin) {
     // Otherwise a copied token works again once the admin is reactivated.
     await db.revokeAdminRefreshFamily(current.familyId);
@@ -96,10 +104,12 @@ export async function refreshAdminSession(raw: string): Promise<SessionTokens | 
     await db.revokeAdminRefreshFamily(current.familyId);
     return 'refresh_reuse';
   }
-  return tokensFor(admin, refresh, row.sessionExpiresAt);
+  return tokensFor(admin, refresh, row);
 }
 
-export async function logoutAdmin(raw: string): Promise<void> {
+export async function logoutAdmin(raw: string) {
   const current = await db.findAdminRefreshAnyByHash(hashToken(raw));
-  if (current && !current.revokedAt) await db.revokeAdminRefreshById(current.id);
+  if (!current) return null;
+  await db.revokeAdminRefreshFamily(current.familyId);
+  return current;
 }

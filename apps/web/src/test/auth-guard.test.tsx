@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
 
@@ -41,23 +41,41 @@ function stubRoutes(
 }
 
 afterEach(() => {
+  document.cookie = 'web_csrf=; Max-Age=0'
   vi.unstubAllGlobals()
 })
 
 describe('auth guard', () => {
-  it('redirects unauthenticated visitors from a protected path to /login', async () => {
+  beforeEach(() => {
+    document.cookie = 'web_csrf=test'
+  })
+
+  it('loads /login from the server for visitors without a session, so SSO can check silently', async () => {
+    document.cookie = 'web_csrf=; Max-Age=0'
     stubRoutes({
       '/api/v1/auth/me': { status: 401, body: { error: 'unauthorized' } },
     })
+    const { router } = renderWithRouter({ initialEntries: ['/schedule'] })
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(undefined)
+
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          href: '/login?redirect=%2Fschedule',
+          reloadDocument: true,
+        }),
+      ),
+    )
+  })
+
+  it('stays in the app when session cookies remain, so a failing /me cannot loop with /login', async () => {
+    stubRoutes({ '/api/v1/auth/me': { status: 500 } })
     const { router } = renderWithRouter({ initialEntries: ['/schedule'] })
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/login'),
     )
-    const redirectParam = new URLSearchParams(
-      router.state.location.searchStr,
-    ).get('redirect')
-    expect(redirectParam).toBe('/schedule')
+    expect(router.state.location.search).toEqual({ redirect: '/schedule' })
   })
 
   it('lets an authenticated admin reach the protected page inside the shell', async () => {

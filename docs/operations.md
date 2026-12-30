@@ -31,6 +31,54 @@ Set `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, and `LOG_LEVEL=info` for
 
 Use `.env.example` as the template and `packages/domain/src/config/env.ts` as the source of truth. The older Docker template includes the unused `WEB_JWT_REFRESH_SECRET`. Configure `WEB_COOKIE_SECURE` and `WEB_TRUST_PROXY` for your HTTPS and reverse proxy setup. Only permit private IP callbacks with explicit operator approval.
 
+## Enable Accounts for dashboard admins
+
+1. Link eligible admins with `bun run web:bootstrap-admin -- <email> --menara-id <id>`.
+   Keep a tested local admin. Only active admins linked to an undeleted
+   employee with status `AKTIF` or `CUTI` can sign in through Accounts.
+2. Register client `new-reminder` with callback
+   `<WEB_PUBLIC_URL>/api/v1/auth/sso/callback` and logout return address
+   `<WEB_PUBLIC_URL>/login`. Accounts then also allows that page
+   with `?logged_out=1`, which the app sends on logout.
+3. Set `WEB_PUBLIC_URL` to the public dashboard origin and `ACCOUNTS_URL` to
+   the Accounts origin, both without paths. Use HTTPS with `WEB_COOKIE_SECURE=true`.
+   HTTP is accepted only on loopback for local tests. Supply `ACCOUNTS_CLIENT_ID`
+   and `ACCOUNTS_CLIENT_SECRET` on the web server. Keep query strings and
+   redirect headers out of logs because they can contain codes or logout hints.
+4. Set `ACCOUNTS_SSO_ENABLED=true` (default off) and restart the web role.
+   Stop old web instances before cutover. The first enabled boot revokes
+   existing admin sessions. Preserve the `sso_cutover` audit record so that
+   later restarts leave new sessions intact. API keys stay valid.
+
+To disable Accounts (rollback), set `ACCOUNTS_SSO_ENABLED=false` and restart
+the web role. Existing SSO sessions retain their original 12-hour limit, and
+local password access still follows `ACCOUNTS_ALLOW_PASSWORD_LOGIN`.
+
+While `ACCOUNTS_SSO_ENABLED=true`, `/login?local=1` (*Akses admin darurat*)
+opens the local email and password form without starting a silent check. Every
+successful local password login while SSO is enabled records
+`emergency_local_login` in `admin_audit_logs`.
+
+Disabling SSO does **not** give a password to accounts that were created
+automatically or to SSO-only admins created with `--menara-id` (their
+`password_hash` is `NULL`). Prepare password access before rollback:
+
+- Verify at least one local break-glass admin without a Menara link can sign
+  in, or create a new local admin before rollback:
+  ```bash
+  bun run web:bootstrap-admin -- <email> '<password>'
+  ```
+  (or pass `WEB_BOOTSTRAP_EMAIL` and `WEB_BOOTSTRAP_PASSWORD` to
+  `bun run web:bootstrap-admin`).
+- `web:bootstrap-admin` refuses to overwrite an existing admin email. If an
+  existing passwordless SSO-only admin must sign in locally after rollback,
+  either create a new break-glass admin email as above or set its Argon2id
+  `password_hash` in `admin_users` before disabling SSO (generate the hash with
+  `NEW_PASSWORD='<password>' bun -e "console.log(await Bun.password.hash(process.env.NEW_PASSWORD!, { algorithm: 'argon2id' }))"`
+  and update that row in PostgreSQL). Admins linked to Menara can use a
+  password only while `ACCOUNTS_ALLOW_PASSWORD_LOGIN=true`; set it too when
+  production runs `emergency_only`.
+
 ## Build and image
 
 The Dockerfile installs from the frozen lockfile and builds the web app: the dashboard and the Start routes. Bun runs the server and domain TypeScript directly. Installation needs no token because the design system's registry components are checked in. The runtime includes the `apps/server`, `packages/domain` and `packages/shared` source and `apps/web/dist` (the dashboard and the Start routes). Leave `WEB_DASHBOARD_STATIC_DIR` empty in deployments: a path missing from the image disables the dashboard while `/readyz` stays healthy. The entrypoint sets up the Prisma client and applies migrations.

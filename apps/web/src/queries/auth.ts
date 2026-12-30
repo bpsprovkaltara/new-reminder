@@ -36,6 +36,24 @@ export function useMe() {
   return useQuery(meQuery)
 }
 
+export const ssoStatusQuery = queryOptions({
+  queryKey: queryKeys.ssoStatus,
+  queryFn: async () => {
+    const res = await fetch('/api/v1/auth/sso/status', {
+      credentials: 'include',
+      // On failure the login page falls back to the password form.
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!res.ok) throw new Error(`SSO status ${res.status}`)
+    return (await res.json()) as { enabled: boolean }
+  },
+  retry: false,
+})
+
+export function useSsoStatus(enabled = true) {
+  return useQuery({ ...ssoStatusQuery, enabled })
+}
+
 export function useLogin() {
   const queryClient = useQueryClient()
   return useMutation({
@@ -46,17 +64,6 @@ export function useLogin() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.me })
-    },
-  })
-}
-
-export function useLogout() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api('/api/v1/auth/logout', { method: 'POST', body: '{}' }),
-    onSuccess: () => {
-      queryClient.clear()
     },
   })
 }

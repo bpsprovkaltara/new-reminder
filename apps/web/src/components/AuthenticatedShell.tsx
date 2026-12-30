@@ -1,4 +1,4 @@
-import { Component, useCallback, useState } from 'react'
+import { Component, useState } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AppShell } from '@/components/ui/app-shell'
@@ -28,7 +28,6 @@ import {
 } from '../lib/app-adapters'
 import { renderDashboardLink } from '../lib/dashboard-link'
 import { fadeIn } from '../lib/motion'
-import { useLogout } from '../queries'
 import { AppBreadcrumb } from './AppBreadcrumb'
 import { NewRemindersMark } from './NewRemindersMark'
 import { WaStatusPopover } from './WaStatusPopover'
@@ -144,7 +143,6 @@ const ADMIN_OPERATIONAL_ITEMS: NavItem[] = [
 
 export function AuthenticatedShell() {
   const navigate = useNavigate()
-  const logout = useLogout()
   const { me } = useRouteContext({ from: '/_authenticated' })
   const isAdmin = me.kind === 'admin'
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
@@ -172,15 +170,6 @@ export function AuthenticatedShell() {
     (isAdmin ? (me.email || '').charAt(0) : 'K').toUpperCase() || '?'
   const userLabel = isAdmin ? (me.email || '') : `key ${me.keyId}`
 
-  const onLogout = useCallback(() => {
-    void logout
-      .mutateAsync()
-      .then(() => navigate({ to: '/login' }))
-      .catch(() => {
-        // Keep the session; matches the previous silent logout-failure path.
-      })
-  }, [logout, navigate])
-
   const footer = (
     <div
       className={
@@ -206,15 +195,15 @@ export function AuthenticatedShell() {
         <span className="sr-only">{userLabel}</span>
       )}
       <Button
-        type="button"
+        asChild
         variant="ghost"
         size="icon"
         className="text-sidebar-muted hover:bg-white/[0.06] hover:text-sidebar-foreground"
-        disabled={logout.isPending}
-        onClick={onLogout}
-        aria-label="Keluar"
       >
-        <LogOut className="h-4 w-4" />
+        {/* Not a router link: the server ends the session, then may continue to Accounts. */}
+        <a href="/auth/sso/logout" aria-label="Keluar">
+          <LogOut className="h-4 w-4" />
+        </a>
       </Button>
     </div>
   )

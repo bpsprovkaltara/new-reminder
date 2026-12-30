@@ -86,22 +86,14 @@ describe('authenticated shell', () => {
     expect(await findByText('Hari ini')).toBeTruthy()
   })
 
-  it('logs out and returns to the login page', async () => {
-    stubRoutes({
-      ...SHELL_ROUTES,
-      '/api/v1/auth/logout': { ok: true },
-    })
-    const { findAllByRole, router } = renderWithRouter({
+  it('logs out through the server route that also ends the Accounts session', async () => {
+    stubRoutes(SHELL_ROUTES)
+    const { findAllByRole } = renderWithRouter({
       initialEntries: ['/dashboard'],
     })
 
-    const logoutButtons = await findAllByRole('button', { name: 'Keluar' })
-    expect(logoutButtons.length).toBeGreaterThanOrEqual(1)
-    fireEvent.click(logoutButtons[0])
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/login'),
-    )
+    const [logout] = await findAllByRole('link', { name: 'Keluar' })
+    expect(logout.getAttribute('href')).toBe('/auth/sso/logout')
   })
 
   it('tolerates a status response without pairing', async () => {
