@@ -50,17 +50,6 @@ export function useLogin() {
   })
 }
 
-export function useLogout() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api('/api/v1/auth/logout', { method: 'POST', body: '{}' }),
-    onSuccess: () => {
-      queryClient.clear()
-    },
-  })
-}
-
 export function useWhatsAppStatus(enabled: boolean) {
   return useQuery({
     queryKey: queryKeys.status,

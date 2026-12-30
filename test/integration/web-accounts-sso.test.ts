@@ -238,11 +238,22 @@ test('logout after rotation clears cookies, revokes this family only and returns
   const url = new URL(String(result.headers.location));
   assert.equal(url.origin + url.pathname, accounts.config.ACCOUNTS_URL + '/api/auth/oauth2/end-session');
   assert.equal(url.searchParams.get('id_token_hint'), token);
-  assert.equal(url.searchParams.get('post_logout_redirect_uri'), accounts.config.WEB_PUBLIC_URL + '/login');
+  assert.equal(url.searchParams.get('post_logout_redirect_uri'), accounts.config.WEB_PUBLIC_URL + '/login?logged_out=1');
   for (const name of [hint, 'web_access', 'web_refresh', 'web_csrf']) assert.equal(cookiesOf(result)[name], '');
   assert.equal((await me(latest)).statusCode, 401);
   assert.equal((await refresh(latest)).statusCode, 401);
   assert.equal((await me(other)).statusCode, 200);
+});
+
+test('logout still ends the Accounts session after the local family was revoked', async () => {
+  const session = await signIn();
+  await prisma.adminUser.update({ where: { id }, data: { isActive: false } });
+  try {
+    assert.equal((await me(session)).statusCode, 401);
+    assert.match(String((await logout(session)).headers.location), /\/oauth2\/end-session\?/);
+  } finally {
+    await prisma.adminUser.update({ where: { id }, data: { isActive: true } });
+  }
 });
 
 test('absent, altered or unrelated logout hints only end the local session', async () => {

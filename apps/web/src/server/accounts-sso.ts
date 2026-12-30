@@ -125,12 +125,12 @@ export async function logoutSso(request: Request) {
   for (const name of Object.keys(getCookies())) {
     if (name.startsWith(prefix())) cookie(name, '', 0)
   }
-  if (env.ACCOUNTS_SSO_ENABLED && current && !current.revokedAt && current.expiresAt > new Date()
+  if (env.ACCOUNTS_SSO_ENABLED && current && current.expiresAt > new Date()
       && current.sessionExpiresAt && current.sessionExpiresAt > new Date()) {
     const saved = unseal<{ idToken: string }>('hint:' + current.familyId, hint)
     if (saved) {
       const { app, issuer } = accountsConfig()
-      const query = new URLSearchParams({ id_token_hint: saved.idToken, post_logout_redirect_uri: app + '/login' })
+      const query = new URLSearchParams({ id_token_hint: saved.idToken, post_logout_redirect_uri: app + '/login?logged_out=1' })
       return redirect(issuer + '/oauth2/end-session?' + query)
     }
   }

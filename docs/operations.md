@@ -38,7 +38,8 @@ Use `.env.example` as the template and `packages/domain/src/config/env.ts` as th
    employee with status `AKTIF` or `CUTI` can sign in through Accounts.
 2. Register client `new-reminder` with callback
    `<WEB_PUBLIC_URL>/api/v1/auth/sso/callback` and logout return address
-   `<WEB_PUBLIC_URL>/login`. Accounts adds `?logged_out=1` on return.
+   `<WEB_PUBLIC_URL>/login`. Accounts then also allows that page
+   with `?logged_out=1`, which the app sends on logout.
 3. Set `WEB_PUBLIC_URL` to the public dashboard origin and `ACCOUNTS_URL` to
    the Accounts origin, both without paths. Use HTTPS with `WEB_COOKIE_SECURE=true`.
    HTTP is accepted only on loopback for local tests. Supply `ACCOUNTS_CLIENT_ID`
