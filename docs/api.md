@@ -123,6 +123,8 @@ curl -H "Authorization: Bearer <HEALTH_TOKEN>" http://localhost:3000/metrics
 <a id="sesi-admin"></a>
 ## Admin sessions
 
+Every cookie request, read or write, checks the admin again: a disabled admin, or a linked admin whose Menara employee is deleted or no longer `AKTIF` or `CUTI`, gets `401`.
+
 ### POST /api/v1/auth/login
 
 The default limit is 20 requests per 60 seconds per IP. Login sets the `web_access`, `web_refresh`, and `web_csrf` cookies.

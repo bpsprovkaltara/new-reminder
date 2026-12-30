@@ -28,6 +28,7 @@ describe('Web API Menara authority, anomalies, sync, and activation invite (Seam
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: ADMIN_ID, email: `menara-trust-${RUN}@test.local` } });
     app = await buildWebApp();
   });
 
@@ -59,6 +60,7 @@ describe('Web API Menara authority, anomalies, sync, and activation invite (Seam
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: ADMIN_ID } });
     await closeReminderQueue();
     await app.close();
     await closeRedis();

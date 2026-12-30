@@ -109,7 +109,8 @@ model MenaraPegawai {
   menaraUpdatedAt DateTime? @map("menara_updated_at") @db.Timestamptz(6)
   syncedAt        DateTime  @default(now()) @updatedAt @map("synced_at") @db.Timestamptz(6)
 
-  user User?
+  user  User?
+  admin AdminUser?
 
   @@index([nip])
   @@map("menara_pegawai")
@@ -222,11 +223,14 @@ model ReminderParticipant {
 }
 
 model AdminUser {
-  id           String   @id @default(cuid()) @map("id")
-  email        String   @unique @map("email")
-  passwordHash String   @map("password_hash")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
+  id              String         @id @default(cuid()) @map("id")
+  email           String         @unique @map("email")
+  passwordHash    String?        @map("password_hash")
+  isActive        Boolean        @default(true) @map("is_active")
+  menaraPegawaiId String?        @unique @map("menara_pegawai_id")
+  menaraPegawai   MenaraPegawai? @relation(fields: [menaraPegawaiId], references: [id], onDelete: Restrict)
+  createdAt       DateTime       @default(now()) @map("created_at")
+  updatedAt       DateTime       @updatedAt @map("updated_at")
 
   refreshTokens AdminRefreshToken[]
   apiKeys       ApiKey[]
@@ -235,16 +239,17 @@ model AdminUser {
 }
 
 model AdminRefreshToken {
-  id             String    @id @default(cuid()) @map("id")
-  adminUserId    String    @map("admin_user_id")
-  tokenHash      String    @map("token_hash")
-  familyId       String    @map("family_id")
-  expiresAt      DateTime  @map("expires_at")
-  rotatedAt      DateTime? @map("rotated_at")
-  revokedAt      DateTime? @map("revoked_at")
-  createdAt      DateTime  @default(now()) @map("created_at")
-  userAgentHash  String?   @map("user_agent_hash")
-  ipHash         String?   @map("ip_hash")
+  id               String    @id @default(cuid()) @map("id")
+  adminUserId      String    @map("admin_user_id")
+  tokenHash        String    @map("token_hash")
+  familyId         String    @map("family_id")
+  expiresAt        DateTime  @map("expires_at")
+  sessionExpiresAt DateTime? @map("session_expires_at")
+  rotatedAt        DateTime? @map("rotated_at")
+  revokedAt        DateTime? @map("revoked_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  userAgentHash    String?   @map("user_agent_hash")
+  ipHash           String?   @map("ip_hash")
 
   admin AdminUser @relation(fields: [adminUserId], references: [id], onDelete: Cascade)
 

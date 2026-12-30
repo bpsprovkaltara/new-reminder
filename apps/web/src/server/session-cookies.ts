@@ -5,9 +5,10 @@ import type { SessionTokens } from '@new-reminder/domain/services/admin-session.
 
 const options = () => ({ path: '/', sameSite: 'lax' as const, secure: env.WEB_COOKIE_SECURE })
 
-export function setSessionCookies({ access, refresh, csrf }: SessionTokens): void {
-  const session = { ...options(), maxAge: env.WEB_REFRESH_TOKEN_TTL_SECONDS }
-  setCookie(COOKIE_ACCESS, access, { ...options(), httpOnly: true, maxAge: env.WEB_ACCESS_TOKEN_TTL_SECONDS })
+export function setSessionCookies({ access, refresh, csrf, sessionExpiresAt }: SessionTokens): void {
+  const remaining = sessionExpiresAt ? Math.max(0, Math.floor((sessionExpiresAt.getTime() - Date.now()) / 1000)) : Infinity
+  const session = { ...options(), maxAge: Math.min(remaining, env.WEB_REFRESH_TOKEN_TTL_SECONDS) }
+  setCookie(COOKIE_ACCESS, access, { ...options(), httpOnly: true, maxAge: Math.min(remaining, env.WEB_ACCESS_TOKEN_TTL_SECONDS) })
   setCookie(COOKIE_REFRESH, refresh, { ...session, httpOnly: true })
   // The dashboard reads this one, to echo it in x-csrf-token.
   setCookie(COOKIE_CSRF, csrf, session)

@@ -39,13 +39,14 @@ export function assertWebSecrets(): void {
   }
 }
 
-export function signAccess(adminId: string, email: string): string {
+export function signAccess(adminId: string, email: string, sessionExpiresAt: Date | null = null): string {
+  const expires = Math.floor(Date.now() / 1000) + env.WEB_ACCESS_TOKEN_TTL_SECONDS;
+  const exp = sessionExpiresAt ? Math.min(expires, Math.floor(sessionExpiresAt.getTime() / 1000)) : expires;
   return jwt.sign(
-    { sub: adminId, email, typ: 'access' },
+    { sub: adminId, email, typ: 'access', exp },
     env.WEB_JWT_ACCESS_SECRET,
     {
       algorithm: 'HS256',
-      expiresIn: env.WEB_ACCESS_TOKEN_TTL_SECONDS,
     },
   );
 }
@@ -91,9 +92,10 @@ export async function authenticate({ authorization, apiKey, accessCookie }: Pres
     };
   }
   if (!accessCookie) throw new HttpError(401, 'unauthorized');
-  const admin = verifyAccessToken(accessCookie);
+  const claims = verifyAccessToken(accessCookie);
+  const admin = claims && await db.findAdminUserById(claims.sub);
   if (!admin) throw new HttpError(401, 'invalid_token');
-  return { kind: 'admin', adminId: admin.sub, email: admin.email };
+  return { kind: 'admin', adminId: admin.id, email: admin.email };
 }
 
 export function assertCanRead(auth: WebAuth): void {

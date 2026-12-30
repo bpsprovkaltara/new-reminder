@@ -8,8 +8,21 @@ export async function findAdminUserByEmail(email: string) {
   return adminUserRepo.findByEmail(p(), email);
 }
 
+export async function findAdminByMenaraId(menaraPegawaiId: string) {
+  return adminUserRepo.findEligibleAdmin(p(), { menaraPegawaiId });
+}
+
 export async function findAdminUserById(id: string) {
-  return adminUserRepo.findById(p(), id);
+  return adminUserRepo.findEligibleAdmin(p(), { id });
+}
+
+export async function bootstrapMenaraAdmin(email: string, menaraPegawaiId: string) {
+  return p().adminUser.upsert({
+    where: { email, AND: { menaraPegawaiId: null } },
+    create: { email, menaraPegawaiId },
+    update: { menaraPegawaiId },
+    select: { id: true },
+  });
 }
 
 export async function createAdminUser(email: string, passwordHash: string) {
