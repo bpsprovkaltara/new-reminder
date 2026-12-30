@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 /** Drawings for the landing and login pages. Colors come from styles/public.css. */
 
 const BUBBLE =
@@ -91,11 +93,26 @@ export function DotCalendar() {
       {Array.from({ length: 28 }, (_, day) => {
         const x = (day % 7) * 90 + 34
         const y = Math.floor(day / 7) * 89 + 34
+        // `--public-day` staggers the fade-in in public.css as the panel scrolls into view.
+        const order = { '--public-day': day } as CSSProperties
         if (!REMINDER_DAYS.has(day)) {
-          return <circle key={day} className="art-ink" cx={x} cy={y} r="6" />
+          return (
+            <circle
+              key={day}
+              className="art-ink"
+              cx={x}
+              cy={y}
+              r="6"
+              style={order}
+            />
+          )
         }
         return (
-          <g key={day} transform={`translate(${x} ${y}) scale(.144)`}>
+          <g
+            key={day}
+            transform={`translate(${x} ${y}) scale(.144)`}
+            style={order}
+          >
             {day === CLOCK_DAY ? (
               <BubbleClock body="art-paper" hands="art-ink-line" />
             ) : (
