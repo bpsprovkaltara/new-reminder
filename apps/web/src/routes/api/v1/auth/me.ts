@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
-import * as db from '@new-reminder/domain/db/database'
 import { access, notFound } from '#/server/access'
 import { filteredJson } from '#/server/response'
 
@@ -17,10 +16,9 @@ export const Route = createFileRoute('/api/v1/auth/me')({
       createHandlers({
         GET: {
           middleware: [access.signedIn],
-          handler: async ({ context: { auth } }) => {
+          handler: ({ context: { auth } }) => {
             if (auth.kind === 'apiKey') return filteredJson(me, { kind: 'apiKey', keyId: auth.keyId })
-            const admin = await db.findAdminUserById(auth.adminId)
-            return filteredJson(me, { kind: 'admin', id: admin?.id, email: admin?.email })
+            return filteredJson(me, { kind: 'admin', id: auth.adminId, email: auth.email })
           },
         },
         ANY: notFound,

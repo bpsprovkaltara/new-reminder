@@ -1,11 +1,22 @@
 import type { PrismaClient } from '@prisma/client';
 
+const eligible = {
+  isActive: true,
+  OR: [
+    { menaraPegawaiId: null },
+    { menaraPegawai: { deleted: false, status: { in: ['AKTIF', 'CUTI'] } } },
+  ],
+};
+
 export async function findByEmail(prisma: PrismaClient, email: string) {
-  return prisma.adminUser.findUnique({ where: { email: email.toLowerCase().trim() } });
+  return prisma.adminUser.findUnique({ where: { ...eligible, email: email.toLowerCase().trim() } });
 }
 
-export async function findById(prisma: PrismaClient, id: string) {
-  return prisma.adminUser.findUnique({ where: { id } });
+export async function findEligibleAdmin(prisma: PrismaClient, key: { id: string } | { menaraPegawaiId: string }) {
+  return prisma.adminUser.findUnique({
+    where: { ...eligible, ...key },
+    select: { id: true, email: true },
+  });
 }
 
 export async function createAdmin(

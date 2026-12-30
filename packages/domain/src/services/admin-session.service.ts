@@ -5,12 +5,13 @@ import * as db from '../db/database';
 import { hashToken, signAccess } from '../web/auth';
 
 /** Raw tokens for the browser; only the hash of `refresh` is stored. */
-export type SessionTokens = { access: string; refresh: string; csrf: string };
+export type SessionTokens = { access: string; refresh: string; csrf: string; sessionExpiresAt: Date | null };
 
 type RefreshFailure = 'invalid_refresh' | 'refresh_reuse' | 'expired_refresh' | 'invalid_admin';
 
-function newRefreshToken(adminUserId: string, familyId: string) {
+function newRefreshToken(adminUserId: string, familyId: string, sessionExpiresAt: Date | null) {
   const refresh = randomBytes(32).toString('hex');
+  const expiresAt = new Date(Date.now() + env.WEB_REFRESH_TOKEN_TTL_SECONDS * 1000);
   return {
     refresh,
     row: {
@@ -18,20 +19,22 @@ function newRefreshToken(adminUserId: string, familyId: string) {
       adminUserId,
       tokenHash: hashToken(refresh),
       familyId,
-      expiresAt: new Date(Date.now() + env.WEB_REFRESH_TOKEN_TTL_SECONDS * 1000),
+      sessionExpiresAt,
+      expiresAt: sessionExpiresAt && sessionExpiresAt < expiresAt ? sessionExpiresAt : expiresAt,
       userAgentHash: null,
       ipHash: null,
     },
   };
 }
 
-const tokensFor = (admin: { id: string; email: string }, refresh: string): SessionTokens => ({
-  access: signAccess(admin.id, admin.email),
+const tokensFor = (admin: { id: string; email: string }, refresh: string, sessionExpiresAt: Date | null): SessionTokens => ({
+  sessionExpiresAt,
+  access: signAccess(admin.id, admin.email, sessionExpiresAt),
   refresh,
   csrf: randomBytes(16).toString('hex'),
 });
 
-// An unknown email is checked against this hash, so response time does not tell
+// An unknown email or passwordless account is checked against this hash, so response time does not tell
 // which emails are registered.
 let dummyPasswordHash: Promise<string> | undefined;
 
@@ -44,18 +47,31 @@ export async function loginAdmin(
   const dummyHash = await (dummyPasswordHash ??= bunPasswordHasher.hash(randomBytes(32).toString('hex')));
   const admin = await db.findAdminUserByEmail(email);
   const ok = await bunPasswordHasher.verify(password, admin?.passwordHash ?? dummyHash);
-  if (!admin || !ok) return null;
+  if (!admin?.passwordHash || !ok) return null;
+  if (admin.menaraPegawaiId !== null && env.ACCOUNTS_ALLOW_PASSWORD_LOGIN !== 'true') return null;
 
-  const { refresh, row } = newRefreshToken(admin.id, randomUUID());
+  return startSession(admin, 'login');
+}
+
+/** Called only with the verified Accounts menara_id claim. */
+export async function loginAdminByMenaraId(menaraPegawaiId: string) {
+  if (!menaraPegawaiId?.trim()) return null;
+  const admin = await db.findAdminByMenaraId(menaraPegawaiId);
+  return admin ? startSession(admin, 'sso_login') : null;
+}
+
+async function startSession(admin: { id: string; email: string }, action: 'login' | 'sso_login') {
+  const sessionExpiresAt = action === 'sso_login' ? new Date(Date.now() + 43_200_000) : null;
+  const { refresh, row } = newRefreshToken(admin.id, randomUUID(), sessionExpiresAt);
   await db.createAdminRefreshToken(row);
   await db.writeAdminAudit({
     actorAdminId: admin.id,
-    action: 'login',
+    action,
     targetType: 'admin',
     targetId: admin.id,
     metadata: {},
   });
-  return { email: admin.email, tokens: tokensFor(admin, refresh) };
+  return { email: admin.email, tokens: tokensFor(admin, refresh, row.sessionExpiresAt) };
 }
 
 /** Swaps a refresh token for a new one. A token used twice revokes every token descended from its login. */
@@ -66,17 +82,21 @@ export async function refreshAdminSession(raw: string): Promise<SessionTokens | 
     await db.revokeAdminRefreshFamily(current.familyId);
     return 'refresh_reuse';
   }
-  if (current.expiresAt < new Date()) return 'expired_refresh';
+  if (current.expiresAt <= new Date()) return 'expired_refresh';
   const admin = await db.findAdminUserById(current.adminUserId);
-  if (!admin) return 'invalid_admin';
+  if (!admin) {
+    // Otherwise a copied token works again once the admin is reactivated.
+    await db.revokeAdminRefreshFamily(current.familyId);
+    return 'invalid_admin';
+  }
 
-  const { refresh, row } = newRefreshToken(admin.id, current.familyId);
+  const { refresh, row } = newRefreshToken(admin.id, current.familyId, current.sessionExpiresAt);
   // Conditional update in one transaction: of two parallel refreshes only one rotates the token.
   if (!(await db.rotateAdminRefreshToken({ oldTokenId: current.id, newToken: row }))) {
     await db.revokeAdminRefreshFamily(current.familyId);
     return 'refresh_reuse';
   }
-  return tokensFor(admin, refresh);
+  return tokensFor(admin, refresh, row.sessionExpiresAt);
 }
 
 export async function logoutAdmin(raw: string): Promise<void> {

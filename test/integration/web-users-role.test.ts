@@ -18,6 +18,7 @@ describe('PATCH /users/:phone: role hanya untuk sesi admin', () => {
   let keyId: string;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: 'users-role-admin', email: 'admin@example.test' } });
     app = await buildWebApp();
     const key = await getPrisma().apiKey.create({
       data: { name: 'users-role-test', keyPrefix: KEY_RAW.slice(0, 12), keyHash: hashApiKey(KEY_RAW), scopes: ['read', 'write'] },
@@ -34,6 +35,7 @@ describe('PATCH /users/:phone: role hanya untuk sesi admin', () => {
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: 'users-role-admin' } });
     await getPrisma().apiKey.deleteMany({ where: { id: keyId } });
     await app.close();
     await closeRedis();

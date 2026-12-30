@@ -4,6 +4,8 @@
 
 ### Security
 
+- **Akses pengelola dasbor kini diperiksa ulang di setiap request.** Pengelola bisa ditautkan ke pegawai Menara lewat `web:bootstrap-admin -- <email> --menara-id <id>`, tanpa kata sandi lokal. Pengelola yang dinonaktifkan, atau yang pegawainya terhapus atau tidak lagi `AKTIF`/`CUTI`, langsung ditolak. Sesi SSO berakhir paling lama 12 jam sejak login. `ACCOUNTS_ALLOW_PASSWORD_LOGIN=emergency_only` menolak login kata sandi bagi pengelola yang tertaut. Sesi yang sudah ada tetap berlaku. Ada migrasi database.
+
 - **Opsi `sensitive` pada `POST /api/v1/notifications` dan `/batch` untuk kode masuk.** Pegawai menerima pesannya seperti biasa, tetapi database, respons API, dan dasbor hanya menyimpan `[isi pesan disembunyikan]`, dan Redis menghapus teksnya begitu job terkirim, kedaluwarsa, atau gagal. Tanpa opsi ini tidak ada yang berubah; tidak ada perubahan skema database.
 
 ### Removed

@@ -39,7 +39,7 @@ beforeAll(async () => {
   // No API keys are recognised in this test (it exercises the admin cookie path).
   prisma.apiKey.findMany = async () => [];
 
-  prisma.adminUser.findUnique = async () => null;
+  prisma.adminUser.findUnique = async () => ({ id: 'audit-admin-1', email: 'audit@example.test' });
 
   prisma.adminAuditLog.findMany = async () => [
     {

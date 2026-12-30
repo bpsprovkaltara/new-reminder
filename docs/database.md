@@ -146,6 +146,8 @@ erDiagram
         string id PK
         string email
         string password_hash
+        boolean is_active
+        string menara_pegawai_id FK,UK
         datetime created_at
         datetime updated_at
     }
@@ -156,6 +158,7 @@ erDiagram
         string token_hash
         string family_id
         datetime expires_at
+        datetime session_expires_at
         datetime rotated_at
         datetime revoked_at
         datetime created_at
@@ -226,8 +229,8 @@ erDiagram
 | `holidays` | `Holiday` | National/manual holidays and cuti bersama. Preferred load path is `bun run holidays:seed`; HTTP sync (`HOLIDAY_SYNC_ENABLED`) is off by default because the old `libur.deno.dev` host no longer resolves. |
 | `rate_limit` | `RateLimit` | Inbound rate-limit records; runtime limiting also uses Redis. |
 | `settings` | `Setting` | Runtime key/value configuration, including live operational settings under the `ops.*` key prefix (coordinated across roles via Redis cache invalidation). |
-| `admin_users` | `AdminUser` | Admin accounts with unique email and Argon2 hash. |
-| `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. |
+| `admin_users` | `AdminUser` | Admin accounts with unique email, optional Argon2 hash and optional unique Menara link. Linked employees cannot be hard-deleted. |
+| `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. SSO families expire 12 hours after login, including rotated access tokens. |
 | `api_keys` | `ApiKey` | Per-application API key profiles: key hashes, prefixes, scopes, `app_code`, `app_label`, `default_callback_url`, AES-256-GCM encrypted `webhook_secret_enc`, `webhook_secret_updated_at`, and revocation. |
 | `admin_audit_logs` | `AdminAuditLog` | Actor/action/target/metadata audit. |
 | `notifications` | `Notification` | Multi-app transactional notifications (`message` is a placeholder for `sensitive` ones), optional `topic`, status, queue ID, callback attempts/errors, `created_by_api_key_id`, and actor-scoped idempotency. |
