@@ -223,16 +223,6 @@ jobs:
         env:
           E2E_SKIP_BUILD: '1'
         run: bun run test:e2e
-      - name: TEMP print logo screenshots
-        if: always()
-        run: |
-          for f in test-results-logo/logo-*.jpg; do
-            [ -f "$f" ] || continue
-            echo "SHOT-BEGIN $(basename "$f")"
-            base64 -w 3000 "$f"
-            echo "SHOT-END"
-          done
-
       # Video walkthrough of UI motion for review (e2e/motion-recording*.spec.ts).
       - name: Upload motion recording
         if: always()
