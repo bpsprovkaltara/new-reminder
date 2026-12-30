@@ -236,6 +236,7 @@ Run from the repository root with Node 22 (see `.nvmrc`).
 | `bun run users:import -- <csv>` | Bulk employee import from CSV |
 | `bun run users:sync-menara -- [--snapshot [--dry-run]]` | Sync pegawai from Menara (incremental by default) |
 | `bun run web:bootstrap-admin -- <email> '<password>'` | Create first admin (email and password required) |
+| `bun run web:bootstrap-admin -- <email> --menara-id <id>` | Create an admin without a password, or link an existing one to a synced Menara employee |
 | `bun run db:seed` | Test account `admin@test.local` / `Test1234!` on local DB ([testing](docs/testing.md)) |
 | `bun run prisma:generate` | Regenerate Prisma client |
 | `bun run prisma:migrate` | Apply pending migrations |

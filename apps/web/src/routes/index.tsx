@@ -27,12 +27,13 @@ export const Route = createFileRoute('/')({
   component: LandingPage,
 })
 
+/** The links to /login reload the document: only the server can start the silent SSO check. */
 function LandingPage() {
   return (
     <div className="public-page">
       <header className="public-nav public-wrap">
         <PublicBrand />
-        <Link to="/login" className="public-link">
+        <Link to="/login" reloadDocument className="public-link">
           Masuk
         </Link>
       </header>
@@ -42,7 +43,7 @@ function LandingPage() {
             <div className="public-hero__copy">
               <h1>Biar tidak terlewat</h1>
               <p>Pengingat untuk urusan kerja Anda, langsung di WhatsApp.</p>
-              <Link to="/login" className="public-cta">
+              <Link to="/login" reloadDocument className="public-cta">
                 Masuk
               </Link>
             </div>
@@ -67,7 +68,7 @@ function LandingPage() {
       </main>
       <footer className="public-footer public-wrap">
         <span>BPS Provinsi Kalimantan Utara</span>
-        <Link to="/login" className="public-link">
+        <Link to="/login" reloadDocument className="public-link">
           Masuk admin
         </Link>
       </footer>

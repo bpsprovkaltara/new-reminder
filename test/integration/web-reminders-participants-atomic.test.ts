@@ -16,6 +16,7 @@ describe('POST /reminders/:id/participants: semua atau tidak sama sekali', () =>
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: 'participants-admin', email: 'admin@example.test' } });
     app = await buildWebApp();
     await getPrisma().reminderDefinition.create({
       data: { id: REMINDER_ID, title: 'Atomic', time: '08:00', days: [1], messageTemplate: 'hi', target: 'custom' },
@@ -29,6 +30,7 @@ describe('POST /reminders/:id/participants: semua atau tidak sama sekali', () =>
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: 'participants-admin' } });
     await getPrisma().reminderDefinition.deleteMany({ where: { id: REMINDER_ID } });
     await app.close();
     await closeRedis();

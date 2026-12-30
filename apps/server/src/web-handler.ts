@@ -1,3 +1,7 @@
+import { env } from '@new-reminder/domain/config/env';
+import { cutOverAdminSessions } from '@new-reminder/domain/db/database';
+import { accountsConfig } from '@new-reminder/domain/web/accounts-oidc';
+import { loginRedirect } from '@new-reminder/domain/web/sso-navigation';
 import { assertWebSecrets } from '@new-reminder/domain/web/auth';
 import { HttpError, withHttpPolicy } from '@new-reminder/domain/web/http';
 import { globalRateLimit } from '@new-reminder/domain/web/rate-limit';
@@ -9,7 +13,7 @@ export type StartServer = {
   fetch(request: Request, options: { context: { peerAddress: string } }): Response | Promise<Response>;
 };
 
-const OPERATIONS_PATHS = new Set(['/livez', '/readyz', '/health', '/metrics', '/wa/status']);
+const SERVER_PATHS = new Set(['/livez', '/readyz', '/health', '/metrics', '/wa/status', '/auth/sso/start', '/auth/sso/logout']);
 
 function isDecodable(pathname: string): boolean {
   try {
@@ -21,14 +25,18 @@ function isDecodable(pathname: string): boolean {
 }
 
 /** All the HTTP the `web` and `all` roles serve: API and health from Start, the rest is the dashboard. */
-export function createWebHandler(start: StartServer): HttpHandler {
+export async function createWebHandler(start: StartServer): Promise<HttpHandler> {
   assertWebSecrets();
   const files = loadStaticFiles(dashboardDir());
+  if (env.ACCOUNTS_SSO_ENABLED) {
+    accountsConfig();
+    await cutOverAdminSessions();
+  }
 
   return async (request, client) => {
     const { pathname } = new URL(request.url);
     const policy = { peerAddress: client.address, rateLimit: globalRateLimit };
-    if (pathname.startsWith('/api/') || OPERATIONS_PATHS.has(pathname)) {
+    if (pathname.startsWith('/api/') || SERVER_PATHS.has(pathname)) {
       if (!isDecodable(pathname)) {
         // Start would refuse it before any route, so without the policy.
         return withHttpPolicy(request, { ...policy, route: 'unmatched' }, async () => {
@@ -50,7 +58,13 @@ export function createWebHandler(start: StartServer): HttpHandler {
     return withHttpPolicy(
       request,
       { ...policy, route: file ? '/*' : 'unmatched' },
-      async () => file ?? files.shell(),
+      async () => {
+        if (pathname === '/login') {
+          const response = await loginRedirect(request);
+          if (response) return response;
+        }
+        return file ?? files.shell();
+      },
     );
   };
 }

@@ -14,7 +14,7 @@ The API supports cookie sessions and API keys.
 
 ### Cookie session (admin dashboard)
 
-Login through `POST /api/v1/auth/login` sets three cookies.
+Password login and successful Accounts callbacks set the same three session cookies.
 
 - `web_access` holds an HttpOnly access JWT with a default TTL of 15 minutes.
 - `web_refresh` holds a rotating, random HttpOnly token stored as a hash, with a default TTL of 7 days.
@@ -123,9 +123,46 @@ curl -H "Authorization: Bearer <HEALTH_TOKEN>" http://localhost:3000/metrics
 <a id="sesi-admin"></a>
 ## Admin sessions
 
+### GET /api/v1/auth/sso/status
+
+Public endpoint that returns `{ "enabled": true | false }` with
+`Cache-Control: no-store` so the dashboard login page knows whether to show
+the SSO-first flow or the local password form.
+
+### GET /auth/sso/start
+
+With Accounts enabled, a document request to `/login` without a session starts
+one silent check. The `sso_probe` cookie suppresses further checks for 60
+seconds. The parameters `local=1`, `logged_out=1`, `error` and `sso_error`
+also suppress the check. With SSO disabled, start redirects to `/login?local=1`.
+
+Pass an internal `next` path (default `/dashboard`). Only `mode=silent` sends
+`prompt=none`. The default mode is `redirect`. For `mode=tab`, send a random
+`rid` of 8–128 letters, digits, underscores or hyphens. The callback returns
+the tab to `/auth/sso/complete` with `rid`, `next` and an optional `error`.
+
+### GET /api/v1/auth/sso/callback
+
+Accounts returns an authorization code and state. The server verifies the
+transaction, PKCE and the signed ID token. Only `menara_id` can select an
+active, linked admin with an eligible employee record. The session lasts at
+most 12 hours including refreshes. An encrypted HttpOnly cookie holds the
+logout hint. A silent check without an Accounts session returns to login
+without an error. Failures return `no_access`, `sso_denied` or
+`sso_unavailable` in `sso_error` on login or `error` in tab mode.
+
+### GET /auth/sso/logout
+
+Use a same-origin document navigation. The server revokes the refresh
+family and clears the cookies. For an Accounts session with a valid hint
+it redirects through Accounts end-session. Otherwise it returns directly
+to `/login?logged_out=1`. Other applications keep their own sessions.
+
+Every cookie request, read or write, checks the admin again: a disabled admin, or a linked admin whose Menara employee is deleted or no longer `AKTIF` or `CUTI`, gets `401`.
+
 ### POST /api/v1/auth/login
 
-The default limit is 20 requests per 60 seconds per IP. Login sets the `web_access`, `web_refresh`, and `web_csrf` cookies.
+The default limit is 20 requests per 60 seconds per IP. Login sets the `web_access`, `web_refresh`, and `web_csrf` cookies. When `ACCOUNTS_SSO_ENABLED=true`, a successful local login records `emergency_local_login` in `admin_audit_logs` instead of `login`.
 
 **Request body**
 

@@ -23,6 +23,7 @@ describe('/api/v1/wa routes (integration)', () => {
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: ADMIN_ID, email: `wa-routes-${RUN}@test.local` } });
     env.REMINDER_ROLE = 'all';
     waTest.setIsReady(false);
     app = await buildWebApp();
@@ -42,6 +43,7 @@ describe('/api/v1/wa routes (integration)', () => {
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: ADMIN_ID } });
     env.REMINDER_ROLE = previousRole;
     await getPrisma().apiKey.deleteMany({ where: { id: { in: [keyReadId, keyWriteId] } } });
     await app.close();

@@ -26,6 +26,7 @@ describe('/api/v1/ops routes (integration)', () => {
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: ADMIN_ID, email: `ops-routes-${RUN}@test.local` } });
     app = await buildWebApp();
     const prisma = getPrisma();
     const r = await prisma.apiKey.create({
@@ -47,6 +48,7 @@ describe('/api/v1/ops routes (integration)', () => {
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: ADMIN_ID } });
     await getPrisma().apiKey.deleteMany({ where: { id: { in: [keyReadId, keyWriteId] } } });
     await app.close();
     await closeRedis();
