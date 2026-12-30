@@ -25,7 +25,7 @@ Set `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, and `LOG_LEVEL=info` for
 | --- | --- |
 | `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED` (default `false`), `REMINDER_SLA_MINUTES`, `MENARA_BASE_URL`/`MENARA_API_KEY`/`MENARA_SYNC_INTERVAL_MINUTES` (optional) |
 | `worker` | `PRIMARY_ADMIN`, `BAILEYS_SESSION_ID` (multiple instances), `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run), `THROTTLE_PROFILE`/`THROTTLE_MIN_MS`/`THROTTLE_JITTER_MS`, `OUTBOUND_CONCURRENCY`, `ALERT_WEBHOOK_URL` (optional) |
-| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 characters), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (proxy IP or CIDR, default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (5–10 recommended in production), `ACCOUNTS_ALLOW_PASSWORD_LOGIN` (default `true`; `emergency_only` rejects password login for admins linked to Menara), `SENTRY_DSN_WEB` (optional) |
+| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 characters), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (proxy IP or CIDR, default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (5–10 recommended in production), `ACCOUNTS_ALLOW_PASSWORD_LOGIN` (default `true`; `emergency_only` rejects password login for admins linked to Menara; any other value stops the start), `SENTRY_DSN_WEB` (optional) |
 
 `BAILEYS_AUTH_DIR` remains for legacy compatibility. PostgreSQL holds the active session state.
 

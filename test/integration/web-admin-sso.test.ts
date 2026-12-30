@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, test, vi } from 'vitest';
 import { bunPasswordHasher } from '../../src/adapters/auth/bun-password-hasher';
 import { env } from '../../src/config/env';
-import { loginAdminByMenaraId } from '../../src/services/admin-session.service';
+import { loginAdmin, loginAdminByMenaraId } from '../../src/services/admin-session.service';
 import { getPrisma } from '../../src/infra/prisma';
 import { hashToken } from '../../src/web/auth';
 import { startWebApp, type WebApp } from './support/web-app';
@@ -53,6 +53,12 @@ test('bootstrap creates an SSO-only admin or links a local admin and protects th
   assert.equal(linked.isActive, false);
 });
 
+test.each([[email, `--menara-id=${id}`], ['--menara-id', id]])('bootstrap refuses a misplaced flag: %s %s', async (...args) => {
+  const before = await prisma.adminUser.count();
+  assert.throws(() => execFileSync('bun', ['run', 'web:bootstrap-admin', '--', ...args], { stdio: 'pipe' }), /Usage/);
+  assert.equal(await prisma.adminUser.count(), before);
+});
+
 test('only registered admins can start an audited Menara session while active or on leave', async () => {
   assert.equal(await loginAdminByMenaraId(id), null);
   assert.equal(await prisma.adminUser.count({ where: { menaraPegawaiId: id } }), 0);
@@ -73,7 +79,10 @@ test.each(['PENSIUN', 'PINDAH', 'NON_AKTIF', 'deleted', 'disabled'])(
   '%s blocks existing cookies, refresh and new sessions immediately',
   async (reason) => {
     await prisma.menaraPegawai.update({ where: { id }, data: { status: 'AKTIF', deleted: false } });
-    await prisma.adminUser.create({ data: { id, email, menaraPegawaiId: id } });
+    const password = randomUUID();
+    const passwordHash = await bunPasswordHasher.hash(password);
+    await prisma.adminUser.create({ data: { id, email, menaraPegawaiId: id, passwordHash } });
+    assert.ok(await loginAdmin(email, password));
     const session = await loginAdminByMenaraId(id);
     assert.ok(session);
     const { access, refresh, csrf } = session.tokens;
@@ -94,7 +103,9 @@ test.each(['PENSIUN', 'PINDAH', 'NON_AKTIF', 'deleted', 'disabled'])(
     assert.equal(write.statusCode, 401);
     assert.equal((await app.inject({ method: 'GET', url: '/api/v1/auth/me', cookies })).statusCode, 401);
     assert.equal((await app.inject({ method: 'POST', url: '/api/v1/auth/refresh', cookies })).statusCode, 401);
+    assert.ok((await prisma.adminRefreshToken.findFirstOrThrow({ where: { tokenHash: hashToken(refresh) } })).revokedAt);
     assert.equal(await loginAdminByMenaraId(id), null);
+    assert.equal(await loginAdmin(email, password), null);
   },
 );
 

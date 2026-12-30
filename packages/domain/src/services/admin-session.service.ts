@@ -84,7 +84,11 @@ export async function refreshAdminSession(raw: string): Promise<SessionTokens | 
   }
   if (current.expiresAt <= new Date()) return 'expired_refresh';
   const admin = await db.findAdminUserById(current.adminUserId);
-  if (!admin) return 'invalid_admin';
+  if (!admin) {
+    // Otherwise a copied token works again once the admin is reactivated.
+    await db.revokeAdminRefreshFamily(current.familyId);
+    return 'invalid_admin';
+  }
 
   const { refresh, row } = newRefreshToken(admin.id, current.familyId, current.sessionExpiresAt);
   // Conditional update in one transaction: of two parallel refreshes only one rotates the token.

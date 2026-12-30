@@ -39,6 +39,15 @@ function toTrustProxy(value: string | undefined): string | false {
   return v;
 }
 
+/** A typo stops the start: guessing would either lock admins out or leave password login open. */
+function toPasswordLogin(value: string | undefined): 'true' | 'emergency_only' {
+  const v = value?.trim().toLowerCase() || 'true';
+  if (v !== 'true' && v !== 'emergency_only') {
+    throw new Error(`ACCOUNTS_ALLOW_PASSWORD_LOGIN must be true or emergency_only, got "${value}"`);
+  }
+  return v;
+}
+
 export const env = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
@@ -115,7 +124,7 @@ export const env = {
     return 'all';
   })(),
   /** JWT + dashboard (required when REMINDER_ROLE=web) */
-  ACCOUNTS_ALLOW_PASSWORD_LOGIN: process.env.ACCOUNTS_ALLOW_PASSWORD_LOGIN ?? 'true',
+  ACCOUNTS_ALLOW_PASSWORD_LOGIN: toPasswordLogin(process.env.ACCOUNTS_ALLOW_PASSWORD_LOGIN),
   WEB_JWT_ACCESS_SECRET: process.env.WEB_JWT_ACCESS_SECRET ?? '',
   WEB_ACCESS_TOKEN_TTL_SECONDS: toInt(process.env.WEB_ACCESS_TOKEN_TTL_SECONDS, 900, 'WEB_ACCESS_TOKEN_TTL_SECONDS'),
   WEB_REFRESH_TOKEN_TTL_SECONDS: toInt(process.env.WEB_REFRESH_TOKEN_TTL_SECONDS, 60 * 60 * 24 * 7, 'WEB_REFRESH_TOKEN_TTL_SECONDS'),
@@ -136,4 +145,4 @@ export const env = {
     process.env.WORKER_HEALTH_URL ?? 'http://reminder-worker:3000',
 } as const;
 
-export const _test = { toInt, toTrustProxy };
+export const _test = { toInt, toTrustProxy, toPasswordLogin };

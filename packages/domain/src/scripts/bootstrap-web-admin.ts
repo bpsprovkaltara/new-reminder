@@ -3,7 +3,7 @@
  *
  * Usage:
  *   DATABASE_URL=... bun run web:bootstrap-admin -- <email> <password>
- *   # or
+ *   # or, also for a password that starts with a dash
  *   WEB_BOOTSTRAP_EMAIL=a@x.com WEB_BOOTSTRAP_PASSWORD='secret' bun run web:bootstrap-admin
  *   # SSO: no password needed; an existing unlinked admin keeps its password and active status
  *   DATABASE_URL=... bun run web:bootstrap-admin -- <email> --menara-id <id>
@@ -15,6 +15,10 @@ import { bunPasswordHasher } from '../adapters/auth/bun-password-hasher';
 // Tanpa default: akun dev/test datang dari `db:seed` (prisma/test-accounts.ts).
 async function main() {
   const email = (process.argv[2] || process.env.WEB_BOOTSTRAP_EMAIL || '').trim().toLowerCase();
+  // A mistyped flag must never become an email or a password.
+  if (email.startsWith('-') || (process.argv[3]?.startsWith('-') && process.argv[3] !== '--menara-id')) {
+    throw new Error('Usage: bun run web:bootstrap-admin -- <email> (<password> | --menara-id <id>)');
+  }
   if (process.argv[3] === '--menara-id') {
     const id = process.argv[4]?.trim();
     if (!email || !id || process.argv.length !== 5) {
