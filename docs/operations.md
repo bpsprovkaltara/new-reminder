@@ -50,9 +50,32 @@ Use `.env.example` as the template and `packages/domain/src/config/env.ts` as th
    existing admin sessions. Preserve the `sso_cutover` audit record so that
    later restarts leave new sessions intact. API keys stay valid.
 
-To disable Accounts, set `ACCOUNTS_SSO_ENABLED=false` and restart the web
-role. Existing SSO sessions retain their original 12-hour limit. Local
-password access still follows `ACCOUNTS_ALLOW_PASSWORD_LOGIN`.
+To disable Accounts (rollback), set `ACCOUNTS_SSO_ENABLED=false` and restart
+the web role. Existing SSO sessions retain their original 12-hour limit, and
+local password access still follows `ACCOUNTS_ALLOW_PASSWORD_LOGIN`.
+
+While `ACCOUNTS_SSO_ENABLED=true`, `/login?local=1` (*Akses admin darurat*)
+opens the local email and password form without starting a silent check. Every
+successful local password login while SSO is enabled records
+`emergency_local_login` in `admin_audit_logs`.
+
+Disabling SSO does **not** give a password to accounts that were created
+automatically or to SSO-only admins created with `--menara-id` (their
+`password_hash` is `NULL`). Prepare password access before rollback:
+
+- Verify at least one local break-glass admin without a Menara link can sign
+  in, or create a new local admin before rollback:
+  ```bash
+  bun run web:bootstrap-admin -- <email> '<password>'
+  ```
+  (or pass `WEB_BOOTSTRAP_EMAIL` and `WEB_BOOTSTRAP_PASSWORD` to
+  `bun run web:bootstrap-admin`).
+- `web:bootstrap-admin` refuses to overwrite an existing admin email. If an
+  existing passwordless SSO-only admin must sign in locally after rollback,
+  either create a new break-glass admin email as above or set its Argon2id
+  `password_hash` in `admin_users` before disabling SSO (generate the hash with
+  `NEW_PASSWORD='<password>' bun -e "console.log(await Bun.password.hash(process.env.NEW_PASSWORD!, { algorithm: 'argon2id' }))"`
+  and update that row in PostgreSQL).
 
 ## Build and image
 

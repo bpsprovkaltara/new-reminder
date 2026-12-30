@@ -123,6 +123,12 @@ curl -H "Authorization: Bearer <HEALTH_TOKEN>" http://localhost:3000/metrics
 <a id="sesi-admin"></a>
 ## Admin sessions
 
+### GET /api/v1/auth/sso/status
+
+Public endpoint that returns `{ "enabled": true | false }` with
+`Cache-Control: no-store` so the dashboard login page knows whether to show
+the SSO-first flow or the local password form.
+
 ### GET /auth/sso/start
 
 With Accounts enabled, a document request to `/login` without a session starts
@@ -156,7 +162,7 @@ Every cookie request, read or write, checks the admin again: a disabled admin, o
 
 ### POST /api/v1/auth/login
 
-The default limit is 20 requests per 60 seconds per IP. Login sets the `web_access`, `web_refresh`, and `web_csrf` cookies.
+The default limit is 20 requests per 60 seconds per IP. Login sets the `web_access`, `web_refresh`, and `web_csrf` cookies. When `ACCOUNTS_SSO_ENABLED=true`, a successful local login records `emergency_local_login` in `admin_audit_logs` instead of `login`.
 
 **Request body**
 

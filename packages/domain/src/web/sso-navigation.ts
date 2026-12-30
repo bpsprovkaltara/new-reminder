@@ -1,22 +1,14 @@
+import { internalPath } from '@new-reminder/shared';
 import { env } from '../config/env';
 import { findAdminRefreshByHash, findAdminUserById, revokeAdminRefreshFamily } from '../db/database';
 import { adminFromAccess, COOKIE_ACCESS, COOKIE_REFRESH, hashToken } from './auth';
+
+export { internalPath };
 
 export function isDocument(request: Request) {
   const { headers } = request;
   return request.method === 'GET' && (headers.get('sec-fetch-dest') ?? 'document') === 'document' &&
     !headers.has('sec-purpose') && !headers.has('purpose') && !headers.has('rsc');
-}
-
-export function internalPath(value: string | null): string {
-  const base = 'https://app.invalid';
-  if (value?.startsWith('/') && value.length <= 1024 && !/^\/[/\\]/.test(value)) {
-    const url = URL.parse(value, base);
-    if (url?.origin === base && !/^\/(\/|login|auth\/sso|api\/)/i.test(url.pathname)) {
-      return url.pathname + url.search + url.hash;
-    }
-  }
-  return '/dashboard';
 }
 
 export function redirect(location: string) {

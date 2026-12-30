@@ -36,6 +36,22 @@ export function useMe() {
   return useQuery(meQuery)
 }
 
+export const ssoStatusQuery = queryOptions({
+  queryKey: queryKeys.ssoStatus,
+  queryFn: async () => {
+    const res = await fetch('/api/v1/auth/sso/status', {
+      credentials: 'include',
+    })
+    if (!res.ok) throw new Error(`SSO status ${res.status}`)
+    return (await res.json()) as { enabled: boolean }
+  },
+  retry: false,
+})
+
+export function useSsoStatus(enabled = true) {
+  return useQuery({ ...ssoStatusQuery, enabled })
+}
+
 export function useLogin() {
   const queryClient = useQueryClient()
   return useMutation({

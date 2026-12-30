@@ -40,6 +40,7 @@ import { Route as ApiV1RemindersRouteImport } from './routes/api/v1/reminders'
 import { Route as ApiV1SettingsRouteImport } from './routes/api/v1/settings'
 import { Route as ApiV1StatusRouteImport } from './routes/api/v1/status'
 import { Route as ApiV1UsersRouteImport } from './routes/api/v1/users'
+import { Route as AuthSsoCompleteRouteImport } from './routes/auth/sso/complete'
 import { Route as AuthSsoLogoutRouteImport } from './routes/auth/sso/logout'
 import { Route as AuthSsoStartRouteImport } from './routes/auth/sso/start'
 import { Route as ApiV1AnalyticsCompletionsRouteImport } from './routes/api/v1/analytics/completions'
@@ -67,6 +68,7 @@ import { Route as ApiV1WaStatusRouteImport } from './routes/api/v1/wa/status'
 import { Route as ApiV1ApiKeysIdRevokeRouteImport } from './routes/api/v1/api-keys/$id.revoke'
 import { Route as ApiV1ApiKeysIdRotateWebhookSecretRouteImport } from './routes/api/v1/api-keys/$id.rotate-webhook-secret'
 import { Route as ApiV1AuthSsoCallbackRouteImport } from './routes/api/v1/auth/sso/callback'
+import { Route as ApiV1AuthSsoStatusRouteImport } from './routes/api/v1/auth/sso/status'
 import { Route as ApiV1LeavesIdCancelRouteImport } from './routes/api/v1/leaves/$id.cancel'
 import { Route as ApiV1OpsReachoutBlocksPhoneRouteImport } from './routes/api/v1/ops/reachout-blocks/$phone'
 import { Route as ApiV1RemindersIdActiveRouteImport } from './routes/api/v1/reminders/$id.active'
@@ -229,6 +231,11 @@ const ApiV1UsersRoute = ApiV1UsersRouteImport.update({
   path: '/api/v1/users',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthSsoCompleteRoute = AuthSsoCompleteRouteImport.update({
+  id: '/auth/sso/complete',
+  path: '/auth/sso/complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthSsoLogoutRoute = AuthSsoLogoutRouteImport.update({
   id: '/auth/sso/logout',
   path: '/auth/sso/logout',
@@ -368,6 +375,11 @@ const ApiV1AuthSsoCallbackRoute = ApiV1AuthSsoCallbackRouteImport.update({
   path: '/api/v1/auth/sso/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiV1AuthSsoStatusRoute = ApiV1AuthSsoStatusRouteImport.update({
+  id: '/api/v1/auth/sso/status',
+  path: '/api/v1/auth/sso/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1LeavesIdCancelRoute = ApiV1LeavesIdCancelRouteImport.update({
   id: '/$id/cancel',
   path: '/$id/cancel',
@@ -439,6 +451,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/settings': typeof ApiV1SettingsRoute
   '/api/v1/status': typeof ApiV1StatusRoute
   '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/auth/sso/complete': typeof AuthSsoCompleteRoute
   '/auth/sso/logout': typeof AuthSsoLogoutRoute
   '/auth/sso/start': typeof AuthSsoStartRoute
   '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
@@ -466,6 +479,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
   '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
   '/api/v1/auth/sso/callback': typeof ApiV1AuthSsoCallbackRoute
+  '/api/v1/auth/sso/status': typeof ApiV1AuthSsoStatusRoute
   '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
   '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
   '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
@@ -505,6 +519,7 @@ export interface FileRoutesByTo {
   '/api/v1/settings': typeof ApiV1SettingsRoute
   '/api/v1/status': typeof ApiV1StatusRoute
   '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/auth/sso/complete': typeof AuthSsoCompleteRoute
   '/auth/sso/logout': typeof AuthSsoLogoutRoute
   '/auth/sso/start': typeof AuthSsoStartRoute
   '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
@@ -532,6 +547,7 @@ export interface FileRoutesByTo {
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
   '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
   '/api/v1/auth/sso/callback': typeof ApiV1AuthSsoCallbackRoute
+  '/api/v1/auth/sso/status': typeof ApiV1AuthSsoStatusRoute
   '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
   '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
   '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
@@ -573,6 +589,7 @@ export interface FileRoutesById {
   '/api/v1/settings': typeof ApiV1SettingsRoute
   '/api/v1/status': typeof ApiV1StatusRoute
   '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/auth/sso/complete': typeof AuthSsoCompleteRoute
   '/auth/sso/logout': typeof AuthSsoLogoutRoute
   '/auth/sso/start': typeof AuthSsoStartRoute
   '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
@@ -600,6 +617,7 @@ export interface FileRoutesById {
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
   '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
   '/api/v1/auth/sso/callback': typeof ApiV1AuthSsoCallbackRoute
+  '/api/v1/auth/sso/status': typeof ApiV1AuthSsoStatusRoute
   '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
   '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
   '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
@@ -641,6 +659,7 @@ export interface FileRouteTypes {
     | '/api/v1/settings'
     | '/api/v1/status'
     | '/api/v1/users'
+    | '/auth/sso/complete'
     | '/auth/sso/logout'
     | '/auth/sso/start'
     | '/api/v1/analytics/completions'
@@ -668,6 +687,7 @@ export interface FileRouteTypes {
     | '/api/v1/api-keys/$id/revoke'
     | '/api/v1/api-keys/$id/rotate-webhook-secret'
     | '/api/v1/auth/sso/callback'
+    | '/api/v1/auth/sso/status'
     | '/api/v1/leaves/$id/cancel'
     | '/api/v1/ops/reachout-blocks/$phone'
     | '/api/v1/reminders/$id/active'
@@ -707,6 +727,7 @@ export interface FileRouteTypes {
     | '/api/v1/settings'
     | '/api/v1/status'
     | '/api/v1/users'
+    | '/auth/sso/complete'
     | '/auth/sso/logout'
     | '/auth/sso/start'
     | '/api/v1/analytics/completions'
@@ -734,6 +755,7 @@ export interface FileRouteTypes {
     | '/api/v1/api-keys/$id/revoke'
     | '/api/v1/api-keys/$id/rotate-webhook-secret'
     | '/api/v1/auth/sso/callback'
+    | '/api/v1/auth/sso/status'
     | '/api/v1/leaves/$id/cancel'
     | '/api/v1/ops/reachout-blocks/$phone'
     | '/api/v1/reminders/$id/active'
@@ -774,6 +796,7 @@ export interface FileRouteTypes {
     | '/api/v1/settings'
     | '/api/v1/status'
     | '/api/v1/users'
+    | '/auth/sso/complete'
     | '/auth/sso/logout'
     | '/auth/sso/start'
     | '/api/v1/analytics/completions'
@@ -801,6 +824,7 @@ export interface FileRouteTypes {
     | '/api/v1/api-keys/$id/revoke'
     | '/api/v1/api-keys/$id/rotate-webhook-secret'
     | '/api/v1/auth/sso/callback'
+    | '/api/v1/auth/sso/status'
     | '/api/v1/leaves/$id/cancel'
     | '/api/v1/ops/reachout-blocks/$phone'
     | '/api/v1/reminders/$id/active'
@@ -831,6 +855,7 @@ export interface RootRouteChildren {
   ApiV1SettingsRoute: typeof ApiV1SettingsRoute
   ApiV1StatusRoute: typeof ApiV1StatusRoute
   ApiV1UsersRoute: typeof ApiV1UsersRouteWithChildren
+  AuthSsoCompleteRoute: typeof AuthSsoCompleteRoute
   AuthSsoLogoutRoute: typeof AuthSsoLogoutRoute
   AuthSsoStartRoute: typeof AuthSsoStartRoute
   ApiV1AnalyticsCompletionsRoute: typeof ApiV1AnalyticsCompletionsRoute
@@ -845,6 +870,7 @@ export interface RootRouteChildren {
   ApiV1WaQrRoute: typeof ApiV1WaQrRoute
   ApiV1WaStatusRoute: typeof ApiV1WaStatusRoute
   ApiV1AuthSsoCallbackRoute: typeof ApiV1AuthSsoCallbackRoute
+  ApiV1AuthSsoStatusRoute: typeof ApiV1AuthSsoStatusRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -1066,6 +1092,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1UsersRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/auth/sso/complete': {
+      id: '/auth/sso/complete'
+      path: '/auth/sso/complete'
+      fullPath: '/auth/sso/complete'
+      preLoaderRoute: typeof AuthSsoCompleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/auth/sso/logout': {
       id: '/auth/sso/logout'
       path: '/auth/sso/logout'
@@ -1253,6 +1286,13 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/auth/sso/callback'
       fullPath: '/api/v1/auth/sso/callback'
       preLoaderRoute: typeof ApiV1AuthSsoCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/sso/status': {
+      id: '/api/v1/auth/sso/status'
+      path: '/api/v1/auth/sso/status'
+      fullPath: '/api/v1/auth/sso/status'
+      preLoaderRoute: typeof ApiV1AuthSsoStatusRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/leaves/$id/cancel': {
@@ -1516,6 +1556,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1SettingsRoute: ApiV1SettingsRoute,
   ApiV1StatusRoute: ApiV1StatusRoute,
   ApiV1UsersRoute: ApiV1UsersRouteWithChildren,
+  AuthSsoCompleteRoute: AuthSsoCompleteRoute,
   AuthSsoLogoutRoute: AuthSsoLogoutRoute,
   AuthSsoStartRoute: AuthSsoStartRoute,
   ApiV1AnalyticsCompletionsRoute: ApiV1AnalyticsCompletionsRoute,
@@ -1530,6 +1571,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1WaQrRoute: ApiV1WaQrRoute,
   ApiV1WaStatusRoute: ApiV1WaStatusRoute,
   ApiV1AuthSsoCallbackRoute: ApiV1AuthSsoCallbackRoute,
+  ApiV1AuthSsoStatusRoute: ApiV1AuthSsoStatusRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

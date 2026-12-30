@@ -55,7 +55,7 @@ export async function loginAdmin(
   if (!admin?.passwordHash || !ok) return null;
   if (admin.menaraPegawaiId !== null && env.ACCOUNTS_ALLOW_PASSWORD_LOGIN !== 'true') return null;
 
-  return startSession(admin, 'login');
+  return startSession(admin, env.ACCOUNTS_SSO_ENABLED ? 'emergency_local_login' : 'login');
 }
 
 /** Called only with the verified Accounts menara_id claim. */
@@ -65,7 +65,10 @@ export async function loginAdminByMenaraId(menaraPegawaiId: string) {
   return admin ? startSession(admin, 'sso_login') : null;
 }
 
-async function startSession(admin: { id: string; email: string }, action: 'login' | 'sso_login') {
+async function startSession(
+  admin: { id: string; email: string },
+  action: 'login' | 'emergency_local_login' | 'sso_login',
+) {
   const sessionExpiresAt = action === 'sso_login' ? new Date(Date.now() + 43_200_000) : null;
   const { refresh, row } = newRefreshToken(admin.id, randomUUID(), sessionExpiresAt);
   await db.createAdminRefreshToken(row);

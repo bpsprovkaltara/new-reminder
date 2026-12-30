@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, test, vi } from 'vitest';
 import { buildWebApp, createCredentials, startWebApp, type WebApp } from './support/web-app';
 import { randomUUID } from 'node:crypto';
 import { env } from '../../src/config/env';
+import { bunPasswordHasher } from '../../src/adapters/auth/bun-password-hasher';
 import { signAccess } from '../../src/web/auth';
 import { getPrisma } from '../../src/infra/prisma';
 import type { InjectResponse } from '../support/http-client';
@@ -368,4 +369,56 @@ test('disabled SSO keeps a current session and only logs out locally', async () 
   assert.equal(result.headers.location, '/login?logged_out=1');
   assert.equal(cookiesOf(result)['__Secure-sso_hint'], '');
   assert.equal((await refresh(cookies)).statusCode, 401);
+});
+
+test('SSO status endpoint exposes only the boolean flag with no-store', async () => {
+  const enabled = await app.inject({ url: '/api/v1/auth/sso/status' });
+  assert.equal(enabled.statusCode, 200);
+  assert.deepEqual(enabled.json(), { enabled: true });
+  assert.equal(enabled.headers['cache-control'], 'no-store');
+  Object.assign(env, { ACCOUNTS_SSO_ENABLED: false });
+  const disabled = await app.inject({ url: '/api/v1/auth/sso/status' });
+  assert.equal(disabled.statusCode, 200);
+  assert.deepEqual(disabled.json(), { enabled: false });
+  assert.equal((await app.inject({ method: 'POST', url: '/api/v1/auth/sso/status' })).statusCode, 404);
+});
+
+test('emergency local password login while SSO is enabled records emergency_local_login once', async () => {
+  const localId = randomUUID();
+  const localEmail = `emergency-${localId}@example.test`;
+  const password = randomUUID();
+  await prisma.adminUser.create({
+    data: { id: localId, email: localEmail, passwordHash: await bunPasswordHasher.hash(password) },
+  });
+  try {
+    const emergency = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: localEmail, password },
+    });
+    assert.equal(emergency.statusCode, 200);
+    const emergencyLogs = await prisma.adminAuditLog.findMany({ where: { actorAdminId: localId } });
+    assert.deepEqual(emergencyLogs.map((l) => l.action), ['emergency_local_login']);
+
+    await prisma.adminAuditLog.deleteMany({ where: { actorAdminId: localId } });
+    Object.assign(env, { ACCOUNTS_SSO_ENABLED: false });
+    const regular = await app.inject({
+      method: 'POST',
+      url: '/api/v1/auth/login',
+      payload: { email: localEmail, password },
+    });
+    assert.equal(regular.statusCode, 200);
+    const regularLogs = await prisma.adminAuditLog.findMany({ where: { actorAdminId: localId } });
+    assert.deepEqual(regularLogs.map((l) => l.action), ['login']);
+  } finally {
+    await prisma.adminAuditLog.deleteMany({ where: { actorAdminId: localId } });
+    await prisma.adminUser.delete({ where: { id: localId } });
+  }
+});
+
+test('production server serves the SPA shell for /auth/sso/complete with framing protection', async () => {
+  const res = await app.inject({ url: '/auth/sso/complete?rid=original1&next=%2Faudit' });
+  assert.equal(res.statusCode, 200);
+  assert.match(String(res.headers['content-type']), /text\/html/i);
+  assert.equal(res.headers['content-security-policy'], "frame-ancestors 'none'");
 });
