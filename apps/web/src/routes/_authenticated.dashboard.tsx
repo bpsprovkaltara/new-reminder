@@ -6,7 +6,6 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
-import { EmptyState } from '@/components/patterns/empty-state'
 import { StatusBadge } from '@/components/ui/status-badge'
 import {
   Activity,
@@ -294,7 +293,7 @@ export function OverviewPage({
             columns={completionColumns}
             rows={data.stats.completionSummary}
             getRowKey={(r) => r.reminderId}
-            empty={<EmptyState title="Belum ada data." />}
+            emptyTitle="Belum ada data"
           />
         </CardContent>
       </Card>
@@ -309,7 +308,7 @@ export function OverviewPage({
             columns={activeReminderColumns(onOpenReminder)}
             rows={data.activeReminders}
             getRowKey={(r) => r.id}
-            empty={<EmptyState title="Belum ada data." />}
+            emptyTitle="Belum ada data"
           />
         </CardContent>
       </Card>
@@ -324,7 +323,7 @@ export function OverviewPage({
             columns={failureColumns}
             rows={data.recentFailures}
             getRowKey={(f) => f.id}
-            empty={<EmptyState title="Belum ada data." />}
+            emptyTitle="Belum ada data"
           />
         </CardContent>
       </Card>
@@ -414,7 +413,7 @@ function ReachOutOpsCard({
           rows={blocks}
           loading={listBusy}
           getRowKey={(b) => b.phone}
-          empty={<EmptyState title="Belum ada nomor terblokir." />}
+          emptyTitle="Belum ada nomor terblokir"
           rowActions={(b) => (
             <RowActionDelete
               onClick={() => setClearTarget(b)}

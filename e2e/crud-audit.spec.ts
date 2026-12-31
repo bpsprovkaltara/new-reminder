@@ -174,6 +174,7 @@ test('hari libur: filter Tahun menampilkan tanggal yang sudah lewat', async ({ p
     await page.goto('/holidays');
     await expect(page.getByText(/Nasional \d+ · Manual \d+/)).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Libur Lampau Audit' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
     await page.getByRole('combobox', { name: 'Tahun' }).click();
     await page.getByRole('option', { name: year }).click();
     await expect(page.getByRole('cell', { name: 'Libur Lampau Audit' })).toBeVisible();

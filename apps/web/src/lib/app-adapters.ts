@@ -46,17 +46,3 @@ export function offsetPagination(
     total: Math.max(0, total),
   }
 }
-
-export function deliveryFilterReset(resetVersion = 0) {
-  return {
-    date: '',
-    status: '',
-    reminderId: '',
-    phone: '',
-    resetVersion: resetVersion + 1,
-  }
-}
-
-export function shouldAutoFetchDeliveryFilters(resetPending: boolean) {
-  return !resetPending
-}

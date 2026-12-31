@@ -1,15 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataTableCard } from '@/components/patterns/data-table-card'
+import { ListToolbar } from '@/components/patterns/list-toolbar'
+import { ToolbarSelect } from '../components/ToolbarSelect'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
 import { FormSheet } from '@/components/form-sheet'
 import { DatePicker } from '@/components/ui/date-picker'
-import { FilterBar } from '@/components/ui/filter-bar'
 import { FilterChips } from '@/components/FilterChips'
 import { FormField } from '@/components/ui/form-field'
 import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
@@ -158,6 +159,13 @@ export function LeavesPage() {
     [],
   )
 
+  const sourceOptions = [
+    { value: 'all', label: 'Semua sumber' },
+    { value: 'self_service', label: sourceLabel('self_service') },
+    { value: 'menara_sync', label: sourceLabel('menara_sync') },
+    { value: 'admin', label: sourceLabel('admin') },
+  ]
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -241,35 +249,8 @@ export function LeavesPage() {
         }
       />
 
-      <FilterBar
-        variant="surface"
-        aria-label="Filter cuti"
-        columns={2}
-        onReset={hasFilters ? resetFilters : undefined}
-        filters={[
-          {
-            type: 'search',
-            id: 'leaves-search',
-            label: 'Cari nomor atau alasan',
-            value: search,
-            onChange: setSearch,
-          },
-          {
-            type: 'select',
-            id: 'leaves-source',
-            label: 'Sumber',
-            value: source,
-            onChange: setSource,
-            options: [
-              { value: 'all', label: 'Semua sumber' },
-              { value: 'self_service', label: sourceLabel('self_service') },
-              { value: 'menara_sync', label: sourceLabel('menara_sync') },
-              { value: 'admin', label: sourceLabel('admin') },
-            ],
-          },
-        ]}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <ListToolbar
+        chips={
           <FilterChips
             label="Status cuti"
             value={status}
@@ -282,42 +263,70 @@ export function LeavesPage() {
               { value: 'rejected', label: 'Ditolak' },
             ]}
           />
+        }
+        search={{
+          label: 'Cari nomor atau alasan',
+          placeholder: 'Cari nomor atau alasan…',
+          defaultValue: search,
+          live: true,
+          onSubmit: setSearch,
+        }}
+        onReset={hasFilters ? resetFilters : undefined}
+        filters={
+          <ToolbarSelect
+            id="leaves-source"
+            label="Sumber"
+            value={source}
+            onChange={setSource}
+            options={sourceOptions}
+          />
+        }
+        activeFilters={
+          source === 'all'
+            ? []
+            : [
+                {
+                  key: 'leaves-source',
+                  label: `Sumber: ${sourceOptions.find((o) => o.value === source)?.label ?? source}`,
+                  onRemove: () => setSource('all'),
+                },
+              ]
+        }
+        actions={
           <RefreshButton
             onClick={() => void leavesQuery.refetch()}
             busy={listBusy}
           />
-        </div>
-      </FilterBar>
+        }
+      />
       {listError && !sheetOpen ? (
         <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
           {listError}
         </p>
       ) : null}
 
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <DataStatePanel
-            state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
-            title=""
-          >
-            <DataTable
-              columns={columns}
-              rows={filtered}
-              loading={listBusy}
-              getRowKey={(l) => String(l.id)}
-              rowActions={(l) =>
-                l.status === 'cancelled' ? null : (
-                  <RowActionDelete
-                    onClick={() => setCancelTarget(l)}
-                    disabled={listBusy}
-                    label="Batalkan cuti"
-                  />
-                )
-              }
-            />
-          </DataStatePanel>
-        </CardContent>
-      </Card>
+      <DataTableCard>
+        <DataStatePanel
+          state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
+          title=""
+        >
+          <DataTable
+            columns={columns}
+            rows={filtered}
+            loading={listBusy}
+            getRowKey={(l) => String(l.id)}
+            rowActions={(l) =>
+              l.status === 'cancelled' ? null : (
+                <RowActionDelete
+                  onClick={() => setCancelTarget(l)}
+                  disabled={listBusy}
+                  label="Batalkan cuti"
+                />
+              )
+            }
+          />
+        </DataStatePanel>
+      </DataTableCard>
 
       <ConfirmDialog
         open={Boolean(cancelTarget)}

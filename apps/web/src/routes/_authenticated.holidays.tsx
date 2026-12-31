@@ -1,15 +1,16 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataTableCard } from '@/components/patterns/data-table-card'
+import { ListToolbar } from '@/components/patterns/list-toolbar'
+import { ToolbarSelect } from '../components/ToolbarSelect'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
 import { FormSheet } from '@/components/form-sheet'
 import { DatePicker } from '@/components/ui/date-picker'
-import { FilterBar } from '@/components/ui/filter-bar'
 import { FilterChips } from '@/components/FilterChips'
 import { FormField } from '@/components/ui/form-field'
 import { dateToIsoDate, isoDateToDate } from '@/lib/form-date'
@@ -132,6 +133,11 @@ export function HolidaysPage() {
     [],
   )
 
+  const yearFilterOptions = [
+    { value: UPCOMING, label: 'Mendatang' },
+    ...yearOptions().map((value) => ({ value, label: value })),
+  ]
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -189,33 +195,8 @@ export function HolidaysPage() {
         }
       />
 
-      <FilterBar
-        variant="surface"
-        aria-label="Filter hari libur"
-        columns={2}
-        onReset={hasFilters ? resetFilters : undefined}
-        filters={[
-          {
-            type: 'search',
-            id: 'holidays-search',
-            label: 'Cari nama atau tanggal',
-            value: search,
-            onChange: setSearch,
-          },
-          {
-            type: 'select',
-            id: 'holidays-year',
-            label: 'Tahun',
-            value: year,
-            onChange: setYear,
-            options: [
-              { value: UPCOMING, label: 'Mendatang' },
-              ...yearOptions().map((value) => ({ value, label: value })),
-            ],
-          },
-        ]}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <ListToolbar
+        chips={
           <FilterChips
             label="Jenis hari libur"
             value={type}
@@ -226,42 +207,70 @@ export function HolidaysPage() {
               { value: 'manual', label: 'Manual' },
             ]}
           />
+        }
+        search={{
+          label: 'Cari nama atau tanggal',
+          placeholder: 'Cari nama atau tanggal…',
+          defaultValue: search,
+          live: true,
+          onSubmit: setSearch,
+        }}
+        onReset={hasFilters ? resetFilters : undefined}
+        filters={
+          <ToolbarSelect
+            id="holidays-year"
+            label="Tahun"
+            value={year}
+            onChange={setYear}
+            options={yearFilterOptions}
+          />
+        }
+        activeFilters={
+          year === UPCOMING
+            ? []
+            : [
+                {
+                  key: 'holidays-year',
+                  label: `Tahun: ${yearFilterOptions.find((o) => o.value === year)?.label ?? year}`,
+                  onRemove: () => setYear(UPCOMING),
+                },
+              ]
+        }
+        actions={
           <RefreshButton
             onClick={() => void holidaysQuery.refetch()}
             busy={listBusy}
           />
-        </div>
-      </FilterBar>
+        }
+      />
       {(error ?? queryError) && !sheetOpen ? (
         <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
           {error ?? queryError}
         </p>
       ) : null}
 
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <DataStatePanel
-            state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
-            title=""
-          >
-            <DataTable
-              columns={columns}
-              rows={filtered}
-              loading={listBusy}
-              getRowKey={(h) => h.date}
-              rowActions={(h) =>
-                h.is_national ? null : (
-                  <RowActionDelete
-                    onClick={() => setDeleteTarget(h)}
-                    disabled={listBusy}
-                    label="Hapus libur"
-                  />
-                )
-              }
-            />
-          </DataStatePanel>
-        </CardContent>
-      </Card>
+      <DataTableCard>
+        <DataStatePanel
+          state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
+          title=""
+        >
+          <DataTable
+            columns={columns}
+            rows={filtered}
+            loading={listBusy}
+            getRowKey={(h) => h.date}
+            rowActions={(h) =>
+              h.is_national ? null : (
+                <RowActionDelete
+                  onClick={() => setDeleteTarget(h)}
+                  disabled={listBusy}
+                  label="Hapus libur"
+                />
+              )
+            }
+          />
+        </DataStatePanel>
+      </DataTableCard>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}
