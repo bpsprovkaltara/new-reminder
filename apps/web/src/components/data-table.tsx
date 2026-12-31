@@ -12,6 +12,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { TableEmpty } from '@/components/ui/table-empty'
 
 export type DataTableColumn<T> = {
   key: string
@@ -29,7 +30,7 @@ export type DataTableProps<T> = {
   rows: T[]
   getRowKey: (row: T, index: number) => string
   loading?: boolean
-  empty?: ReactNode
+  emptyTitle?: string
   rowActions?: (row: T, index: number) => ReactNode
   onRowClick?: (row: T) => void
   footer?: ReactNode
@@ -54,7 +55,7 @@ export function DataTable<T>({
   rows,
   getRowKey,
   loading,
-  empty,
+  emptyTitle = 'Tidak ada data',
   rowActions,
   onRowClick,
   footer,
@@ -91,8 +92,6 @@ export function DataTable<T>({
   function rowLabel(row: T, idx: number) {
     return getRowLabel?.(row, idx) ?? getRowKey(row, idx)
   }
-
-  const emptyNode = empty ?? <EmptyState title="Tidak ada data." />
 
   return (
     <div className="flex w-full flex-col">
@@ -140,13 +139,7 @@ export function DataTable<T>({
               {isInitialLoading ? (
                 <DesktopSkeletonRows cols={totalDesktopCols} dense={dense} />
               ) : isEmpty ? (
-                <TableRow>
-                  <TableCell colSpan={totalDesktopCols} className="py-10">
-                    <div className={joinClasses('flex justify-center', fadeIn)}>
-                      {emptyNode}
-                    </div>
-                  </TableCell>
-                </TableRow>
+                <TableEmpty colSpan={totalDesktopCols} title={emptyTitle} />
               ) : (
                 rows.map((row, idx) => {
                   const clickable = Boolean(onRowClick)
@@ -230,7 +223,7 @@ export function DataTable<T>({
           <MobileSkeletonCards cols={columns.length} />
         ) : isEmpty ? (
           <div className={joinClasses('flex justify-center p-6', fadeIn)}>
-            {emptyNode}
+            <EmptyState title={emptyTitle} />
           </div>
         ) : (
           <ul className="space-y-2 p-3">

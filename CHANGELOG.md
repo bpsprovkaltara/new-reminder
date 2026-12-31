@@ -22,6 +22,10 @@
 
 ### Changed (perilaku)
 
+- **Tabel daftar dasbor mengikuti susunan yang sama dengan Menara dan Suaraku.** Status tetap berupa chip; pilihan lain (tanggal, reminder, tahun, sumber, target) pindah ke tombol Filter dan yang aktif bisa dihapus satu per satu. Pencarian nomor di Riwayat Pengiriman dikirim dengan Enter, tanpa tombol Terapkan, dan tetap memerlukan nomor lengkap. Saat hasil kosong, kepala kolom tetap terlihat.
+- **Tombol buka/tutup sidebar dan penanda menu aktif kini berwarna amber**, bukan biru muda, sama seperti Kinara, Menara, dan Suaraku.
+- **Keluar kini ada di menu akun di kaki sidebar**, sama seperti aplikasi BPS Kaltara lainnya, sehingga butuh dua klik. Pilihan sidebar lebar atau ciut sekarang diingat di peramban.
+
 - **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.
 
 - **Endpoint `notifications` kini dilayani TanStack Start, sehingga tidak ada lagi API di Fastify.** Path, status, JSON, idempotensi, jalur prioritas, dan callback bertanda tangan tidak berubah; Menara, Kinara, dan Suaraku tidak perlu menyesuaikan apa pun. Hanya request yang tidak sah yang dijawab lain: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`); body `text/plain` kini `415` (sebelumnya `400`); dan `GET /notifications/batch` atau `GET /notifications/` tanpa login kini `404` (sebelumnya `401`). `bun run dev:web` tidak lagi meneruskan request ke port API.
@@ -72,6 +76,7 @@
 
 ### Fixed
 
+- **Judul grup menu "Pemantauan" dan "Operasional" kini tampil di sidebar.** Sebelumnya dikirim dengan nama properti yang tidak dibaca sidebar, sehingga kedua grup hanya terpisah jarak.
 - **Kirim ulang setelah `503 enqueue_failed` kini benar-benar mengirim.** Sebelumnya `idempotencyKey` tetap terpakai oleh notifikasi yang gagal masuk antrean, sehingga percobaan ulang hanya menerima baris `FAILED` itu kembali dan pesannya tidak pernah terkirim.
 - `POST /reminders/:id/participants` memvalidasi semua nomor sebelum menulis; nomor tak dikenal tidak lagi menyisakan participant sebagian tanpa audit.
 - QR/pairing code di dashboard kembali tampil: worker melayani `/wa/qr` (dilindungi `HEALTH_TOKEN`), dan role `all` membacanya langsung.

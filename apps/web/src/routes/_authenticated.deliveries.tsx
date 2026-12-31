@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useCallback, useEffect, useRef, useState } from 'react'
 import { z } from 'zod'
+import { DataTableCard } from '@/components/patterns/data-table-card'
+import { ListToolbar } from '@/components/patterns/list-toolbar'
+import type { ListToolbarActiveFilter } from '@/components/patterns/list-toolbar'
+import { ToolbarSelect } from '../components/ToolbarSelect'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
-import { FilterBar } from '@/components/ui/filter-bar'
 import { PageHeader } from '@/components/ui/page-header'
-import { Card, CardContent } from '@/components/ui/card'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { FilterChips } from '../components/FilterChips'
 import { DashboardDatePicker } from '../components/DashboardDatePicker'
@@ -13,10 +14,6 @@ import type { DataTableColumn } from '../components/data-table'
 import { IncrementalTablePager } from '../components/incremental-table-pager'
 import { deliveryStatusTone } from '../lib/status-tone'
 import type { Delivery } from '@new-reminder/shared'
-import {
-  deliveryFilterReset,
-  shouldAutoFetchDeliveryFilters,
-} from '../lib/app-adapters'
 import { useDeliveryPages, useReminders } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -81,67 +78,40 @@ export const Route = createFileRoute('/_authenticated/deliveries')({
 
 export function DeliveriesPage() {
   const navigate = useNavigate()
-  const { status, date, reminderId, phone: phoneParam } = Route.useSearch()
+  const { status, date, reminderId, phone } = Route.useSearch()
   const remindersQuery = useReminders()
   const reminderIds = (remindersQuery.data ?? []).map((r) => r.id)
-  const [phone, setPhone] = useState(phoneParam ?? '')
-  const [resetVersion, setResetVersion] = useState(0)
-  const [queryString, setQueryString] = useState('take=50')
-  const resetPending = useRef(false)
-  const deliveriesQuery = useDeliveryPages<DeliveryItem>(queryString)
+  const query = new URLSearchParams({ take: '50' })
+  if (date) query.set('date', date)
+  if (status) query.set('status', status)
+  if (reminderId) query.set('reminderId', reminderId)
+  if (phone) query.set('phone', phone)
+  const deliveriesQuery = useDeliveryPages<DeliveryItem>(query.toString())
   const items =
     deliveriesQuery.data?.pages.flatMap((page) => page.items ?? []) ?? []
   const busy = deliveriesQuery.isFetching
   const error = deliveriesQuery.error?.message ?? null
 
-  const filters = useRef({ date, status, reminderId, phone })
-  filters.current = { date, status, reminderId, phone }
-
   const setSearch = (patch: Partial<z.infer<typeof deliveriesSearchSchema>>) =>
-    void navigate({ to: '/deliveries', search: (prev) => ({ ...prev, ...patch }) })
-
-  const applyFilters = useCallback(() => {
-    const f = filters.current
-    const qs = new URLSearchParams({ take: '50' })
-    if (f.date) qs.set('date', f.date)
-    if (f.status) qs.set('status', f.status)
-    if (f.reminderId) qs.set('reminderId', f.reminderId)
-    if (f.phone.trim()) qs.set('phone', f.phone.trim())
-    setQueryString(qs.toString())
-  }, [])
-
-  const submitFilters = useCallback(() => {
-    applyFilters()
-    const f = filters.current
     void navigate({
       to: '/deliveries',
-      search: {
-        date: f.date || undefined,
-        status: f.status || undefined,
-        reminderId: f.reminderId || undefined,
-        phone: f.phone.trim() || undefined,
-      },
+      search: (prev) => ({ ...prev, ...patch }),
     })
-  }, [applyFilters, navigate])
 
-  useEffect(() => {
-    if (!shouldAutoFetchDeliveryFilters(resetPending.current)) return
-    applyFilters()
-  }, [date, status, reminderId, applyFilters])
-
-  useEffect(() => {
-    if (resetVersion === 0) return
-    resetPending.current = false
-    applyFilters()
-  }, [resetVersion, applyFilters])
-
-  const hasFilters = Boolean(date || status || reminderId || phone.trim())
-
-  function resetFilters() {
-    resetPending.current = true
-    setPhone('')
-    void navigate({ to: '/deliveries', search: {} })
-    setResetVersion(deliveryFilterReset(resetVersion).resetVersion)
+  const activeFilters: ListToolbarActiveFilter[] = []
+  if (date) {
+    activeFilters.push({
+      key: 'date',
+      label: `Tanggal: ${date}`,
+      onRemove: () => setSearch({ date: undefined }),
+    })
+  }
+  if (reminderId) {
+    activeFilters.push({
+      key: 'reminder',
+      label: `Reminder: ${reminderId}`,
+      onRemove: () => setSearch({ reminderId: undefined }),
+    })
   }
 
   return (
@@ -154,90 +124,80 @@ export function DeliveriesPage() {
             : 'Log pengiriman WhatsApp'
         }
       />
-      <FilterBar
-        variant="surface"
-        columns={3}
-        onSubmit={submitFilters}
-        onReset={hasFilters ? resetFilters : undefined}
-        resetLabel="Reset filter"
-        submitLabel="Terapkan"
-        submitDisabled={busy}
-        aria-label="Filter pengiriman"
-        filters={[
-          {
-            type: 'custom',
-            id: 'deliveries-date',
-            content: (
-              <DashboardDatePicker
-                label="Tanggal"
-                value={date ?? ''}
-                onChange={(v) => setSearch({ date: v || undefined })}
-                disabled={busy}
-              />
-            ),
-          },
-          {
-            type: 'select',
-            id: 'deliveries-reminder',
-            label: 'Reminder',
-            value: reminderId || 'all',
-            onChange: (v) =>
-              setSearch({ reminderId: v === 'all' ? undefined : v }),
-            options: [
+      <ListToolbar
+        chips={
+          <FilterChips
+            label="Status pengiriman"
+            value={status || 'all'}
+            onChange={(v) => setSearch({ status: v === 'all' ? undefined : v })}
+            options={[
               { value: 'all', label: 'Semua' },
-              ...reminderIds.map((id) => ({ value: id, label: id })),
-            ],
-          },
-          {
-            type: 'search',
-            id: 'deliveries-phone',
-            label: 'Nomor',
-            value: phone,
-            onChange: setPhone,
-            placeholder: 'Opsional',
-          },
-        ]}
-      >
-        <FilterChips
-          label="Status pengiriman"
-          value={status || 'all'}
-          onChange={(v) => setSearch({ status: v === 'all' ? undefined : v })}
-          options={[
-            { value: 'all', label: 'Semua' },
-            ...Object.entries(STATUS_LABEL).map(([value, label]) => ({
-              value,
-              label,
-            })),
-          ]}
-        />
-      </FilterBar>
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <DataStatePanel
-            state={
-              busy && items.length === 0 ? 'loading' : error ? 'error' : 'ready'
-            }
-            title={error ?? ''}
-            onRetry={() => void deliveriesQuery.refetch()}
-          >
-            <DataTable<DeliveryItem>
-              columns={DELIVERY_COLUMNS}
-              rows={items}
-              loading={busy}
-              getRowKey={(it) => it.id}
-              footer={
-                <IncrementalTablePager
-                  mode="cursor"
-                  busy={busy}
-                  hasMore={deliveriesQuery.hasNextPage}
-                  onLoadMore={() => void deliveriesQuery.fetchNextPage()}
-                  showingCount={items.length}
-                />
-              }
+              ...Object.entries(STATUS_LABEL).map(([value, label]) => ({
+                value,
+                label,
+              })),
+            ]}
+          />
+        }
+        search={{
+          // Tanpa `live`: API mencocokkan nomor lengkap, bukan sebagian.
+          label: 'Cari nomor lengkap',
+          placeholder: 'Nomor lengkap, mis. 6281234567890, lalu Enter',
+          defaultValue: phone,
+          onSubmit: (value) => setSearch({ phone: value || undefined }),
+        }}
+        filters={
+          <>
+            <DashboardDatePicker
+              label="Tanggal"
+              value={date ?? ''}
+              onChange={(v) => setSearch({ date: v || undefined })}
+              disabled={busy}
             />
-          </DataStatePanel>
-        </CardContent>
-      </Card>
+            <ToolbarSelect
+              id="deliveries-reminder"
+              label="Reminder"
+              value={reminderId || 'all'}
+              onChange={(v) => setSearch({ reminderId: v === 'all' ? undefined : v })}
+              options={[
+                { value: 'all', label: 'Semua' },
+                ...reminderIds.map((id) => ({ value: id, label: id })),
+              ]}
+            />
+          </>
+        }
+        activeFilters={activeFilters}
+        onReset={
+          date || status || reminderId || phone
+            ? () => void navigate({ to: '/deliveries', search: {} })
+            : undefined
+        }
+      />
+      <DataTableCard>
+        <DataStatePanel
+          state={
+            busy && items.length === 0 ? 'loading' : error ? 'error' : 'ready'
+          }
+          title={error ?? ''}
+          onRetry={() => void deliveriesQuery.refetch()}
+        >
+          <DataTable<DeliveryItem>
+            columns={DELIVERY_COLUMNS}
+            rows={items}
+            loading={busy}
+            getRowKey={(it) => it.id}
+            footer={
+              <IncrementalTablePager
+                mode="cursor"
+                busy={busy}
+                hasMore={deliveriesQuery.hasNextPage}
+                onLoadMore={() => void deliveriesQuery.fetchNextPage()}
+                showingCount={items.length}
+              />
+            }
+          />
+        </DataStatePanel>
+      </DataTableCard>
     </div>
   )
 }
