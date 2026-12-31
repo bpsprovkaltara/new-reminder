@@ -88,11 +88,13 @@ describe('authenticated shell', () => {
 
   it('logs out through the server route that also ends the Accounts session', async () => {
     stubRoutes(SHELL_ROUTES)
-    const { findAllByRole } = renderWithRouter({
+    const { findByRole } = renderWithRouter({
       initialEntries: ['/dashboard'],
     })
 
-    const [logout] = await findAllByRole('link', { name: 'Keluar' })
+    const account = await findByRole('button', { name: /admin@example\.com/ })
+    fireEvent.keyDown(account, { key: 'Enter' })
+    const logout = await findByRole('menuitem', { name: 'Keluar' })
     expect(logout.getAttribute('href')).toBe('/auth/sso/logout')
   })
 
