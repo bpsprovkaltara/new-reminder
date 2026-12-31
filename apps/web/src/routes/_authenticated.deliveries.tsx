@@ -96,8 +96,6 @@ export function DeliveriesPage() {
     void navigate({
       to: '/deliveries',
       search: (prev) => ({ ...prev, ...patch }),
-      // Typing a number must not add a history entry per pause.
-      replace: 'phone' in patch,
     })
 
   const activeFilters: ListToolbarActiveFilter[] = []
@@ -142,10 +140,10 @@ export function DeliveriesPage() {
           />
         }
         search={{
-          label: 'Cari nomor',
-          placeholder: 'Cari nomor…',
+          // Tanpa `live`: API mencocokkan nomor lengkap, bukan sebagian.
+          label: 'Cari nomor lengkap',
+          placeholder: 'Nomor lengkap, mis. 6281234567890, lalu Enter',
           defaultValue: phone,
-          live: true,
           onSubmit: (value) => setSearch({ phone: value || undefined }),
         }}
         filters={

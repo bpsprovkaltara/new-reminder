@@ -117,7 +117,7 @@ describe('deliveries route', () => {
       initialEntries: ['/deliveries?phone=6281299999999'],
     })
 
-    const input = (await findByLabelText('Cari nomor')) as HTMLInputElement
+    const input = (await findByLabelText('Cari nomor lengkap')) as HTMLInputElement
     expect(input.value).toBe('6281299999999')
   })
 
@@ -152,7 +152,7 @@ describe('deliveries route', () => {
     await waitFor(() => expect(router.state.location.search.status).toBe('FAILED'))
   })
 
-  it('applies the phone filter while typing', async () => {
+  it('applies the phone filter on Enter', async () => {
     const url = '/api/v1/deliveries?take=50&phone=6281200000001'
     const fetchMock = stubRoutes({
       ...BASE_ROUTES,
@@ -162,7 +162,9 @@ describe('deliveries route', () => {
       initialEntries: ['/deliveries'],
     })
     await findByText('1 catatan')
-    fireEvent.change(getByLabelText('Cari nomor'), { target: { value: '6281200000001' } })
+    const search = getByLabelText('Cari nomor lengkap')
+    fireEvent.change(search, { target: { value: '6281200000001' } })
+    fireEvent.submit(search)
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([input]) => String(input) === url)).toBe(true),
     )

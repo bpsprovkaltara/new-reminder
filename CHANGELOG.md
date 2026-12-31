@@ -18,7 +18,7 @@
 
 ### Changed (perilaku)
 
-- **Tabel daftar dasbor mengikuti susunan yang sama dengan Menara dan Suaraku.** Status tetap berupa chip; pilihan lain (tanggal, reminder, tahun, sumber, target) pindah ke tombol Filter dan yang aktif bisa dihapus satu per satu. Pencarian nomor di Riwayat Pengiriman berjalan sambil diketik, tanpa tombol Terapkan. Saat hasil kosong, kepala kolom tetap terlihat.
+- **Tabel daftar dasbor mengikuti susunan yang sama dengan Menara dan Suaraku.** Status tetap berupa chip; pilihan lain (tanggal, reminder, tahun, sumber, target) pindah ke tombol Filter dan yang aktif bisa dihapus satu per satu. Pencarian nomor di Riwayat Pengiriman dikirim dengan Enter, tanpa tombol Terapkan, dan tetap memerlukan nomor lengkap. Saat hasil kosong, kepala kolom tetap terlihat.
 
 - **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.
 
