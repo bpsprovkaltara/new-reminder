@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, waitFor, within } from '@testing-library/react'
+import { fireEvent, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import type { DatePickerProps } from '@/components/ui/date-picker'
 import { renderWithRouter } from './router-test-utils'
@@ -175,40 +175,39 @@ describe('Reminders page generic engine UI', () => {
 
   it('shows only active reminders by default and combines status chips with search and reset', async () => {
     const view = renderReminders()
-    const filters = within(await view.findByRole('search', { name: 'Filter reminder' }))
     await view.findAllByText('Rapat Khusus')
     expect(view.queryAllByText('Evaluasi Tahunan')).toHaveLength(0)
-    expect(filters.getByRole('button', { name: 'Aktif', pressed: true })).toBeTruthy()
-    expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
+    expect(view.getByRole('button', { name: 'Aktif', pressed: true })).toBeTruthy()
+    expect(view.queryByRole('button', { name: /Reset/ })).toBeNull()
 
-    fireEvent.click(filters.getByRole('button', { name: 'Nonaktif' }))
+    fireEvent.click(view.getByRole('button', { name: 'Nonaktif' }))
     expect(view.getAllByText('Evaluasi Tahunan')).not.toHaveLength(0)
     expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
-    expect(filters.queryByRole('button', { name: /Reset/ })).not.toBeNull()
+    expect(view.queryByRole('button', { name: /Reset/ })).not.toBeNull()
 
-    fireEvent.click(filters.getByRole('button', { name: 'Semua' }))
+    fireEvent.click(view.getByRole('button', { name: 'Semua' }))
     expect(view.getAllByText('Rapat Khusus')).not.toHaveLength(0)
     expect(view.getAllByText('Evaluasi Tahunan')).not.toHaveLength(0)
 
-    const search = filters.getByRole('textbox', { name: 'Cari ID atau judul' })
+    const search = view.getByRole('searchbox', { name: 'Cari ID atau judul' })
     fireEvent.change(search, { target: { value: ' EVALUASI_TAHUNAN ' } })
+    await waitFor(() => expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0))
     expect(view.getAllByText('Evaluasi Tahunan')).not.toHaveLength(0)
-    expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
 
-    fireEvent.click(filters.getByRole('button', { name: 'Aktif' }))
+    fireEvent.click(view.getByRole('button', { name: 'Aktif' }))
     expect(view.queryAllByText('Evaluasi Tahunan')).toHaveLength(0)
     expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
 
-    fireEvent.click(filters.getByRole('button', { name: 'Nonaktif' }))
-    fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
+    fireEvent.click(view.getByRole('button', { name: 'Nonaktif' }))
+    fireEvent.click(view.getByRole('button', { name: /Reset/ }))
     expect(view.getAllByText('Rapat Khusus')).not.toHaveLength(0)
     expect(view.queryAllByText('Evaluasi Tahunan')).toHaveLength(0)
-    expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
+    expect(view.queryByRole('button', { name: /Reset/ })).toBeNull()
 
     fireEvent.change(search, { target: { value: 'laporan bulanan' } })
+    await waitFor(() => expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0))
     expect(view.getAllByText('Laporan Bulanan')).not.toHaveLength(0)
-    expect(view.queryAllByText('Rapat Khusus')).toHaveLength(0)
-    fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
+    fireEvent.click(view.getByRole('button', { name: /Reset/ }))
     expect(view.getAllByText('Rapat Khusus')).not.toHaveLength(0)
   })
 

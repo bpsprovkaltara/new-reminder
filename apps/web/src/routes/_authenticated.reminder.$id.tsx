@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
-import { EmptyState } from '@/components/patterns/empty-state'
 import { DatePicker } from '@/components/ui/date-picker'
 import { format } from 'date-fns'
 import { Input } from '@/components/ui/input'
@@ -780,7 +779,7 @@ export function ReminderDetailPage() {
                     columns={PARTICIPANT_COLUMNS}
                     rows={participants}
                     getRowKey={(p) => p}
-                    empty={<EmptyState title="Belum ada data." />}
+                    emptyTitle="Belum ada data"
                     rowActions={(p) => (
                       <RowActionDelete
                         onClick={() =>

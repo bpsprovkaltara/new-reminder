@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { renderWithRouter } from './router-test-utils'
 import { chooseOption } from './select-utils'
@@ -28,14 +28,24 @@ async function renderList(
       : new Response(null, { status: 404 })
   })
   const { router } = renderWithRouter({ initialEntries: [path] })
-  const filters = within(await screen.findByRole('search', { name: /Filter/ }))
-  expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
-  return { filters, router }
+  await screen.findByRole('search')
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
+  return { router }
+}
+
+function openFilter() {
+  fireEvent.click(screen.getByRole('button', { name: 'Filter' }))
+}
+
+// The toolbar searches after a short pause in typing.
+async function typeSearch(value: string, gone: string) {
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value } })
+  await waitFor(() => expect(screen.queryAllByText(gone)).toHaveLength(0))
 }
 
 it('filters leave by status and restores all mute windows on reset', async () => {
   const dates = { startDate: '2026-12-20', endDate: '2026-12-22' }
-  const { filters, router } = await renderList(
+  const { router } = await renderList(
     '/leaves',
     '/api/v1/leaves?take=100',
     {
@@ -60,22 +70,23 @@ it('filters leave by status and restores all mute windows on reset', async () =>
     },
   )
   await screen.findAllByText('6282222222222')
-  const source = filters.getByRole('combobox', { name: 'Sumber' })
+  openFilter()
+  const source = screen.getByRole('combobox', { name: 'Sumber' })
   await chooseOption(source, 'Mandiri (#cuti)')
   expect(screen.queryAllByText('6281111111111')).toHaveLength(0)
-  fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
-  fireEvent.click(filters.getByRole('button', { name: 'Disetujui' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Disetujui' }))
   expect(screen.getAllByText('6281111111111')).not.toHaveLength(0)
   expect(screen.queryAllByText('6282222222222')).toHaveLength(0)
   expect(router.state.location.href).toBe('/leaves')
-  fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
   expect(screen.getAllByText('6282222222222')).not.toHaveLength(0)
-  expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
 })
 
 it('loads a whole year from the server and combines it with name and type filters', async () => {
   const year = String(new Date().getFullYear())
-  const { filters, router } = await renderList(
+  const { router } = await renderList(
     '/holidays',
     '/api/v1/holidays?limit=60',
     {
@@ -97,24 +108,24 @@ it('loads a whole year from the server and combines it with name and type filter
   )
   await screen.findAllByText('Natal')
   expect(screen.queryAllByText('Tahun Baru lampau')).toHaveLength(0)
-  await chooseOption(filters.getByRole('combobox', { name: 'Tahun' }), year)
+  openFilter()
+  await chooseOption(screen.getByRole('combobox', { name: 'Tahun' }), year)
   await screen.findAllByText('Tahun Baru lampau')
   expect(screen.queryAllByText('Tahun Baru depan')).toHaveLength(0)
-  fireEvent.change(filters.getByRole('textbox'), { target: { value: 'natal' } })
-  expect(screen.queryAllByText('Tahun Baru lampau')).toHaveLength(0)
-  fireEvent.click(filters.getByRole('button', { name: 'Manual' }))
+  await typeSearch('natal', 'Tahun Baru lampau')
+  fireEvent.click(screen.getByRole('button', { name: 'Manual' }))
   expect(screen.getAllByText('Cuti Natal')).not.toHaveLength(0)
   expect(screen.queryAllByText('Natal')).toHaveLength(0)
   expect(router.state.location.href).toBe('/holidays')
-  fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
   await screen.findAllByText('Tahun Baru depan')
   expect(screen.queryAllByText('Tahun Baru lampau')).toHaveLength(0)
-  expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
 })
 
 it('searches audit actions locally and hides reset again after clearing', async () => {
   const createdAt = '2026-12-20T00:00:00Z'
-  const { filters, router } = await renderList('/audit', '/api/v1/audit-logs', {
+  const { router } = await renderList('/audit', '/api/v1/audit-logs', {
     logs: [
       {
         id: '1',
@@ -133,19 +144,17 @@ it('searches audit actions locally and hides reset again after clearing', async 
     ],
   })
   await screen.findAllByText('holiday_create')
-  const target = filters.getByRole('combobox', { name: 'Target' })
+  openFilter()
+  const target = screen.getByRole('combobox', { name: 'Target' })
   await chooseOption(target, 'holiday')
   expect(screen.queryAllByText('leave_cancel')).toHaveLength(0)
   expect(screen.getAllByText('holiday_create')).not.toHaveLength(0)
-  fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
-  expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
-  fireEvent.change(filters.getByRole('textbox'), {
-    target: { value: 'CANCEL' },
-  })
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
+  await typeSearch('CANCEL', 'holiday_create')
   expect(screen.getAllByText('leave_cancel')).not.toHaveLength(0)
-  expect(screen.queryAllByText('holiday_create')).toHaveLength(0)
   expect(router.state.location.href).toBe('/audit')
-  fireEvent.click(filters.getByRole('button', { name: /Reset/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
   expect(screen.getAllByText('holiday_create')).not.toHaveLength(0)
-  expect(filters.queryByRole('button', { name: /Reset/ })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
 })

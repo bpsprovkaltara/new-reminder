@@ -117,7 +117,7 @@ describe('deliveries route', () => {
       initialEntries: ['/deliveries?phone=6281299999999'],
     })
 
-    const input = (await findByLabelText('Nomor')) as HTMLInputElement
+    const input = (await findByLabelText('Cari nomor')) as HTMLInputElement
     expect(input.value).toBe('6281299999999')
   })
 
@@ -152,21 +152,17 @@ describe('deliveries route', () => {
     await waitFor(() => expect(router.state.location.search.status).toBe('FAILED'))
   })
 
-  it('applies the phone filter when Terapkan submits the form', async () => {
+  it('applies the phone filter while typing', async () => {
     const url = '/api/v1/deliveries?take=50&phone=6281200000001'
     const fetchMock = stubRoutes({
       ...BASE_ROUTES,
       [url]: { body: { items: [SKIPPED_DELIVERY], nextCursor: null } },
     })
-    const { router, findByText, getByLabelText, getByRole } = renderWithRouter({
+    const { router, findByText, getByLabelText } = renderWithRouter({
       initialEntries: ['/deliveries'],
     })
     await findByText('1 catatan')
-    fireEvent.change(getByLabelText('Nomor'), { target: { value: '6281200000001' } })
-    const submit = getByRole('button', { name: 'Terapkan' })
-    expect(submit.getAttribute('type')).toBe('submit')
-    expect(fetchMock.mock.calls.some(([input]) => String(input) === url)).toBe(false)
-    fireEvent.click(submit)
+    fireEvent.change(getByLabelText('Cari nomor'), { target: { value: '6281200000001' } })
     await waitFor(() =>
       expect(fetchMock.mock.calls.some(([input]) => String(input) === url)).toBe(true),
     )
@@ -177,12 +173,12 @@ describe('deliveries route', () => {
     stubRoutes(BASE_ROUTES)
     const none = renderWithRouter({ initialEntries: ['/deliveries'] })
     await none.findByText('1 catatan')
-    expect(none.queryByText('Reset filter') === null).toBe(true)
+    expect(none.queryByText('Reset') === null).toBe(true)
     expect(none.getByText('Semua', { selector: 'button' }).getAttribute('aria-pressed')).toBe('true')
     cleanup()
 
     const active = renderWithRouter({ initialEntries: ['/deliveries?status=FAILED'] })
-    await active.findByText('Reset filter')
+    await active.findByText('Reset')
     expect(active.getByText('Gagal', { selector: 'button' }).getAttribute('aria-pressed')).toBe('true')
   })
 })
