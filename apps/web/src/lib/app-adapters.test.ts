@@ -20,7 +20,7 @@ describe('dashboard adapters', () => {
       [{ key: 'overview', href: '/dashboard', label: 'Ringkasan' }],
       [{ key: 'users', href: '/users', label: 'Pengguna' }],
     )
-    expect(groups.map(({ label }) => label)).toEqual([
+    expect(groups.map(({ title }) => title)).toEqual([
       'Pemantauan',
       'Operasional',
     ])

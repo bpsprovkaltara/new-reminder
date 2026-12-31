@@ -1,8 +1,12 @@
+import type { ReactNode } from 'react'
+
+import type { AppSidebarNavGroup } from '@/components/ui/app-sidebar'
+
 export type NavigationSource = {
   key: string
   href: string
   label: string
-  icon?: unknown
+  icon?: ReactNode
 }
 
 export function activeNavigationId(view: string): string {
@@ -20,13 +24,13 @@ export function activeNavigationIdFromPath(pathname: string): string {
 export function toNavigationGroups(
   monitoring: NavigationSource[],
   operational: NavigationSource[],
-) {
+): AppSidebarNavGroup[] {
   const mapItems = (items: NavigationSource[]) =>
     items.map(({ key, ...item }) => ({ ...item, id: key }))
 
   return [
-    { id: 'monitoring', label: 'Pemantauan', items: mapItems(monitoring) },
-    { id: 'operational', label: 'Operasional', items: mapItems(operational) },
+    { title: 'Pemantauan', items: mapItems(monitoring) },
+    { title: 'Operasional', items: mapItems(operational) },
   ]
 }
 

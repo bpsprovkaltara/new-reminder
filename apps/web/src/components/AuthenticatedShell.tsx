@@ -1,8 +1,9 @@
-import { Component, useState } from 'react'
+import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { AppShell } from '@/components/ui/app-shell'
-import { Button } from '@/components/ui/button'
+import { SidebarAccount } from '@/components/ui/sidebar-account'
+import { usePersistedCollapsed } from '@/hooks/use-persisted-collapsed'
 import {
   CalendarDays,
   CalendarOff,
@@ -10,7 +11,6 @@ import {
   Clock3,
   LayoutDashboard,
   ListChecks,
-  LogOut,
   Settings,
   ShieldCheck,
   Users,
@@ -146,7 +146,9 @@ export function AuthenticatedShell() {
   const navigate = useNavigate()
   const { me } = useRouteContext({ from: '/_authenticated' })
   const isAdmin = me.kind === 'admin'
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = usePersistedCollapsed(
+    'sidebar-collapsed',
+  )
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   // Key the page wrapper by the committed leaf match, not `location`:
   // `location` changes when navigation starts, before the Outlet swaps
@@ -162,51 +164,16 @@ export function AuthenticatedShell() {
     ? [...OPERATIONAL_ITEMS, ...ADMIN_OPERATIONAL_ITEMS]
     : OPERATIONAL_ITEMS
 
-  const groups = toNavigationGroups(
-    monitoringItems,
-    operationalItems,
-  ) as React.ComponentProps<typeof AppShell>['groups']
+  const groups = toNavigationGroups(monitoringItems, operationalItems)
 
-  const userInitial =
-    (isAdmin ? (me.email || '').charAt(0) : 'K').toUpperCase() || '?'
-  const userLabel = isAdmin ? (me.email || '') : `key ${me.keyId}`
-
-  const footer = (
-    <div
-      className={
-        sidebarCollapsed
-          ? 'flex flex-col items-center gap-2 py-1'
-          : 'flex items-center gap-2 px-2 py-1.5'
-      }
-    >
-      <div
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sidebar-active text-[10px] font-bold text-white"
-        title={userLabel}
-        aria-hidden={sidebarCollapsed ? undefined : true}
-      >
-        {userInitial}
-      </div>
-      {!sidebarCollapsed ? (
-        <span
-          className={`min-w-0 flex-1 truncate text-xs text-sidebar-muted ${fadeIn}`}
-        >
-          {userLabel}
-        </span>
-      ) : (
-        <span className="sr-only">{userLabel}</span>
-      )}
-      <Button
-        asChild
-        variant="ghost"
-        size="icon"
-        className="text-sidebar-muted hover:bg-white/[0.06] hover:text-sidebar-foreground"
-      >
-        {/* Not a router link: the server ends the session, then may continue to Accounts. */}
-        <a href="/auth/sso/logout" aria-label="Keluar">
-          <LogOut className="h-4 w-4" />
-        </a>
-      </Button>
-    </div>
+  const account = (collapsed: boolean) => (
+    <SidebarAccount
+      name={isAdmin ? me.email || 'Admin' : me.keyId}
+      roleLabel={isAdmin ? 'Admin' : 'Kunci API'}
+      // Not a router link: the server ends the session, then may continue to Accounts.
+      signOutHref="/auth/sso/logout"
+      collapsed={collapsed}
+    />
   )
 
   return (
@@ -227,8 +194,8 @@ export function AuthenticatedShell() {
           <span className="sr-only">New Reminders</span>
         </>
       }
-      sidebarFooter={footer}
-      mobileSidebarFooter={footer}
+      sidebarFooter={account(sidebarCollapsed)}
+      mobileSidebarFooter={account(false)}
       topbarStart={<AppBreadcrumb />}
       topbarEnd={<WaStatusPopover />}
       mainClassName="p-4 md:p-6"
