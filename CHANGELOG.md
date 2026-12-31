@@ -18,6 +18,8 @@
 
 ### Changed (perilaku)
 
+- **Tombol buka/tutup sidebar dan penanda menu aktif kini berwarna amber**, bukan biru muda, sama seperti Kinara, Menara, dan Suaraku.
+
 - **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.
 
 - **Endpoint `notifications` kini dilayani TanStack Start, sehingga tidak ada lagi API di Fastify.** Path, status, JSON, idempotensi, jalur prioritas, dan callback bertanda tangan tidak berubah; Menara, Kinara, dan Suaraku tidak perlu menyesuaikan apa pun. Hanya request yang tidak sah yang dijawab lain: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`); body `text/plain` kini `415` (sebelumnya `400`); dan `GET /notifications/batch` atau `GET /notifications/` tanpa login kini `404` (sebelumnya `401`). `bun run dev:web` tidak lagi meneruskan request ke port API.
