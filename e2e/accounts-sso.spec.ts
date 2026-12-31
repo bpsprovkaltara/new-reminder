@@ -33,6 +33,7 @@ const test = base.extend({
 });
 
 const ssoButton = (page: Page) => page.getByRole('button', { name: 'Masuk dengan SSO BPS Kaltara' });
+const accountMenu = (page: Page) => page.locator('[data-slot="sidebar-account"]').getByRole('button');
 const at = (pathname: string) => (url: URL) => url.pathname === pathname;
 const sessionCookies = async (context: BrowserContext) =>
   (await context.cookies()).filter(({ name }) => name === 'web_refresh');
@@ -70,7 +71,7 @@ test('tab baru menutup diri dan tab awal membuka alamat yang diminta', async ({ 
   await choose(tab, 'google-pegawai');
   await closed;
   await expect(page).toHaveURL(at('/schedule'));
-  await expect(page.getByRole('link', { name: 'Keluar' })).toBeVisible();
+  await expect(accountMenu(page)).toBeVisible();
   expect(context.pages()).toEqual([page]);
   expect(await sessionCookies(context)).toHaveLength(1);
 });
@@ -80,7 +81,7 @@ test('sesi Accounts yang masih ada langsung membuka aplikasi tanpa klik', async 
   await context.clearCookies({ name: /^web_/ });
   await page.goto('/users');
   // Shell SPA sudah beralamat /users sebelum pemeriksaan senyap; menu baru ada setelah sesinya jadi.
-  await expect(page.getByRole('link', { name: 'Keluar' })).toBeVisible();
+  await expect(accountMenu(page)).toBeVisible();
   await expect(page).toHaveURL(at('/users'));
   expect(await sessionCookies(context)).toHaveLength(1);
 
@@ -156,7 +157,8 @@ test('dua halaman masuk ikut terbuka setelah satu login', async ({ page, context
 
 test('keluar mengakhiri sesi Accounts juga', async ({ page, context }) => {
   await signIn(page, '/schedule');
-  await page.getByRole('link', { name: 'Keluar' }).click();
+  await accountMenu(page).click();
+  await page.getByRole('menuitem', { name: 'Keluar' }).click();
   await expect(page).toHaveURL(/\/login\?logged_out=1$/);
   await expect(ssoButton(page)).toBeVisible();
   expect(await sessionCookies(context)).toHaveLength(0);

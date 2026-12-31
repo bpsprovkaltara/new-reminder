@@ -13,15 +13,21 @@
       }
     },
     "app-sidebar": {
-      "hash": "ecb062c915f3dccd",
+      "hash": "38c45b4ca1d41915",
       "files": {
-        "src/components/ui/app-sidebar.tsx": "4925b13bc38dfa35"
+        "src/components/ui/app-sidebar.tsx": "b47796a5df8c9e73"
       }
     },
     "app-topbar": {
       "hash": "ae476b25869d8949",
       "files": {
         "src/components/ui/app-topbar.tsx": "1a184e7ded7e1201"
+      }
+    },
+    "avatar": {
+      "hash": "cf595b8029060dfa",
+      "files": {
+        "src/components/ui/avatar.tsx": "2a724a69c0627784"
       }
     },
     "bps-tokens": {
@@ -174,6 +180,12 @@
         "src/components/ui/sheet.tsx": "39e0edddfb615ffc"
       }
     },
+    "sidebar-account": {
+      "hash": "ce93cb080736d83f",
+      "files": {
+        "src/components/ui/sidebar-account.tsx": "0d49dbde32950c1e"
+      }
+    },
     "skeleton": {
       "hash": "ff3236adec875129",
       "files": {
@@ -238,6 +250,12 @@
       "hash": "91d398b3b3c48edf",
       "files": {
         "src/components/ui/tooltip.tsx": "d6a48fd8b36f6c1b"
+      }
+    },
+    "use-persisted-collapsed": {
+      "hash": "ebcd72827f3cd7c7",
+      "files": {
+        "src/hooks/use-persisted-collapsed.ts": "5d3f85105b14ce57"
       }
     },
     "use-toast": {
