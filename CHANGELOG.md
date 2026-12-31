@@ -18,6 +18,7 @@
 
 ### Changed (perilaku)
 
+- **Tombol buka/tutup sidebar dan penanda menu aktif kini berwarna amber**, bukan biru muda, sama seperti Kinara, Menara, dan Suaraku.
 - **Keluar kini ada di menu akun di kaki sidebar**, sama seperti aplikasi BPS Kaltara lainnya, sehingga butuh dua klik. Pilihan sidebar lebar atau ciut sekarang diingat di peramban.
 
 - **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.

@@ -3,6 +3,11 @@
 @import 'tailwindcss';
 @import './styles/public.css';
 
+/* Aksen sidebar (tombol buka/tutup dan penanda menu aktif) memakai amber seperti Kinara, Menara, dan Suaraku; bawaan design system biru muda. */
+:root {
+  --sidebar-active: var(--brand-accent);
+}
+
 @layer base {
   html,
   body,
