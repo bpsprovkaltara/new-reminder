@@ -19,6 +19,7 @@
 ### Changed (perilaku)
 
 - **Tombol buka/tutup sidebar dan penanda menu aktif kini berwarna amber**, bukan biru muda, sama seperti Kinara, Menara, dan Suaraku.
+- **Keluar kini ada di menu akun di kaki sidebar**, sama seperti aplikasi BPS Kaltara lainnya, sehingga butuh dua klik. Pilihan sidebar lebar atau ciut sekarang diingat di peramban.
 
 - **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.
 
@@ -70,6 +71,7 @@
 
 ### Fixed
 
+- **Judul grup menu "Pemantauan" dan "Operasional" kini tampil di sidebar.** Sebelumnya dikirim dengan nama properti yang tidak dibaca sidebar, sehingga kedua grup hanya terpisah jarak.
 - **Kirim ulang setelah `503 enqueue_failed` kini benar-benar mengirim.** Sebelumnya `idempotencyKey` tetap terpakai oleh notifikasi yang gagal masuk antrean, sehingga percobaan ulang hanya menerima baris `FAILED` itu kembali dan pesannya tidak pernah terkirim.
 - `POST /reminders/:id/participants` memvalidasi semua nomor sebelum menulis; nomor tak dikenal tidak lagi menyisakan participant sebagian tanpa audit.
 - QR/pairing code di dashboard kembali tampil: worker melayani `/wa/qr` (dilindungi `HEALTH_TOKEN`), dan role `all` membacanya langsung.
