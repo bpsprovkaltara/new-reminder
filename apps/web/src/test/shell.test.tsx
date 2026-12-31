@@ -67,6 +67,16 @@ afterEach(() => {
 })
 
 describe('authenticated shell', () => {
+  it('shows the navigation group titles', async () => {
+    stubRoutes(SHELL_ROUTES)
+    const { findAllByText } = renderWithRouter({
+      initialEntries: ['/dashboard'],
+    })
+
+    expect(await findAllByText('Pemantauan')).not.toHaveLength(0)
+    expect(await findAllByText('Operasional')).not.toHaveLength(0)
+  })
+
   it('navigates to a sidebar item inside the shell', async () => {
     stubRoutes({
       ...SHELL_ROUTES,

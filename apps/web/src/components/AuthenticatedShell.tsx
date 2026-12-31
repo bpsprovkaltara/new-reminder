@@ -162,10 +162,7 @@ export function AuthenticatedShell() {
     ? [...OPERATIONAL_ITEMS, ...ADMIN_OPERATIONAL_ITEMS]
     : OPERATIONAL_ITEMS
 
-  const groups = toNavigationGroups(
-    monitoringItems,
-    operationalItems,
-  ) as React.ComponentProps<typeof AppShell>['groups']
+  const groups = toNavigationGroups(monitoringItems, operationalItems)
 
   const userInitial =
     (isAdmin ? (me.email || '').charAt(0) : 'K').toUpperCase() || '?'
