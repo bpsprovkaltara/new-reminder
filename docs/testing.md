@@ -85,10 +85,6 @@ Chromium runs headless. Traces, screenshots and video are retained on failure un
 
 The API has unit and integration coverage, including BullMQ jobs against isolated PostgreSQL and Redis. Browser E2E is a role smoke test plus a thin end-to-end flow; new logic and authorization tests belong in integration tests.
 
-## Verification skill
-
-[verify-new-reminder](../.claude/skills/verify-new-reminder/SKILL.md) and its [feature map](../.claude/skills/verify-new-reminder/features/README.md) run an isolated web role. The helper verifies login and synthetic user creation against test PostgreSQL without starting the WhatsApp worker.
-
 ## Development seed
 
 ```bash

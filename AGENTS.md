@@ -84,14 +84,3 @@ Requirements and relevant tests are satisfied; security, queue semantics and con
 ## References
 
 `PRODUCT.md`, `DESIGN.md`, `docs/architecture.md`, `docs/api.md`, `docs/database.md`, `docs/development.md`, `docs/migrations.md`, `docs/operations.md`, `docs/notification-integration-guide.md`, `docs/testing.md`, `docs/adr/`.
-
-<!-- SKILL-ROUTING:START -->
-## Skills
-
-| Skill | When to use |
-|---|---|
-| `verify-new-reminder` | Verify dashboard behavior and isolated test database effects in a headless browser, without sending WhatsApp messages. |
-| `api-design` | Design or update REST contracts. |
-| `backend-patterns` | Design queue, worker or backend architecture. |
-
-<!-- SKILL-ROUTING:END -->
