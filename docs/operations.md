@@ -512,7 +512,8 @@ Use observed evidence to choose a response. If you see acknowledgement 463 or an
 | `pairing_wait` alert for more than 5 minutes | Pairing still pending | Scan the dashboard QR, one attempt per interval |
 | Acknowledgement `463` in logs or `reachout_restricted` alert | Outreach to the number is restricted | Wait for an inbound reply. Do not clear suppression silently; audit any operator decision to clear suppression |
 | `FAILED` rises with an `open` socket and no 463 | Message content, throttling, or recipient issue | Follow the high delivery failure rate playbook |
-| `failed` callback or unset secret | Integration callback issue | Check `NOTIFY_WEBHOOK_SECRET` and the webhook queue |
+| Caller gets `409 callback_secret_missing` | Its API key has no usable webhook secret and `NOTIFY_WEBHOOK_SECRET` is empty | Rotate the webhook secret on the API key and hand it to the integration over a secure channel |
+| `failed` callback | Integration callback issue | Check the receiver and the webhook queue |
 
 <a id="antrean-menumpuk"></a>
 ### Queue backlog

@@ -6,6 +6,10 @@
 
 - **Gerak pembuka halaman depan dan login.** Navigasi memudar dan judul, keterangan serta tombol halaman depan naik bergiliran saat halaman dibuka. Di halaman masuk, gambar ponsel mendarat, lalu judul, tombol SSO dan tautan akses admin darurat (atau formulir lokal) naik bergiliran; tulisan "Memuat opsi masuk…" hanya muncul bila pemuatan lebih dari 0,4 detik. Hanya CSS, dan mati bila pengguna meminta gerak dikurangi.
 
+### Changed (API notifikasi)
+
+- **Callback tanpa secret kini ditolak di awal (#59).** Notifikasi baru yang memakai callback (`callbackUrl`, atau callback bawaan aplikasi atau server) dijawab `409 callback_secret_missing` bila API key belum punya webhook secret dan `NOTIFY_WEBHOOK_SECRET` kosong. Sebelumnya pesan diterima, tetapi callback-nya hilang tanpa kabar. Buat secret lewat Pengaturan → Profil Aplikasi & API Keys. Notifikasi tanpa callback tidak berubah.
+
 ### Security
 
 - **Akses pengelola dasbor kini diperiksa ulang di setiap request.** Pengelola bisa ditautkan ke pegawai Menara lewat `web:bootstrap-admin -- <email> --menara-id <id>`, tanpa kata sandi lokal. Pengelola yang dinonaktifkan, atau yang pegawainya terhapus atau tidak lagi `AKTIF`/`CUTI`, langsung ditolak. Sesi SSO berakhir paling lama 12 jam sejak login. `ACCOUNTS_ALLOW_PASSWORD_LOGIN=emergency_only` menolak login kata sandi bagi pengelola yang tertaut. Sesi yang sudah ada tetap berlaku. Ada migrasi database.

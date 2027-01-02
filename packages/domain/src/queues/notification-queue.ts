@@ -22,7 +22,7 @@ import {
   UnsafeCallbackUrlError,
 } from '../services/notification-webhook.service';
 import { operationalSettings } from '../services/operational-settings.service';
-import { decryptWebhookSecret } from '../services/webhook-secret-crypto';
+import { decryptWebhookSecret, WebhookSecretUnreadableError } from '../services/webhook-secret-crypto';
 import {
   resolveDefaultSenderBotId,
   resolveJobSender,
@@ -364,20 +364,18 @@ async function processNotificationJob(
   }
 }
 
-async function resolveWebhookSigningSecret(notificationId: string): Promise<string> {
-  const notif = await db.getNotification(notificationId);
-  if (notif?.createdByApiKeyId) {
-    const keyRow = await db.findApiKeyForWebhook(notif.createdByApiKeyId);
-    if (keyRow?.webhookSecretEnc) {
-      try {
-        return decryptWebhookSecret(keyRow.webhookSecretEnc);
-      } catch (err) {
-        logger.error(
-          { err, notificationId, apiKeyId: notif.createdByApiKeyId },
-          '[NotificationWebhook] Failed to decrypt per-app webhook secret; refusing fallback to global secret',
-        );
-        throw err;
-      }
+/** The application's own secret, else the server's; empty when neither is set. Intake asks the same question. */
+export async function resolveWebhookSigningSecret(apiKeyId: string | null | undefined): Promise<string> {
+  const keyRow = apiKeyId ? await db.findApiKeyForWebhook(apiKeyId) : null;
+  if (keyRow?.webhookSecretEnc) {
+    try {
+      return decryptWebhookSecret(keyRow.webhookSecretEnc);
+    } catch (err) {
+      logger.error(
+        { err, apiKeyId },
+        '[NotificationWebhook] Failed to decrypt per-app webhook secret; refusing fallback to global secret',
+      );
+      throw new WebhookSecretUnreadableError('webhook_secret_unreadable', { cause: err });
     }
   }
   return env.NOTIFY_WEBHOOK_SECRET.trim();
@@ -387,7 +385,8 @@ async function processNotificationWebhookJob(
   job: Job<NotificationWebhookJobPayload>,
 ): Promise<void> {
   const payload = job.data;
-  const secret = await resolveWebhookSigningSecret(payload.notificationId);
+  const notification = await db.getNotification(payload.notificationId);
+  const secret = await resolveWebhookSigningSecret(notification?.createdByApiKeyId);
   if (!secret) {
     logger.warn(
       { notificationId: payload.notificationId },

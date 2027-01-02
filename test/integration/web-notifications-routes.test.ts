@@ -1,4 +1,4 @@
-import { describe, test, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, test, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import assert from 'node:assert/strict';
 
 import { buildWebApp, type WebApp } from './support/web-app';
@@ -9,6 +9,7 @@ import { bunPasswordHasher } from '../../src/adapters/auth/bun-password-hasher';
 import { signAccess, COOKIE_ACCESS, COOKIE_CSRF } from '../../src/web/auth';
 import * as notifications from '../../src/db/database';
 import * as notificationQueue from '../../src/queues/notification-queue';
+import { encryptWebhookSecret } from '../../src/services/webhook-secret-crypto';
 import { env } from '../../src/config/env';
 
 const RUN = Date.now();
@@ -362,6 +363,68 @@ describe('/api/v1/notifications routes (integration)', () => {
     const res = await postBatch(payload);
     assert.equal(res.statusCode, status, res.body);
     assert.deepEqual(res.json(), body);
+  });
+
+  describe('a callback nobody can sign', () => {
+    const mutableEnv = env as { NOTIFY_WEBHOOK_SECRET: string };
+    const callbackUrl = 'https://93.184.216.34/cb';
+    const refused = { error: 'callback_secret_missing' };
+    const setKey = (data: { webhookSecretEnc?: string | null; defaultCallbackUrl?: string | null }) =>
+      getPrisma().apiKey.update({ where: { id: keyWriteId }, data });
+    let original: string;
+
+    beforeEach(() => {
+      original = mutableEnv.NOTIFY_WEBHOOK_SECRET;
+      mutableEnv.NOTIFY_WEBHOOK_SECRET = ' ';
+    });
+    afterEach(async () => {
+      mutableEnv.NOTIFY_WEBHOOK_SECRET = original;
+      await setKey({ webhookSecretEnc: null, defaultCallbackUrl: null });
+    });
+
+    test('is refused before anything is stored, and accepted once the application has a secret', async () => {
+      const stored = () => getPrisma().notification.count({ where: { phone: USER_PHONE } });
+      const before = await stored();
+      const body = { phone: USER_PHONE, message: 'x', callbackUrl };
+      const res = await post('', body);
+      assert.equal(res.statusCode, 409, res.body);
+      assert.deepEqual(res.json(), refused);
+
+      // A secret that no longer decrypts is as good as none.
+      await setKey({ webhookSecretEnc: 'v1:bad:bad:bad' });
+      assert.deepEqual((await post('', body)).json(), refused);
+
+      // The application's default callback counts too.
+      await setKey({ webhookSecretEnc: null, defaultCallbackUrl: callbackUrl });
+      assert.deepEqual((await post('', { phone: USER_PHONE, message: 'x' })).json(), refused);
+      assert.equal(await stored(), before);
+
+      await setKey({ webhookSecretEnc: encryptWebhookSecret('whsec_test') });
+      const accepted = await post('', body);
+      assert.equal(accepted.statusCode, 200, accepted.body);
+      createdNotificationIds.push(accepted.json().notification.id);
+    });
+
+    test('leaves messages without a callback, and replays, alone', async () => {
+      const idempotencyKey = `unsigned-${RUN}`;
+      const first = await post('', { phone: USER_PHONE, message: 'x', idempotencyKey });
+      assert.equal(first.statusCode, 200, first.body);
+      const { id } = first.json().notification;
+      createdNotificationIds.push(id);
+      const replay = await post('', { phone: USER_PHONE, message: 'x', idempotencyKey, callbackUrl });
+      assert.equal(replay.json().notification.id, id);
+
+      const batch = await postBatch({
+        items: [
+          { phone: USER_PHONE, message: 'x', idempotencyKey, callbackUrl },
+          { phone: USER_PHONE, message: 'x', idempotencyKey: `${idempotencyKey}-cb`, callbackUrl },
+          { phone: USER_PHONE, message: 'x', idempotencyKey: `${idempotencyKey}-plain` },
+        ],
+      });
+      assert.deepEqual(batch.json().summary, { total: 3, queued: 1, deduplicated: 1, failed: 1 });
+      assert.deepEqual(batch.json().results[1], { index: 1, ok: false, ...refused, idempotencyKey: `${idempotencyKey}-cb` });
+      createdNotificationIds.push(batch.json().results[2].notification.id);
+    });
   });
 
   test('batch reports each item on its own, in order, and audits only the totals', async () => {

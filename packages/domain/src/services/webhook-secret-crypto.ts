@@ -5,6 +5,11 @@ const VERSION_PREFIX = 'v1';
 const IV_BYTES = 12;
 const KEY_CONTEXT = 'new-reminder:api-key-webhook-secret:v1';
 
+/** The stored secret cannot be decrypted, usually because the encryption key changed; rotating the secret fixes it. */
+export class WebhookSecretUnreadableError extends Error {
+  override readonly name = 'WebhookSecretUnreadableError';
+}
+
 function deriveEncryptionKey(): Buffer {
   const material =
     env.WEBHOOK_SECRET_ENCRYPTION_KEY.trim() ||

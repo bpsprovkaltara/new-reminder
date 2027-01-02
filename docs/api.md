@@ -1178,9 +1178,11 @@ Requires an API key with `write` scope or a cookie session with CSRF protection.
 }
 ```
 
-**Errors:** `400 phone_message_required`, `invalid_recipient`, `invalid_priority`, `invalid_topic`, `message_too_long`, `invalid_phone`, `unknown_user`, `recipient_missing_phone`, `invalid_callback_url`, `unsafe_callback_url`; `409 bot_disabled`, `bot_pending_pairing`, `sender_not_found`; `503 enqueue_failed`, `callback_dns_unavailable`.
+**Errors:** `400 phone_message_required`, `invalid_recipient`, `invalid_priority`, `invalid_topic`, `message_too_long`, `invalid_phone`, `unknown_user`, `recipient_missing_phone`, `invalid_callback_url`, `unsafe_callback_url`; `409 callback_secret_missing`, `bot_disabled`, `bot_pending_pairing`, `sender_not_found`; `503 enqueue_failed`, `callback_dns_unavailable`.
 
 `409 bot_disabled` is returned for new notifications when the API key's assigned WhatsApp bot is disabled (checked after idempotency deduplication, before persistence or enqueueing; in batch requests, affected items fail individually with `error: "bot_disabled"` while valid replays remain deduplicated). Temporarily disconnected active bots are accepted under the existing notification SLA deadline.
+
+`409 callback_secret_missing` is returned for a new notification that has a callback URL (its own, the application's `defaultCallbackUrl`, or the server default) when neither the API key's `webhookSecret` nor `NOTIFY_WEBHOOK_SECRET` can sign it. Nothing is stored. Messages without a callback and idempotent replays are unaffected; in a batch only the affected items fail. Create the secret with the rotate action on the API key, then retry.
 
 `unsafe_callback_url` indicates a loopback, private, link-local, or metadata IP, a hostname missing from DNS, or embedded credentials. The request rejects it, and the worker repeats the SSRF checks before delivery.
 
