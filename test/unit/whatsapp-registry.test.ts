@@ -22,7 +22,7 @@ const hoisted = vi.hoisted(() => {
   const waitForSessionOwner = vi.fn(async () => {});
   const startOwnerHeartbeat = vi.fn();
   const stopOwnerHeartbeat = vi.fn();
-  const releaseSessionOwner = vi.fn(async () => {});
+  const releaseSessionOwner = vi.fn(async (..._args: unknown[]) => {});
   const connectDefaultSocket = vi.fn(async () => ({}) as never);
 
   const makeWASocket = vi.fn(() => {
@@ -38,8 +38,12 @@ const hoisted = vi.hoisted(() => {
     return sock;
   });
 
+  // What Baileys keeps in memory; a pairing fills `me` and `account`.
+  const creds: { registered: boolean; me?: { id: string }; account?: object } = { registered: false };
+
   return {
     sockets,
+    creds,
     saveCreds,
     waAuthClear,
     handleOutboundAck463,
@@ -65,7 +69,7 @@ vi.mock('@whiskeysockets/baileys', async (importOriginal) => {
 vi.mock('../../src/adapters/messaging/db-auth-state', () => ({
   useDBAuthState: vi.fn(async () => ({
     state: {
-      creds: { registered: false },
+      creds: hoisted.creds,
       keys: { get: async () => ({}), set: async () => {} },
     },
     saveCreds: hoisted.saveCreds,
@@ -144,6 +148,8 @@ describe('WhatsApp multi-bot registry runtime (unit)', () => {
     (env as { REMINDER_ROLE: string }).REMINDER_ROLE = 'all';
     await shutdownAllBotSessions();
     hoisted.sockets.length = 0;
+    delete hoisted.creds.me;
+    delete hoisted.creds.account;
     hoisted.makeWASocket.mockClear();
     hoisted.saveCreds.mockClear();
     hoisted.waAuthClear.mockClear();
@@ -289,6 +295,37 @@ describe('WhatsApp multi-bot registry runtime (unit)', () => {
     assert.equal(received.length, 1);
   });
 
+  test('saves a pairing before the 515 restart, which comes instead of open', async () => {
+    vi.spyOn(db, 'getWhatsappBotById').mockResolvedValue(BOT_B);
+    vi.spyOn(db, 'getWhatsappBotByPhone').mockResolvedValue(BOT_B);
+    await connectBotSession(BOT_B.id);
+    const sock = latestSocket();
+
+    // Asking for a pairing code sets `me` before anyone is authenticated.
+    hoisted.creds.me = { id: '6282222222222@s.whatsapp.net' };
+    sock.ev.emit('creds.update');
+    await new Promise((r) => setTimeout(r, 10));
+    assert.equal(hoisted.saveCreds.mock.calls.length, 0);
+
+    hoisted.creds.me = { id: '6282222222222:7@s.whatsapp.net' };
+    hoisted.creds.account = {};
+    sock.ev.emit('creds.update');
+    await vi.waitFor(() => assert.equal(hoisted.saveCreds.mock.calls.length, 1));
+    assert.equal(isBotReady(BOT_B.id), false);
+  });
+
+  test('rejects another number at pairing without saving it', async () => {
+    vi.spyOn(db, 'getWhatsappBotById').mockResolvedValue(BOT_B);
+    await connectBotSession(BOT_B.id);
+    const sock = latestSocket();
+    hoisted.creds.me = { id: '6289999999999:1@s.whatsapp.net' };
+    hoisted.creds.account = {};
+    sock.ev.emit('creds.update');
+    await vi.waitFor(() => assert.equal(sock.end.mock.calls.length, 1));
+    assert.equal(hoisted.saveCreds.mock.calls.length, 0);
+    assert.equal(getManagedSession(BOT_B.id)?.lastIncident, 'phone_mismatch');
+  });
+
   test('rejects mismatched phone on open without flushing buffered creds', async () => {
     vi.spyOn(db, 'getWhatsappBotById').mockResolvedValue(BOT_B);
     vi.spyOn(db, 'getWhatsappBotByPhone').mockResolvedValue(null);
@@ -320,6 +357,7 @@ describe('WhatsApp multi-bot registry runtime (unit)', () => {
     onOwnerLost();
     assert.equal(getManagedSession(BOT_B.id)?.ownerLost, true);
     assert.equal(firstSock.end.mock.calls.length, 1);
+    assert.ok(getManagedSession(BOT_B.id)?.reconnectTimer, 'waits for the lock again');
 
     // Reconnect and exercise restartRequired + loggedOut + transient disconnect.
     vi.useFakeTimers();
@@ -366,6 +404,7 @@ describe('WhatsApp multi-bot registry runtime (unit)', () => {
 
     await disconnectBotSession(BOT_B.id);
     assert.equal(hoisted.releaseSessionOwner.mock.calls.length, 1);
+    assert.deepEqual(hoisted.releaseSessionOwner.mock.calls[0], [BOT_B.sessionId, { abortWait: false }]);
 
     vi.useRealTimers();
     vi.spyOn(db, 'listWhatsappBots').mockResolvedValue([

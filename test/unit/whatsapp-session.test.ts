@@ -47,7 +47,9 @@ const hoisted = vi.hoisted(() => {
     return sock;
   });
 
-  return { sockets, makeWASocket, saveCreds, enqueueNotificationWebhook };
+  const creds: { registered: boolean; me?: { id: string }; account?: object } = { registered: true };
+
+  return { sockets, creds, makeWASocket, saveCreds, enqueueNotificationWebhook };
 });
 
 vi.mock('@whiskeysockets/baileys', async (importOriginal) => {
@@ -64,7 +66,7 @@ vi.mock('@whiskeysockets/baileys', async (importOriginal) => {
 vi.mock('../../src/adapters/messaging/db-auth-state', () => ({
   useDBAuthState: vi.fn(async () => ({
     state: {
-      creds: { registered: true },
+      creds: hoisted.creds,
       keys: { get: async () => ({}), set: async () => {} },
     },
     saveCreds: hoisted.saveCreds,
@@ -232,6 +234,23 @@ test('QR pairing buffers creds.update and rejects mismatched phone on default bo
   await vi.waitFor(() => assert.equal(vi.mocked(sock.end).mock.calls.length, 1));
   assert.equal(waState.isReady, false);
   assert.equal(hoisted.saveCreds.mock.calls.length, 0, 'rejected authentication must never flush creds');
+});
+
+test('QR pairing saves the credentials before the 515 restart', async () => {
+  await connectSocket();
+  const sock = latestSocket();
+  sock.ev.emit('connection.update', { qr: 'qr-pair' });
+  sock.ev.emit('creds.update');
+  await new Promise((r) => setTimeout(r, 10));
+  const before = hoisted.saveCreds.mock.calls.length;
+  try {
+    Object.assign(hoisted.creds, { me: { id: '6281111111111:3@s.whatsapp.net' }, account: {} });
+    sock.ev.emit('creds.update');
+    await vi.waitFor(() => assert.equal(hoisted.saveCreds.mock.calls.length, before + 1));
+  } finally {
+    delete hoisted.creds.me;
+    delete hoisted.creds.account;
+  }
 });
 
 test('QR pairing flushes buffered creds.update after default bot phone verification succeeds', async () => {

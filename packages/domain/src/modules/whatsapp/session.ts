@@ -55,6 +55,7 @@ import {
   shouldRequestPairingCode,
   sleep,
   nextReconnectAction,
+  pairedAccountJid,
 } from './util';
 
 export function isZombieConnection(
@@ -327,13 +328,46 @@ export async function connectSocket(): Promise<WASocket> {
     browser: ['Reminder Kegiatan BPS', 'Chrome', '1.0.0'],
   });
 
+  /** False when this number may not use the session; the socket is then closed and nothing is saved. */
+  const acceptNumber = async (phone: string | null): Promise<boolean> => {
+    const existingBot = await db.getWhatsappBotBySessionId(getSessionId()).catch(() => null);
+    if (!existingBot || !phone) return true;
+    const { verifyAuthenticatedBotPhone } = await import('../../services/whatsapp-bot.service');
+    const verification = await verifyAuthenticatedBotPhone(existingBot.id, phone);
+    if (verification.ok) return true;
+    if (generation !== waState.socketGeneration) return false;
+    logger.error(
+      { botId: existingBot.id, reason: verification.error },
+      '[WhatsApp] Rejecting authenticated number for default bot without persisting unverified credentials',
+    );
+    waState.pendingCredsSave = false;
+    waState.isReady = false;
+    waState.lastQr = null;
+    waState.lastQrGeneratedAt = null;
+    waState.socketGeneration += 1;
+    try {
+      waState.sock?.end(new Error(`Rejected authentication: ${verification.error}`));
+    } catch {
+      // Best-effort close.
+    }
+    waState.sock = null;
+    stopOwnerHeartbeat(getSessionId());
+    return false;
+  };
+
   waState.sock.ev.on('creds.update', async () => {
     if (generation !== waState.socketGeneration) return;
     waState.lastEventAt = Date.now();
-    // Do not persist unverified pairing credentials until connection open verifies the phone.
+    // Check the number before saving, but do not wait for `open`: after pairing WhatsApp closes
+    // the socket (515) and the next one reads the credentials from the database.
     if (!waState.phoneVerified) {
-      waState.pendingCredsSave = true;
-      return;
+      const pairedJid = pairedAccountJid(state.creds);
+      if (!pairedJid) {
+        waState.pendingCredsSave = true;
+        return;
+      }
+      if (!(await acceptNumber(jidToPhone(pairedJid))) || generation !== waState.socketGeneration) return;
+      waState.phoneVerified = true;
     }
     if (waState.saveCredsRef) await waState.saveCredsRef();
   });
@@ -391,31 +425,7 @@ export async function connectSocket(): Promise<WASocket> {
     if (connection === 'open') {
       const userJid = waState.sock?.user?.id;
       const authPhone = userJid ? jidToPhone(userJid) : null;
-      const existingBot = await db.getWhatsappBotBySessionId(getSessionId()).catch(() => null);
-      if (existingBot && authPhone) {
-        const { verifyAuthenticatedBotPhone } = await import('../../services/whatsapp-bot.service');
-        const verification = await verifyAuthenticatedBotPhone(existingBot.id, authPhone);
-        if (!verification.ok) {
-          logger.error(
-            { botId: existingBot.id, reason: verification.error },
-            '[WhatsApp] Rejecting authenticated number for default bot without persisting unverified credentials',
-          );
-          waState.pendingCredsSave = false;
-          waState.isReady = false;
-          waState.lastQr = null;
-          waState.lastQrGeneratedAt = null;
-          waState.socketGeneration += 1;
-          try {
-            waState.sock?.end(new Error(`Rejected authentication: ${verification.error}`));
-          } catch {
-            // Best-effort close.
-          }
-          waState.sock = null;
-          stopOwnerHeartbeat(getSessionId());
-          return;
-        }
-      }
-      if (generation !== waState.socketGeneration) return;
+      if (!(await acceptNumber(authPhone)) || generation !== waState.socketGeneration) return;
 
       waState.phoneVerified = true;
       if (waState.pendingCredsSave && waState.saveCredsRef) {

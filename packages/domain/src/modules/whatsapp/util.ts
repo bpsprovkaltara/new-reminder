@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { jidDecode } from '@whiskeysockets/baileys';
+import { jidDecode, type AuthenticationCreds } from '@whiskeysockets/baileys';
 import { env } from '../../config/env';
 import { tryAcquireOperatorAlertCooldown } from '../../infra/failure-alert-cooldown';
 import { logWhatsapp as logger } from '../../logger';
@@ -194,6 +194,11 @@ export function getSessionId(): string {
 export function phoneToJid(phone: string): string {
   if (phone.includes('@')) return phone;
   return `${phone}@s.whatsapp.net`;
+}
+
+/** The account these credentials belong to, or null before pairing succeeds (a pairing code sets `me` early, `account` does not). */
+export function pairedAccountJid(creds: Pick<AuthenticationCreds, 'me' | 'account'>): string | null {
+  return creds.account ? (creds.me?.id ?? null) : null;
 }
 
 export function jidToPhone(jid: string): string {

@@ -33,7 +33,7 @@ import {
   WA_ACK_ERROR_ACCOUNT_RESTRICTION,
   waState,
 } from './state';
-import { getSessionId, jidToPhone, nextReconnectAction } from './util';
+import { getSessionId, jidToPhone, nextReconnectAction, pairedAccountJid } from './util';
 import { processInboundMessageOnce } from '../../infra/inbound-message-dedup';
 
 export type ManagedBotSession = {
@@ -437,6 +437,7 @@ export async function connectBotSession(botId: string): Promise<void> {
     session.socketGeneration += 1;
     closeSocketQuietly(session.sock, 'Bot session owner lost');
     session.sock = null;
+    scheduleBotReconnect(session); // waits for the lock, like the default bot
   });
 
   const { state, saveCreds } = await useDBAuthState(session.sessionId);
@@ -468,14 +469,40 @@ export async function connectBotSession(botId: string): Promise<void> {
   });
   session.sock = sock;
 
+  const rejectAuthentication = (reason: string): void => {
+    logger.error(
+      { botId: bot.id, reason },
+      '[WhatsApp] Rejecting authenticated number for bot without overwriting trusted credentials',
+    );
+    session.pendingCredsSave = false;
+    session.lastIncident = reason;
+    session.isReady = false;
+    session.lastQr = null;
+    session.lastQrGeneratedAt = null;
+    session.socketGeneration += 1;
+    closeSocketQuietly(sock, `Rejected authentication: ${reason}`);
+    session.sock = null;
+    stopOwnerHeartbeat(session.sessionId);
+  };
+
   sock.ev.on('creds.update', async () => {
     if (generation !== session.socketGeneration) return;
     session.lastEventAt = Date.now();
-    // Buffer creds until connection open verifies the authenticated phone so a mismatched/duplicate
-    // pairing can never overwrite stored credentials.
+    // A mismatched or duplicate pairing must never overwrite stored credentials, so check the number first.
+    // This cannot wait for `open`: after pairing WhatsApp closes the socket (515) and the next one reads the database.
     if (!session.phoneVerified) {
-      session.pendingCredsSave = true;
-      return;
+      const pairedJid = pairedAccountJid(state.creds);
+      if (!pairedJid) {
+        session.pendingCredsSave = true;
+        return;
+      }
+      const verification = await verifyAuthenticatedBotPhone(bot.id, jidToPhone(pairedJid));
+      if (generation !== session.socketGeneration) return;
+      if (!verification.ok) {
+        rejectAuthentication(verification.error);
+        return;
+      }
+      session.phoneVerified = true;
     }
     if (session.saveCredsRef) await session.saveCredsRef();
   });
@@ -524,19 +551,7 @@ export async function connectBotSession(botId: string): Promise<void> {
       const authPhone = userJid ? jidToPhone(userJid) : null;
       const verification = await verifyAuthenticatedBotPhone(bot.id, authPhone);
       if (!verification.ok) {
-        logger.error(
-          { botId: bot.id, reason: verification.error },
-          '[WhatsApp] Rejecting authenticated number for bot without overwriting trusted credentials',
-        );
-        session.pendingCredsSave = false;
-        session.lastIncident = verification.error;
-        session.isReady = false;
-        session.lastQr = null;
-        session.lastQrGeneratedAt = null;
-        session.socketGeneration += 1;
-        closeSocketQuietly(sock, `Rejected authentication: ${verification.error}`);
-        session.sock = null;
-        stopOwnerHeartbeat(session.sessionId);
+        rejectAuthentication(verification.error);
         return;
       }
 
@@ -617,7 +632,7 @@ export async function connectBotSession(botId: string): Promise<void> {
 }
 
 /** Disconnects only one bot session without touching other bots or stored credentials. */
-export async function disconnectBotSession(botId: string): Promise<void> {
+export async function disconnectBotSession(botId: string, { shuttingDown = false } = {}): Promise<void> {
   if (multiBotDoubleActive) {
     const sim = simulatedSessions.get(botId);
     if (sim) {
@@ -636,6 +651,9 @@ export async function disconnectBotSession(botId: string): Promise<void> {
   const session = sessions.get(botId);
   if (!session) {
     if (botId === DEFAULT_BOT_ID) {
+      if (waState.reconnectTimer) clearTimeout(waState.reconnectTimer);
+      waState.reconnectTimer = null;
+      waState.reconnectBusy = false;
       waState.isReady = false;
       waState.lastQr = null;
       waState.lastQrGeneratedAt = null;
@@ -660,7 +678,7 @@ export async function disconnectBotSession(botId: string): Promise<void> {
   session.sock = null;
   try {
     await Promise.race([
-      releaseSessionOwner(session.sessionId),
+      releaseSessionOwner(session.sessionId, { abortWait: shuttingDown }),
       new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 1_000).unref()),
     ]);
   } catch {
@@ -670,7 +688,7 @@ export async function disconnectBotSession(botId: string): Promise<void> {
 
 export async function shutdownAllBotSessions(): Promise<void> {
   const ids = [...sessions.keys()];
-  await Promise.all(ids.map((id) => disconnectBotSession(id)));
+  await Promise.all(ids.map((id) => disconnectBotSession(id, { shuttingDown: true })));
   sessions.clear();
 }
 

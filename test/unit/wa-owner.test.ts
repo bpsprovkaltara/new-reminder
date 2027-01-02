@@ -94,3 +94,11 @@ test('release deletes only our own lock and aborts a pending wait', async () => 
   await releaseSessionOwner('default');
   assert.equal(store.has(KEY), false);
 });
+
+test('a disabled bot releases its lock and can take it again', async () => {
+  assert.equal(await acquireSessionOwner('default'), true);
+  await releaseSessionOwner('default', { abortWait: false });
+  assert.equal(store.has(KEY), false);
+  await waitForSessionOwner('default');
+  assert.equal(store.has(KEY), true);
+});

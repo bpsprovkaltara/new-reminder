@@ -42,6 +42,7 @@ function fakeTx(rows: Row[], roster = new Map<string, RosterRow>()) {
     autoResendState: { deleteMany: none },
     flowState: { deleteMany: none },
     pendingReminderContext: { deleteMany: none },
+    userBotTrust: { deleteMany: none },
     user: {
       findUnique: async ({ where }: { where: Partial<Row> }) => {
         const row = find(where);
