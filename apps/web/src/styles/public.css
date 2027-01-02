@@ -11,6 +11,7 @@
   --public-sand: hsl(38 60% 88%);
   --public-display: 'Gabarito', var(--font-sans);
   --public-amber: hsl(var(--amber-300));
+  --public-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --art-reminder: var(--public-orange);
   --art-reminder-hands: var(--public-ink);
   --art-reply: var(--public-ink);
@@ -648,8 +649,89 @@
   }
 }
 
+/*
+ * Entrances when a page opens. The scroll transitions above cover the landing
+ * panels; these cover what shows on the first screen and the login page. Plain
+ * CSS, so they start as soon as the page renders. Curve and timing match the
+ * Kinara and Menara landing pages: 0.2, 0.8, 0.2, 1, no bounce, about 0.9s,
+ * 0.14s between steps.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .public-nav,
+  .public-login .public-brand {
+    animation: public-fade 0.6s var(--public-ease) both;
+  }
+
+  /*
+   * The hero copy and the login card rise in turn. On the login page this is the
+   * SSO card (title, error line, SSO button, "Akses admin darurat") or the local
+   * form behind that link. The hero copy's own box keeps the scroll transition.
+   */
+  .public-hero__copy > *,
+  .public-login form > *,
+  .public-login__panel > * {
+    animation: public-rise 0.9s var(--public-ease) both;
+    animation-delay: calc(0.1s + var(--public-step, 0) * 0.14s);
+  }
+
+  .public-hero__copy > :nth-child(2),
+  .public-login form > :nth-child(2),
+  .public-login__panel > :nth-child(2) {
+    --public-step: 1;
+  }
+
+  .public-hero__copy > :nth-child(3),
+  .public-login form > :nth-child(3),
+  .public-login__panel > :nth-child(3) {
+    --public-step: 2;
+  }
+
+  .public-login form > :nth-child(n + 4),
+  .public-login__panel > :nth-child(n + 4) {
+    --public-step: 3;
+  }
+
+  /*
+   * "Memuat opsi masuk…" shows only while the SSO status loads. It fades in after
+   * a short wait, so a quick answer never flashes it, and its title does not rise
+   * twice before the real card.
+   */
+  .public-login__panel[role='status'] {
+    animation: public-fade 0.3s 0.4s var(--public-ease) both;
+  }
+
+  .public-login__panel[role='status'] > * {
+    animation: none;
+  }
+
+  /* On the login page the phone settles in before its two bubbles pop out. */
+  .public-login .public-art {
+    animation: public-settle 1.1s 0.15s var(--public-ease) both;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .art-pop {
     animation: none;
+  }
+}
+
+@keyframes public-rise {
+  from {
+    opacity: 0;
+    translate: 0 28px;
+  }
+}
+
+@keyframes public-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes public-settle {
+  from {
+    opacity: 0;
+    scale: 0.94;
   }
 }
