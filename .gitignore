@@ -57,10 +57,5 @@ docs/audits/
 /test-results/
 /playwright-report/
 
-# Hanya skill verifikasi ini yang dibagikan ke worktree lain.
-!/.claude/skills/
-/.claude/skills/*
-!/.claude/skills/verify-new-reminder/
-
 # Local diagram exports (archify); Mermaid in docs/ is the source of truth
 .archify/
