@@ -1,8 +1,12 @@
+import type { ReactNode } from 'react'
+
+import type { AppSidebarNavGroup } from '@/components/ui/app-sidebar'
+
 export type NavigationSource = {
   key: string
   href: string
   label: string
-  icon?: unknown
+  icon?: ReactNode
 }
 
 export function activeNavigationId(view: string): string {
@@ -11,7 +15,8 @@ export function activeNavigationId(view: string): string {
 }
 
 export function activeNavigationIdFromPath(pathname: string): string {
-  const seg = pathname.replace(/^\/+/, '').split('/')[0] || 'overview'
+  const seg = pathname.replace(/^\/+/, '').split('/')[0]
+  if (seg === 'dashboard') return 'overview'
   if (seg === 'reminder') return 'reminders'
   return seg
 }
@@ -19,13 +24,13 @@ export function activeNavigationIdFromPath(pathname: string): string {
 export function toNavigationGroups(
   monitoring: NavigationSource[],
   operational: NavigationSource[],
-) {
+): AppSidebarNavGroup[] {
   const mapItems = (items: NavigationSource[]) =>
     items.map(({ key, ...item }) => ({ ...item, id: key }))
 
   return [
-    { id: 'monitoring', label: 'Pemantauan', items: mapItems(monitoring) },
-    { id: 'operational', label: 'Operasional', items: mapItems(operational) },
+    { title: 'Pemantauan', items: mapItems(monitoring) },
+    { title: 'Operasional', items: mapItems(operational) },
   ]
 }
 
@@ -40,18 +45,4 @@ export function offsetPagination(
     pageSize: safePageSize,
     total: Math.max(0, total),
   }
-}
-
-export function deliveryFilterReset(resetVersion = 0) {
-  return {
-    date: '',
-    status: '',
-    reminderId: '',
-    phone: '',
-    resetVersion: resetVersion + 1,
-  }
-}
-
-export function shouldAutoFetchDeliveryFilters(resetPending: boolean) {
-  return !resetPending
 }

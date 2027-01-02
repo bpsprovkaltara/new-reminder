@@ -25,11 +25,59 @@ Set `DATABASE_URL`, `REDIS_URL`, `NODE_ENV=production`, and `LOG_LEVEL=info` for
 | --- | --- |
 | `scheduler` | `PRIMARY_ADMIN`, `HEALTH_REPORT_HOUR`/`HEALTH_REPORT_MINUTE`, `HOLIDAY_SYNC_ENABLED` (default `false`), `REMINDER_SLA_MINUTES`, `MENARA_BASE_URL`/`MENARA_API_KEY`/`MENARA_SYNC_INTERVAL_MINUTES` (optional) |
 | `worker` | `PRIMARY_ADMIN`, `BAILEYS_SESSION_ID` (multiple instances), `BAILEYS_PRINT_QR_IN_TERMINAL=true` (first run), `THROTTLE_PROFILE`/`THROTTLE_MIN_MS`/`THROTTLE_JITTER_MS`, `OUTBOUND_CONCURRENCY`, `ALERT_WEBHOOK_URL` (optional) |
-| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 characters), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (proxy IP or CIDR, default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (5–10 recommended in production), `SENTRY_DSN_WEB` (optional) |
+| `web` | `WEB_JWT_ACCESS_SECRET` (≥32 characters), `WEB_COOKIE_SECURE=true`, `WEB_TRUST_PROXY` (proxy IP or CIDR, default `loopback,uniquelocal`), `WEB_LOGIN_RATE_MAX` (5–10 recommended in production), `ACCOUNTS_ALLOW_PASSWORD_LOGIN` (default `true`; `emergency_only` rejects password login for admins linked to Menara; any other value stops the start), `SENTRY_DSN_WEB` (optional) |
 
 `BAILEYS_AUTH_DIR` remains for legacy compatibility. PostgreSQL holds the active session state.
 
 Use `.env.example` as the template and `packages/domain/src/config/env.ts` as the source of truth. The older Docker template includes the unused `WEB_JWT_REFRESH_SECRET`. Configure `WEB_COOKIE_SECURE` and `WEB_TRUST_PROXY` for your HTTPS and reverse proxy setup. Only permit private IP callbacks with explicit operator approval.
+
+## Enable Accounts for dashboard admins
+
+1. Link eligible admins with `bun run web:bootstrap-admin -- <email> --menara-id <id>`.
+   Keep a tested local admin. Only active admins linked to an undeleted
+   employee with status `AKTIF` or `CUTI` can sign in through Accounts.
+2. Register client `new-reminder` with callback
+   `<WEB_PUBLIC_URL>/api/v1/auth/sso/callback` and logout return address
+   `<WEB_PUBLIC_URL>/login`. Accounts then also allows that page
+   with `?logged_out=1`, which the app sends on logout.
+3. Set `WEB_PUBLIC_URL` to the public dashboard origin and `ACCOUNTS_URL` to
+   the Accounts origin, both without paths. Use HTTPS with `WEB_COOKIE_SECURE=true`.
+   HTTP is accepted only on loopback for local tests. Supply `ACCOUNTS_CLIENT_ID`
+   and `ACCOUNTS_CLIENT_SECRET` on the web server. Keep query strings and
+   redirect headers out of logs because they can contain codes or logout hints.
+4. Set `ACCOUNTS_SSO_ENABLED=true` (default off) and restart the web role.
+   Stop old web instances before cutover. The first enabled boot revokes
+   existing admin sessions. Preserve the `sso_cutover` audit record so that
+   later restarts leave new sessions intact. API keys stay valid.
+
+To disable Accounts (rollback), set `ACCOUNTS_SSO_ENABLED=false` and restart
+the web role. Existing SSO sessions retain their original 12-hour limit, and
+local password access still follows `ACCOUNTS_ALLOW_PASSWORD_LOGIN`.
+
+While `ACCOUNTS_SSO_ENABLED=true`, `/login?local=1` (*Akses admin darurat*)
+opens the local email and password form without starting a silent check. Every
+successful local password login while SSO is enabled records
+`emergency_local_login` in `admin_audit_logs`.
+
+Disabling SSO does **not** give a password to accounts that were created
+automatically or to SSO-only admins created with `--menara-id` (their
+`password_hash` is `NULL`). Prepare password access before rollback:
+
+- Verify at least one local break-glass admin without a Menara link can sign
+  in, or create a new local admin before rollback:
+  ```bash
+  bun run web:bootstrap-admin -- <email> '<password>'
+  ```
+  (or pass `WEB_BOOTSTRAP_EMAIL` and `WEB_BOOTSTRAP_PASSWORD` to
+  `bun run web:bootstrap-admin`).
+- `web:bootstrap-admin` refuses to overwrite an existing admin email. If an
+  existing passwordless SSO-only admin must sign in locally after rollback,
+  either create a new break-glass admin email as above or set its Argon2id
+  `password_hash` in `admin_users` before disabling SSO (generate the hash with
+  `NEW_PASSWORD='<password>' bun -e "console.log(await Bun.password.hash(process.env.NEW_PASSWORD!, { algorithm: 'argon2id' }))"`
+  and update that row in PostgreSQL). Admins linked to Menara can use a
+  password only while `ACCOUNTS_ALLOW_PASSWORD_LOGIN=true`; set it too when
+  production runs `emergency_only`.
 
 ## Build and image
 
@@ -139,7 +187,7 @@ bun packages/domain/src/scripts/bootstrap-web-admin.ts admin@example.com 'Strong
 
 #### Menara pegawai sync
 
-The scheduler syncs employees from Menara (`/api/sync/v1/pegawai/{snapshot,changes}`, the contract Kinara uses) every `MENARA_SYNC_INTERVAL_MINUTES` when `MENARA_BASE_URL` and `MENARA_API_KEY` (scope `pegawai:read`) are set. Run the snapshot once before that; incremental sync refuses to start without its cursor (`settings.menara_sync_cursor`).
+The scheduler syncs employees from Menara (`/api/sync/v1/pegawai/{snapshot,changes}`, the contract Kinara uses) every `MENARA_SYNC_INTERVAL_MINUTES` (default 10), plus one full snapshot a day and after each scheduler restart, when `MENARA_BASE_URL` and `MENARA_API_KEY` (scope `pegawai:read`) are set. Run the snapshot once before that; incremental sync refuses to start without its cursor (`settings.menara_sync_cursor`).
 
 ```bash
 bun run users:sync-menara -- --snapshot --dry-run   # report only, rolled back
@@ -148,13 +196,17 @@ bun run users:sync-menara -- --snapshot             # apply and store cursor
 
 - Every pegawai is stored in `menara_pegawai` (NIP, name, unit, position, status, raw `nomorHp`), phone or not. Menara is the only place to enter or change phone numbers; a `users` row is created or linked once Menara has a valid `nomorHp`.
 - Users are matched by `menara_pegawai_id`, then adopted by normalized `nomorHp`. Role and reminder settings are never changed; the name follows Menara.
-- Only `AKTIF` pegawai with a valid phone are active. Other statuses, tombstones and pegawai missing from a snapshot set `is_active=false`. A user is reactivated only when Menara returns to `AKTIF`, so a local pause survives.
+- Only `AKTIF` pegawai with a valid phone are active. Other statuses, tombstones and pegawai missing from a snapshot set `is_active=false`. A user is turned on again only if the sync turned it off (`deactivated_by_menara`), so a user an admin turned off in the dashboard stays off. This also holds when they get a new number. A linked user without a valid phone in Menara cannot be kept on by hand; the next snapshot turns them off.
 - Pegawai without a valid phone (`missingPhone`) stay roster-only. A phone already linked to another pegawai (`phoneConflict`) is skipped and surfaced in the Web Admin **Users → Anomali Menara** tab (`GET /api/v1/users/menara-anomalies`).
 - Newly synced Menara employees start as `Cold contacts` (`contact_trust = 'cold'`); scheduled organizational reminders and `#broadcast` blasts skip them until they send an inbound WhatsApp message (which atomically promotes them to `Verified contact`, clears any ack-463 reach-out block, and replies with the official bot `vCard`) or respond to a manual per-user activation invite (`POST /api/v1/users/:phone/activation-invite`).
 - `Verified contacts` can create employee-owned `Personal reminders` via WhatsApp (`#ingatkan` interactive wizard or single-line shortcut, `#ingatanku`, `#hapus`), governed by Live Operational Settings under **Personal & Trust** (`personalReminders.enabled`, `personalReminders.maxActivePerUser` default 5, `personalReminders.maxFollowups` default 2, `personalReminders.unansweredAutoPauseThreshold` default 3). Consecutive unanswered occurrences automatically pause the personal reminder and enqueue a one-time notice; employees re-enable via `#ingatanku aktif <no>` or `#aktif`. Recurring personal reminders respect `#cuti` Mute windows, while explicit `once` personal reminders still fire during a mute.
 - When Menara sync is configured and `externalSync.menaraAuthorityEnabled` is true (default), unknown WhatsApp senders do not auto-register; they receive a rate-limited polite reply directing them to register or update their number in Menara. Menara-linked users lock `name` and `phone` locally and reject hard-deletion in favor of `isActive: false`.
-- When the phone changes, the old row is unlinked and deactivated (its history stays on the old number), and a row for the new number is created or adopted.
+- When a phone number changes, everything personal moves to the new number: personal reminders, reminder participation, current leave, reminder times and working days. The old number's row is unlinked, switched off and reset, so its next owner inherits nothing. Delivery and attendance history stays on the old number. The bot role `admin` and `verified` trust do not move, so a typing mistake in Menara cannot give them to a stranger: an admin sets the role again, and the person writes to the bot once. If the number is `PRIMARY_ADMIN`, change that variable too.
+- A number is free for its next owner once Menara no longer lists it for the previous one (changed, emptied or deleted). If the previous owner has no usable number yet, their data waits on an inactive user `no-number:<menara id>`, which disappears when they get one. For someone who has left, that user stays in the lists and counts, switched off. While Menara lists a number for two pegawai it stays a `phoneConflict`; someone who moved to such a number is off until Menara is corrected. Every sync run retries all waiting pegawai, so a swap is solved without help.
 - Users without `menara_pegawai_id` (dashboard, CSV, WhatsApp) are never touched.
+- The daily snapshot also gets past an event the sync cannot read (`CONTRACT_ERROR`, logged). After any other failure, such as a cursor Menara rejects because it was restored from a backup, the scheduler takes no snapshot; check Menara first, then run one by hand.
+- A field absent from the payload keeps the stored value; `null` clears it. An empty snapshot stops with `EMPTY_SNAPSHOT` and changes nothing.
+- The scheduler, on-demand lookups and the dashboard button may overlap: writes take turns on a PostgreSQL advisory lock, and a page fetched from an outdated cursor is dropped.
 
 #### Volume & backup
 

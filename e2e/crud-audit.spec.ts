@@ -163,7 +163,8 @@ test('hari libur: tambah lalu hapus', async ({ page }) => {
 });
 
 test('hari libur: filter Tahun menampilkan tanggal yang sudah lewat', async ({ page }) => {
-  const year = String(new Date().getFullYear());
+  // Tahun lalu, supaya tanggalnya sudah lewat juga saat test berjalan pada 1-2 Januari.
+  const year = String(new Date().getFullYear() - 1);
   const date = `${year}-01-02`;
   await db.holiday.upsert({
     where: { date },
@@ -174,6 +175,7 @@ test('hari libur: filter Tahun menampilkan tanggal yang sudah lewat', async ({ p
     await page.goto('/holidays');
     await expect(page.getByText(/Nasional \d+ · Manual \d+/)).toBeVisible();
     await expect(page.getByRole('cell', { name: 'Libur Lampau Audit' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Filter', exact: true }).click();
     await page.getByRole('combobox', { name: 'Tahun' }).click();
     await page.getByRole('option', { name: year }).click();
     await expect(page.getByRole('cell', { name: 'Libur Lampau Audit' })).toBeVisible();

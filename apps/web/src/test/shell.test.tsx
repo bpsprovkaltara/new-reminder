@@ -67,13 +67,23 @@ afterEach(() => {
 })
 
 describe('authenticated shell', () => {
+  it('shows the navigation group titles', async () => {
+    stubRoutes(SHELL_ROUTES)
+    const { findAllByText } = renderWithRouter({
+      initialEntries: ['/dashboard'],
+    })
+
+    expect(await findAllByText('Pemantauan')).not.toHaveLength(0)
+    expect(await findAllByText('Operasional')).not.toHaveLength(0)
+  })
+
   it('navigates to a sidebar item inside the shell', async () => {
     stubRoutes({
       ...SHELL_ROUTES,
       '/api/v1/schedule/today': { date: '2026-08-15', reminders: [] },
     })
     const { findAllByRole, findByText, router } = renderWithRouter({
-      initialEntries: ['/'],
+      initialEntries: ['/dashboard'],
     })
 
     await findByText('Pengguna aktif')
@@ -86,22 +96,16 @@ describe('authenticated shell', () => {
     expect(await findByText('Hari ini')).toBeTruthy()
   })
 
-  it('logs out and returns to the login page', async () => {
-    stubRoutes({
-      ...SHELL_ROUTES,
-      '/api/v1/auth/logout': { ok: true },
-    })
-    const { findAllByRole, router } = renderWithRouter({
-      initialEntries: ['/'],
+  it('logs out through the server route that also ends the Accounts session', async () => {
+    stubRoutes(SHELL_ROUTES)
+    const { findByRole } = renderWithRouter({
+      initialEntries: ['/dashboard'],
     })
 
-    const logoutButtons = await findAllByRole('button', { name: 'Keluar' })
-    expect(logoutButtons.length).toBeGreaterThanOrEqual(1)
-    fireEvent.click(logoutButtons[0])
-
-    await waitFor(() =>
-      expect(router.state.location.pathname).toBe('/login'),
-    )
+    const account = await findByRole('button', { name: /admin@example\.com/ })
+    fireEvent.keyDown(account, { key: 'Enter' })
+    const logout = await findByRole('menuitem', { name: 'Keluar' })
+    expect(logout.getAttribute('href')).toBe('/auth/sso/logout')
   })
 
   it('tolerates a status response without pairing', async () => {
@@ -113,7 +117,7 @@ describe('authenticated shell', () => {
         adminPhone: null,
       },
     })
-    const { findByRole } = renderWithRouter({ initialEntries: ['/'] })
+    const { findByRole } = renderWithRouter({ initialEntries: ['/dashboard'] })
 
     expect(
       await findByRole('button', { name: 'Status WhatsApp: Tersambung' }),
@@ -123,7 +127,7 @@ describe('authenticated shell', () => {
   it('renders 0 for SENT when deliveryCounts has no SENT key', async () => {
     stubRoutes({ ...SHELL_ROUTES })
     const { findByText, queryByText } = renderWithRouter({
-      initialEntries: ['/'],
+      initialEntries: ['/dashboard'],
     })
 
     expect(await findByText('0 konfirmasi / 0 terkirim')).toBeTruthy()

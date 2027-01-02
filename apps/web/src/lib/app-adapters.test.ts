@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   activeNavigationId,
-  deliveryFilterReset,
+  activeNavigationIdFromPath,
   offsetPagination,
-  shouldAutoFetchDeliveryFilters,
   toNavigationGroups,
 } from './app-adapters'
 
@@ -11,14 +10,17 @@ describe('dashboard adapters', () => {
   it('maps detail routes to their active parent', () => {
     expect(activeNavigationId('reminder')).toBe('reminders')
     expect(activeNavigationId('users')).toBe('users')
+    expect(activeNavigationIdFromPath('/reminder/r1')).toBe('reminders')
+    expect(activeNavigationIdFromPath('/users')).toBe('users')
+    expect(activeNavigationIdFromPath('/dashboard')).toBe('overview')
   })
 
   it('forms monitoring and operational groups', () => {
     const groups = toNavigationGroups(
-      [{ key: 'overview', href: '/', label: 'Ringkasan' }],
+      [{ key: 'overview', href: '/dashboard', label: 'Ringkasan' }],
       [{ key: 'users', href: '/users', label: 'Pengguna' }],
     )
-    expect(groups.map(({ label }) => label)).toEqual([
+    expect(groups.map(({ title }) => title)).toEqual([
       'Pemantauan',
       'Operasional',
     ])
@@ -39,17 +41,5 @@ describe('dashboard adapters', () => {
       pageSize: 1,
       total: 0,
     })
-  })
-
-  it('resets every delivery filter and marks the committed reset for refetch', () => {
-    expect(deliveryFilterReset()).toEqual({
-      date: '',
-      status: '',
-      reminderId: '',
-      phone: '',
-      resetVersion: 1,
-    })
-    expect(shouldAutoFetchDeliveryFilters(true)).toBe(false)
-    expect(shouldAutoFetchDeliveryFilters(false)).toBe(true)
   })
 })

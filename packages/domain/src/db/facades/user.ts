@@ -119,7 +119,7 @@ export async function listUsersByPhones(phones: string[]) {
 
 export async function isAdmin(phone: string): Promise<boolean> {
   const user = await getUser(phone);
-  return user?.role === 'admin';
+  return user?.role === 'admin' && user.isActive;
 }
 
 export async function getAllActiveUsers() {

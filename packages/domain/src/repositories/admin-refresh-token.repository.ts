@@ -1,16 +1,19 @@
 import type { PrismaClient } from '@prisma/client';
 
+type NewToken = {
+  id: string;
+  adminUserId: string;
+  tokenHash: string;
+  familyId: string;
+  expiresAt: Date;
+  sessionExpiresAt: Date | null;
+  userAgentHash?: string | null;
+  ipHash?: string | null;
+};
+
 export async function createToken(
   prisma: PrismaClient,
-  params: {
-    id: string;
-    adminUserId: string;
-    tokenHash: string;
-    familyId: string;
-    expiresAt: Date;
-    userAgentHash?: string | null;
-    ipHash?: string | null;
-  },
+  params: NewToken,
 ): Promise<void> {
   await prisma.adminRefreshToken.create({
     data: {
@@ -19,6 +22,7 @@ export async function createToken(
       tokenHash: params.tokenHash,
       familyId: params.familyId,
       expiresAt: params.expiresAt,
+      sessionExpiresAt: params.sessionExpiresAt,
       userAgentHash: params.userAgentHash ?? null,
       ipHash: params.ipHash ?? null,
     },
@@ -57,15 +61,7 @@ export async function rotateToken(
   prisma: PrismaClient,
   params: {
     oldTokenId: string;
-    newToken: {
-      id: string;
-      adminUserId: string;
-      tokenHash: string;
-      familyId: string;
-      expiresAt: Date;
-      userAgentHash?: string | null;
-      ipHash?: string | null;
-    };
+    newToken: NewToken;
   },
 ): Promise<boolean> {
   try {
@@ -84,6 +80,7 @@ export async function rotateToken(
           tokenHash: params.newToken.tokenHash,
           familyId: params.newToken.familyId,
           expiresAt: params.newToken.expiresAt,
+          sessionExpiresAt: params.newToken.sessionExpiresAt,
           userAgentHash: params.newToken.userAgentHash ?? null,
           ipHash: params.newToken.ipHash ?? null,
         },
@@ -94,14 +91,4 @@ export async function rotateToken(
     if (err instanceof Error && err.message === 'ALREADY_ROTATED') return false;
     throw err;
   }
-}
-
-export async function revokeById(
-  prisma: PrismaClient,
-  id: string,
-): Promise<void> {
-  await prisma.adminRefreshToken.updateMany({
-    where: { id, revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
 }

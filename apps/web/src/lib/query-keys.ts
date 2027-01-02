@@ -1,5 +1,6 @@
 export const queryKeys = {
   me: ['auth', 'me'] as const,
+  ssoStatus: ['auth', 'sso-status'] as const,
   status: ['status'] as const,
   waQr: ['status', 'wa-qr'] as const,
   waBots: ['wa', 'bots'] as const,

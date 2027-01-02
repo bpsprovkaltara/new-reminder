@@ -112,6 +112,10 @@ Use the batch endpoint for multi-recipient events (up to 100 items per request).
 
 Response returns `{ ok: true, summary: { total, queued, deduplicated, failed }, results: [...] }`.
 
+### Login codes and other secrets
+
+Add `"sensitive": true` when nobody may read the text back later, such as a login code. The employee receives it as usual; the database, API responses and dashboard hold only `[isi pesan disembunyikan]`, and Redis drops the queued text once the job is sent, expired or failed. A server older than this option ignores the field and stores the text, so upgrade the server first.
+
 ---
 
 ## Step 3 — Idempotency Naming & Caller-Side Outbox Pattern

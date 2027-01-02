@@ -39,6 +39,15 @@ function toTrustProxy(value: string | undefined): string | false {
   return v;
 }
 
+/** A typo stops the start: guessing would either lock admins out or leave password login open. */
+function toPasswordLogin(value: string | undefined): 'true' | 'emergency_only' {
+  const v = value?.trim().toLowerCase() || 'true';
+  if (v !== 'true' && v !== 'emergency_only') {
+    throw new Error(`ACCOUNTS_ALLOW_PASSWORD_LOGIN must be true or emergency_only, got "${value}"`);
+  }
+  return v;
+}
+
 export const env = {
   NODE_ENV: process.env.NODE_ENV ?? 'development',
   LOG_LEVEL: process.env.LOG_LEVEL ?? 'info',
@@ -75,7 +84,7 @@ export const env = {
   MENARA_BASE_URL: process.env.MENARA_BASE_URL ?? '',
   MENARA_API_KEY: process.env.MENARA_API_KEY ?? '',
   MENARA_API_TIMEOUT_MS: toInt(process.env.MENARA_API_TIMEOUT_MS, 15_000, 'MENARA_API_TIMEOUT_MS'),
-  MENARA_SYNC_INTERVAL_MINUTES: toInt(process.env.MENARA_SYNC_INTERVAL_MINUTES, 15, 'MENARA_SYNC_INTERVAL_MINUTES'),
+  MENARA_SYNC_INTERVAL_MINUTES: toInt(process.env.MENARA_SYNC_INTERVAL_MINUTES, 10, 'MENARA_SYNC_INTERVAL_MINUTES'),
   PRIMARY_ADMIN: process.env.PRIMARY_ADMIN ?? '',
   BOT_PHONE: process.env.BOT_PHONE ?? '',
   DATABASE_URL: process.env.DATABASE_URL ?? '',
@@ -115,6 +124,12 @@ export const env = {
     return 'all';
   })(),
   /** JWT + dashboard (required when REMINDER_ROLE=web) */
+  ACCOUNTS_SSO_ENABLED: process.env.ACCOUNTS_SSO_ENABLED === 'true',
+  ACCOUNTS_URL: process.env.ACCOUNTS_URL ?? '',
+  ACCOUNTS_CLIENT_ID: process.env.ACCOUNTS_CLIENT_ID ?? '',
+  ACCOUNTS_CLIENT_SECRET: process.env.ACCOUNTS_CLIENT_SECRET ?? '',
+  WEB_PUBLIC_URL: process.env.WEB_PUBLIC_URL ?? '',
+  ACCOUNTS_ALLOW_PASSWORD_LOGIN: toPasswordLogin(process.env.ACCOUNTS_ALLOW_PASSWORD_LOGIN),
   WEB_JWT_ACCESS_SECRET: process.env.WEB_JWT_ACCESS_SECRET ?? '',
   WEB_ACCESS_TOKEN_TTL_SECONDS: toInt(process.env.WEB_ACCESS_TOKEN_TTL_SECONDS, 900, 'WEB_ACCESS_TOKEN_TTL_SECONDS'),
   WEB_REFRESH_TOKEN_TTL_SECONDS: toInt(process.env.WEB_REFRESH_TOKEN_TTL_SECONDS, 60 * 60 * 24 * 7, 'WEB_REFRESH_TOKEN_TTL_SECONDS'),
@@ -135,4 +150,4 @@ export const env = {
     process.env.WORKER_HEALTH_URL ?? 'http://reminder-worker:3000',
 } as const;
 
-export const _test = { toInt, toTrustProxy };
+export const _test = { toInt, toTrustProxy, toPasswordLogin };

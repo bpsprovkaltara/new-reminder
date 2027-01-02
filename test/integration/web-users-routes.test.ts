@@ -25,6 +25,7 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: ADMIN_ID, email: `users-routes-${RUN}@test.local` } });
     app = await buildWebApp();
     const prisma = getPrisma();
     const w = await prisma.apiKey.create({
@@ -51,6 +52,7 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: ADMIN_ID } });
     await getPrisma().apiKey.deleteMany({ where: { id: { in: [keyWriteId, keyReadId] } } });
     await closeReminderQueue();
     await app.close();

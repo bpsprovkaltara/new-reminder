@@ -257,8 +257,10 @@ export async function updateUserField(
   value: string | number | boolean | object,
 ): Promise<void> {
   const data: Record<string, unknown> = { [field]: value };
+  // An admin's change replaces the sync's marker; saving the same value again is not a change.
+  if (field === 'isActive') data.deactivatedByMenara = false;
   await prisma.user.updateMany({
-    where: { phone },
+    where: { phone, ...(field === 'isActive' ? { isActive: { not: value as boolean } } : {}) },
     data: data as Record<string, never>,
   });
 }
@@ -332,7 +334,7 @@ export async function listAdminPhones(
   prisma: PrismaClient,
 ): Promise<Array<{ phone: string }>> {
   return prisma.user.findMany({
-    where: { role: 'admin' },
+    where: { role: 'admin', isActive: true },
     select: { phone: true },
   });
 }

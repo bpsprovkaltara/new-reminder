@@ -1,13 +1,13 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataTableCard } from '@/components/patterns/data-table-card'
+import { ListToolbar } from '@/components/patterns/list-toolbar'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { DatePicker } from '@/components/ui/date-picker'
-import { FilterBar } from '@/components/ui/filter-bar'
 import { FilterChips } from '@/components/FilterChips'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { Input } from '@/components/ui/input'
@@ -668,22 +668,8 @@ export function RemindersPage() {
         }
       />
 
-      <FilterBar
-        variant="surface"
-        aria-label="Filter reminder"
-        columns={2}
-        onReset={hasFilters ? resetFilters : undefined}
-        filters={[
-          {
-            type: 'search',
-            id: 'reminders-search',
-            label: 'Cari ID atau judul',
-            value: search,
-            onChange: setSearch,
-          },
-        ]}
-      >
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <ListToolbar
+        chips={
           <FilterChips
             label="Status reminder"
             value={filter}
@@ -694,53 +680,61 @@ export function RemindersPage() {
               { value: 'all', label: 'Semua' },
             ]}
           />
+        }
+        search={{
+          label: 'Cari ID atau judul',
+          placeholder: 'Cari ID atau judul…',
+          defaultValue: search,
+          live: true,
+          onSubmit: setSearch,
+        }}
+        onReset={hasFilters ? resetFilters : undefined}
+        actions={
           <RefreshButton
             onClick={() => void remindersQuery.refetch()}
             busy={listBusy}
           />
-        </div>
-      </FilterBar>
+        }
+      />
       {listError && !sheetOpen ? (
         <p className={`text-sm text-destructive ${fadeIn}`} role="alert">
           {listError}
         </p>
       ) : null}
 
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <DataStatePanel
-            state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
-            title=""
-          >
-            <DataTable<ReminderRow>
-              columns={columns}
-              rows={pageRows}
-              loading={listBusy}
-              getRowKey={(r) => r.id}
-              rowActions={(r) => (
-                <>
-                  <RowActionDetail onClick={() => openReminder(r.id)} />
-                  <RowActionDelete
-                    onClick={() => setDeleteTarget(r)}
-                    disabled={listBusy}
-                    label="Hapus reminder"
-                  />
-                </>
-              )}
-              footer={
-                usePager ? (
-                  <TablePagination
-                    page={page + 1}
-                    pageSize={PAGE_SIZE}
-                    total={filtered.length}
-                    onPageChange={(next) => setPage(next - 1)}
-                  />
-                ) : null
-              }
-            />
-          </DataStatePanel>
-        </CardContent>
-      </Card>
+      <DataTableCard>
+        <DataStatePanel
+          state={listBusy && rows.length === 0 ? 'loading' : 'ready'}
+          title=""
+        >
+          <DataTable<ReminderRow>
+            columns={columns}
+            rows={pageRows}
+            loading={listBusy}
+            getRowKey={(r) => r.id}
+            rowActions={(r) => (
+              <>
+                <RowActionDetail onClick={() => openReminder(r.id)} />
+                <RowActionDelete
+                  onClick={() => setDeleteTarget(r)}
+                  disabled={listBusy}
+                  label="Hapus reminder"
+                />
+              </>
+            )}
+            footer={
+              usePager ? (
+                <TablePagination
+                  page={page + 1}
+                  pageSize={PAGE_SIZE}
+                  total={filtered.length}
+                  onPageChange={(next) => setPage(next - 1)}
+                />
+              ) : null
+            }
+          />
+        </DataStatePanel>
+      </DataTableCard>
 
       <ConfirmDialog
         open={Boolean(deleteTarget)}

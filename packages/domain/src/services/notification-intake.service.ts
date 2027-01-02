@@ -20,6 +20,8 @@ import {
 
 const MAX_TOPIC_LENGTH = 80;
 const MAX_BATCH_ITEMS = 100;
+/** Kept and returned in place of a sensitive text, so a login code cannot be read back here. */
+const HIDDEN_MESSAGE = '[isi pesan disembunyikan]';
 
 /** What an application sends; blank text means "not given". */
 export type NotificationInput = {
@@ -30,10 +32,11 @@ export type NotificationInput = {
   callbackUrl?: string;
   idempotencyKey?: string;
   priority?: string;
+  sensitive?: boolean;
 };
 
-/** Topic, priority and callback apply to the items that do not name their own. */
-export type NotificationBatchInput = Pick<NotificationInput, 'topic' | 'priority' | 'callbackUrl'> & {
+/** Topic, priority, callback and sensitive apply to the items that do not name their own. */
+export type NotificationBatchInput = Pick<NotificationInput, 'topic' | 'priority' | 'callbackUrl' | 'sensitive'> & {
   items?: NotificationInput[];
 };
 
@@ -108,7 +111,7 @@ async function findDuplicate(idempotencyKey: string, auth: WebAuth): Promise<Acc
 async function queueNotification(
   user: ResolvedRecipientUser,
   fields: { message: string; topic: string | null; idempotencyKey: string | null; callbackUrl: string | null },
-  priority: OutboundPriority,
+  { priority, sensitive }: { priority: OutboundPriority; sensitive: boolean },
   auth: WebAuth,
 ): Promise<string> {
   const { phone } = user;
@@ -130,6 +133,7 @@ async function queueNotification(
   const { id } = await db.createNotificationQueued({
     phone,
     ...fields,
+    message: sensitive ? HIDDEN_MESSAGE : fields.message,
     createdByApiKeyId: auditActor(auth).actorApiKeyId,
     botId: senderBotId,
   });
@@ -144,6 +148,7 @@ async function queueNotification(
       message: fields.message,
       callbackUrl: fields.callbackUrl,
       priority,
+      sensitive,
       trusted,
       botId: senderBotId,
     });
@@ -163,6 +168,7 @@ async function acceptedNotification(id: string): Promise<Accepted> {
 export async function createNotification(input: NotificationInput, auth: WebAuth): Promise<Accepted> {
   const priority = parsePriority(input.priority, 'normal');
   const topic = parseTopic(input.topic);
+  const sensitive = input.sensitive ?? false;
   const message = input.message?.trim();
   if (!message || !namesRecipient(input)) throw new HttpError(400, 'phone_message_required');
   const formatted = await formatMessage(message, topic, auth);
@@ -173,19 +179,19 @@ export async function createNotification(input: NotificationInput, auth: WebAuth
   if (duplicate) return duplicate;
 
   const callbackUrl = await resolveCallbackUrl(input.callbackUrl, auth);
-  const id = await queueNotification(user, { message: formatted, topic, idempotencyKey, callbackUrl }, priority, auth);
+  const id = await queueNotification(user, { message: formatted, topic, idempotencyKey, callbackUrl }, { priority, sensitive }, auth);
   // Before the read below: the message is queued, so it is audited even if that read fails.
   await db.writeAdminAudit({
     ...auditActor(auth),
     action: 'notification_create',
     targetType: 'notification',
     targetId: id,
-    metadata: { phone: user.phone, topic, priority },
+    metadata: { phone: user.phone, topic, priority, ...(sensitive && { sensitive }) },
   });
   return acceptedNotification(id);
 }
 
-type BatchDefaults = { priority: OutboundPriority; topic: string | null; callbackUrl: string | null };
+type BatchDefaults = { priority: OutboundPriority; topic: string | null; callbackUrl: string | null; sensitive: boolean };
 
 /** Unlike a single notification, the key is looked up before the recipient: a replayed batch needs no Menara sync. */
 async function createBatchItem(
@@ -199,6 +205,7 @@ async function createBatchItem(
   if (!message) throw new HttpError(400, 'message_required');
   const priority = parsePriority(item.priority, defaults.priority);
   const topic = parseTopic(item.topic) ?? defaults.topic;
+  const sensitive = item.sensitive ?? defaults.sensitive;
   const formatted = await formatMessage(message, topic, auth);
   if (!namesRecipient(item)) throw new HttpError(400, 'invalid_recipient');
   const selector = parseRecipient(item);
@@ -211,7 +218,7 @@ async function createBatchItem(
   if (ownCallbackUrl) await assertCallbackUrl(ownCallbackUrl);
   const callbackUrl = ownCallbackUrl || defaults.callbackUrl;
   return acceptedNotification(
-    await queueNotification(user, { message: formatted, topic, idempotencyKey, callbackUrl }, priority, auth),
+    await queueNotification(user, { message: formatted, topic, idempotencyKey, callbackUrl }, { priority, sensitive }, auth),
   );
 }
 
@@ -229,6 +236,7 @@ export async function createNotificationBatch(
     priority: parsePriority(input.priority, 'normal'),
     topic: parseTopic(input.topic),
     callbackUrl: await resolveCallbackUrl(input.callbackUrl, auth),
+    sensitive: input.sensitive ?? false,
   };
 
   const results: BatchResult[] = [];

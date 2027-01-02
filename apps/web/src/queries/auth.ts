@@ -1,4 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  queryOptions,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import type { Me } from '@new-reminder/shared'
 import { api, fetchWaQr } from '../api'
 import { queryKeys } from '../lib/query-keys'
@@ -15,17 +20,38 @@ export type WhatsAppStatusDetail = {
   }
 }
 
+/** The signed-in account, or null without a session. Route guards read it too. */
+export const meQuery = queryOptions({
+  queryKey: queryKeys.me,
+  queryFn: async () => {
+    try {
+      return await api<Me>('/api/v1/auth/me')
+    } catch {
+      return null
+    }
+  },
+})
+
 export function useMe() {
-  return useQuery({
-    queryKey: queryKeys.me,
-    queryFn: async () => {
-      try {
-        return await api<Me>('/api/v1/auth/me')
-      } catch {
-        return null
-      }
-    },
-  })
+  return useQuery(meQuery)
+}
+
+export const ssoStatusQuery = queryOptions({
+  queryKey: queryKeys.ssoStatus,
+  queryFn: async () => {
+    const res = await fetch('/api/v1/auth/sso/status', {
+      credentials: 'include',
+      // On failure the login page falls back to the password form.
+      signal: AbortSignal.timeout(5000),
+    })
+    if (!res.ok) throw new Error(`SSO status ${res.status}`)
+    return (await res.json()) as { enabled: boolean }
+  },
+  retry: false,
+})
+
+export function useSsoStatus(enabled = true) {
+  return useQuery({ ...ssoStatusQuery, enabled })
 }
 
 export function useLogin() {
@@ -38,17 +64,6 @@ export function useLogin() {
       }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.me })
-    },
-  })
-}
-
-export function useLogout() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: () =>
-      api('/api/v1/auth/logout', { method: 'POST', body: '{}' }),
-    onSuccess: () => {
-      queryClient.clear()
     },
   })
 }

@@ -18,6 +18,7 @@ const NO_PHONE = '6280000000000';
 
 /** Each answers for itself: none of these is the guard's `unauthorized`. */
 const PUBLIC: [method: string, path: string, statusCode: number, body: object][] = [
+  ['GET', '/api/v1/auth/sso/status', 200, { enabled: false }],
   ['POST', '/api/v1/auth/login', 400, { error: 'email_password_required' }],
   ['POST', '/api/v1/auth/refresh', 401, { error: 'no_refresh' }],
   ['POST', '/api/v1/auth/logout', 200, { ok: true }],

@@ -1,13 +1,13 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataTableCard } from '@/components/patterns/data-table-card'
+import { ListToolbar } from '@/components/patterns/list-toolbar'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
-import { FilterBar } from '@/components/ui/filter-bar'
 import { FilterChips } from '../components/FilterChips'
 import { PageHeader } from '@/components/ui/page-header'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import {
   Dialog,
@@ -163,6 +163,7 @@ const BULK_SKIP_LABELS: Record<string, string> = {
   already_verified: 'sudah terverifikasi',
   reachout_restricted: 'dibatasi WhatsApp (463)',
   menara_linked: 'tertaut Menara',
+  missing_phone: 'belum punya nomor di Menara',
 }
 
 export function UsersPage() {
@@ -554,40 +555,35 @@ export function UsersPage() {
             </Alert>
           ) : null}
 
-          <FilterBar
-            variant="surface"
-            columns={2}
-            onReset={hasFilters ? resetFilters : undefined}
-            aria-label="Filter pengguna"
-            filters={[
-              {
-                type: 'search',
-                id: 'users-search',
-                label: 'Cari nama / nomor',
-                value: q,
-                onChange: (v) => {
-                  setQ(v)
+          <ListToolbar
+            chips={
+              <FilterChips
+                label="Status kontak"
+                value={trustFilter}
+                onChange={(v) => {
+                  setPendingInviteView(false)
+                  setTrustFilter(v as 'all' | 'verified' | 'cold')
                   setSkip(0)
-                },
-                placeholder: 'Opsional',
-              },
-            ]}
-          >
-            <FilterChips
-              label="Status kontak"
-              value={trustFilter}
-              onChange={(v) => {
-                setPendingInviteView(false)
-                setTrustFilter(v as 'all' | 'verified' | 'cold')
+                }}
+                options={[
+                  { value: 'all', label: 'Semua' },
+                  { value: 'verified', label: 'Verified contact' },
+                  { value: 'cold', label: 'Cold contact' },
+                ]}
+              />
+            }
+            search={{
+              label: 'Cari nama / nomor',
+              placeholder: 'Cari nama / nomor…',
+              defaultValue: q,
+              live: true,
+              onSubmit: (value) => {
+                setQ(value)
                 setSkip(0)
-              }}
-              options={[
-                { value: 'all', label: 'Semua' },
-                { value: 'verified', label: 'Verified contact' },
-                { value: 'cold', label: 'Cold contact' },
-              ]}
-            />
-          </FilterBar>
+              },
+            }}
+            onReset={hasFilters ? resetFilters : undefined}
+          />
 
           {selectedPhones.size > 0 ? (
             <div
@@ -636,57 +632,55 @@ export function UsersPage() {
             </div>
           ) : null}
 
-          <Card className="overflow-hidden">
-            <CardContent className="p-0">
-              <DataStatePanel
-                state={listBusy && users.length === 0 ? 'loading' : 'ready'}
-                title=""
-              >
-                <DataTable<UserRow>
-                  columns={USER_COLUMNS}
-                  rows={users}
-                  loading={listBusy}
-                  getRowKey={(u) => u.phone}
-                  getRowLabel={(u) => u.name}
-                  selectedKeys={selectedPhones}
-                  onSelectedKeysChange={replaceSelection}
-                  rowActions={(u) => (
-                    <>
-                      {u.contactTrust === 'cold' && u.isActive ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          disabled={invitingPhone === u.phone}
-                          onClick={() => void onSendActivationInvite(u)}
-                        >
-                          <Send className="mr-1.5 h-3.5 w-3.5" />
-                          {invitingPhone === u.phone
-                            ? 'Mengirim...'
-                            : 'Send Activation Invite'}
-                        </Button>
-                      ) : null}
-                      <RowActionEdit onClick={() => setEdit(u)} />
-                      {!u.menaraPegawaiId ? (
-                        <RowActionDelete onClick={() => setDeleteTarget(u)} />
-                      ) : null}
-                    </>
-                  )}
-                  footer={
-                    <IncrementalTablePager
-                      mode="incremental"
-                      busy={listBusy}
-                      skip={skip}
-                      take={take}
-                      currentCount={users.length}
-                      onPrev={() => setSkip((s) => Math.max(0, s - take))}
-                      onNext={() => setSkip((s) => s + take)}
-                    />
-                  }
-                />
-              </DataStatePanel>
-            </CardContent>
-          </Card>
+          <DataTableCard>
+            <DataStatePanel
+              state={listBusy && users.length === 0 ? 'loading' : 'ready'}
+              title=""
+            >
+              <DataTable<UserRow>
+                columns={USER_COLUMNS}
+                rows={users}
+                loading={listBusy}
+                getRowKey={(u) => u.phone}
+                getRowLabel={(u) => u.name}
+                selectedKeys={selectedPhones}
+                onSelectedKeysChange={replaceSelection}
+                rowActions={(u) => (
+                  <>
+                    {u.contactTrust === 'cold' && u.isActive ? (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={invitingPhone === u.phone}
+                        onClick={() => void onSendActivationInvite(u)}
+                      >
+                        <Send className="mr-1.5 h-3.5 w-3.5" />
+                        {invitingPhone === u.phone
+                          ? 'Mengirim...'
+                          : 'Send Activation Invite'}
+                      </Button>
+                    ) : null}
+                    <RowActionEdit onClick={() => setEdit(u)} />
+                    {!u.menaraPegawaiId ? (
+                      <RowActionDelete onClick={() => setDeleteTarget(u)} />
+                    ) : null}
+                  </>
+                )}
+                footer={
+                  <IncrementalTablePager
+                    mode="incremental"
+                    busy={listBusy}
+                    skip={skip}
+                    take={take}
+                    currentCount={users.length}
+                    onPrev={() => setSkip((s) => Math.max(0, s - take))}
+                    onNext={() => setSkip((s) => s + take)}
+                  />
+                }
+              />
+            </DataStatePanel>
+          </DataTableCard>
         </TabsContent>
 
         <TabsContent value="anomalies" className="space-y-4">
@@ -717,21 +711,19 @@ export function UsersPage() {
             </Button>
           </div>
 
-          <Card className="overflow-hidden">
-            <CardContent className="p-0">
-              <DataStatePanel
-                state={anomaliesQuery.isLoading ? 'loading' : 'ready'}
-                title=""
-              >
-                <DataTable<MenaraAnomaly>
-                  columns={ANOMALY_COLUMNS}
-                  rows={anomalies}
-                  loading={anomaliesQuery.isFetching}
-                  getRowKey={(a) => a.id}
-                />
-              </DataStatePanel>
-            </CardContent>
-          </Card>
+          <DataTableCard>
+            <DataStatePanel
+              state={anomaliesQuery.isLoading ? 'loading' : 'ready'}
+              title=""
+            >
+              <DataTable<MenaraAnomaly>
+                columns={ANOMALY_COLUMNS}
+                rows={anomalies}
+                loading={anomaliesQuery.isFetching}
+                getRowKey={(a) => a.id}
+              />
+            </DataStatePanel>
+          </DataTableCard>
         </TabsContent>
       </Tabs>
 
@@ -932,7 +924,7 @@ function UserEditModal({
           disabled={busy}
         />
         <Label htmlFor="user-edit-active" className="cursor-pointer font-normal">
-          Pengguna aktif (menerima reminder)
+          Pengguna aktif (menerima reminder, hak admin bot berlaku)
         </Label>
       </div>
       <FormField

@@ -1,9 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useMemo } from 'react'
+import { DataTableCard } from '@/components/patterns/data-table-card'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
 import { PageHeader } from '@/components/ui/page-header'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { EmptyState } from '@/components/patterns/empty-state'
+import { Card, CardContent } from '@/components/ui/card'
 import { addDaysYmd, parseDaysJson, weekdayMakassar } from '../api'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
@@ -103,35 +103,25 @@ function SchedulePage() {
       />
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="overflow-hidden">
-          <CardHeader>
-            <CardTitle>Hari ini</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <DataTable<RemRow>
-              dense
-              columns={SCHEDULE_COLUMNS}
-              rows={todayList}
-              getRowKey={(r) => r.id}
-              empty={<EmptyState title="Belum ada data." />}
-            />
-          </CardContent>
-        </Card>
+        <DataTableCard title="Hari ini">
+          <DataTable<RemRow>
+            dense
+            columns={SCHEDULE_COLUMNS}
+            rows={todayList}
+            getRowKey={(r) => r.id}
+            emptyTitle="Belum ada data"
+          />
+        </DataTableCard>
 
-        <Card className="overflow-hidden">
-          <CardHeader>
-            <CardTitle>Besok</CardTitle>
-          </CardHeader>
-          <CardContent className="p-0">
-            <DataTable<RemRow>
-              dense
-              columns={SCHEDULE_COLUMNS}
-              rows={tomorrowList}
-              getRowKey={(r) => r.id}
-              empty={<EmptyState title="Belum ada data." />}
-            />
-          </CardContent>
-        </Card>
+        <DataTableCard title="Besok">
+          <DataTable<RemRow>
+            dense
+            columns={SCHEDULE_COLUMNS}
+            rows={tomorrowList}
+            getRowKey={(r) => r.id}
+            emptyTitle="Belum ada data"
+          />
+        </DataTableCard>
       </div>
     </div>
   )

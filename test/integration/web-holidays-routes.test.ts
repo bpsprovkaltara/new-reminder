@@ -28,6 +28,7 @@ describe('/api/v1/holidays routes (integration)', () => {
   let app: WebApp;
 
   beforeAll(async () => {
+    await getPrisma().adminUser.create({ data: { id: ADMIN_ID, email: 'holidays-routes@test' } });
     app = await buildWebApp();
     const prisma = getPrisma();
     const w = await prisma.apiKey.create({
@@ -50,6 +51,7 @@ describe('/api/v1/holidays routes (integration)', () => {
   });
 
   afterAll(async () => {
+    await getPrisma().adminUser.deleteMany({ where: { id: ADMIN_ID } });
     await getPrisma().apiKey.deleteMany({ where: { id: { in: [keyWriteId, keyReadId] } } });
     await app.close();
     await closeRedis();

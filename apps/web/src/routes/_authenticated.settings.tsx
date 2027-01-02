@@ -1,9 +1,9 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import type { FormEvent } from 'react'
+import { DataTableCard } from '@/components/patterns/data-table-card'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { ConfirmDialog } from '@/components/ui/confirm-action-dialog'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
@@ -72,7 +72,7 @@ type DefaultFollowupStrategy = 'none' | 'periodic' | 'progressive'
 export const Route = createFileRoute('/_authenticated/settings')({
   staticData: { label: 'Pengaturan' },
   beforeLoad: ({ context }) => {
-    if (context.me.kind !== 'admin') throw redirect({ to: '/' })
+    if (context.me.kind !== 'admin') throw redirect({ to: '/dashboard' })
   },
   component: SettingsPage,
 })
@@ -1583,60 +1583,58 @@ function ApiKeysTab({
           </Alert>
         ) : null}
 
-        <Card className="overflow-hidden">
-          <CardContent className="p-0">
-            <DataStatePanel
-              state={listBusy && keys.length === 0 ? 'loading' : 'ready'}
-              title=""
-            >
-              <DataTable<KeyRow>
-                columns={columns}
-                rows={pageRows}
-                loading={listBusy}
-                getRowKey={(k) => k.id}
-                rowActions={(k) => (
-                  <div className="flex items-center justify-end gap-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={listBusy}
-                      onClick={() => openEditSheet(k)}
-                      aria-label={`Ubah profil ${k.name}`}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      disabled={listBusy}
-                      onClick={() => setRotateTarget(k)}
-                      aria-label={`Rotasi webhook secret ${k.name}`}
-                    >
-                      <KeyRound className="h-4 w-4" />
-                    </Button>
-                    <RowActionDelete
-                      onClick={() => setRevokeTarget(k)}
-                      disabled={listBusy}
-                      label="Cabut"
-                    />
-                  </div>
-                )}
-                footer={
-                  usePager ? (
-                    <TablePagination
-                      page={page + 1}
-                      pageSize={PAGE_SIZE}
-                      total={keys.length}
-                      onPageChange={(next) => setPage(next - 1)}
-                    />
-                  ) : null
-                }
-              />
-            </DataStatePanel>
-          </CardContent>
-        </Card>
+        <DataTableCard>
+          <DataStatePanel
+            state={listBusy && keys.length === 0 ? 'loading' : 'ready'}
+            title=""
+          >
+            <DataTable<KeyRow>
+              columns={columns}
+              rows={pageRows}
+              loading={listBusy}
+              getRowKey={(k) => k.id}
+              rowActions={(k) => (
+                <div className="flex items-center justify-end gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={listBusy}
+                    onClick={() => openEditSheet(k)}
+                    aria-label={`Ubah profil ${k.name}`}
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={listBusy}
+                    onClick={() => setRotateTarget(k)}
+                    aria-label={`Rotasi webhook secret ${k.name}`}
+                  >
+                    <KeyRound className="h-4 w-4" />
+                  </Button>
+                  <RowActionDelete
+                    onClick={() => setRevokeTarget(k)}
+                    disabled={listBusy}
+                    label="Cabut"
+                  />
+                </div>
+              )}
+              footer={
+                usePager ? (
+                  <TablePagination
+                    page={page + 1}
+                    pageSize={PAGE_SIZE}
+                    total={keys.length}
+                    onPageChange={(next) => setPage(next - 1)}
+                  />
+                ) : null
+              }
+            />
+          </DataStatePanel>
+        </DataTableCard>
 
         <FormSheet
           open={Boolean(editTarget)}

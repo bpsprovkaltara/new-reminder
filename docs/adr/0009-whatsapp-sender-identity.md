@@ -1,4 +1,4 @@
-# ADR 0008 — WhatsApp sender identity
+# ADR 0009 — WhatsApp sender identity
 
 **Date:** 2026-12-27
 **Status:** Accepted

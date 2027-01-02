@@ -13,15 +13,21 @@
       }
     },
     "app-sidebar": {
-      "hash": "ecb062c915f3dccd",
+      "hash": "38c45b4ca1d41915",
       "files": {
-        "src/components/ui/app-sidebar.tsx": "4925b13bc38dfa35"
+        "src/components/ui/app-sidebar.tsx": "b47796a5df8c9e73"
       }
     },
     "app-topbar": {
       "hash": "ae476b25869d8949",
       "files": {
         "src/components/ui/app-topbar.tsx": "1a184e7ded7e1201"
+      }
+    },
+    "avatar": {
+      "hash": "cf595b8029060dfa",
+      "files": {
+        "src/components/ui/avatar.tsx": "2a724a69c0627784"
       }
     },
     "bps-tokens": {
@@ -84,6 +90,12 @@
         "src/components/ui/data-state-panel.tsx": "4d97799fe1787ed8"
       }
     },
+    "data-table-card": {
+      "hash": "f80ed82f1d6b4bcb",
+      "files": {
+        "src/components/patterns/data-table-card.tsx": "f80ed82f1d6b4bcb"
+      }
+    },
     "date-picker": {
       "hash": "d231388b1f6a7648",
       "files": {
@@ -138,6 +150,12 @@
         "src/components/ui/label.tsx": "fa36a25ba03394da"
       }
     },
+    "list-toolbar": {
+      "hash": "703111cc79ef730d",
+      "files": {
+        "src/components/patterns/list-toolbar.tsx": "13f39f238ee8f81b"
+      }
+    },
     "page-header": {
       "hash": "4384510c428fdbc4",
       "files": {
@@ -156,6 +174,12 @@
         "src/components/ui/popover.tsx": "4c8e63534fb2a667"
       }
     },
+    "section-card": {
+      "hash": "d012086470c87705",
+      "files": {
+        "src/components/patterns/section-card.tsx": "d012086470c87705"
+      }
+    },
     "select": {
       "hash": "8c5c8d828e95f87b",
       "files": {
@@ -172,6 +196,12 @@
       "hash": "afe1923f306fc890",
       "files": {
         "src/components/ui/sheet.tsx": "39e0edddfb615ffc"
+      }
+    },
+    "sidebar-account": {
+      "hash": "ce93cb080736d83f",
+      "files": {
+        "src/components/ui/sidebar-account.tsx": "0d49dbde32950c1e"
       }
     },
     "skeleton": {
@@ -202,6 +232,12 @@
       "hash": "972dd315cc57825d",
       "files": {
         "src/components/ui/table.tsx": "53dfd814f1f37836"
+      }
+    },
+    "table-empty": {
+      "hash": "1a46a08a1ea01310",
+      "files": {
+        "src/components/ui/table-empty.tsx": "1a46a08a1ea01310"
       }
     },
     "table-pagination": {
@@ -238,6 +274,12 @@
       "hash": "91d398b3b3c48edf",
       "files": {
         "src/components/ui/tooltip.tsx": "d6a48fd8b36f6c1b"
+      }
+    },
+    "use-persisted-collapsed": {
+      "hash": "ebcd72827f3cd7c7",
+      "files": {
+        "src/hooks/use-persisted-collapsed.ts": "5d3f85105b14ce57"
       }
     },
     "use-toast": {

@@ -8,6 +8,7 @@ const NEW_TOKEN = {
   adminUserId: 'admin-1',
   tokenHash: 'hash-1',
   familyId: 'family-1',
+  sessionExpiresAt: null,
   expiresAt: new Date('2030-01-01T00:00:00Z'),
 };
 
@@ -46,6 +47,7 @@ test('rotateToken claims the old token and creates the new one inside a transact
     adminUserId: NEW_TOKEN.adminUserId,
     tokenHash: NEW_TOKEN.tokenHash,
     familyId: NEW_TOKEN.familyId,
+    sessionExpiresAt: null,
     expiresAt: NEW_TOKEN.expiresAt,
     userAgentHash: null,
     ipHash: null,

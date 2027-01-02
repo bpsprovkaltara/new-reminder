@@ -49,7 +49,7 @@ The operations dashboard uses the established BPS Provinsi Kalimantan Utara iden
 
 ## Visual stack
 
-The React and TanStack Start SPA uses Tailwind v4, lucide-react, and components copied from the BPS design system's shadcn registry. See `apps/web/components.json` and `apps/web/src/components/ui/`. Change registry components upstream and sync them here. The stylesheet `apps/web/src/styles.css` imports `./styles/bps-tokens.css` and the Google fonts Fraunces, IBM Plex Sans, and IBM Plex Mono. The root route sets `lang=id` and includes the Query, Tooltip, and Toaster providers.
+The React and TanStack Start SPA uses Tailwind v4, lucide-react, and components copied from the BPS design system's shadcn registry. See `apps/web/components.json` and `apps/web/src/components/ui/`. Change registry components upstream and sync them here. The stylesheet `apps/web/src/styles.css` imports `./styles/bps-tokens.css` and the Google fonts Fraunces, IBM Plex Sans, IBM Plex Mono, and Gabarito. The root route sets `lang=id` and includes the Query, Tooltip, and Toaster providers.
 
 ## Color tokens
 
@@ -63,7 +63,7 @@ Display type is available for headings. Body text uses IBM Plex Sans, and techni
 
 ## Layout
 
-Data tables have sticky headers, hover and focus-within row states, normal and dense cells, footers, and pagination. `dt-card` uses a label-value grid and `dt-pager` can wrap. The login screen uses flex and a viewport minimum height outside the CSS layers so utility builds preserve centering.
+Data tables have sticky headers, hover and focus-within row states, normal and dense cells, footers, and pagination. `dt-card` uses a label-value grid and `dt-pager` can wrap. The session loading screen uses flex and a viewport minimum height outside the CSS layers so utility builds preserve centering.
 
 ## Components
 
@@ -73,15 +73,27 @@ Data tables have sticky headers, hover and focus-within row states, normal and d
 - Route files and query hooks separate navigation, server state, and mutations. Preserve the cookie, CSRF, and API key contracts.
 - Reminders are a small catalog with client-side pagination. Users and deliveries use server-side pagination as their datasets grow.
 
+## Public pages
+
+The logo is `NewRemindersWordmark` wherever the name fits, sized by height. `NewRemindersMark` stands alone only where just an icon fits: the collapsed sidebar and the favicon.
+
+The landing page (`/`) and login (`/login`) share one look that the dashboard does not use. Their styles live in `apps/web/src/styles/public.css` under `.public-page`, which remaps a few tokens so the Button and Input primitives follow it.
+
+- Color: amber-500 panels and navy-950 on cream. Text on orange is always navy-950.
+- Type: Gabarito 600 for headings, bubbles and the main button; IBM Plex Sans for the rest.
+- Illustration (`components/PublicArt.tsx`): flat shapes only, no outlines, shading or realistic detail. The main drawing is a phone; a reminder comes out of it as a bubble with clock hands, and a check replies. The calendar panel repeats the bubble clock in small. Show one main drawing per page and at most three chat bubbles with text.
+- Copy: short and generic. Do not promise reminder times or attendance reminders; admins decide those. Never show the bot's WhatsApp number on public pages.
+
 ## Motion
 
 `styles.css` shortens animations and transitions for `prefers-reduced-motion`. Row transitions indicate interaction. Keep operational feedback readable.
 
 Follow the BPS motion standard and its tokens (120/200/320ms, DS ease-out). Overlays, sheets, tabs, buttons and toasts get their motion from the registry copies and `tw-animate-css`, which `styles/bps-tokens.css` imports. App-owned motion:
 
-- Route change: `AuthenticatedShell` keys the page wrapper by the committed leaf match and applies `animate-page-in`. Only the content fades and rises; the sidebar and topbar stay still, and search-param changes do not replay it. The login card uses the same entrance.
+- Route change: `AuthenticatedShell` keys the page wrapper by the committed leaf match and applies `animate-page-in`. Only the content fades and rises; the sidebar and topbar stay still, and search-param changes do not replay it.
 - `src/lib/motion.ts` holds the shared classes: `fadeIn` for blocks that appear after a toggle, load or error (conditional form fields, `role="alert"` messages, the dashboard KPI grid, new table rows and cards), `enterFromTop` for the users bulk action bar, `popIn` for copied checkmarks and `detailsFadeIn` for native `<details>`.
-- Enter only; exits are instant. Animate opacity and transform only. Do not add a JS motion library.
+- Enter only; exits are instant. Animate opacity and transform only, except the landing panels below. Do not add a JS motion library.
+- Landing page: sections change with the scroll position (`animation-timeline: view()` in `public.css`, CSS only). Each panel arrives as a chat bubble and opens through `clip-path`, reminder days grow out of their dots, "siap" comes after "Sudah beres?", and the moon rises. With reduced motion, or without browser support, the finished page shows. End every range close to `entry 100%`: on a tall screen the last panel barely scrolls further.
 
 ## Accessibility
 

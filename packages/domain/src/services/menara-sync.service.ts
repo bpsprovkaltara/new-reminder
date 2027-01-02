@@ -1,11 +1,11 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma, User } from '@prisma/client';
 import { env } from '../config/env';
 import { getCurrentDate } from '../config/time';
 import { logger as rootLogger } from '../logger';
 import { writeAdminAudit } from '../db/database';
 import { getPrisma } from '../infra/prisma';
 import { HttpError } from '../web/http';
-import { normalizePhone } from './user-import.service';
+import { NO_NUMBER_PREFIX, normalizePhone } from './user-import.service';
 
 /**
  * Pegawai sync from Menara (same contract Kinara uses: /api/sync/v1/pegawai/{snapshot,changes}).
@@ -21,10 +21,10 @@ export type MenaraPegawai = {
   id: string;
   nip: string;
   namaLengkap: string;
-  jabatan: string | null;
-  /** Unit name; undefined when the event carries no descriptor (keep the stored value). */
+  /** Contract rule for optional fields: undefined (absent) keeps the stored value, null clears it. */
+  jabatan?: string | null;
   unitKerja?: string;
-  nomorHp: string | null;
+  nomorHp?: string | null;
   status: string;
   deleted: boolean;
   updatedAt: Date | null;
@@ -86,7 +86,7 @@ function asCursor(value: unknown, what: string): string {
 export function parsePegawai(value: unknown): MenaraPegawai {
   const v = asRecord(value, 'pegawai');
   if (typeof v.id !== 'string' || !v.id) contract('pegawai.id');
-  if (typeof v.nip !== 'string' || !v.nip) contract('pegawai.nip');
+  if (typeof v.nip !== 'string' || !/^\d{18}$/.test(v.nip)) contract('pegawai.nip');
   if (v.jabatan !== undefined && v.jabatan !== null && typeof v.jabatan !== 'string') contract('pegawai.jabatan');
   if (typeof v.namaLengkap !== 'string' || !v.namaLengkap.trim()) contract('pegawai.namaLengkap');
   if (v.nomorHp !== undefined && v.nomorHp !== null && typeof v.nomorHp !== 'string') contract('pegawai.nomorHp');
@@ -98,9 +98,9 @@ export function parsePegawai(value: unknown): MenaraPegawai {
     id: v.id,
     nip: v.nip,
     namaLengkap: v.namaLengkap.trim(),
-    jabatan: typeof v.jabatan === 'string' ? v.jabatan : null,
+    ...(v.jabatan !== undefined ? { jabatan: v.jabatan } : {}),
     ...(typeof unit === 'string' ? { unitKerja: unit } : {}),
-    nomorHp: typeof v.nomorHp === 'string' ? v.nomorHp : null,
+    ...(v.nomorHp !== undefined ? { nomorHp: v.nomorHp } : {}),
     status: v.status,
     deleted: v.deleted,
     updatedAt: updatedAt && !Number.isNaN(updatedAt.getTime()) ? updatedAt : null,
@@ -237,75 +237,138 @@ async function upsertRoster(tx: Prisma.TransactionClient, rec: MenaraPegawai): P
   const data = {
     nip: rec.nip,
     namaLengkap: rec.namaLengkap,
-    jabatan: rec.jabatan,
+    ...(rec.jabatan !== undefined ? { jabatan: rec.jabatan } : {}),
     ...(rec.unitKerja !== undefined ? { unitKerja: rec.unitKerja } : {}),
     status: rec.status,
     deleted: rec.deleted,
-    nomorHp: rec.nomorHp,
+    ...(rec.nomorHp !== undefined ? { nomorHp: rec.nomorHp } : {}),
     menaraUpdatedAt: rec.updatedAt,
   };
   await tx.menaraPegawai.upsert({ where: { id: rec.id }, create: { id: rec.id, ...data }, update: data });
 }
 
-/** A pegawai that should have an active user: AKTIF, not deleted, valid phone. */
-function isEligible(r: { deleted: boolean; status: string; nomorHp: string | null } | null): boolean {
-  return Boolean(r && !r.deleted && r.status === ACTIVE && r.nomorHp && normalizePhone(r.nomorHp));
+const rosterPhone = (row: { nomorHp: string | null }): string | null => (row.nomorHp ? normalizePhone(row.nomorHp) : null);
+const turnedOffByAdmin = (user: { isActive: boolean; deactivatedByMenara: boolean }): boolean =>
+  !user.isActive && !user.deactivatedByMenara;
+
+/** What a new user gets from the schema defaults. */
+const NEW_USER_SETTINGS = {
+  reminderPagi: '07:25', reminderSore: '16:05', usesDefaultPagi: true, usesDefaultSore: true,
+  hariKerja: [1, 2, 3, 4, 5], maxFollowups: 1,
+};
+
+/**
+ * Moves what belongs to the person from one `users` row to another, so the next owner of the old number
+ * inherits nothing. Admin rights and trust are dropped: they were given to the old number. Delivery and
+ * attendance history stays.
+ */
+async function moveUserData(tx: Prisma.TransactionClient, from: User, to: string): Promise<void> {
+  const { phone, reminderPagi, reminderSore, usesDefaultPagi, usesDefaultSore, maxFollowups } = from;
+  await liftMenaraMute(tx, phone);
+  // Past leave is history of the number, except on a parked row, which is deleted afterwards.
+  const current = { status: { in: ['pending', 'approved'] }, endDate: { gte: getCurrentDate() } };
+  await tx.leaveRequest.updateMany({
+    where: { phone, ...(phone.startsWith(NO_NUMBER_PREFIX) ? {} : current) },
+    data: { phone: to },
+  });
+  await tx.reminderDefinition.updateMany({ where: { ownerPhone: phone }, data: { ownerPhone: to } });
+  const joined = await tx.reminderParticipant.findMany({ where: { phone } });
+  await tx.reminderParticipant.createMany({ data: joined.map((row) => ({ ...row, phone: to })), skipDuplicates: true });
+  await tx.reminderParticipant.deleteMany({ where: { phone } });
+  await tx.autoResendState.deleteMany({ where: { phone } });
+  await tx.flowState.deleteMany({ where: { phone } });
+  await tx.pendingReminderContext.deleteMany({ where: { phone } });
+  await tx.userBotTrust.deleteMany({ where: { phone } });
+  await tx.user.update({
+    where: { phone: to },
+    data: {
+      reminderPagi, reminderSore, usesDefaultPagi, usesDefaultSore, maxFollowups,
+      hariKerja: from.hariKerja as Prisma.InputJsonValue,
+    },
+  });
+  await tx.user.update({
+    where: { phone },
+    data: {
+      ...NEW_USER_SETTINGS, menaraPegawaiId: null, isActive: false, deactivatedByMenara: true,
+      role: 'user', contactTrust: 'cold', verifiedAt: null,
+    },
+  });
+}
+
+/** Frees a number for its next owner; the previous one keeps their data on a row without a number. */
+async function parkUser(tx: Prisma.TransactionClient, user: User, pegawaiId: string): Promise<void> {
+  const phone = `${NO_NUMBER_PREFIX}${pegawaiId}`;
+  const row = { name: user.name, role: 'user', isActive: false, deactivatedByMenara: !turnedOffByAdmin(user) };
+  // The version before this one leaves the row behind, so after a rollback it can already exist.
+  await tx.user.upsert({ where: { phone }, create: { phone, ...row }, update: row });
+  await moveUserData(tx, user, phone);
+  await tx.user.update({ where: { phone }, data: { menaraPegawaiId: pegawaiId } });
 }
 
 /**
- * Upserts one Menara pegawai into the roster, then into `users` (keyed by phone) when it is
- * eligible. Never touches role or reminder preferences. isActive is turned on only when the
- * pegawai becomes eligible (previous roster row was not), so a local #pause or dashboard
- * deactivation survives routine syncs.
+ * Brings `users` (keyed by phone) in line with one roster row. Never touches reminder preferences.
+ * isActive is turned on only for a user this sync turned off (deactivatedByMenara), so a dashboard
+ * deactivation always survives. `moving` holds the pegawai already being moved, so a swap ends.
+ * The outcome is that of this pegawai only: someone moved along the way counts as unchanged later.
  */
-export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPegawai): Promise<MenaraSyncOutcome> {
-  const previous = await tx.menaraPegawai.findUnique({ where: { id: rec.id } });
-  await upsertRoster(tx, rec);
-  const phone = rec.nomorHp ? normalizePhone(rec.nomorHp) : null;
+async function linkPegawai(tx: Prisma.TransactionClient, id: string, moving: string[] = []): Promise<MenaraSyncOutcome> {
+  const rec = await tx.menaraPegawai.findUniqueOrThrow({ where: { id } });
+  const phone = rosterPhone(rec);
   const active = !rec.deleted && rec.status === ACTIVE;
-  const linked = await tx.user.findUnique({ where: { menaraPegawaiId: rec.id } });
+  const linked = await tx.user.findUnique({ where: { menaraPegawaiId: id } });
 
   if (!active || !phone) {
     if (!linked) return active ? 'missingPhone' : 'ignored';
-    if (linked.isActive) await tx.user.update({ where: { phone: linked.phone }, data: { isActive: false } });
+    if (linked.isActive) await tx.user.update({ where: { phone: linked.phone }, data: { isActive: false, deactivatedByMenara: true } });
     if (!rec.deleted && rec.status !== ACTIVE) {
       await ensureMenaraMute(tx, linked.phone, rec.status);
     }
-    if (active) return 'missingPhone';
-    return linked.isActive ? 'deactivated' : 'unchanged';
+    if (linked.isActive) return 'deactivated';
+    return active ? 'missingPhone' : 'unchanged';
   }
-
-  const becameEligible = !isEligible(previous);
 
   if (linked && linked.phone === phone) {
     await liftMenaraMute(tx, phone);
-    const reactivate = becameEligible && !linked.isActive;
+    const reactivate = !linked.isActive && linked.deactivatedByMenara;
     if (linked.name === rec.namaLengkap && !reactivate) return 'unchanged';
-    await tx.user.update({ where: { phone }, data: { name: rec.namaLengkap, ...(reactivate ? { isActive: true } : {}) } });
+    await tx.user.update({ where: { phone }, data: { name: rec.namaLengkap, ...(reactivate ? { isActive: true, deactivatedByMenara: false } : {}) } });
     return 'updated';
   }
 
-  const byPhone = await tx.user.findUnique({ where: { phone } });
-  if (byPhone?.menaraPegawaiId && byPhone.menaraPegawaiId !== rec.id) return 'phoneConflict';
+  const target = await tx.user.findUnique({ where: { phone } });
+  if (target?.menaraPegawaiId) {
+    const holder = await tx.menaraPegawai.findUniqueOrThrow({ where: { id: target.menaraPegawaiId } });
+    if (!holder.deleted && rosterPhone(holder) === phone) {
+      // Two pegawai claim this number. The old number is no longer this person's either way.
+      if (linked?.isActive) await tx.user.update({ where: { phone: linked.phone }, data: { isActive: false, deactivatedByMenara: true } });
+      return 'phoneConflict';
+    }
+    // The holder has left this number: move them to their own first, or park them. Then look again,
+    // because that may have changed who has which number.
+    if (moving.includes(holder.id)) await parkUser(tx, target, holder.id);
+    else await linkPegawai(tx, holder.id, [...moving, id]);
+    return linkPegawai(tx, id, [...moving, holder.id]);
+  }
 
-  const wasActive = linked?.isActive ?? true;
-  if (linked) {
-    // Phone changed: history stays on the old number (phone is the PK), the old row goes inactive.
-    await liftMenaraMute(tx, linked.phone);
-    await tx.user.update({ where: { phone: linked.phone }, data: { menaraPegawaiId: null, isActive: false } });
-  }
-  if (byPhone) {
+  const keepOff = (linked && turnedOffByAdmin(linked)) || (target && turnedOffByAdmin(target));
+  const data = { name: rec.namaLengkap, menaraPegawaiId: id, isActive: !keepOff, deactivatedByMenara: false };
+  if (linked) await tx.user.update({ where: { phone: linked.phone }, data: { menaraPegawaiId: null } });
+  if (target) {
     await liftMenaraMute(tx, phone);
-    await tx.user.update({
-      where: { phone },
-      data: { name: rec.namaLengkap, menaraPegawaiId: rec.id, ...(linked && wasActive ? { isActive: true } : {}) },
-    });
-    return linked ? 'phoneChanged' : 'adopted';
+    await tx.user.update({ where: { phone }, data });
+  } else {
+    await tx.user.create({ data: { phone, role: 'user', ...data } });
   }
-  await tx.user.create({
-    data: { phone, name: rec.namaLengkap, role: 'user', isActive: wasActive, menaraPegawaiId: rec.id },
-  });
-  return linked ? 'phoneChanged' : 'created';
+  if (!linked) return target ? 'adopted' : 'created';
+  await moveUserData(tx, linked, phone);
+  if (linked.phone.startsWith(NO_NUMBER_PREFIX)) await tx.user.delete({ where: { phone: linked.phone } });
+  return 'phoneChanged';
+}
+
+/** Upserts one Menara pegawai into the roster, then into `users` when it is eligible. */
+export async function applyPegawai(tx: Prisma.TransactionClient, rec: MenaraPegawai): Promise<MenaraSyncOutcome> {
+  await upsertRoster(tx, rec);
+  return linkPegawai(tx, rec.id);
 }
 
 function emptySummary(mode: MenaraSyncSummary['mode'], dryRun: boolean, fromCursor: string | null): MenaraSyncSummary {
@@ -324,22 +387,51 @@ function emptySummary(mode: MenaraSyncSummary['mode'], dryRun: boolean, fromCurs
   };
 }
 
+/** The whole page goes into the roster first, so the order of two people trading numbers does not matter. */
 async function applyAll(tx: Prisma.TransactionClient, records: MenaraPegawai[], summary: MenaraSyncSummary) {
-  for (const rec of records) {
-    const outcome = await applyPegawai(tx, rec);
+  for (const rec of records) await upsertRoster(tx, rec);
+  for (const { id } of records) {
+    const outcome = await linkPegawai(tx, id);
     summary.roster += 1;
-    summary.counts[outcome] += 1;
-    if (outcome === 'phoneConflict') summary.skipped.push({ menaraPegawaiId: rec.id, reason: outcome });
+    if (outcome !== 'phoneConflict') summary.counts[outcome] += 1; // counted below, unless solved by then
   }
+
+  // Everyone still waiting for their number, also from earlier runs: it may have come free just now.
+  const roster = await tx.menaraPegawai.findMany({
+    where: { deleted: false, status: ACTIVE, nomorHp: { not: null } },
+    select: { id: true, nomorHp: true, user: { select: { phone: true } } },
+  });
+  let waiting = roster.filter((row) => rosterPhone(row) && rosterPhone(row) !== row.user?.phone).map((row) => row.id);
+  for (;;) {
+    const blocked: string[] = [];
+    for (const id of waiting) {
+      const outcome = await linkPegawai(tx, id);
+      if (outcome === 'phoneConflict') blocked.push(id);
+      else summary.counts[outcome] += 1;
+    }
+    if (blocked.length === waiting.length) break;
+    waiting = blocked;
+  }
+  summary.counts.phoneConflict = waiting.length;
+  summary.skipped = waiting.map((menaraPegawaiId) => ({ menaraPegawaiId, reason: 'phoneConflict' as const }));
 }
 
-async function readCursor(): Promise<string | null> {
-  const row = await getPrisma().setting.findUnique({ where: { key: CURSOR_KEY } });
+async function readCursor(db: Pick<Prisma.TransactionClient, 'setting'> = getPrisma()): Promise<string | null> {
+  const row = await db.setting.findUnique({ where: { key: CURSOR_KEY } });
   return row?.value ?? null;
 }
 
 async function writeCursor(tx: Prisma.TransactionClient, cursor: string): Promise<void> {
   await tx.setting.upsert({ where: { key: CURSOR_KEY }, create: { key: CURSOR_KEY, value: cursor }, update: { value: cursor } });
+}
+
+/**
+ * The scheduler, on-demand lookups and the admin button can sync at the same time, from different
+ * processes. Writers take turns here; each then compares the cursor with the one it fetched from.
+ */
+async function lockCursor(tx: Prisma.TransactionClient): Promise<string | null> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${CURSOR_KEY}))`;
+  return readCursor(tx);
 }
 
 class DryRunRollback extends Error {}
@@ -363,14 +455,22 @@ export async function runMenaraSnapshot({ dryRun }: { dryRun: boolean }): Promis
     afterId = page.nextAfterId ?? undefined;
   }
 
+  // An empty roster means something is wrong in Menara, never that everyone left.
+  if (records.length === 0) throw new MenaraSyncError('EMPTY_SNAPSHOT', 'Snapshot Menara kosong; tidak ada data yang diubah');
+
   try {
     await getPrisma().$transaction(async (tx) => {
-      await applyAll(tx, records, summary);
+      const current = await lockCursor(tx);
+      if (current !== null && current !== summary.fromCursor && BigInt(current) > BigInt(anchor!)) {
+        throw new MenaraSyncError('SNAPSHOT_SUPERSEDED', 'Sinkronisasi lain sudah menyimpan data yang lebih baru; jalankan ulang');
+      }
       const seen = records.map((r) => r.id);
+      // First, so that a number held by someone who left Menara is free for its new owner.
       await tx.menaraPegawai.updateMany({ where: { id: { notIn: seen }, deleted: false }, data: { deleted: true } });
+      await applyAll(tx, records, summary);
       const gone = await tx.user.updateMany({
         where: { menaraPegawaiId: { not: null, notIn: seen }, isActive: true },
-        data: { isActive: false },
+        data: { isActive: false, deactivatedByMenara: true },
       });
       summary.counts.deactivated += gone.count;
       if (dryRun) throw new DryRunRollback();
@@ -478,13 +578,18 @@ export async function runMenaraIncremental(): Promise<MenaraSyncSummary> {
   for (;;) {
     const page = await fetchChanges(cursor);
     summary.pages += 1;
-    await getPrisma().$transaction(async (tx) => {
+    const movedTo = await getPrisma().$transaction(async (tx) => {
+      const current = await lockCursor(tx);
+      if (current !== cursor) return current;
       await applyAll(tx, page.changes.map((c) => c.pegawai), summary);
       await writeCursor(tx, page.nextCursor);
+      return undefined;
     }, { timeout: 60_000, maxWait: 10_000 });
-    cursor = page.nextCursor;
+    if (movedTo === null) throw new MenaraSyncError('INITIAL_SNAPSHOT_REQUIRED', 'Jalankan snapshot Menara terlebih dahulu');
+    // Another run advanced the cursor: drop this page and continue from there.
+    cursor = movedTo ?? page.nextCursor;
     summary.toCursor = cursor;
-    if (!page.hasMore) break;
+    if (movedTo === undefined && !page.hasMore) break;
   }
   const changed = summary.pages > 1 || summary.fromCursor !== summary.toCursor;
   if (changed) logger.info({ ...summary, skipped: summary.skipped.length }, 'menara incremental finished');

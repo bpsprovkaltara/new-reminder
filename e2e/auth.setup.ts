@@ -6,7 +6,7 @@ import { logIn, storageStatePath } from './steps';
 for (const { email } of TEST_ADMIN_ACCOUNTS) {
   setup(`login ${email}`, async ({ page }) => {
     await logIn(page, email, TEST_PASSWORD);
-    await expect(page).toHaveURL((url) => url.pathname === '/');
+    await expect(page).toHaveURL((url) => url.pathname === '/dashboard');
     await page.context().storageState({ path: storageStatePath(email) });
   });
 }

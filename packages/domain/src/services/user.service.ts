@@ -4,7 +4,7 @@ import { isReachOutBlocked } from '../infra/reachout-suppression';
 import { enqueueActivationInvite } from '../queues/reminder-queue';
 import { auditActor, type WebAuth } from '../web/auth';
 import { HttpError } from '../web/http';
-import { dedupeByPhone, normalizePhone, parseCsvRows } from './user-import.service';
+import { NO_NUMBER_PREFIX, dedupeByPhone, normalizePhone, parseCsvRows } from './user-import.service';
 import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
 
 export type UserInput = Partial<
@@ -67,6 +67,7 @@ export async function updateUser(rawPhone: string, input: UserInput, auth: WebAu
   const user = await existingUser(rawPhone);
   assertMaySetRole(input.role, auth);
   assertNotManagedByMenara(user, input);
+  if (input.isActive && user.phone.startsWith(NO_NUMBER_PREFIX)) throw new HttpError(409, 'missing_phone');
   if (input.name !== undefined || input.role !== undefined) {
     await db.upsertUser(user.phone, input.name ?? user.name, input.role ?? user.role);
   }
@@ -144,7 +145,8 @@ type BulkSkipReason =
   | 'user_inactive'
   | 'already_verified'
   | 'reachout_restricted'
-  | 'menara_linked';
+  | 'menara_linked'
+  | 'missing_phone';
 
 type BulkContext = {
   botId?: string;
@@ -161,7 +163,10 @@ type BulkAction = {
 const bulkActions = {
   activate: {
     auditAction: 'user_patch',
-    skip: (user) => (user.isActive ? 'already_in_state' : null),
+    skip: (user) => {
+      if (user.phone.startsWith(NO_NUMBER_PREFIX)) return 'missing_phone';
+      return user.isActive ? 'already_in_state' : null;
+    },
     apply: (user) => db.updateUserSetting(user.phone, 'isActive', true),
   },
   deactivate: {

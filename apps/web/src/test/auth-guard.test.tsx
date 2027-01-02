@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fireEvent, waitFor } from '@testing-library/react'
 import { renderWithRouter } from './router-test-utils'
 
@@ -41,23 +41,41 @@ function stubRoutes(
 }
 
 afterEach(() => {
+  document.cookie = 'web_csrf=; Max-Age=0'
   vi.unstubAllGlobals()
 })
 
 describe('auth guard', () => {
-  it('redirects unauthenticated visitors from a protected path to /login', async () => {
+  beforeEach(() => {
+    document.cookie = 'web_csrf=test'
+  })
+
+  it('loads /login from the server for visitors without a session, so SSO can check silently', async () => {
+    document.cookie = 'web_csrf=; Max-Age=0'
     stubRoutes({
       '/api/v1/auth/me': { status: 401, body: { error: 'unauthorized' } },
     })
+    const { router } = renderWithRouter({ initialEntries: ['/schedule'] })
+    const navigate = vi.spyOn(router, 'navigate').mockResolvedValue(undefined)
+
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          href: '/login?redirect=%2Fschedule',
+          reloadDocument: true,
+        }),
+      ),
+    )
+  })
+
+  it('stays in the app when session cookies remain, so a failing /me cannot loop with /login', async () => {
+    stubRoutes({ '/api/v1/auth/me': { status: 500 } })
     const { router } = renderWithRouter({ initialEntries: ['/schedule'] })
 
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/login'),
     )
-    const redirectParam = new URLSearchParams(
-      router.state.location.searchStr,
-    ).get('redirect')
-    expect(redirectParam).toBe('/schedule')
+    expect(router.state.location.search).toEqual({ redirect: '/schedule' })
   })
 
   it('lets an authenticated admin reach the protected page inside the shell', async () => {
@@ -80,7 +98,7 @@ describe('auth guard', () => {
     })
     const { router } = renderWithRouter({ initialEntries: ['/audit'] })
 
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/dashboard'))
   })
 
   it('lets an authenticated admin reach an admin-only page', async () => {
@@ -144,5 +162,70 @@ describe('auth guard', () => {
     await waitFor(() =>
       expect(router.state.location.pathname).toBe('/schedule'),
     )
+  })
+
+  it.each([
+    [401, 'Email atau password salah. Coba lagi.'],
+    [429, 'Terlalu banyak percobaan. Tunggu sebentar.'],
+    [500, 'Belum bisa masuk. Periksa koneksi, lalu coba lagi.'],
+  ])('explains a login refused with %i and stays on /login', async (status, message) => {
+    stubRoutes({
+      '/api/v1/auth/login': { status, body: { error: 'some_code' } },
+      '/api/v1/auth/refresh': { status: 401 },
+    })
+    const { findByLabelText, findByRole, findByText, router } =
+      renderWithRouter({ initialEntries: ['/login'] })
+
+    fireEvent.change(await findByLabelText('Email'), {
+      target: { value: 'admin@example.com' },
+    })
+    fireEvent.change(await findByLabelText('Password'), {
+      target: { value: 'wrong' },
+    })
+    fireEvent.click(await findByRole('button', { name: 'Masuk' }))
+
+    expect(await findByText(message)).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/login')
+  })
+})
+
+describe('landing page', () => {
+  afterEach(() => {
+    document.cookie = 'web_csrf=; max-age=0; path=/'
+  })
+
+  it('greets a visitor without a session and sends no request', async () => {
+    const fetchMock = stubRoutes({})
+    const { findByRole, router } = renderWithRouter({ initialEntries: ['/'] })
+
+    expect(
+      await findByRole('heading', { level: 1, name: 'Biar tidak terlewat' }),
+    ).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/')
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('takes a signed-in admin to the dashboard', async () => {
+    document.cookie = 'web_csrf=token; path=/'
+    stubRoutes({
+      '/api/v1/auth/me': { body: ADMIN_ME },
+      '/api/v1/status': { body: STATUS },
+    })
+    const { router } = renderWithRouter({ initialEntries: ['/'] })
+
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/dashboard'),
+    )
+  })
+
+  it('stays open when the session behind the cookie has ended', async () => {
+    document.cookie = 'web_csrf=token; path=/'
+    stubRoutes({ '/api/v1/auth/me': { status: 401 } })
+    const { findByRole, router } = renderWithRouter({ initialEntries: ['/'] })
+
+    expect(
+      await findByRole('heading', { level: 1, name: 'Biar tidak terlewat' }),
+    ).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/')
   })
 })

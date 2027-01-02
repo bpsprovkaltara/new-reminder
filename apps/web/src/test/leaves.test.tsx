@@ -117,6 +117,7 @@ describe('leaves / mute windows route (/leaves)', () => {
       }),
     )
     const { findByRole, findByText } = renderWithRouter({ initialEntries: ['/leaves'] })
+    fireEvent.click(await findByRole('button', { name: 'Filter' }))
     await chooseOption(await findByRole('combobox', { name: /Sumber/ }), 'Mandiri (#cuti)')
     expect(await findByText('Mandiri (#cuti)', { selector: '[data-slot="select-value"]' })).toBeTruthy()
   })

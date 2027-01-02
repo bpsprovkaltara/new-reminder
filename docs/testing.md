@@ -22,6 +22,11 @@ Run one unit file with `bun run test:unit test/unit/<file>.test.ts`.
 
 ## HTTP contract tests
 
+`bun run test:integration web-accounts-sso.test.ts web-admin-sso.test.ts`
+uses the web handler, an isolated database and a local Accounts stand-in
+with RSA keys. It needs no live Accounts credentials. Browser verification
+covers document redirects, cookie handling across origins and tab completion.
+
 `test/integration/http-contract-*.test.ts` record the HTTP behavior that the dashboard and the integrated applications rely on: access rules per route, HEAD and unknown paths, unreadable bodies, rate limits, body coercion, and response fields. They describe the wire, not the framework.
 
 `test/support/http-client.ts` offers the `inject()` call shape for any `Request` to `Response` handler. `buildWebApp()` in `test/integration/support/web-app.ts` returns it for the handler that the `web` role runs; `startWebApp()` adds a stand-in dashboard and a client IP with its own rate limit. A new API route needs a row in the access table of `http-contract-access.test.ts`.
@@ -66,9 +71,9 @@ bun run test:e2e
 E2E_SKIP_BUILD=1 bun run test:e2e   # reuse existing apps/web/dist
 ```
 
-Playwright starts the API in `web` role on a free port and waits for `/readyz`; it does not reuse an existing server. `e2e/setup-db.ts` recreates the worktree's `_e2e_test` database from its template and runs `prisma/seed.ts`. It builds the web app unless `E2E_SKIP_BUILD=1`. Redis uses the separate `<slug>_e2e:` prefix, a fresh `WEB_JWT_ACCESS_SECRET`, and insecure cookies only for local HTTP.
+Playwright starts the API in `web` role on a free port and waits for `/readyz`; it does not reuse an existing server. A second `web` server on the same build and database has SSO on with a fake Accounts (`e2e/sso-server.ts`); set `E2E_ACCOUNTS_URL`, `E2E_ACCOUNTS_SECRET` and `E2E_SSO_PORT` to use a real one. `e2e/setup-db.ts` recreates the worktree's `_e2e_test` database from its template and runs `prisma/seed.ts`. It builds the web app unless `E2E_SKIP_BUILD=1`. Redis uses the separate `<slug>_e2e:` prefix, a fresh `WEB_JWT_ACCESS_SECRET`, and insecure cookies only for local HTTP.
 
-`e2e/auth.setup.ts` logs in through the UI and saves ignored storage state in `e2e/.auth/`. `e2e/role-matrix.spec.ts` checks the admin dashboard and `/users`, anonymous redirect to login, and wrong-password rejection. `e2e/whatsapp-multi-bot.spec.ts` runs the thin multi-bot dashboard flow (account pairing status, per-bot verification view and activation link, organizational reminder sender assignment and simulated test send, and API key bot assignment) against the built Start bundle without real WhatsApp traffic. `test/integration/whatsapp-cutover-rehearsal.test.ts` rehearses the repeatable single-account upgrade, reconciliation, restart continuity, and combined/split deployment checks. There is one dashboard role.
+`e2e/auth.setup.ts` logs in through the UI and saves ignored storage state in `e2e/.auth/`. `e2e/role-matrix.spec.ts` checks the admin dashboard and `/users`, the public landing page, anonymous redirect to login, and wrong-password rejection. `e2e/whatsapp-multi-bot.spec.ts` runs the thin multi-bot dashboard flow (account pairing status, per-bot verification view and activation link, organizational reminder sender assignment and simulated test send, and API key bot assignment) against the built Start bundle without real WhatsApp traffic. `test/integration/whatsapp-cutover-rehearsal.test.ts` rehearses the repeatable single-account upgrade, reconciliation, restart continuity, and combined/split deployment checks. There is one dashboard role.
 
 The `scripts/browser-slot.sh` wrapper acquires a machine browser slot (`TESTING.md` §5e), or runs directly in CI. If the slot remains occupied, it exits 75 without starting a browser. Local execution requires `with-browser-slot` on `PATH`; `PW_WORKERS` defaults to 2 and global timeout is 45 minutes. Subagents do not run this lane; the gate runs it once. Web unit tests use jsdom and there is currently no Browser Mode lane.
 

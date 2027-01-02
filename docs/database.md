@@ -13,6 +13,7 @@ erDiagram
         string name
         string role
         boolean is_active
+        boolean deactivated_by_menara
         string reminder_pagi
         string reminder_sore
         boolean uses_default_pagi
@@ -145,6 +146,8 @@ erDiagram
         string id PK
         string email
         string password_hash
+        boolean is_active
+        string menara_pegawai_id FK,UK
         datetime created_at
         datetime updated_at
     }
@@ -155,6 +158,7 @@ erDiagram
         string token_hash
         string family_id
         datetime expires_at
+        datetime session_expires_at
         datetime rotated_at
         datetime revoked_at
         datetime created_at
@@ -210,7 +214,7 @@ erDiagram
 
 | Table | Model | Purpose |
 |---|---|---|
-| `users` | `User` | Registered employees: phone PK (`628...`), `contact_trust` (`cold` \| `verified`) and `verified_at` for the trust gate, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara. |
+| `users` | `User` | Registered employees: phone PK (`628...`), `contact_trust` (`cold` \| `verified`) and `verified_at` for the trust gate, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara; one whose number went to someone else has `no-number:<menara id>` as phone and is never active. |
 | `menara_pegawai` | `MenaraPegawai` | Roster of all Menara pegawai (id from Menara, NIP, name, unit, position, status, tombstone, raw phone), filled by the Menara sync whether or not a phone exists. |
 | `reminder_definitions` | `ReminderDefinition` | Generic reminder schedule (`once`/`weekly`/`monthly`, `once_date`, `monthly_day_rule`, `days`), `scope` (`organization` \| `personal`), `owner_phone` (FK to `users.phone` for personal reminders), `bot_id` (FK to `whatsapp_bots.id`, sending bot), `unanswered_streak` / `auto_paused_at` (personal auto-pause tracking), `ack_mode`/`ack_keywords`, `followup_strategy`/`followup_interval_minutes`/`followup_intervals`, optional `followup_template`/`confirmed_template`, exception flags (`respect_holidays`, `respect_working_days`, `respect_mute`), `all_active`/`custom` target, and nullable `deleted_at` (hidden from live reads when set; history kept). |
 | `reminder_participants` | `ReminderParticipant` | Custom participants; composite reminder/phone PK. |
@@ -225,11 +229,11 @@ erDiagram
 | `holidays` | `Holiday` | National/manual holidays and cuti bersama. Preferred load path is `bun run holidays:seed`; HTTP sync (`HOLIDAY_SYNC_ENABLED`) is off by default because the old `libur.deno.dev` host no longer resolves. |
 | `rate_limit` | `RateLimit` | Inbound rate-limit records; runtime limiting also uses Redis. |
 | `settings` | `Setting` | Runtime key/value configuration, including live operational settings under the `ops.*` key prefix (coordinated across roles via Redis cache invalidation). |
-| `admin_users` | `AdminUser` | Admin accounts with unique email and Argon2 hash. |
-| `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. |
+| `admin_users` | `AdminUser` | Admin accounts with unique email, optional Argon2 hash and optional unique Menara link. Linked employees cannot be hard-deleted. |
+| `admin_refresh_tokens` | `AdminRefreshToken` | Token hashes, families, rotation and replay detection. SSO families expire 12 hours after login, including rotated access tokens. |
 | `api_keys` | `ApiKey` | Per-application API key profiles: key hashes, prefixes, scopes, `app_code`, `app_label`, `default_callback_url`, AES-256-GCM encrypted `webhook_secret_enc`, `webhook_secret_updated_at`, and revocation. |
 | `admin_audit_logs` | `AdminAuditLog` | Actor/action/target/metadata audit. |
-| `notifications` | `Notification` | Multi-app transactional notifications, optional `topic`, status, queue ID, callback attempts/errors, `created_by_api_key_id`, and actor-scoped idempotency. |
+| `notifications` | `Notification` | Multi-app transactional notifications (`message` is a placeholder for `sensitive` ones), optional `topic`, status, queue ID, callback attempts/errors, `created_by_api_key_id`, and actor-scoped idempotency. |
 | `whatsapp_auth_state` | `WhatsappAuthState` | Sensitive Baileys sessions; session ID/key PK and TEXT data. |
 | `whatsapp_bots` | `WhatsappBot` | Named WhatsApp sender accounts (`id`, `name`, unique `session_id`, unique normalized `phone` once paired, administrative `status`: `pending_pairing` \| `active` \| `disabled`, `paired_at`). The single-account upgrade adopts the existing session as `bot_default` without re-pairing. |
 | `whatsapp_sender_config` | `WhatsappSenderConfig` | Singleton configuration (`id = 'default'`) referencing the sole `primary_bot_id` (FK to `whatsapp_bots.id`). |

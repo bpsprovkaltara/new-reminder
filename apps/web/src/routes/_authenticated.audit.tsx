@@ -1,9 +1,10 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { useMemo, useState } from 'react'
+import { DataTableCard } from '@/components/patterns/data-table-card'
+import { ListToolbar } from '@/components/patterns/list-toolbar'
+import { ToolbarSelect } from '../components/ToolbarSelect'
 import { DataStatePanel } from '@/components/ui/data-state-panel'
-import { FilterBar } from '@/components/ui/filter-bar'
 import { PageHeader } from '@/components/ui/page-header'
-import { Card, CardContent } from '@/components/ui/card'
 import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
@@ -23,7 +24,7 @@ type LogRow = {
 export const Route = createFileRoute('/_authenticated/audit')({
   staticData: { label: 'Audit Log' },
   beforeLoad: ({ context }) => {
-    if (context.me.kind !== 'admin') throw redirect({ to: '/' })
+    if (context.me.kind !== 'admin') throw redirect({ to: '/dashboard' })
   },
   component: AuditPage,
 })
@@ -64,6 +65,11 @@ export function AuditPage() {
     [],
   )
 
+  const targetOptions = [
+    { value: 'all', label: 'Semua target' },
+    ...targets.map((value) => ({ value, label: value })),
+  ]
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -72,61 +78,62 @@ export function AuditPage() {
           logs.length > 0 ? `${logs.length} entri` : 'Log perubahan sistem'
         }
       />
-      <FilterBar
-        variant="surface"
-        aria-label="Filter audit"
-        columns={2}
+      <ListToolbar
+        search={{
+          label: 'Cari aksi atau ID target',
+          placeholder: 'Cari aksi atau ID target…',
+          defaultValue: search,
+          live: true,
+          onSubmit: setSearch,
+        }}
         onReset={hasFilters ? resetFilters : undefined}
-        filters={[
-          {
-            type: 'search',
-            id: 'audit-search',
-            label: 'Cari aksi atau ID target',
-            value: search,
-            onChange: setSearch,
-          },
-          {
-            type: 'select',
-            id: 'audit-target',
-            label: 'Target',
-            value: target,
-            onChange: setTarget,
-            options: [
-              { value: 'all', label: 'Semua target' },
-              ...targets.map((value) => ({ value, label: value })),
-            ],
-          },
-        ]}
-      >
-        <div className="flex justify-end">
+        filters={
+          <ToolbarSelect
+            id="audit-target"
+            label="Target"
+            value={target}
+            onChange={setTarget}
+            options={targetOptions}
+          />
+        }
+        activeFilters={
+          target === 'all'
+            ? []
+            : [
+                {
+                  key: 'audit-target',
+                  label: `Target: ${targetOptions.find((o) => o.value === target)?.label ?? target}`,
+                  onRemove: () => setTarget('all'),
+                },
+              ]
+        }
+        actions={
           <RefreshButton
             onClick={() => void logsQuery.refetch()}
             busy={logsQuery.isFetching}
           />
-        </div>
-      </FilterBar>
-      <Card className="overflow-hidden">
-        <CardContent className="p-0">
-          <DataStatePanel
-            state={
-              logsQuery.isFetching && logs.length === 0
-                ? 'loading'
-                : error
-                  ? 'error'
-                  : 'ready'
-            }
-            title={error ?? 'Gagal memuat log'}
-            onRetry={() => void logsQuery.refetch()}
-          >
-            <DataTable<LogRow>
-              columns={columns}
-              rows={filtered}
-              loading={logsQuery.isFetching}
-              getRowKey={(l) => l.id}
-            />
-          </DataStatePanel>
-        </CardContent>
-      </Card>
+        }
+      />
+      <DataTableCard>
+        <DataStatePanel
+          state={
+            logsQuery.isFetching && logs.length === 0
+              ? 'loading'
+              : error
+                ? 'error'
+                : 'ready'
+          }
+          title={error ?? 'Gagal memuat log'}
+          onRetry={() => void logsQuery.refetch()}
+        >
+          <DataTable<LogRow>
+            columns={columns}
+            rows={filtered}
+            loading={logsQuery.isFetching}
+            getRowKey={(l) => l.id}
+          />
+        </DataStatePanel>
+      </DataTableCard>
     </div>
   )
 }

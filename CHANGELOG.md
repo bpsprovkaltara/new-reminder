@@ -2,11 +2,28 @@
 
 ## Unreleased
 
+### Security
+
+- **Akses pengelola dasbor kini diperiksa ulang di setiap request.** Pengelola bisa ditautkan ke pegawai Menara lewat `web:bootstrap-admin -- <email> --menara-id <id>`, tanpa kata sandi lokal. Pengelola yang dinonaktifkan, atau yang pegawainya terhapus atau tidak lagi `AKTIF`/`CUTI`, langsung ditolak. Sesi SSO berakhir paling lama 12 jam sejak login. `ACCOUNTS_ALLOW_PASSWORD_LOGIN=emergency_only` menolak login kata sandi bagi pengelola yang tertaut. Sesi yang sudah ada tetap berlaku. Ada migrasi database.
+
+- **Opsi `sensitive` pada `POST /api/v1/notifications` dan `/batch` untuk kode masuk.** Pegawai menerima pesannya seperti biasa, tetapi database, respons API, dan dasbor hanya menyimpan `[isi pesan disembunyikan]`, dan Redis menghapus teksnya begitu job terkirim, kedaluwarsa, atau gagal. Tanpa opsi ini tidak ada yang berubah; tidak ada perubahan skema database.
+
 ### Removed
 
 - **Fastify dihapus; dasbor dan API kini sepenuhnya di TanStack Start** (ADR 0008). Tidak ada perubahan skema database, sehingga kembali ke versi lama cukup dengan memasang image sebelumnya. Path API yang rusak (mis. `%zz`) kini dijawab `400 {"error":"bad_request"}` tanpa kode internal Fastify.
 
+### Added
+
+- **Landing page publik di `/` dan tampilan baru halaman login.** Dashboard pindah dari `/` ke `/dashboard`; admin yang masih punya sesi langsung diarahkan ke sana saat membuka `/`. Login yang gagal kini menampilkan pesan yang bisa dibaca, bukan kode error API.
+
 ### Changed (perilaku)
+
+- **Bagian-bagian halaman depan kini berganti dengan halus saat digulir.** Tiap kartu datang sebagai gelembung pesan lalu membuka, titik hari di kalender tumbuh menjadi pengingat, dan "siap" muncul setelah "Sudah beres?". Geraknya mengikuti guliran. Pengunjung yang meminta gerak dikurangi, dan peramban yang belum mendukungnya, melihat halaman yang sama tanpa gerak.
+- **Tabel daftar dasbor mengikuti susunan yang sama dengan Menara dan Suaraku.** Status tetap berupa chip; pilihan lain (tanggal, reminder, tahun, sumber, target) pindah ke tombol Filter dan yang aktif bisa dihapus satu per satu. Pencarian nomor di Riwayat Pengiriman dikirim dengan Enter, tanpa tombol Terapkan, dan tetap memerlukan nomor lengkap. Saat hasil kosong, kepala kolom tetap terlihat.
+- **Tombol buka/tutup sidebar dan penanda menu aktif kini berwarna amber**, bukan biru muda, sama seperti Kinara, Menara, dan Suaraku.
+- **Keluar kini ada di menu akun di kaki sidebar**, sama seperti aplikasi BPS Kaltara lainnya, sehingga butuh dua klik. Pilihan sidebar lebar atau ciut sekarang diingat di peramban.
+
+- **Logo baru dengan nama aplikasi.** "new reminders" ditulis dua baris dengan satu titik oranye yang menutup "new" sekaligus menjadi titik huruf i. Tampil di halaman depan, login, dan sidebar dasbor, yang sebelumnya bertuliskan "Reminder Ops". Ikon n tetap dipakai di sidebar terlipat dan favicon.
 
 - **Endpoint `notifications` kini dilayani TanStack Start, sehingga tidak ada lagi API di Fastify.** Path, status, JSON, idempotensi, jalur prioritas, dan callback bertanda tangan tidak berubah; Menara, Kinara, dan Suaraku tidak perlu menyesuaikan apa pun. Hanya request yang tidak sah yang dijawab lain: pemanggil tanpa izin selalu dijawab `401` atau `403`, juga bila isi request-nya salah (sebelumnya bisa `400 validation_error`); body `text/plain` kini `415` (sebelumnya `400`); dan `GET /notifications/batch` atau `GET /notifications/` tanpa login kini `404` (sebelumnya `401`). `bun run dev:web` tidak lagi meneruskan request ke port API.
 
@@ -51,10 +68,13 @@
 
 ### Security
 
+- **Log tidak lagi memuat isi sesi enkripsi WhatsApp.** `libsignal` mencetak seluruh objek sesi, termasuk kunci privat, setiap kali sesi ditutup, dibuka, atau dihapus. Dependensi itu kini di-patch sehingga hanya teks kejadiannya yang tercetak. Perlakukan log lama sebagai rahasia.
 - fastify ≥5.12.5, @fastify/static ≥10.1.2, fast-uri dan brace-expansion dipatch: menutup advisory auth bypass, path traversal, X-Forwarded spoofing (trustProxy hop-count), SSRF parser URI, dan DoS glob.
 
 ### Fixed
 
+- **Judul grup menu "Pemantauan" dan "Operasional" kini tampil di sidebar.** Sebelumnya dikirim dengan nama properti yang tidak dibaca sidebar, sehingga kedua grup hanya terpisah jarak.
+- **Kirim ulang setelah `503 enqueue_failed` kini benar-benar mengirim.** Sebelumnya `idempotencyKey` tetap terpakai oleh notifikasi yang gagal masuk antrean, sehingga percobaan ulang hanya menerima baris `FAILED` itu kembali dan pesannya tidak pernah terkirim.
 - `POST /reminders/:id/participants` memvalidasi semua nomor sebelum menulis; nomor tak dikenal tidak lagi menyisakan participant sebagian tanpa audit.
 - QR/pairing code di dashboard kembali tampil: worker melayani `/wa/qr` (dilindungi `HEALTH_TOKEN`), dan role `all` membacanya langsung.
 - Label `route` metrik `web_http_requests` kini template route (mis. `/api/v1/users/:phone`), bukan URL mentah berisi nomor HP. Request tanpa route tercatat `unmatched`.

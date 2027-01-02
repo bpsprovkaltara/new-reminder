@@ -1,6 +1,6 @@
 # WhatsApp senders
 
-These terms describe the [multi-bot model](docs/adr/0008-whatsapp-sender-identity.md). The [project glossary](GLOSSARY.md) defines reminders, notifications and their recipients.
+These terms describe the [multi-bot model](docs/adr/0009-whatsapp-sender-identity.md). The [project glossary](GLOSSARY.md) defines reminders, notifications and their recipients.
 
 ## Language
 

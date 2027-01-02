@@ -147,11 +147,11 @@ describe('users route (/users) filters', () => {
     })
 
     fireEvent.click(await findByRole('button', { name: 'Tampilkan' }))
-    const reset = await findByRole('button', { name: 'Reset filter' })
+    const reset = await findByRole('button', { name: 'Reset' })
     fireEvent.click(reset)
 
     await waitFor(() =>
-      expect(queryByRole('button', { name: 'Reset filter' })).toBeNull(),
+      expect(queryByRole('button', { name: 'Reset' })).toBeNull(),
     )
     expect(
       (await findByRole('button', { name: 'Semua' })).getAttribute('aria-pressed'),

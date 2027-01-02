@@ -9,15 +9,16 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteImport } from './routes/_authenticated'
 import { Route as HealthRouteImport } from './routes/health'
 import { Route as LivezRouteImport } from './routes/livez'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as MetricsRouteImport } from './routes/metrics'
 import { Route as ReadyzRouteImport } from './routes/readyz'
-import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated.index'
 import { Route as AuthenticatedSplatRouteImport } from './routes/_authenticated.$'
 import { Route as AuthenticatedAuditRouteImport } from './routes/_authenticated.audit'
+import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
 import { Route as AuthenticatedDeliveriesRouteImport } from './routes/_authenticated.deliveries'
 import { Route as AuthenticatedHolidaysRouteImport } from './routes/_authenticated.holidays'
 import { Route as AuthenticatedLeavesRouteImport } from './routes/_authenticated.leaves'
@@ -39,6 +40,9 @@ import { Route as ApiV1RemindersRouteImport } from './routes/api/v1/reminders'
 import { Route as ApiV1SettingsRouteImport } from './routes/api/v1/settings'
 import { Route as ApiV1StatusRouteImport } from './routes/api/v1/status'
 import { Route as ApiV1UsersRouteImport } from './routes/api/v1/users'
+import { Route as AuthSsoCompleteRouteImport } from './routes/auth/sso/complete'
+import { Route as AuthSsoLogoutRouteImport } from './routes/auth/sso/logout'
+import { Route as AuthSsoStartRouteImport } from './routes/auth/sso/start'
 import { Route as ApiV1AnalyticsCompletionsRouteImport } from './routes/api/v1/analytics/completions'
 import { Route as ApiV1ApiKeysIdRouteImport } from './routes/api/v1/api-keys/$id'
 import { Route as ApiV1AuthLoginRouteImport } from './routes/api/v1/auth/login'
@@ -65,6 +69,8 @@ import { Route as ApiV1WaQrRouteImport } from './routes/api/v1/wa/qr'
 import { Route as ApiV1WaStatusRouteImport } from './routes/api/v1/wa/status'
 import { Route as ApiV1ApiKeysIdRevokeRouteImport } from './routes/api/v1/api-keys/$id.revoke'
 import { Route as ApiV1ApiKeysIdRotateWebhookSecretRouteImport } from './routes/api/v1/api-keys/$id.rotate-webhook-secret'
+import { Route as ApiV1AuthSsoCallbackRouteImport } from './routes/api/v1/auth/sso/callback'
+import { Route as ApiV1AuthSsoStatusRouteImport } from './routes/api/v1/auth/sso/status'
 import { Route as ApiV1LeavesIdCancelRouteImport } from './routes/api/v1/leaves/$id.cancel'
 import { Route as ApiV1OpsReachoutBlocksPhoneRouteImport } from './routes/api/v1/ops/reachout-blocks/$phone'
 import { Route as ApiV1RemindersIdActiveRouteImport } from './routes/api/v1/reminders/$id.active'
@@ -76,6 +82,11 @@ import { Route as ApiV1RemindersIdParticipantsPhoneRouteImport } from './routes/
 import { Route as ApiV1WaBotsIdQrRouteImport } from './routes/api/v1/wa/bots/$id.qr'
 import { Route as ApiV1WaBotsIdReconnectRouteImport } from './routes/api/v1/wa/bots/$id.reconnect'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenticatedRoute = AuthenticatedRouteImport.update({
   id: '/_authenticated',
   getParentRoute: () => rootRouteImport,
@@ -105,11 +116,6 @@ const ReadyzRoute = ReadyzRouteImport.update({
   path: '/readyz',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => AuthenticatedRoute,
-} as any)
 const AuthenticatedSplatRoute = AuthenticatedSplatRouteImport.update({
   id: '/$',
   path: '/$',
@@ -118,6 +124,11 @@ const AuthenticatedSplatRoute = AuthenticatedSplatRouteImport.update({
 const AuthenticatedAuditRoute = AuthenticatedAuditRouteImport.update({
   id: '/audit',
   path: '/audit',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
+  id: '/dashboard',
+  path: '/dashboard',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedDeliveriesRoute = AuthenticatedDeliveriesRouteImport.update({
@@ -223,6 +234,21 @@ const ApiV1StatusRoute = ApiV1StatusRouteImport.update({
 const ApiV1UsersRoute = ApiV1UsersRouteImport.update({
   id: '/api/v1/users',
   path: '/api/v1/users',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthSsoCompleteRoute = AuthSsoCompleteRouteImport.update({
+  id: '/auth/sso/complete',
+  path: '/auth/sso/complete',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthSsoLogoutRoute = AuthSsoLogoutRouteImport.update({
+  id: '/auth/sso/logout',
+  path: '/auth/sso/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthSsoStartRoute = AuthSsoStartRouteImport.update({
+  id: '/auth/sso/start',
+  path: '/auth/sso/start',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiV1AnalyticsCompletionsRoute =
@@ -359,6 +385,16 @@ const ApiV1ApiKeysIdRotateWebhookSecretRoute =
     path: '/rotate-webhook-secret',
     getParentRoute: () => ApiV1ApiKeysIdRoute,
   } as any)
+const ApiV1AuthSsoCallbackRoute = ApiV1AuthSsoCallbackRouteImport.update({
+  id: '/api/v1/auth/sso/callback',
+  path: '/api/v1/auth/sso/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiV1AuthSsoStatusRoute = ApiV1AuthSsoStatusRouteImport.update({
+  id: '/api/v1/auth/sso/status',
+  path: '/api/v1/auth/sso/status',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiV1LeavesIdCancelRoute = ApiV1LeavesIdCancelRouteImport.update({
   id: '/$id/cancel',
   path: '/$id/cancel',
@@ -415,7 +451,7 @@ const ApiV1WaBotsIdReconnectRoute = ApiV1WaBotsIdReconnectRouteImport.update({
 } as any)
 
 export interface FileRoutesByFullPath {
-  '/': typeof AuthenticatedIndexRoute
+  '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
@@ -423,6 +459,7 @@ export interface FileRoutesByFullPath {
   '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
   '/leaves': typeof AuthenticatedLeavesRoute
@@ -444,6 +481,9 @@ export interface FileRoutesByFullPath {
   '/api/v1/settings': typeof ApiV1SettingsRoute
   '/api/v1/status': typeof ApiV1StatusRoute
   '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/auth/sso/complete': typeof AuthSsoCompleteRoute
+  '/auth/sso/logout': typeof AuthSsoLogoutRoute
+  '/auth/sso/start': typeof AuthSsoStartRoute
   '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
   '/api/v1/api-keys/$id': typeof ApiV1ApiKeysIdRouteWithChildren
   '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
@@ -470,6 +510,8 @@ export interface FileRoutesByFullPath {
   '/api/v1/wa/status': typeof ApiV1WaStatusRoute
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
   '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
+  '/api/v1/auth/sso/callback': typeof ApiV1AuthSsoCallbackRoute
+  '/api/v1/auth/sso/status': typeof ApiV1AuthSsoStatusRoute
   '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
   '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
   '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
@@ -482,6 +524,7 @@ export interface FileRoutesByFullPath {
   '/api/v1/wa/bots/$id/reconnect': typeof ApiV1WaBotsIdReconnectRoute
 }
 export interface FileRoutesByTo {
+  '/': typeof IndexRoute
   '/health': typeof HealthRoute
   '/livez': typeof LivezRoute
   '/login': typeof LoginRoute
@@ -489,6 +532,7 @@ export interface FileRoutesByTo {
   '/readyz': typeof ReadyzRoute
   '/$': typeof AuthenticatedSplatRoute
   '/audit': typeof AuthenticatedAuditRoute
+  '/dashboard': typeof AuthenticatedDashboardRoute
   '/deliveries': typeof AuthenticatedDeliveriesRoute
   '/holidays': typeof AuthenticatedHolidaysRoute
   '/leaves': typeof AuthenticatedLeavesRoute
@@ -498,7 +542,6 @@ export interface FileRoutesByTo {
   '/users': typeof AuthenticatedUsersRoute
   '/api/$': typeof ApiSplatRoute
   '/wa/status': typeof WaStatusRoute
-  '/': typeof AuthenticatedIndexRoute
   '/reminder/$id': typeof AuthenticatedReminderIdRoute
   '/api/v1/api-keys': typeof ApiV1ApiKeysRouteWithChildren
   '/api/v1/audit-logs': typeof ApiV1AuditLogsRoute
@@ -511,6 +554,9 @@ export interface FileRoutesByTo {
   '/api/v1/settings': typeof ApiV1SettingsRoute
   '/api/v1/status': typeof ApiV1StatusRoute
   '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/auth/sso/complete': typeof AuthSsoCompleteRoute
+  '/auth/sso/logout': typeof AuthSsoLogoutRoute
+  '/auth/sso/start': typeof AuthSsoStartRoute
   '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
   '/api/v1/api-keys/$id': typeof ApiV1ApiKeysIdRouteWithChildren
   '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
@@ -537,6 +583,8 @@ export interface FileRoutesByTo {
   '/api/v1/wa/status': typeof ApiV1WaStatusRoute
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
   '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
+  '/api/v1/auth/sso/callback': typeof ApiV1AuthSsoCallbackRoute
+  '/api/v1/auth/sso/status': typeof ApiV1AuthSsoStatusRoute
   '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
   '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
   '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
@@ -550,6 +598,7 @@ export interface FileRoutesByTo {
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteWithChildren
   '/health': typeof HealthRoute
   '/livez': typeof LivezRoute
@@ -558,6 +607,7 @@ export interface FileRoutesById {
   '/readyz': typeof ReadyzRoute
   '/_authenticated/$': typeof AuthenticatedSplatRoute
   '/_authenticated/audit': typeof AuthenticatedAuditRoute
+  '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
   '/_authenticated/deliveries': typeof AuthenticatedDeliveriesRoute
   '/_authenticated/holidays': typeof AuthenticatedHolidaysRoute
   '/_authenticated/leaves': typeof AuthenticatedLeavesRoute
@@ -567,7 +617,6 @@ export interface FileRoutesById {
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/api/$': typeof ApiSplatRoute
   '/wa/status': typeof WaStatusRoute
-  '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/reminder/$id': typeof AuthenticatedReminderIdRoute
   '/api/v1/api-keys': typeof ApiV1ApiKeysRouteWithChildren
   '/api/v1/audit-logs': typeof ApiV1AuditLogsRoute
@@ -580,6 +629,9 @@ export interface FileRoutesById {
   '/api/v1/settings': typeof ApiV1SettingsRoute
   '/api/v1/status': typeof ApiV1StatusRoute
   '/api/v1/users': typeof ApiV1UsersRouteWithChildren
+  '/auth/sso/complete': typeof AuthSsoCompleteRoute
+  '/auth/sso/logout': typeof AuthSsoLogoutRoute
+  '/auth/sso/start': typeof AuthSsoStartRoute
   '/api/v1/analytics/completions': typeof ApiV1AnalyticsCompletionsRoute
   '/api/v1/api-keys/$id': typeof ApiV1ApiKeysIdRouteWithChildren
   '/api/v1/auth/login': typeof ApiV1AuthLoginRoute
@@ -606,6 +658,8 @@ export interface FileRoutesById {
   '/api/v1/wa/status': typeof ApiV1WaStatusRoute
   '/api/v1/api-keys/$id/revoke': typeof ApiV1ApiKeysIdRevokeRoute
   '/api/v1/api-keys/$id/rotate-webhook-secret': typeof ApiV1ApiKeysIdRotateWebhookSecretRoute
+  '/api/v1/auth/sso/callback': typeof ApiV1AuthSsoCallbackRoute
+  '/api/v1/auth/sso/status': typeof ApiV1AuthSsoStatusRoute
   '/api/v1/leaves/$id/cancel': typeof ApiV1LeavesIdCancelRoute
   '/api/v1/ops/reachout-blocks/$phone': typeof ApiV1OpsReachoutBlocksPhoneRoute
   '/api/v1/reminders/$id/active': typeof ApiV1RemindersIdActiveRoute
@@ -628,6 +682,7 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/$'
     | '/audit'
+    | '/dashboard'
     | '/deliveries'
     | '/holidays'
     | '/leaves'
@@ -649,6 +704,9 @@ export interface FileRouteTypes {
     | '/api/v1/settings'
     | '/api/v1/status'
     | '/api/v1/users'
+    | '/auth/sso/complete'
+    | '/auth/sso/logout'
+    | '/auth/sso/start'
     | '/api/v1/analytics/completions'
     | '/api/v1/api-keys/$id'
     | '/api/v1/auth/login'
@@ -675,6 +733,8 @@ export interface FileRouteTypes {
     | '/api/v1/wa/status'
     | '/api/v1/api-keys/$id/revoke'
     | '/api/v1/api-keys/$id/rotate-webhook-secret'
+    | '/api/v1/auth/sso/callback'
+    | '/api/v1/auth/sso/status'
     | '/api/v1/leaves/$id/cancel'
     | '/api/v1/ops/reachout-blocks/$phone'
     | '/api/v1/reminders/$id/active'
@@ -687,6 +747,7 @@ export interface FileRouteTypes {
     | '/api/v1/wa/bots/$id/reconnect'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/'
     | '/health'
     | '/livez'
     | '/login'
@@ -694,6 +755,7 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/$'
     | '/audit'
+    | '/dashboard'
     | '/deliveries'
     | '/holidays'
     | '/leaves'
@@ -703,7 +765,6 @@ export interface FileRouteTypes {
     | '/users'
     | '/api/$'
     | '/wa/status'
-    | '/'
     | '/reminder/$id'
     | '/api/v1/api-keys'
     | '/api/v1/audit-logs'
@@ -716,6 +777,9 @@ export interface FileRouteTypes {
     | '/api/v1/settings'
     | '/api/v1/status'
     | '/api/v1/users'
+    | '/auth/sso/complete'
+    | '/auth/sso/logout'
+    | '/auth/sso/start'
     | '/api/v1/analytics/completions'
     | '/api/v1/api-keys/$id'
     | '/api/v1/auth/login'
@@ -742,6 +806,8 @@ export interface FileRouteTypes {
     | '/api/v1/wa/status'
     | '/api/v1/api-keys/$id/revoke'
     | '/api/v1/api-keys/$id/rotate-webhook-secret'
+    | '/api/v1/auth/sso/callback'
+    | '/api/v1/auth/sso/status'
     | '/api/v1/leaves/$id/cancel'
     | '/api/v1/ops/reachout-blocks/$phone'
     | '/api/v1/reminders/$id/active'
@@ -754,6 +820,7 @@ export interface FileRouteTypes {
     | '/api/v1/wa/bots/$id/reconnect'
   id:
     | '__root__'
+    | '/'
     | '/_authenticated'
     | '/health'
     | '/livez'
@@ -762,6 +829,7 @@ export interface FileRouteTypes {
     | '/readyz'
     | '/_authenticated/$'
     | '/_authenticated/audit'
+    | '/_authenticated/dashboard'
     | '/_authenticated/deliveries'
     | '/_authenticated/holidays'
     | '/_authenticated/leaves'
@@ -771,7 +839,6 @@ export interface FileRouteTypes {
     | '/_authenticated/users'
     | '/api/$'
     | '/wa/status'
-    | '/_authenticated/'
     | '/_authenticated/reminder/$id'
     | '/api/v1/api-keys'
     | '/api/v1/audit-logs'
@@ -784,6 +851,9 @@ export interface FileRouteTypes {
     | '/api/v1/settings'
     | '/api/v1/status'
     | '/api/v1/users'
+    | '/auth/sso/complete'
+    | '/auth/sso/logout'
+    | '/auth/sso/start'
     | '/api/v1/analytics/completions'
     | '/api/v1/api-keys/$id'
     | '/api/v1/auth/login'
@@ -810,6 +880,8 @@ export interface FileRouteTypes {
     | '/api/v1/wa/status'
     | '/api/v1/api-keys/$id/revoke'
     | '/api/v1/api-keys/$id/rotate-webhook-secret'
+    | '/api/v1/auth/sso/callback'
+    | '/api/v1/auth/sso/status'
     | '/api/v1/leaves/$id/cancel'
     | '/api/v1/ops/reachout-blocks/$phone'
     | '/api/v1/reminders/$id/active'
@@ -823,6 +895,7 @@ export interface FileRouteTypes {
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  IndexRoute: typeof IndexRoute
   AuthenticatedRoute: typeof AuthenticatedRouteWithChildren
   HealthRoute: typeof HealthRoute
   LivezRoute: typeof LivezRoute
@@ -842,6 +915,9 @@ export interface RootRouteChildren {
   ApiV1SettingsRoute: typeof ApiV1SettingsRoute
   ApiV1StatusRoute: typeof ApiV1StatusRoute
   ApiV1UsersRoute: typeof ApiV1UsersRouteWithChildren
+  AuthSsoCompleteRoute: typeof AuthSsoCompleteRoute
+  AuthSsoLogoutRoute: typeof AuthSsoLogoutRoute
+  AuthSsoStartRoute: typeof AuthSsoStartRoute
   ApiV1AnalyticsCompletionsRoute: typeof ApiV1AnalyticsCompletionsRoute
   ApiV1AuthLoginRoute: typeof ApiV1AuthLoginRoute
   ApiV1AuthLogoutRoute: typeof ApiV1AuthLogoutRoute
@@ -855,10 +931,19 @@ export interface RootRouteChildren {
   ApiV1WaPrimaryRoute: typeof ApiV1WaPrimaryRoute
   ApiV1WaQrRoute: typeof ApiV1WaQrRoute
   ApiV1WaStatusRoute: typeof ApiV1WaStatusRoute
+  ApiV1AuthSsoCallbackRoute: typeof ApiV1AuthSsoCallbackRoute
+  ApiV1AuthSsoStatusRoute: typeof ApiV1AuthSsoStatusRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenticated': {
       id: '/_authenticated'
       path: ''
@@ -901,13 +986,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReadyzRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/': {
-      id: '/_authenticated/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof AuthenticatedIndexRouteImport
-      parentRoute: typeof AuthenticatedRoute
-    }
     '/_authenticated/$': {
       id: '/_authenticated/$'
       path: '/$'
@@ -920,6 +998,13 @@ declare module '@tanstack/react-router' {
       path: '/audit'
       fullPath: '/audit'
       preLoaderRoute: typeof AuthenticatedAuditRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/dashboard': {
+      id: '/_authenticated/dashboard'
+      path: '/dashboard'
+      fullPath: '/dashboard'
+      preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/deliveries': {
@@ -1067,6 +1152,27 @@ declare module '@tanstack/react-router' {
       path: '/api/v1/users'
       fullPath: '/api/v1/users'
       preLoaderRoute: typeof ApiV1UsersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/sso/complete': {
+      id: '/auth/sso/complete'
+      path: '/auth/sso/complete'
+      fullPath: '/auth/sso/complete'
+      preLoaderRoute: typeof AuthSsoCompleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/sso/logout': {
+      id: '/auth/sso/logout'
+      path: '/auth/sso/logout'
+      fullPath: '/auth/sso/logout'
+      preLoaderRoute: typeof AuthSsoLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/sso/start': {
+      id: '/auth/sso/start'
+      path: '/auth/sso/start'
+      fullPath: '/auth/sso/start'
+      preLoaderRoute: typeof AuthSsoStartRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/v1/analytics/completions': {
@@ -1251,6 +1357,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiV1ApiKeysIdRotateWebhookSecretRouteImport
       parentRoute: typeof ApiV1ApiKeysIdRoute
     }
+    '/api/v1/auth/sso/callback': {
+      id: '/api/v1/auth/sso/callback'
+      path: '/api/v1/auth/sso/callback'
+      fullPath: '/api/v1/auth/sso/callback'
+      preLoaderRoute: typeof ApiV1AuthSsoCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/v1/auth/sso/status': {
+      id: '/api/v1/auth/sso/status'
+      path: '/api/v1/auth/sso/status'
+      fullPath: '/api/v1/auth/sso/status'
+      preLoaderRoute: typeof ApiV1AuthSsoStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/v1/leaves/$id/cancel': {
       id: '/api/v1/leaves/$id/cancel'
       path: '/$id/cancel'
@@ -1327,6 +1447,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedSplatRoute: typeof AuthenticatedSplatRoute
   AuthenticatedAuditRoute: typeof AuthenticatedAuditRoute
+  AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
   AuthenticatedDeliveriesRoute: typeof AuthenticatedDeliveriesRoute
   AuthenticatedHolidaysRoute: typeof AuthenticatedHolidaysRoute
   AuthenticatedLeavesRoute: typeof AuthenticatedLeavesRoute
@@ -1334,13 +1455,13 @@ interface AuthenticatedRouteChildren {
   AuthenticatedScheduleRoute: typeof AuthenticatedScheduleRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
-  AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedReminderIdRoute: typeof AuthenticatedReminderIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSplatRoute: AuthenticatedSplatRoute,
   AuthenticatedAuditRoute: AuthenticatedAuditRoute,
+  AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
   AuthenticatedDeliveriesRoute: AuthenticatedDeliveriesRoute,
   AuthenticatedHolidaysRoute: AuthenticatedHolidaysRoute,
   AuthenticatedLeavesRoute: AuthenticatedLeavesRoute,
@@ -1348,7 +1469,6 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedScheduleRoute: AuthenticatedScheduleRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
-  AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedReminderIdRoute: AuthenticatedReminderIdRoute,
 }
 
@@ -1539,6 +1659,7 @@ const ApiV1WaBotsRouteWithChildren = ApiV1WaBotsRoute._addFileChildren(
 )
 
 const rootRouteChildren: RootRouteChildren = {
+  IndexRoute: IndexRoute,
   AuthenticatedRoute: AuthenticatedRouteWithChildren,
   HealthRoute: HealthRoute,
   LivezRoute: LivezRoute,
@@ -1558,6 +1679,9 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1SettingsRoute: ApiV1SettingsRoute,
   ApiV1StatusRoute: ApiV1StatusRoute,
   ApiV1UsersRoute: ApiV1UsersRouteWithChildren,
+  AuthSsoCompleteRoute: AuthSsoCompleteRoute,
+  AuthSsoLogoutRoute: AuthSsoLogoutRoute,
+  AuthSsoStartRoute: AuthSsoStartRoute,
   ApiV1AnalyticsCompletionsRoute: ApiV1AnalyticsCompletionsRoute,
   ApiV1AuthLoginRoute: ApiV1AuthLoginRoute,
   ApiV1AuthLogoutRoute: ApiV1AuthLogoutRoute,
@@ -1571,6 +1695,8 @@ const rootRouteChildren: RootRouteChildren = {
   ApiV1WaPrimaryRoute: ApiV1WaPrimaryRoute,
   ApiV1WaQrRoute: ApiV1WaQrRoute,
   ApiV1WaStatusRoute: ApiV1WaStatusRoute,
+  ApiV1AuthSsoCallbackRoute: ApiV1AuthSsoCallbackRoute,
+  ApiV1AuthSsoStatusRoute: ApiV1AuthSsoStatusRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

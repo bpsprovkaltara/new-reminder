@@ -7,6 +7,7 @@ import { auditActor, type WebAuth } from '../web/auth';
 import { HttpError } from '../web/http';
 import { mapReminderOut } from '../web/mappers';
 import { isValidMonthlyDayRule, isValidOnceDate } from './reminder-schedule.service';
+import { NO_NUMBER_PREFIX } from './user-import.service';
 import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
 
 async function validateAdminBotSelection(rawBotId: string | null, auth: WebAuth): Promise<string> {
@@ -294,7 +295,7 @@ export async function sendTestReminder(id: string, rawPhone: string | undefined,
   if (!phone) throw new HttpError(400, 'phone_required');
   const reminder = await editableReminder(id);
   const user = await db.getUser(phone);
-  if (!user) throw new HttpError(400, 'unknown_user');
+  if (!user || phone.startsWith(NO_NUMBER_PREFIX)) throw new HttpError(400, 'unknown_user');
 
   // Missing or invalid stored sender never falls back to primary.
   if (!reminder.botId) throw new HttpError(409, 'sender_unmatched');

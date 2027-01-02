@@ -22,7 +22,7 @@ import { syncIfStale, syncNationalHolidays } from '../services/holiday-sync.serv
 import { operationalSettings } from '../services/operational-settings.service';
 import { acquireOrRenewSchedulerLock, releaseSchedulerLock } from '../infra/scheduler-lock';
 import { deterministicDailyShuffle } from '../infra/wave-pool';
-import { isMenaraSyncConfigured, runMenaraIncremental } from '../services/menara-sync.service';
+import { MenaraSyncError, isMenaraSyncConfigured, runMenaraIncremental, runMenaraSnapshot } from '../services/menara-sync.service';
 
 let schedulerRunning = false;
 let timer: NodeJS.Timeout | null = null;
@@ -36,6 +36,7 @@ let lastTickAt: string | null = null;
 let lastTickDurationMs = 0;
 let lastMenaraSyncAt = 0;
 let menaraSyncInFlight: Promise<void> | null = null;
+let lastMenaraSnapshotDate: string | null = null;
 function parseMinuteLabel(label: string): number {
   const [h, m] = label.split(':').map(Number);
   return h * 60 + m;
@@ -401,8 +402,21 @@ async function maybeRunMenaraSync(): Promise<void> {
   }
   if (Date.now() - lastMenaraSyncAt < intervalMinutes * 60_000) return;
   lastMenaraSyncAt = Date.now();
+  const today = getCurrentDate();
   menaraSyncInFlight = runMenaraIncremental()
-    .then(() => undefined)
+    .then(() => undefined, (error: unknown) => error)
+    .then(async (failure) => {
+      const unreadableEvent = failure instanceof MenaraSyncError && failure.code === 'CONTRACT_ERROR';
+      // Any other failure (no first snapshot yet, a cursor Menara rejects) needs a person: a
+      // snapshot here could replace newer data with an older roster.
+      if (failure && (!unreadableEvent || lastMenaraSnapshotDate === today)) throw failure;
+      if (lastMenaraSnapshotDate === today) return;
+      if (unreadableEvent) logger.error({ code: failure.code }, '[Scheduler] Menara event unreadable; running a full snapshot');
+      // Once a day (and after a restart), a full pass retries phone conflicts solved elsewhere
+      // and gets past an event the incremental sync cannot read.
+      await runMenaraSnapshot({ dryRun: false });
+      lastMenaraSnapshotDate = today;
+    })
     .catch((error: unknown) => {
       // Codes/messages only: Prisma errors can carry phone values.
       const code = error instanceof Error && 'code' in error ? String(error.code) : 'MENARA_SYNC_FAILED';
@@ -506,4 +520,5 @@ export const _test = {
   },
   dispatchRemindersForMinute,
   processDailyOperations,
+  maybeRunMenaraSync,
 };
