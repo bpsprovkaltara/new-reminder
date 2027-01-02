@@ -7,12 +7,20 @@ export type CreateNotificationInput = {
   idempotencyKey?: string | null;
   callbackUrl?: string | null;
   createdByApiKeyId?: string | null;
+  botId?: string | null;
 };
 
 export async function createQueued(
   prisma: PrismaClient,
   input: CreateNotificationInput,
 ): Promise<{ id: string }> {
+  let botId = input.botId;
+  if (botId === undefined) {
+    const cfg = await prisma.whatsappSenderConfig
+      ?.findUnique({ where: { id: 'default' }, select: { primaryBotId: true } })
+      .catch(() => null);
+    botId = cfg?.primaryBotId ?? null;
+  }
   const row = await prisma.notification.create({
     data: {
       phone: input.phone,
@@ -22,6 +30,7 @@ export async function createQueued(
       idempotencyKey: input.idempotencyKey ?? null,
       callbackUrl: input.callbackUrl ?? null,
       createdByApiKeyId: input.createdByApiKeyId ?? null,
+      ...(botId !== undefined ? { botId } : {}),
     },
     select: { id: true },
   });
@@ -118,6 +127,7 @@ export type ListNotificationsFilter = {
   phone?: string;
   status?: NotificationStatus;
   createdByApiKeyId?: string;
+  botId?: string;
 };
 
 export async function listPaged(
@@ -129,6 +139,7 @@ export async function listPaged(
   if (filter.phone) where.phone = filter.phone;
   if (filter.status) where.status = filter.status;
   if (filter.createdByApiKeyId) where.createdByApiKeyId = filter.createdByApiKeyId;
+  if (filter.botId) where.botId = filter.botId;
 
   const rows = await prisma.notification.findMany({
     where,

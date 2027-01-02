@@ -46,8 +46,20 @@ export async function removeUser(phone: string): Promise<boolean> {
   return userRepo.deleteUserCascade(p(), phone);
 }
 
-export async function promoteUserToVerified(phone: string): Promise<boolean> {
-  return userRepo.promoteUserToVerified(p(), phone);
+export async function promoteUserToVerified(phone: string, botId?: string): Promise<boolean> {
+  return userRepo.promoteUserToVerified(p(), phone, botId);
+}
+
+export async function getUserBotTrust(phone: string, botId?: string) {
+  return userRepo.getUserBotTrust(p(), phone, botId);
+}
+
+export async function isUserVerifiedForBot(phone: string, botId?: string): Promise<boolean> {
+  return userRepo.isUserVerifiedForBot(p(), phone, botId);
+}
+
+export async function listVerifiedPhonesForBot(botId: string, phones?: string[]): Promise<Set<string>> {
+  return userRepo.listVerifiedPhonesForBot(p(), botId, phones);
 }
 
 export async function upsertUserKeepRole(phone: string, name: string): Promise<void> {
@@ -95,6 +107,10 @@ export async function getAllUsers() {
 
 export async function listActiveVerifiedUsers() {
   return userRepo.listActiveVerifiedUsers(p());
+}
+
+export async function listActiveVerifiedUsersForBot(botId?: string) {
+  return userRepo.listActiveVerifiedUsersForBot(p(), botId);
 }
 
 export async function listUsersByPhones(phones: string[]) {
@@ -178,10 +194,11 @@ export async function listUsersSearchWeb(
   trust?: import('../types').ContactTrust,
   menara?: 'linked',
   active?: true,
+  botId?: string,
 ) {
-  return userRepo.listUsersSearch(p(), { q, trust, take, skip, menara, active });
+  return userRepo.listUsersSearch(p(), { q, trust, take, skip, menara, active, botId });
 }
 
-export async function countMenaraPendingInviteWeb() {
-  return userRepo.countMenaraPendingInvite(p());
+export async function countMenaraPendingInviteWeb(botId?: string) {
+  return userRepo.countMenaraPendingInvite(p(), botId);
 }

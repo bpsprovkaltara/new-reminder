@@ -29,6 +29,7 @@ Your application sends caller-rendered text via HTTPS REST; `new-reminder` handl
    - **Kode aplikasi (`appCode`):** `menara`, `kinara`, or `suaraku`
    - **Label header (`appLabel`):** `MENARA`, `KINARA`, or `SUARAKU`
    - **Default Callback URL:** your HTTPS webhook endpoint (SSRF-validated)
+   - **Pengirim WhatsApp (`botId`):** select the active WhatsApp bot assigned to this application (defaults to the current primary bot if omitted on creation; preserved on partial profile edits)
    - **Scopes:** `read` and `write`
    - Keep **Buat webhook secret khusus aplikasi** checked.
 4. Save **both** one-time secrets immediately in your application's secret manager:
@@ -83,6 +84,8 @@ When a target misses locally and Menara sync is configured, the gateway runs a *
 
 - `400 recipient_missing_phone` — employee exists in Menara but has no valid WhatsApp phone number.
 - `400 unknown_user` — not a registered internal employee (external public numbers are always rejected).
+- `409 bot_disabled` — the WhatsApp bot assigned to your API key is currently disabled by an administrator. New items are rejected before persistence or enqueueing; valid idempotent replays continue returning the existing notification record even after reassignment or disabling. Temporarily disconnected (active) bots are still accepted under the existing notification SLA deadline.
+- Callers cannot override the sending bot through single or batch notification payloads; the sender is always resolved from the authenticated API key and uses that bot's per-bot contact verification for pacing and cold-contact activation prompts.
 
 ### Batch notifications — `POST /api/v1/notifications/batch`
 

@@ -59,7 +59,7 @@ export async function acquireSessionOwner(sessionId: string): Promise<boolean> {
   return (await redis().eval(RENEW_LUA, 1, key, ownerId, String(TTL_MS))) === 1;
 }
 
-/** Resolve once this process owns the session; throws after releaseSessionOwner (shutdown). */
+/** Resolve once this process owns the session; throws after releaseSessionOwner on shutdown. */
 export async function waitForSessionOwner(
   sessionId: string,
   onWait: (currentOwner: string | null) => void = () => {},
@@ -106,9 +106,9 @@ export function stopOwnerHeartbeat(sessionId: string): void {
   timers.delete(sessionId);
 }
 
-/** Shutdown: stop renewing, abort any wait, and hand the session over immediately. */
-export async function releaseSessionOwner(sessionId: string): Promise<void> {
-  aborted.add(sessionId);
+/** Stop renewing and hand the session over immediately. Shutdown also aborts any wait, for good; a disabled bot may come back. */
+export async function releaseSessionOwner(sessionId: string, { abortWait = true } = {}): Promise<void> {
+  if (abortWait) aborted.add(sessionId);
   stopOwnerHeartbeat(sessionId);
   await redis().eval(RELEASE_LUA, 1, ownerKey(sessionId), ownerId);
 }

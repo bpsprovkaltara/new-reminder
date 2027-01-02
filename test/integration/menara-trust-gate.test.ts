@@ -55,8 +55,19 @@ function makeMsg(phone: string, body: string) {
 }
 
 describe('Menara authority & Verified contact trust gate (Seam 2)', () => {
+  let previousDefaultBotPhone: string | null = null;
+
   beforeAll(async () => {
-    await getPrisma().$connect();
+    const prisma = getPrisma();
+    await prisma.$connect();
+    const existingDefault = await prisma.whatsappBot.findUnique({ where: { id: 'bot_default' } });
+    if (existingDefault) {
+      previousDefaultBotPhone = existingDefault.phone;
+      await prisma.whatsappBot.update({
+        where: { id: 'bot_default' },
+        data: { phone: '628110000999' },
+      });
+    }
     waState.isReady = true;
     setSendMessageOverride(async (phone, content) => {
       sentMessages.push({ phone, content });
@@ -91,6 +102,14 @@ describe('Menara authority & Verified contact trust gate (Seam 2)', () => {
   });
 
   afterAll(async () => {
+    if (previousDefaultBotPhone !== null) {
+      await getPrisma()
+        .whatsappBot.update({
+          where: { id: 'bot_default' },
+          data: { phone: previousDefaultBotPhone },
+        })
+        .catch(() => {});
+    }
     setSendMessageOverride(null);
     waState.isReady = false;
     await closeReminderQueue();

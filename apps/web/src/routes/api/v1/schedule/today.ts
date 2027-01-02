@@ -16,10 +16,18 @@ export const Route = createFileRoute('/api/v1/schedule/today')({
         GET: {
           middleware: [access.read],
           handler: async () => {
-            const definitions = await db.listReminderDefinitions(false)
+            const [definitions, bots] = await Promise.all([
+              db.listReminderDefinitions(false),
+              db.listWhatsappBots().catch(() => []),
+            ])
+            const botNames = new Map(bots.map((bot) => [bot.id, bot.name]))
             return filteredJson(schedule, {
               date: getCurrentDate(),
-              reminders: definitions.map((definition) => mapReminderOut(definition)),
+              reminders: definitions.map((definition) =>
+                mapReminderOut(definition, {
+                  botName: definition.botId ? (botNames.get(definition.botId) ?? null) : null,
+                }),
+              ),
             })
           },
         },

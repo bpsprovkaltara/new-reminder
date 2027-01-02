@@ -11,6 +11,7 @@ const bulkAction = z.object({
     (phones) =>
       phones.length >= 1 && phones.length <= 100 && phones.every(Boolean) && new Set(phones).size === phones.length,
   ),
+  botId: text.optional(),
 })
 
 export const Route = createFileRoute('/api/v1/users/bulk-action')({
@@ -20,8 +21,8 @@ export const Route = createFileRoute('/api/v1/users/bulk-action')({
         POST: {
           middleware: [access.adminWrite],
           handler: async ({ request, context: { admin } }) => {
-            const { action, phones } = await parseBody(request, bulkAction)
-            return jsonResponse(await runBulkUserAction(action, phones, admin.adminId))
+            const { action, phones, botId } = await parseBody(request, bulkAction)
+            return jsonResponse(await runBulkUserAction(action, phones, admin.adminId, { botId }))
           },
         },
         ANY: notFound,

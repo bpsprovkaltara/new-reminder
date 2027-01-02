@@ -6,7 +6,7 @@ export const Route = createFileRoute('/wa/status')({
   server: {
     handlers: ({ createHandlers }) =>
       createHandlers({
-        GET: { middleware: [access.healthToken], handler: () => waStatusResponse() },
+        GET: { middleware: [access.healthToken], handler: ({ request }) => waStatusResponse(request) },
         ANY: notFound,
       }),
   },

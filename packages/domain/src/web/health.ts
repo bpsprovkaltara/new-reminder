@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { env } from '../config/env';
+import * as db from '../db/database';
 import { getPrisma } from '../infra/prisma';
 import { getRedisConnection } from '../infra/redis';
 import { metrics } from '../metrics';
@@ -49,12 +50,48 @@ export async function metricsResponse(): Promise<Response> {
 }
 
 // Dynamic imports keep the web and scheduler roles from loading Baileys at boot.
-export async function waStatusResponse(): Promise<Response> {
-  const { getWaSessionSnapshot } = await import('../modules/whatsapp/session-status');
-  return jsonResponse(await getWaSessionSnapshot(), NO_STORE);
+export async function waStatusResponse(request?: Request): Promise<Response> {
+  const botId = request ? new URL(request.url).searchParams.get('botId')?.trim() || undefined : undefined;
+  const {
+    getAllBotSessionSnapshots,
+    getBotSessionSnapshot,
+    getWaSessionSnapshot,
+  } = await import('../modules/whatsapp/session-status');
+  if (botId) {
+    const bot = await db.getWhatsappBotById(botId);
+    if (!bot) throw new HttpError(404, 'bot_not_found');
+    const snap = await getBotSessionSnapshot(bot.id, bot.sessionId);
+    return jsonResponse(snap, NO_STORE);
+  }
+  const [primary, bots] = await Promise.all([getWaSessionSnapshot(), getAllBotSessionSnapshots()]);
+  return jsonResponse({ ...primary, bots }, NO_STORE);
 }
 
-export async function waQrResponse(): Promise<Response> {
+export async function waQrResponse(request?: Request): Promise<Response> {
+  const botId = request ? new URL(request.url).searchParams.get('botId')?.trim() || undefined : undefined;
+  if (botId) {
+    const bot = await db.getWhatsappBotById(botId);
+    if (!bot) throw new HttpError(404, 'bot_not_found');
+    const { buildBotQrPayload } = await import('../modules/whatsapp/qr');
+    return jsonResponse(await buildBotQrPayload(bot.id, bot.sessionId), NO_STORE);
+  }
   const { buildWaQrPayload } = await import('../modules/whatsapp/qr');
   return jsonResponse(await buildWaQrPayload(), NO_STORE);
+}
+
+export async function waBotReconnectResponse(botId: string): Promise<Response> {
+  const bot = await db.getWhatsappBotById(botId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
+  const { connectBotSession } = await import('../modules/whatsapp/registry');
+  await connectBotSession(bot.id);
+  return jsonResponse({ ok: true, botId: bot.id }, NO_STORE);
+}
+
+export async function waBotDisconnectResponse(botId: string): Promise<Response> {
+  const bot = await db.getWhatsappBotById(botId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  const { disconnectBotSession } = await import('../modules/whatsapp/registry');
+  await disconnectBotSession(bot.id);
+  return jsonResponse({ ok: true, botId: bot.id }, NO_STORE);
 }

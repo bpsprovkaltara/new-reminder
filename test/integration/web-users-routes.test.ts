@@ -454,7 +454,7 @@ describe('/api/v1/users routes (integration, excludes role-only web-users-role.t
         where: { action: 'user_activation_invite', actorAdminId: ADMIN_ID, targetId: phone },
       });
       assert.ok(audit);
-      assert.deepEqual(audit!.metadata, { bulk: true, action: 'invite' });
+      assert.deepEqual(audit!.metadata, { bulk: true, action: 'invite', botId: 'bot_default' });
     });
 
     test('invite skips inactive and already verified users without enqueue or audit', async () => {

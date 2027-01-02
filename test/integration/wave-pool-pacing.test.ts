@@ -242,9 +242,22 @@ describe('Wave pool, priority lanes, blast policy, and queue observability (inte
     };
 
     await handleMessage(fakeMsg);
-    assert.ok(replies.length > 0, 'admin should receive broadcast confirmation');
-    assert.match(replies[0]!, /Broadcast diantrikan/);
-    assert.match(replies[0]!, /Dilewati \(kontak dingin\): \*1\*/);
+    assert.ok(replies.length > 0, 'admin should receive broadcast preview');
+    assert.match(replies[0]!, /Pratinjau Broadcast/);
+
+    const confirmReplies: string[] = [];
+    await handleMessage({
+      ...fakeMsg,
+      id: 'bc-2',
+      body: 'KIRIM',
+      reply: async (text: string) => {
+        confirmReplies.push(text);
+        return null;
+      },
+    });
+    assert.ok(confirmReplies.length > 0, 'admin should receive broadcast confirmation');
+    assert.match(confirmReplies[0]!, /Broadcast diantrikan/);
+    assert.match(confirmReplies[0]!, /Dilewati \(kontak dingin\): \*1\*/);
 
     const jobs = await getNotificationQueue().getJobs(['waiting', 'delayed', 'prioritized']);
     assert.equal(jobs.length, 2, 'only the 2 warm contacts should be enqueued');

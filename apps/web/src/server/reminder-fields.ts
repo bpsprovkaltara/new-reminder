@@ -36,4 +36,5 @@ export const reminderFields = z.object({
   respectWorkingDays: flag.optional(),
   respectMute: flag.optional(),
   isActive: flag.optional(),
+  botId: text.optional(),
 })

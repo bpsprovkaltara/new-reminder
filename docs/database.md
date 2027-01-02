@@ -216,9 +216,9 @@ erDiagram
 |---|---|---|
 | `users` | `User` | Registered employees: phone PK (`628...`), `contact_trust` (`cold` \| `verified`) and `verified_at` for the trust gate, user-specific reminders, working days (0–6, Sunday–Saturday), follow-up limit and default times 07:25/16:05. `menara_pegawai_id` (unique, FK to `menara_pegawai`) is set only for users synced from Menara; one whose number went to someone else has `no-number:<menara id>` as phone and is never active. |
 | `menara_pegawai` | `MenaraPegawai` | Roster of all Menara pegawai (id from Menara, NIP, name, unit, position, status, tombstone, raw phone), filled by the Menara sync whether or not a phone exists. |
-| `reminder_definitions` | `ReminderDefinition` | Generic reminder schedule (`once`/`weekly`/`monthly`, `once_date`, `monthly_day_rule`, `days`), `scope` (`organization` \| `personal`), `owner_phone` (FK to `users.phone` for personal reminders), `unanswered_streak` / `auto_paused_at` (personal auto-pause tracking), `ack_mode`/`ack_keywords`, `followup_strategy`/`followup_interval_minutes`/`followup_intervals`, optional `followup_template`/`confirmed_template`, exception flags (`respect_holidays`, `respect_working_days`, `respect_mute`), `all_active`/`custom` target, and nullable `deleted_at` (hidden from live reads when set; history kept). |
+| `reminder_definitions` | `ReminderDefinition` | Generic reminder schedule (`once`/`weekly`/`monthly`, `once_date`, `monthly_day_rule`, `days`), `scope` (`organization` \| `personal`), `owner_phone` (FK to `users.phone` for personal reminders), `bot_id` (FK to `whatsapp_bots.id`, sending bot), `unanswered_streak` / `auto_paused_at` (personal auto-pause tracking), `ack_mode`/`ack_keywords`, `followup_strategy`/`followup_interval_minutes`/`followup_intervals`, optional `followup_template`/`confirmed_template`, exception flags (`respect_holidays`, `respect_working_days`, `respect_mute`), `all_active`/`custom` target, and nullable `deleted_at` (hidden from live reads when set; history kept). |
 | `reminder_participants` | `ReminderParticipant` | Custom participants; composite reminder/phone PK. |
-| `reminder_deliveries` | `ReminderDelivery` | INITIAL/FOLLOWUP delivery audit, outbound `wa_message_id` (for quote-reply matching), and QUEUED/SENT/FAILED/SKIPPED/EXPIRED status. |
+| `reminder_deliveries` | `ReminderDelivery` | INITIAL/FOLLOWUP delivery audit, outbound `wa_message_id` (for quote-reply matching), `bot_id` (FK to `whatsapp_bots.id`, persisted sender for this occurrence), and QUEUED/SENT/FAILED/SKIPPED/EXPIRED status. |
 | `sent_message_log` | `SentMessageLog` | Send deduplication by deterministic idempotency key. |
 | `attendance_log` | `AttendanceLog` | Legacy morning/evening confirmation table (backfilled into `reminder_completion`; runtime reads/writes consolidated onto `reminder_completion`). |
 | `reminder_completion` | `ReminderCompletion` | Canonical completion table by reminder/date/phone, stopping follow-ups. |
@@ -235,12 +235,15 @@ erDiagram
 | `admin_audit_logs` | `AdminAuditLog` | Actor/action/target/metadata audit. |
 | `notifications` | `Notification` | Multi-app transactional notifications (`message` is a placeholder for `sensitive` ones), optional `topic`, status, queue ID, callback attempts/errors, `created_by_api_key_id`, and actor-scoped idempotency. |
 | `whatsapp_auth_state` | `WhatsappAuthState` | Sensitive Baileys sessions; session ID/key PK and TEXT data. |
+| `whatsapp_bots` | `WhatsappBot` | Named WhatsApp sender accounts (`id`, `name`, unique `session_id`, unique normalized `phone` once paired, administrative `status`: `pending_pairing` \| `active` \| `disabled`, `paired_at`). The single-account upgrade adopts the existing session as `bot_default` without re-pairing. |
+| `whatsapp_sender_config` | `WhatsappSenderConfig` | Singleton configuration (`id = 'default'`) referencing the sole `primary_bot_id` (FK to `whatsapp_bots.id`). |
+| `user_bot_trust` | `UserBotTrust` | Per-bot employee verification (`(phone, bot_id)` PK, `contact_trust`: `cold` \| `verified`, `verified_at`). Migration copies existing verified users to `bot_default` only; additional bots start cold. |
 
 The schema and migrations define complete primary keys, uniqueness and indexes. The diagram does not express every SQL constraint.
 
 ## Enums
 
-`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. `ContactTrust`: cold/verified. `MuteSource`: self_service/menara_sync/admin. Callback status and target values follow the domain source.
+`ReminderDeliveryKind`: INITIAL/FOLLOWUP. `ReminderDeliveryStatus`: QUEUED/SENT/FAILED/SKIPPED/EXPIRED. `NotificationStatus`: QUEUED/SENT/FAILED/EXPIRED. `ContactTrust`: cold/verified. `MuteSource`: self_service/menara_sync/admin. `WhatsappBotStatus`: pending_pairing/active/disabled. Callback status and target values follow the domain source.
 
 ## Indexing strategy
 

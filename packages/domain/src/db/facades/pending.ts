@@ -7,15 +7,17 @@ export async function setPendingReminderContext(
   reminderId: string,
   date: string,
   waMessageId?: string | null,
+  botId?: string | null,
 ): Promise<void> {
-  await pendingRepo.setPending(p(), phone, reminderId, date, waMessageId);
+  await pendingRepo.setPending(p(), phone, reminderId, date, waMessageId, botId);
 }
 
 export async function listPendingReminders(
   phone: string,
   date: string,
+  botId?: string | null,
 ): Promise<pendingRepo.PendingReminderItem[]> {
-  return pendingRepo.listPending(p(), phone, date);
+  return pendingRepo.listPending(p(), phone, date, botId);
 }
 
 export async function getOldestPendingReminder(

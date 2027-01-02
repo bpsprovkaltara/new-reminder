@@ -21,6 +21,10 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
+import {
+  botAdminStateMeta,
+  botConnectionStateMeta,
+} from '../components/WhatsappBotsSection'
 import { deliveryStatusTone } from '../lib/status-tone'
 import { fadeIn } from '../lib/motion'
 import {
@@ -29,6 +33,7 @@ import {
   useReachOutBlocks,
   useWaQr,
   useWaSessionStatus,
+  useWhatsappBots,
 } from '../queries'
 
 const STATUS_LABEL: Record<string, string> = {
@@ -512,8 +517,13 @@ function activeReminderColumns(
 export function WaConnectionCard() {
   const qrQuery = useWaQr()
   const sessionQuery = useWaSessionStatus()
+  const botsQuery = useWhatsappBots()
   const sessionState = sessionQuery.data?.state ?? 'unknown'
   const data = qrQuery.data
+  const primaryBot =
+    botsQuery.data?.bots.find((b) => b.isPrimary) ??
+    botsQuery.data?.bots[0] ??
+    null
 
   if (!data)
     return (
@@ -525,6 +535,10 @@ export function WaConnectionCard() {
     )
 
   const connected = data.connected
+  const adminMeta = primaryBot ? botAdminStateMeta(primaryBot.adminState) : null
+  const connMeta = primaryBot
+    ? botConnectionStateMeta(primaryBot.connectionState)
+    : null
 
   return (
     <Card>
@@ -535,9 +549,19 @@ export function WaConnectionCard() {
           ) : (
             <WifiOff className="h-4 w-4 text-muted-foreground" />
           )}
-          Koneksi WhatsApp
+          {primaryBot ? primaryBot.name : 'Koneksi WhatsApp'}
         </CardTitle>
-        <p className="text-sm text-muted-foreground">{sessionState}</p>
+        {primaryBot && adminMeta && connMeta ? (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span className="font-mono">
+              {primaryBot.phone ?? 'Belum dipasangkan'}
+            </span>
+            <StatusBadge variant={adminMeta.tone}>{adminMeta.label}</StatusBadge>
+            <StatusBadge variant={connMeta.tone}>{connMeta.label}</StatusBadge>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">{sessionState}</p>
+        )}
       </CardHeader>
       <CardContent>
         {connected ? (

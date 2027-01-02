@@ -45,6 +45,7 @@ import {
   useCreateReminder,
   useDeleteReminder,
   useReminders,
+  useWhatsappBots,
 } from '../queries'
 
 const PAGE_SIZE = 10
@@ -89,11 +90,14 @@ export function RemindersPage() {
   const [formError, setFormError] = useState<string | null>(null)
   const { toast } = useToast()
   const remindersQuery = useReminders()
+  const botsQuery = useWhatsappBots()
+  const activeBots = (botsQuery.data?.bots ?? []).filter((b) => b.adminState === 'active')
   const createReminder = useCreateReminder()
   const deleteReminder = useDeleteReminder(deleteTarget?.id ?? '')
 
   const [newId, setNewId] = useState('')
   const [newTitle, setNewTitle] = useState('')
+  const [newBotId, setNewBotId] = useState('')
   const [newTime, setNewTime] = useState('08:00')
   const [scheduleType, setScheduleType] = useState<ReminderScheduleType>('weekly')
   const [onceDate, setOnceDate] = useState('')
@@ -178,9 +182,11 @@ export function RemindersPage() {
         respectWorkingDays,
         respectMute,
         isActive: true,
+        ...(newBotId ? { botId: newBotId } : {}),
       })
       setNewId('')
       setNewTitle('')
+      setNewBotId('')
       setSheetOpen(false)
       toast({
         title: created.revived
@@ -290,6 +296,12 @@ export function RemindersPage() {
         header: 'Konfirmasi',
         cell: (r) => formatAckLabel(r.ackMode),
         className: 'text-muted-foreground text-xs',
+      },
+      {
+        key: 'sender',
+        header: 'Pengirim',
+        cell: (r) => r.botName ?? r.botId ?? '—',
+        className: 'text-xs text-muted-foreground',
       },
       {
         key: 'target',
@@ -451,6 +463,28 @@ export function RemindersPage() {
                   </SelectContent>
                 </Select>
               </FormField>
+
+              {activeBots.length > 0 ? (
+                <FormField id="reminder-new-bot" label="Pengirim WhatsApp">
+                  <Select
+                    value={newBotId || activeBots.find((b) => b.isPrimary)?.id || activeBots[0]?.id || ''}
+                    onValueChange={setNewBotId}
+                  >
+                    <SelectTrigger id="reminder-new-bot" aria-label="Pilih pengirim WhatsApp">
+                      <SelectValue placeholder="Pilih bot pengirim" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {activeBots.map((bot) => (
+                        <SelectItem key={bot.id} value={bot.id}>
+                          {bot.name}
+                          {bot.phone ? ` (${bot.phone})` : ''}
+                          {bot.isPrimary ? ' · Utama' : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              ) : null}
 
               <FormField id="reminder-new-ack-mode" label="Mode Konfirmasi">
                 <Select

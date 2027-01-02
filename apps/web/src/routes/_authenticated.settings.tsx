@@ -31,6 +31,7 @@ import { DataTable } from '../components/data-table'
 import type { DataTableColumn } from '../components/data-table'
 import { RefreshButton } from '../components/RefreshButton'
 import { RowActionDelete } from '../components/row-actions'
+import { WhatsappBotsSection } from '../components/WhatsappBotsSection'
 import { fadeIn, popIn } from '../lib/motion'
 import {
   useApiKeys,
@@ -42,6 +43,7 @@ import {
   useSyncMenaraNow,
   useUpdateApiKey,
   useUpdateOperationalSettings,
+  useWhatsappBots,
 } from '../queries'
 import type { OperationalSettingsResponse } from '../queries'
 
@@ -57,6 +59,8 @@ type KeyRow = {
   defaultCallbackUrl?: string | null
   hasWebhookSecret?: boolean
   webhookSecretUpdatedAt?: string | null
+  botId?: string | null
+  botName?: string | null
   createdAt: string
 }
 
@@ -1064,6 +1068,7 @@ function ApiKeysTab({
   const [newAppCode, setNewAppCode] = useState('')
   const [newAppLabel, setNewAppLabel] = useState('')
   const [newCallbackUrl, setNewCallbackUrl] = useState('')
+  const [newBotId, setNewBotId] = useState('')
   const [newGenSecret, setNewGenSecret] = useState(true)
   const [scopeRead, setScopeRead] = useState(true)
   const [scopeWrite, setScopeWrite] = useState(true)
@@ -1078,6 +1083,7 @@ function ApiKeysTab({
   const [editAppCode, setEditAppCode] = useState('')
   const [editAppLabel, setEditAppLabel] = useState('')
   const [editCallbackUrl, setEditCallbackUrl] = useState('')
+  const [editBotId, setEditBotId] = useState('')
   const [editScopeRead, setEditScopeRead] = useState(true)
   const [editScopeWrite, setEditScopeWrite] = useState(true)
   const [rotateTarget, setRotateTarget] = useState<KeyRow | null>(null)
@@ -1093,6 +1099,8 @@ function ApiKeysTab({
 
   const { toast: showToast } = useToast()
   const keysQuery = useApiKeys<{ keys?: KeyRow[] }>()
+  const botsQuery = useWhatsappBots()
+  const activeBots = (botsQuery.data?.bots ?? []).filter((b) => b.adminState === 'active')
   const createKey = useCreateApiKey()
   const updateKey = useUpdateApiKey(editTarget?.id ?? '')
   const rotateSecret = useRotateApiKeyWebhookSecret(rotateTarget?.id ?? '')
@@ -1123,6 +1131,7 @@ function ApiKeysTab({
     setEditAppCode(k.appCode ?? '')
     setEditAppLabel(k.appLabel ?? '')
     setEditCallbackUrl(k.defaultCallbackUrl ?? '')
+    setEditBotId(k.botId ?? '')
     setEditScopeRead(scopes.includes('read'))
     setEditScopeWrite(scopes.includes('write'))
     setError(null)
@@ -1152,6 +1161,12 @@ function ApiKeysTab({
           ) : (
             <span className="text-xs text-muted-foreground">Legacy</span>
           ),
+      },
+      {
+        key: 'sender',
+        header: 'Pengirim',
+        cell: (k) => k.botName ?? k.botId ?? '—',
+        className: 'text-xs text-muted-foreground',
       },
       {
         key: 'callback',
@@ -1217,6 +1232,7 @@ function ApiKeysTab({
         appCode: newAppCode.trim() || null,
         appLabel: newAppLabel.trim() || null,
         defaultCallbackUrl: newCallbackUrl.trim() || null,
+        ...(newBotId ? { botId: newBotId } : {}),
         generateWebhookSecret: newGenSecret,
       })
       setRevealed({
@@ -1228,6 +1244,7 @@ function ApiKeysTab({
       setNewAppCode('')
       setNewAppLabel('')
       setNewCallbackUrl('')
+      setNewBotId('')
       setSheetOpen(false)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -1252,6 +1269,7 @@ function ApiKeysTab({
         appCode: editAppCode.trim() || null,
         appLabel: editAppLabel.trim() || null,
         defaultCallbackUrl: editCallbackUrl.trim() || null,
+        ...(editBotId && editBotId !== (editTarget.botId ?? '') ? { botId: editBotId } : {}),
       })
       setEditTarget(null)
       showToast({ title: 'Profil aplikasi API key diperbarui.' })
@@ -1408,6 +1426,27 @@ function ApiKeysTab({
                   onChange={(ev) => setNewCallbackUrl(ev.target.value)}
                 />
               </FormField>
+              {activeBots.length > 0 ? (
+                <FormField id="api-key-bot" label="Pengirim WhatsApp">
+                  <Select
+                    value={newBotId || activeBots.find((b) => b.isPrimary)?.id || activeBots[0]?.id || ''}
+                    onValueChange={setNewBotId}
+                  >
+                    <SelectTrigger id="api-key-bot" aria-label="Pilih pengirim WhatsApp API key">
+                      <SelectValue placeholder="Pilih bot pengirim" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {activeBots.map((bot) => (
+                        <SelectItem key={bot.id} value={bot.id}>
+                          {bot.name}
+                          {bot.phone ? ` (${bot.phone})` : ''}
+                          {bot.isPrimary ? ' · Utama' : ''}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </FormField>
+              ) : null}
               <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
                 <Checkbox
                   id="api-key-gen-webhook-secret"
@@ -1644,6 +1683,24 @@ function ApiKeysTab({
               onChange={(ev) => setEditCallbackUrl(ev.target.value)}
             />
           </FormField>
+          {activeBots.length > 0 ? (
+            <FormField id="edit-api-key-bot" label="Pengirim WhatsApp">
+              <Select value={editBotId} onValueChange={setEditBotId}>
+                <SelectTrigger id="edit-api-key-bot" aria-label="Ubah pengirim WhatsApp API key">
+                  <SelectValue placeholder={editTarget?.botName ?? editTarget?.botId ?? 'Pilih bot pengirim'} />
+                </SelectTrigger>
+                <SelectContent>
+                  {activeBots.map((bot) => (
+                    <SelectItem key={bot.id} value={bot.id}>
+                      {bot.name}
+                      {bot.phone ? ` (${bot.phone})` : ''}
+                      {bot.isPrimary ? ' · Utama' : ''}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </FormField>
+          ) : null}
           <FormField label="Scopes">
             <div className="space-y-2">
               <div className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
@@ -2123,6 +2180,7 @@ export function SettingsPage() {
       <Tabs defaultValue="bot-health" className="space-y-4">
         <TabsList className="flex h-auto flex-wrap justify-start gap-1">
           <TabsTrigger value="bot-health">Kesehatan Bot & Alert</TabsTrigger>
+          <TabsTrigger value="whatsapp-bots">Akun WhatsApp</TabsTrigger>
           <TabsTrigger value="external-sync">Sinkronisasi Eksternal</TabsTrigger>
           <TabsTrigger value="api-keys">Profil Aplikasi & API Keys</TabsTrigger>
           <TabsTrigger value="schedules">Jadwal & Mute</TabsTrigger>
@@ -2135,6 +2193,10 @@ export function SettingsPage() {
             data={settingsQuery.data}
             loading={settingsQuery.isLoading}
           />
+        </TabsContent>
+
+        <TabsContent value="whatsapp-bots">
+          <WhatsappBotsSection />
         </TabsContent>
 
         <TabsContent value="external-sync">

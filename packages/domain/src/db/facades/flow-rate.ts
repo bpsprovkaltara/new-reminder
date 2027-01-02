@@ -18,6 +18,23 @@ export async function clearFlowState(phone: string): Promise<void> {
   await flowRepo.clearFlow(p(), phone);
 }
 
+export async function updateScopedFlowDraft(
+  phone: string,
+  kind: import('../types').FlowKind,
+  botId: string,
+  draft: Record<string, unknown> | null,
+): Promise<void> {
+  await flowRepo.updateScopedFlowDraft(p(), phone, kind, botId, draft);
+}
+
+export async function consumeScopedFlowDraft(
+  phone: string,
+  kind: import('../types').FlowKind,
+  botId: string,
+): Promise<Record<string, unknown> | null> {
+  return flowRepo.consumeScopedFlowDraft(p(), phone, kind, botId);
+}
+
 export async function checkRateLimit(
   phone: string,
   maxMessages: number,

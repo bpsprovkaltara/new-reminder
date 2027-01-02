@@ -170,6 +170,8 @@ describe('Menara sync against PostgreSQL', () => {
       await prisma.user.update({ where: { phone: phone(10) }, data: { role: 'admin', contactTrust: 'verified', verifiedAt: new Date() } });
       await giveData(10, 'a10');
       await prisma.flowState.create({ data: { phone: phone(10), kind: 'x' } });
+      const bot = await prisma.whatsappBot.create({ data: { name: 'Bot B', sessionId: `menara-it-${stamp}` } });
+      await prisma.userBotTrust.create({ data: { phone: phone(10), botId: bot.id, contactTrust: 'verified', verifiedAt: new Date() } });
 
       await sync(pegawai(10, { nomorHp: nomor(11) }));
       const released = await row(10);
@@ -183,6 +185,8 @@ describe('Menara sync against PostgreSQL', () => {
       assert.deepEqual([owner?.menaraPegawaiId, owner?.isActive, owner?.role, owner?.contactTrust, owner?.verifiedAt], [id(12), true, 'user', 'cold', null]);
       assert.deepEqual(await dataOf(12), nothing);
       assert.equal(await prisma.flowState.count({ where: { phone: phone(10) } }), 0);
+      assert.equal(await prisma.userBotTrust.count({ where: { phone: { in: [phone(10), phone(11)] } } }), 0);
+      await prisma.whatsappBot.delete({ where: { id: bot.id } });
     });
 
     test('someone without a number is parked with their data until they get one', async () => {

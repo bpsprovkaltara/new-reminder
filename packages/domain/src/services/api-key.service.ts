@@ -6,6 +6,7 @@ import { hashApiKey, toPublicApiKey } from '../repositories/api-key.repository';
 import { HttpError } from '../web/http';
 import { assertPublicHttpUrl, CallbackDnsUnavailableError, isValidCallbackUrl } from './notification-webhook.service';
 import { encryptWebhookSecret, generateWebhookSecret } from './webhook-secret-crypto';
+import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
 
 const APP_CODE_RE = /^[a-z0-9][a-z0-9_-]{0,31}$/;
 
@@ -16,7 +17,18 @@ export type ApiKeyInput = {
   appCode?: string | null;
   appLabel?: string | null;
   defaultCallbackUrl?: string | null;
+  botId?: string;
 };
+
+async function validateAssignedBotId(rawBotId: string): Promise<string> {
+  const botId = rawBotId.trim();
+  if (!botId) throw new HttpError(400, 'invalid_bot_id');
+  const bot = await db.getWhatsappBotById(botId);
+  if (!bot) throw new HttpError(404, 'bot_not_found');
+  if (bot.status === 'disabled') throw new HttpError(409, 'bot_disabled');
+  if (bot.status !== 'active') throw new HttpError(409, 'bot_pending_pairing');
+  return bot.id;
+}
 
 function parseAppCode(raw: string | null | undefined): string | null {
   const code = raw?.trim().toLowerCase() || null;
@@ -53,6 +65,10 @@ export async function createApiKey(
   const appCode = parseAppCode(input.appCode);
   const appLabel = parseAppLabel(input.appLabel) ?? appCode?.toUpperCase() ?? null;
   const defaultCallbackUrl = await parseCallbackUrl(input.defaultCallbackUrl);
+  const botId =
+    input.botId !== undefined
+      ? await validateAssignedBotId(input.botId)
+      : await resolveDefaultSenderBotId();
 
   // An app profile gets a webhook secret unless the admin declines one.
   const webhookSecret = (wantsSecret ?? Boolean(appCode)) ? generateWebhookSecret() : null;
@@ -70,13 +86,14 @@ export async function createApiKey(
     defaultCallbackUrl,
     webhookSecretEnc: webhookSecret && encryptWebhookSecret(webhookSecret),
     webhookSecretUpdatedAt: webhookSecret ? new Date() : null,
+    botId,
   });
   await db.writeAdminAudit({
     actorAdminId: adminId,
     action: 'api_key_create',
     targetType: 'api_key',
     targetId: id,
-    metadata: { appCode, appLabel, hasWebhookSecret: webhookSecret !== null },
+    metadata: { appCode, appLabel, botId, hasWebhookSecret: webhookSecret !== null },
   });
   return { ...toPublicApiKey(created), key, ...(webhookSecret && { webhookSecret }) };
 }
@@ -97,6 +114,9 @@ export async function updateApiKey(id: string, input: ApiKeyInput, adminId: stri
   if (input.defaultCallbackUrl !== undefined) {
     changes.defaultCallbackUrl = await parseCallbackUrl(input.defaultCallbackUrl);
   }
+  if (input.botId !== undefined) {
+    changes.botId = await validateAssignedBotId(input.botId);
+  }
 
   const updated = await db.updateApiKeyProfile(id, changes);
   if (!updated) throw new HttpError(404, 'not_found');
@@ -105,7 +125,10 @@ export async function updateApiKey(id: string, input: ApiKeyInput, adminId: stri
     action: 'api_key_update',
     targetType: 'api_key',
     targetId: id,
-    metadata: { changedFields: Object.keys(changes) },
+    metadata: {
+      changedFields: Object.keys(changes),
+      ...(changes.botId ? { botId: changes.botId } : {}),
+    },
   });
   return toPublicApiKey(updated);
 }

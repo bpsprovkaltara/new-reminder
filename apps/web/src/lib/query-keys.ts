@@ -3,6 +3,8 @@ export const queryKeys = {
   ssoStatus: ['auth', 'sso-status'] as const,
   status: ['status'] as const,
   waQr: ['status', 'wa-qr'] as const,
+  waBots: ['wa', 'bots'] as const,
+  waBotQr: (id: string) => ['wa', 'bots', id, 'qr'] as const,
   overview: ['overview'] as const,
   reachoutBlocks: ['ops', 'reachout-blocks'] as const,
   reminders: {
@@ -13,7 +15,8 @@ export const queryKeys = {
     all: ['users'] as const,
     search: (search: string) => ['users', search] as const,
     menaraAnomalies: (reason?: string) => ['users', 'menara-anomalies', reason ?? 'all'] as const,
-    menaraPendingInviteCount: ['users', 'menara-pending-invite-count'] as const,
+    menaraPendingInviteCount: (botId?: string) =>
+      ['users', 'menara-pending-invite-count', botId ?? 'default'] as const,
   },
   deliveries: (search: string) => ['deliveries', search] as const,
   schedule: ['schedule', 'today'] as const,

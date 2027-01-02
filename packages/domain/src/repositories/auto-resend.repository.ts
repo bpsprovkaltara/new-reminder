@@ -28,6 +28,7 @@ export async function upsertAutoResend(prisma: PrismaClient, record: AutoResendR
       nextRunAt: record.nextRunAt,
       name: record.name,
       reminderTitle,
+      ...(record.botId !== undefined ? { botId: record.botId } : {}),
     },
     update: {
       followupCount: record.followupCount,
@@ -35,6 +36,7 @@ export async function upsertAutoResend(prisma: PrismaClient, record: AutoResendR
       nextRunAt: record.nextRunAt,
       name: record.name,
       reminderTitle,
+      ...(record.botId !== undefined ? { botId: record.botId } : {}),
     },
   });
 }
@@ -52,6 +54,7 @@ export async function listDueAutoResend(prisma: PrismaClient, nowIso: string): P
     nextRunAt: r.nextRunAt,
     name: r.name,
     reminderTitle: r.reminderTitle,
+    botId: r.botId ?? null,
   }));
 }
 

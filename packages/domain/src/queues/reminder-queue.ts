@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { Queue, Worker, type Job } from 'bullmq';
+import { DelayedError, Queue, Worker, type Job } from 'bullmq';
 import { BULLMQ_PREFIX, duplicateRedis } from '../infra/redis';
 import { throttleSend } from '../infra/outbound-throttle';
 import {
@@ -17,8 +17,17 @@ import * as db from '../db/database';
 import type { ReminderDefinition } from '../db/types';
 import { wa } from '../modules/whatsapp';
 import { emitReminderSent } from '../modules/reminder-events';
-import { isDeliveryFinal, recordDeliveryOutcome } from '../modules/reminder-delivery';
+import {
+  getDeliveryForWorker,
+  isDeliveryFinal,
+  recordDeliveryOutcome,
+} from '../modules/reminder-delivery';
 import { operationalSettings } from '../services/operational-settings.service';
+import {
+  DEFAULT_BOT_ID,
+  resolveDefaultSenderBotId,
+  resolveJobSender,
+} from '../services/whatsapp-bot.service';
 import {
   resolveEffectiveReminderPolicy,
   type ReminderPolicySettings,
@@ -28,6 +37,23 @@ import { logQueue as logger } from '../logger';
 import { metrics } from '../metrics';
 
 export const REMINDER_QUEUE_NAME = 'reminder-outbound';
+
+let botUnavailableRecheckDelayMs = 5_000;
+
+async function deferJobUntilBotAvailable(
+  job: Job<ReminderJobPayload>,
+  token: string | undefined,
+  expiresAtMs: number,
+  reason: string,
+): Promise<never> {
+  const remainingMs = expiresAtMs - Date.now();
+  if (token && remainingMs > 0) {
+    const delayMs = Math.max(50, Math.min(remainingMs, botUnavailableRecheckDelayMs));
+    await job.moveToDelayed(Date.now() + delayMs, token);
+    throw new DelayedError();
+  }
+  throw new Error(reason);
+}
 
 export type ReminderJobPayload =
   | {
@@ -39,6 +65,7 @@ export type ReminderJobPayload =
       date: string;
       expiresAtMs: number;
       deliveryId?: string;
+      botId?: string;
       /** Test send (dashboard, #remindertest): starts no Follow-up chain. */
       adhoc?: boolean;
       priority?: OutboundPriority;
@@ -59,6 +86,7 @@ export type ReminderJobPayload =
       reminderTitle: string;
       prevFollowupCount: number;
       deliveryId?: string;
+      botId?: string;
       priority?: OutboundPriority;
       waveIndex?: number;
       scheduledReleaseAtMs?: number;
@@ -70,12 +98,14 @@ export type ReminderJobPayload =
       slotKey: string;
       report: string;
       expiresAtMs: number;
+      botId?: string;
     }
   | {
       kind: 'activation_invite';
       phone: string;
       name: string;
       expiresAtMs: number;
+      botId?: string;
     }
   | {
       kind: 'personal_autopause_notice';
@@ -84,6 +114,7 @@ export type ReminderJobPayload =
       title: string;
       streak: number;
       expiresAtMs: number;
+      botId?: string;
     };
 
 function buildInitialMessage(reminder: ReminderDefinition, name: string, maxFollowups: number): string {
@@ -110,13 +141,21 @@ export function getReminderPreSendOutcome(
 async function processHealthReportJob(
   job: Job<ReminderJobPayload>,
   payload: Extract<ReminderJobPayload, { kind: 'health_report' }>,
+  token?: string,
 ): Promise<void> {
   if (Date.now() > payload.expiresAtMs) {
     logger.warn({ jobId: job.id, slotKey: payload.slotKey }, '[Queue] Health report expired (SLA), skipping send');
     return;
   }
-  if (!wa.getIsReady()) {
-    throw new Error('WhatsApp not ready');
+  const senderBot = payload.botId
+    ? await db.getWhatsappBotById(payload.botId).catch(() => null)
+    : null;
+  if (senderBot && senderBot.status !== 'active') {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, `WhatsApp not ready (${senderBot.status})`);
+  }
+  const botReady = payload.botId ? wa.isBotReady(payload.botId) : wa.getIsReady();
+  if (!botReady) {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, 'WhatsApp not ready');
   }
   const admins = await db.getAllAdmins();
   const targets = new Set<string>();
@@ -128,10 +167,13 @@ async function processHealthReportJob(
     logger.warn({ slotKey: payload.slotKey }, '[Queue] Health report skipped: no admin targets');
     return;
   }
-  const text = payload.report.replace('{wa_status}', wa.getIsReady() ? 'connected' : 'disconnected');
+  const text = payload.report.replace('{wa_status}', botReady ? 'connected' : 'disconnected');
   for (const to of targets) {
     await throttleSend(to, true);
-    await wa.sendMessage(to, text, { lane: 'urgent' });
+    await wa.sendMessage(to, text, {
+      lane: 'urgent',
+      ...(payload.botId ? { botId: payload.botId } : {}),
+    });
   }
   logger.info({ slotKey: payload.slotKey, targetCount: targets.size }, '[Queue] Scheduled health report sent');
 }
@@ -139,21 +181,36 @@ async function processHealthReportJob(
 async function processActivationInviteJob(
   job: Job<ReminderJobPayload>,
   payload: Extract<ReminderJobPayload, { kind: 'activation_invite' }>,
+  token?: string,
 ): Promise<void> {
   if (Date.now() > payload.expiresAtMs) {
     logger.warn({ jobId: job.id, phone: payload.phone }, '[Queue] Activation invite expired (SLA), skipping send');
     return;
   }
-  if (!wa.getIsReady()) {
-    throw new Error('WhatsApp not ready');
-  }
-  const user = await db.getUser(payload.phone);
-  if (!user || !user.isActive || user.contactTrust === 'verified') {
-    logger.info({ phone: payload.phone }, '[Queue] Activation invite skipped: user inactive or already verified');
+  const senderBotId = payload.botId ?? DEFAULT_BOT_ID;
+  const senderBot = await db.getWhatsappBotById(senderBotId).catch(() => null);
+  if (payload.botId && !senderBot) {
+    logger.warn({ jobId: job.id, phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite skipped: bot not found');
     return;
   }
-  if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ phone: payload.phone }, '[Queue] Activation invite skipped: phone is reachout-blocked (ack 463)');
+  if (senderBot && senderBot.status !== 'active') {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, `WhatsApp not ready (${senderBot.status})`);
+  }
+  const botReady = payload.botId ? wa.isBotReady(senderBotId) : wa.getIsReady();
+  if (!botReady) {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, 'WhatsApp not ready');
+  }
+  const user = await db.getUser(payload.phone);
+  const alreadyVerified =
+    typeof db.isUserVerifiedForBot === 'function'
+      ? await db.isUserVerifiedForBot(payload.phone, senderBotId)
+      : user?.contactTrust === 'verified';
+  if (!user || !user.isActive || alreadyVerified) {
+    logger.info({ phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite skipped: user inactive or already verified');
+    return;
+  }
+  if (await isReachOutBlocked(payload.phone, senderBotId)) {
+    logger.warn({ phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite skipped: phone is reachout-blocked (ack 463)');
     return;
   }
 
@@ -166,8 +223,15 @@ async function processActivationInviteJob(
   } catch {
     // Use fallback vCard labels.
   }
+  if (senderBot?.name && senderBot.id !== DEFAULT_BOT_ID) {
+    displayName = senderBot.name;
+  }
 
-  const vcard = buildBotVcard({ displayName, org });
+  const vcard = buildBotVcard({
+    displayName,
+    org,
+    botPhone: senderBot?.phone ?? undefined,
+  });
   const greeting = [
     `Halo *${payload.name}*,`,
     '',
@@ -175,28 +239,37 @@ async function processActivationInviteJob(
     'Simpan kartu kontak di bawah ini lalu balas pesan ini sekali (misalnya *"Aktifkan"* atau *"Halo"*) agar kontak Anda terverifikasi dan pengingat terjadwal mulai aktif.',
   ].join('\n');
 
+  const sendOpts = payload.botId ? { botId: senderBotId } : undefined;
   await throttleSend(payload.phone);
-  const sentGreeting = await wa.sendMessage(payload.phone, greeting);
+  const sentGreeting = await wa.sendMessage(payload.phone, greeting, sendOpts);
   if (!sentGreeting) {
     throw new Error('WhatsApp send failed');
   }
-  await wa.sendMessage(payload.phone, vcard.messageContent);
-  logger.info({ phone: payload.phone }, '[Queue] Activation invite + vCard sent');
+  await wa.sendMessage(payload.phone, vcard.messageContent, sendOpts);
+  logger.info({ phone: payload.phone, botId: senderBotId }, '[Queue] Activation invite + vCard sent');
 }
 
 async function processPersonalAutoPauseNoticeJob(
   job: Job<ReminderJobPayload>,
   payload: Extract<ReminderJobPayload, { kind: 'personal_autopause_notice' }>,
+  token?: string,
 ): Promise<void> {
   if (Date.now() > payload.expiresAtMs) {
     logger.warn({ jobId: job.id, reminderId: payload.reminderId }, '[Queue] Personal auto-pause notice expired (SLA), skipping');
     return;
   }
-  if (!wa.getIsReady()) {
-    throw new Error('WhatsApp not ready');
+  const senderBot = payload.botId
+    ? await db.getWhatsappBotById(payload.botId).catch(() => null)
+    : null;
+  if (senderBot && senderBot.status !== 'active') {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, `WhatsApp not ready (${senderBot.status})`);
   }
-  if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ reminderId: payload.reminderId }, '[Queue] Personal auto-pause notice skipped: phone reachout-blocked');
+  const botReady = payload.botId ? wa.isBotReady(payload.botId) : wa.getIsReady();
+  if (!botReady) {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, 'WhatsApp not ready');
+  }
+  if (await isReachOutBlocked(payload.phone, payload.botId)) {
+    logger.warn({ reminderId: payload.reminderId, botId: payload.botId ?? null }, '[Queue] Personal auto-pause notice skipped: phone reachout-blocked');
     return;
   }
   const text = [
@@ -207,31 +280,40 @@ async function processPersonalAutoPauseNoticeJob(
     'Ketik *#ingatanku* untuk melihat daftar atau *#aktif* untuk mengaktifkannya kembali.',
   ].join('\n');
   await throttleSend(payload.phone, true);
-  const sent = await wa.sendMessage(payload.phone, text, { lane: 'normal' });
+  const sent = await wa.sendMessage(payload.phone, text, {
+    lane: 'normal',
+    ...(payload.botId ? { botId: payload.botId } : {}),
+  });
   if (!sent) {
     throw new Error('WhatsApp send failed');
   }
   logger.info({ reminderId: payload.reminderId, streak: payload.streak }, '[Queue] Personal auto-pause notice sent');
 }
 
-async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
+async function processReminderJob(
+  job: Job<ReminderJobPayload>,
+  token?: string,
+): Promise<void> {
   const payload = job.data;
   if (payload.kind === 'health_report') {
-    await processHealthReportJob(job, payload);
+    await processHealthReportJob(job, payload, token);
     return;
   }
   if (payload.kind === 'activation_invite') {
-    await processActivationInviteJob(job, payload);
+    await processActivationInviteJob(job, payload, token);
     return;
   }
   if (payload.kind === 'personal_autopause_notice') {
-    await processPersonalAutoPauseNoticeJob(job, payload);
+    await processPersonalAutoPauseNoticeJob(job, payload, token);
     return;
   }
   const { deliveryId } = payload;
   // A retry or re-run that finds a final delivery stops without sending. This is a read, not a
   // claim: two jobs for one deliveryId running at once could both pass (BullMQ job IDs prevent that).
-  if (await isDeliveryFinal(deliveryId)) {
+  const durableDelivery = deliveryId
+    ? await getDeliveryForWorker(deliveryId).catch(() => null)
+    : null;
+  if (durableDelivery ? durableDelivery.status !== 'QUEUED' : await isDeliveryFinal(deliveryId)) {
     logger.warn({ jobId: job.id, deliveryId }, '[Queue] Delivery already final, skipping send');
     return;
   }
@@ -251,8 +333,48 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     return;
   }
 
-  if (!wa.getIsReady()) {
-    throw new Error('WhatsApp not ready');
+  const resolvedSender = resolveJobSender({
+    payloadBotId: payload.botId,
+    persistedBotId: durableDelivery?.botId,
+    hasPersistedRow: Boolean(durableDelivery),
+  });
+  if (!resolvedSender.ok) {
+    logger.error(
+      {
+        jobId: job.id,
+        deliveryId,
+        reminderId: payload.reminderId,
+        error: resolvedSender.error,
+        payloadBotId: payload.botId ?? null,
+        deliveryBotId: durableDelivery?.botId ?? null,
+      },
+      '[Queue] Stopping reminder delivery due to unmatched or conflicting sender identity',
+    );
+    await recordDeliveryOutcome(deliveryId, { status: 'FAILED', error: resolvedSender.error });
+    return;
+  }
+  const senderBotId = resolvedSender.botId;
+  let senderBot: { id: string; status: string; phone: string | null } | null = null;
+  if (senderBotId && durableDelivery) {
+    senderBot = await db.getWhatsappBotById(senderBotId);
+    if (!senderBot) {
+      logger.error(
+        { jobId: job.id, deliveryId, reminderId: payload.reminderId, botId: senderBotId },
+        '[Queue] Stopping reminder delivery because assigned sender bot does not exist',
+      );
+      await recordDeliveryOutcome(deliveryId, { status: 'FAILED', error: 'sender_not_found' });
+      return;
+    }
+  }
+
+  // Always recheck fresh DB status + live connection before sending:
+  // a disabled or temporarily disconnected bot holds its job with a bounded delay until its original deadline.
+  if (senderBot && senderBot.status !== 'active') {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, `WhatsApp not ready (${senderBot.status})`);
+  }
+  const botReady = senderBotId ? wa.isBotReady(senderBotId) : wa.getIsReady();
+  if (!botReady) {
+    await deferJobUntilBotAvailable(job, token, payload.expiresAtMs, 'WhatsApp not ready');
   }
 
   let message: string;
@@ -306,8 +428,8 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
     await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'already_completed' });
     return;
   }
-  if (await isReachOutBlocked(payload.phone)) {
-    logger.warn({ phone: payload.phone, reminderId: payload.reminderId }, `[Queue] Skipping ${payload.kind} reminder: phone is reachout-blocked (ack 463)`);
+  if (await isReachOutBlocked(payload.phone, senderBotId)) {
+    logger.warn({ phone: payload.phone, reminderId: payload.reminderId, botId: senderBotId ?? null }, `[Queue] Skipping ${payload.kind} reminder: phone is reachout-blocked (ack 463)`);
     await recordDeliveryOutcome(deliveryId, { status: 'SKIPPED', reason: 'reachout_restricted' });
     return;
   }
@@ -320,9 +442,10 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   try {
     sent = await wa.sendMessage(payload.phone, message, {
       lane,
+      ...(senderBotId ? { botId: senderBotId } : {}),
       beforeSend: async () => {
         const expired = Date.now() > payload.expiresAtMs;
-        const suppressed = expired ? false : await isReachOutBlocked(payload.phone);
+        const suppressed = expired ? false : await isReachOutBlocked(payload.phone, senderBotId);
         const outcome = getReminderPreSendOutcome(payload.expiresAtMs, suppressed, Date.now());
         if (!outcome) return true;
         await recordDeliveryOutcome(deliveryId, outcome);
@@ -349,7 +472,13 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
   const isOneWay = effectivePolicy?.ackMode === 'none';
   if (!isOneWay) {
     try {
-      await db.setPendingReminderContext(payload.phone, payload.reminderId, payload.date, waMessageId);
+      await db.setPendingReminderContext(
+        payload.phone,
+        payload.reminderId,
+        payload.date,
+        waMessageId,
+        senderBotId,
+      );
     } catch (err) {
       logger.warn({ err, reminderId: payload.reminderId }, '[Queue] setPendingReminderContext failed');
     }
@@ -376,6 +505,7 @@ async function processReminderJob(job: Job<ReminderJobPayload>): Promise<void> {
       name: payload.name,
       reminderTitle,
       sentCount,
+      ...(senderBotId ? { botId: senderBotId } : {}),
       ...(payload.kind === 'initial' && payload.adhoc ? { adhoc: true } : {}),
     },
   });
@@ -407,7 +537,9 @@ async function notifyAdminDeliveryFailure(
   job: Job<ReminderJobPayload> | undefined,
   err: unknown,
 ): Promise<void> {
-  if (!wa.getIsReady()) return;
+  const primaryBotId = (await db.getPrimaryWhatsappBotId().catch(() => null)) ?? DEFAULT_BOT_ID;
+  const ready = primaryBotId === DEFAULT_BOT_ID ? wa.getIsReady() : wa.isBotReady(primaryBotId);
+  if (!ready) return;
   const acquired = await tryAcquireFailureAlertCooldown(await failureAlertCooldownMs());
   if (!acquired) return;
 
@@ -425,11 +557,12 @@ async function notifyAdminDeliveryFailure(
     `Job: ${job?.id ?? '-'}`,
     `Error: ${message}`,
   ].join('\n');
+  const sendOpts = primaryBotId !== DEFAULT_BOT_ID ? { botId: primaryBotId } : undefined;
   // Audit C4: admin alerts go through the same per-number throttle as normal
   // outbound traffic so an alert burst cannot look like blasting to WhatsApp.
   for (const to of targets) {
     await throttleSend(to);
-    await wa.sendMessage(to, text);
+    await wa.sendMessage(to, text, sendOpts);
   }
 }
 
@@ -450,8 +583,8 @@ export function startReminderWorker(): Worker<ReminderJobPayload> {
   if (workerInstance) return workerInstance;
   workerInstance = new Worker<ReminderJobPayload>(
     REMINDER_QUEUE_NAME,
-    async (job) => {
-      await processReminderJob(job);
+    async (job, token) => {
+      await processReminderJob(job, token);
     },
     {
       connection: duplicateRedis(),
@@ -522,6 +655,7 @@ export async function enqueueInitialReminder(params: {
   maxFollowups: number;
   date?: string;
   deliveryId?: string;
+  botId?: string;
   /** Test send: unique job id so it never collides with the scheduled initial's job. */
   adhoc?: boolean;
   priority?: OutboundPriority;
@@ -542,6 +676,7 @@ export async function enqueueInitialReminder(params: {
     date,
     expiresAtMs: computeWaveRelativeExpiresAt(slot.scheduledReleaseAtMs, slaMs),
     deliveryId: params.deliveryId,
+    ...(params.botId ? { botId: params.botId } : {}),
     priority: slot.lane,
     waveIndex: slot.waveIndex,
     scheduledReleaseAtMs: slot.scheduledReleaseAtMs,
@@ -571,6 +706,7 @@ export async function enqueueFollowupReminder(params: {
   reminderTitle: string;
   prevFollowupCount: number;
   deliveryId?: string;
+  botId?: string;
   priority?: OutboundPriority;
   trusted?: boolean;
 }): Promise<void> {
@@ -591,6 +727,7 @@ export async function enqueueFollowupReminder(params: {
     reminderTitle: params.reminderTitle,
     prevFollowupCount: params.prevFollowupCount,
     deliveryId: params.deliveryId,
+    ...(params.botId ? { botId: params.botId } : {}),
     priority: slot.lane,
     waveIndex: slot.waveIndex,
     scheduledReleaseAtMs: slot.scheduledReleaseAtMs,
@@ -610,13 +747,16 @@ export async function enqueueHealthReport(params: {
   date: string;
   slotKey: string;
   report: string;
+  botId?: string;
   expiresAtMs?: number;
 }): Promise<void> {
+  const botId = params.botId ?? (await resolveDefaultSenderBotId().catch(() => undefined));
   const payload: ReminderJobPayload = {
     kind: 'health_report',
     date: params.date,
     slotKey: params.slotKey,
     report: params.report,
+    ...(botId ? { botId } : {}),
     expiresAtMs: params.expiresAtMs ?? Date.now() + HEALTH_REPORT_TTL_MS,
   };
   const jobId = `health_report|${params.slotKey.replace(/:/g, '_')}`;
@@ -631,12 +771,15 @@ export const ACTIVATION_INVITE_TTL_MS = 30 * 60 * 1000;
 export async function enqueueActivationInvite(params: {
   phone: string;
   name: string;
+  botId?: string;
   expiresAtMs?: number;
 }): Promise<void> {
+  const botId = params.botId ?? (await resolveDefaultSenderBotId().catch(() => undefined));
   const payload: ReminderJobPayload = {
     kind: 'activation_invite',
     phone: params.phone,
     name: params.name,
+    ...(botId ? { botId } : {}),
     expiresAtMs: params.expiresAtMs ?? Date.now() + ACTIVATION_INVITE_TTL_MS,
   };
   const jobId = `activation_invite|${params.phone.replace(/:/g, '_')}|${randomBytes(6).toString('hex')}`;
@@ -650,6 +793,7 @@ export async function enqueuePersonalAutoPauseNotice(params: {
   reminderId: string;
   title: string;
   streak: number;
+  botId?: string;
   expiresAtMs?: number;
 }): Promise<void> {
   const payload: ReminderJobPayload = {
@@ -658,6 +802,7 @@ export async function enqueuePersonalAutoPauseNotice(params: {
     reminderId: params.reminderId,
     title: params.title,
     streak: params.streak,
+    ...(params.botId ? { botId: params.botId } : {}),
     expiresAtMs: params.expiresAtMs ?? Date.now() + PERSONAL_AUTOPAUSE_NOTICE_TTL_MS,
   };
   const jobId = `personal_autopause|${params.reminderId}|${params.streak}|${randomBytes(4).toString('hex')}`;
@@ -667,4 +812,8 @@ export async function enqueuePersonalAutoPauseNotice(params: {
 /** Test seam (audit C2): integration tests drive the processor directly with a stubbed transport. */
 export const _test = {
   processReminderJob,
+  setBotUnavailableRecheckDelayMs(ms: number) {
+    botUnavailableRecheckDelayMs = Math.max(20, ms);
+  },
+  getWorkerInstance: () => workerInstance,
 };

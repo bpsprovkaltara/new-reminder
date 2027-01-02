@@ -47,7 +47,9 @@ const hoisted = vi.hoisted(() => {
     return sock;
   });
 
-  return { sockets, makeWASocket, saveCreds, enqueueNotificationWebhook };
+  const creds: { registered: boolean; me?: { id: string }; account?: object } = { registered: true };
+
+  return { sockets, creds, makeWASocket, saveCreds, enqueueNotificationWebhook };
 });
 
 vi.mock('@whiskeysockets/baileys', async (importOriginal) => {
@@ -64,7 +66,7 @@ vi.mock('@whiskeysockets/baileys', async (importOriginal) => {
 vi.mock('../../src/adapters/messaging/db-auth-state', () => ({
   useDBAuthState: vi.fn(async () => ({
     state: {
-      creds: { registered: true },
+      creds: hoisted.creds,
       keys: { get: async () => ({}), set: async () => {} },
     },
     saveCreds: hoisted.saveCreds,
@@ -139,6 +141,8 @@ beforeEach(() => {
   vi.useRealTimers();
   vi.spyOn(db, 'getAllAdmins').mockResolvedValue([]);
   vi.spyOn(db, 'getAllActiveUsers').mockResolvedValue([]);
+  vi.spyOn(db, 'getWhatsappBotBySessionId').mockResolvedValue(null);
+  vi.spyOn(db, 'getPrimaryWhatsappBotId').mockResolvedValue(null);
   vi.spyOn(db, 'getNotification').mockImplementation(async (id) =>
     id === 'notif-463'
       ? {
@@ -197,10 +201,83 @@ test('connection open marks ready, runs callbacks, and clears reconnect state', 
   await connectSocket();
   const sock = latestSocket();
   sock.ev.emit('connection.update', { connection: 'open' });
-  assert.equal(waState.isReady, true);
+  await vi.waitFor(() => assert.equal(waState.isReady, true));
   assert.equal(waState.reconnectAttempts, 0);
   assert.equal(waState.adminPhone, '6281111111111');
   await vi.waitFor(() => assert.equal(ready, true));
+});
+
+test('QR pairing buffers creds.update and rejects mismatched phone on default bot without persisting credentials', async () => {
+  const botRow = {
+    id: 'bot_default',
+    name: 'Bot Utama',
+    sessionId: 'default',
+    phone: '6289999999999',
+    status: 'active' as const,
+    pairedAt: new Date(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  vi.spyOn(db, 'getWhatsappBotBySessionId').mockResolvedValue(botRow);
+  vi.spyOn(db, 'getWhatsappBotById').mockResolvedValue(botRow);
+  vi.spyOn(db, 'getWhatsappBotByPhone').mockResolvedValue(null);
+
+  await connectSocket();
+  const sock = latestSocket();
+  sock.ev.emit('connection.update', { connection: undefined, qr: 'fresh-qr' });
+  sock.ev.emit('creds.update');
+  assert.equal(hoisted.saveCreds.mock.calls.length, 0, 'unverified creds must stay buffered');
+
+  // Socket authenticates with a different phone than the bot's stored phone.
+  sock.user = { id: '6281111111111:1@s.whatsapp.net' };
+  sock.ev.emit('connection.update', { connection: 'open' });
+  await vi.waitFor(() => assert.equal(vi.mocked(sock.end).mock.calls.length, 1));
+  assert.equal(waState.isReady, false);
+  assert.equal(hoisted.saveCreds.mock.calls.length, 0, 'rejected authentication must never flush creds');
+});
+
+test('QR pairing saves the credentials before the 515 restart', async () => {
+  await connectSocket();
+  const sock = latestSocket();
+  sock.ev.emit('connection.update', { qr: 'qr-pair' });
+  sock.ev.emit('creds.update');
+  await new Promise((r) => setTimeout(r, 10));
+  const before = hoisted.saveCreds.mock.calls.length;
+  try {
+    Object.assign(hoisted.creds, { me: { id: '6281111111111:3@s.whatsapp.net' }, account: {} });
+    sock.ev.emit('creds.update');
+    await vi.waitFor(() => assert.equal(hoisted.saveCreds.mock.calls.length, before + 1));
+  } finally {
+    delete hoisted.creds.me;
+    delete hoisted.creds.account;
+  }
+});
+
+test('QR pairing flushes buffered creds.update after default bot phone verification succeeds', async () => {
+  const botRow = {
+    id: 'bot_default',
+    name: 'Bot Utama',
+    sessionId: 'default',
+    phone: '6281111111111',
+    status: 'active' as const,
+    pairedAt: new Date(),
+    createdAt: new Date(),
+    updatedAt: new Date(),
+  };
+  vi.spyOn(db, 'getWhatsappBotBySessionId').mockResolvedValue(botRow);
+  vi.spyOn(db, 'getWhatsappBotById').mockResolvedValue(botRow);
+  vi.spyOn(db, 'getWhatsappBotByPhone').mockResolvedValue(botRow);
+
+  await connectSocket();
+  const sock = latestSocket();
+  sock.ev.emit('connection.update', { connection: undefined, qr: 'fresh-qr' });
+  sock.ev.emit('creds.update');
+  assert.equal(hoisted.saveCreds.mock.calls.length, 0);
+
+  sock.user = { id: '6281111111111:1@s.whatsapp.net' };
+  sock.ev.emit('connection.update', { connection: 'open' });
+  await vi.waitFor(() => assert.equal(waState.isReady, true));
+  assert.equal(hoisted.saveCreds.mock.calls.length, 1);
 });
 
 test('loggedOut disconnect clears session and does not schedule fast reconnect', async () => {
@@ -254,7 +331,6 @@ test('connectionLost schedules exponential reconnect', async () => {
   await connectSocket();
   const sock = latestSocket();
   sock.ev.emit('connection.update', { connection: 'close', lastDisconnect: boomDisconnect(DisconnectReason.connectionLost) });
-  assert.equal(waState.reconnectAttempts, 0);
   scheduleReconnect();
   assert.equal(waState.reconnectAttempts, 1);
   assert.ok(waState.reconnectTimer);

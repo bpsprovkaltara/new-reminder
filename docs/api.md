@@ -853,6 +853,7 @@ Requires a cookie session and `X-CSRF-Token`.
   "appCode": "menara",
   "appLabel": "MENARA",
   "defaultCallbackUrl": "https://menara.example.com/webhooks/new-reminder",
+  "botId": "bot_default",
   "generateWebhookSecret": true
 }
 ```
@@ -860,6 +861,7 @@ Requires a cookie session and `X-CSRF-Token`.
 - `scopes` accepts `read` and `write` and defaults to `["read", "write"]`.
 - `appCode` (optional, lowercase slug e.g. `menara`, `kinara`, `suaraku`) isolates the application profile; when provided, `appLabel` defaults to `appCode.toUpperCase()` and a dedicated `whsec_...` `webhookSecret` is generated automatically (unless `generateWebhookSecret: false`).
 - `defaultCallbackUrl` (optional) is SSRF-validated on save (`400 invalid_callback_url` / `400 unsafe_callback_url` / `503 callback_dns_unavailable`).
+- `botId` (optional) assigns an active WhatsApp sender bot to this API key; if omitted on creation, the current primary bot is bound once. List responses return `botId` and `botName` without exposing secrets.
 
 **200 response**
 
@@ -884,7 +886,7 @@ Requires a cookie session and `X-CSRF-Token`.
 
 ### PATCH /api/v1/api-keys/:id
 
-Updates profile metadata (`name`, `scopes`, `appCode`, `appLabel`, `defaultCallbackUrl`) on an active API key. SSRF-validates `defaultCallbackUrl` when non-empty. Writes an `api_key_update` audit entry.
+Updates profile metadata (`name`, `scopes`, `appCode`, `appLabel`, `defaultCallbackUrl`, `botId`) on an active API key. Omitting `botId` preserves the existing assigned sender bot. SSRF-validates `defaultCallbackUrl` when non-empty. Writes an `api_key_update` audit entry.
 
 Requires a cookie session and `X-CSRF-Token`.
 
@@ -1061,6 +1063,38 @@ Requires a cookie session or an API key with `read` scope.
 
 ---
 
+### GET /api/v1/wa/bots
+
+Returns all registered WhatsApp sender accounts and `primaryBotId` with administrative state (`enabled` / `adminState`) reported separately from live connectivity (`connectionState` / `isReady`).
+
+Requires an admin cookie session (`adminRead`); responds with `Cache-Control: no-store`. Never exposes credentials, session IDs, QR codes, or pairing codes.
+
+### POST /api/v1/wa/bots
+
+Registers a new WhatsApp bot account (`{ name }`) in `pending_pairing` status without sending any activation invitations. Requires an admin cookie session with `X-CSRF-Token` (`adminWrite`) and writes a `whatsapp_bot_create` audit entry.
+
+### GET /api/v1/wa/bots/:id
+
+Returns one WhatsApp bot summary (`{ bot }`). Requires an admin cookie session (`adminRead`); returns `404` (`bot_not_found`) if unknown.
+
+### PATCH /api/v1/wa/bots/:id
+
+Renames a WhatsApp bot (`{ name }`, 1–80 characters) and/or toggles administrative availability (`{ enabled: boolean }`). Disabling a bot stops new scheduled sends and rejects new API key notifications (`409 bot_disabled`) for that bot without stalling other bots. Requires an admin cookie session with `X-CSRF-Token` (`adminWrite`) and records redacted audit entries (`whatsapp_bot_rename`, `whatsapp_bot_enable`, `whatsapp_bot_disable`).
+
+### GET /api/v1/wa/bots/:id/qr
+
+Returns the selected bot's QR code (`qr`, `dataUrl`) and pairing status (`botId`, `connected`, `pairing`). Requires an admin cookie session (`adminRead`) with `Cache-Control: no-store`.
+
+### POST /api/v1/wa/bots/:id/reconnect
+
+Triggers an administrative reconnect for the selected bot in the worker (proxied via `WORKER_HEALTH_URL` in split mode). Requires `adminWrite` and records a `whatsapp_bot_reconnect` audit entry.
+
+### PATCH /api/v1/wa/primary
+
+Switches the singleton `primaryBotId` (`{ botId }`) to another paired `active` bot for future system messages (health reports and unkeyed notifications). Already-queued jobs keep their original sender. Requires `adminWrite`, responds with `Cache-Control: no-store`, and records a `whatsapp_bot_set_primary` audit entry.
+
+---
+
 ### GET /api/v1/wa/qr
 
 Returns the WhatsApp QR code and pairing status for the admin dashboard.
@@ -1144,7 +1178,9 @@ Requires an API key with `write` scope or a cookie session with CSRF protection.
 }
 ```
 
-**Errors:** `400 phone_message_required`, `invalid_recipient`, `invalid_priority`, `invalid_topic`, `message_too_long`, `invalid_phone`, `unknown_user`, `recipient_missing_phone`, `invalid_callback_url`, `unsafe_callback_url`; `503 enqueue_failed`, `callback_dns_unavailable`.
+**Errors:** `400 phone_message_required`, `invalid_recipient`, `invalid_priority`, `invalid_topic`, `message_too_long`, `invalid_phone`, `unknown_user`, `recipient_missing_phone`, `invalid_callback_url`, `unsafe_callback_url`; `409 bot_disabled`, `bot_pending_pairing`, `sender_not_found`; `503 enqueue_failed`, `callback_dns_unavailable`.
+
+`409 bot_disabled` is returned for new notifications when the API key's assigned WhatsApp bot is disabled (checked after idempotency deduplication, before persistence or enqueueing; in batch requests, affected items fail individually with `error: "bot_disabled"` while valid replays remain deduplicated). Temporarily disconnected active bots are accepted under the existing notification SLA deadline.
 
 `unsafe_callback_url` indicates a loopback, private, link-local, or metadata IP, a hostname missing from DNS, or embedded credentials. The request rejects it, and the worker repeats the SSRF checks before delivery.
 

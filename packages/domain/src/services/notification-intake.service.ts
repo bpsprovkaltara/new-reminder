@@ -9,6 +9,7 @@ import { HttpError } from '../web/http';
 import { mapNotificationOut } from '../web/mappers';
 import { assertPublicHttpUrl, CallbackDnsUnavailableError, isValidCallbackUrl } from './notification-webhook.service';
 import { operationalSettings } from './operational-settings.service';
+import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
 import {
   formatNotificationEnvelope,
   parseRecipientSelector,
@@ -114,12 +115,32 @@ async function queueNotification(
   auth: WebAuth,
 ): Promise<string> {
   const { phone } = user;
+  const senderBotId =
+    auth.kind === 'apiKey'
+      ? (auth.botId ?? (await resolveDefaultSenderBotId()))
+      : await resolveDefaultSenderBotId();
+  const senderBot = await db.getWhatsappBotById(senderBotId).catch(() => null);
+  if (!senderBot) {
+    throw new HttpError(409, 'sender_not_found');
+  }
+  if (senderBot.status === 'disabled') {
+    throw new HttpError(409, 'bot_disabled');
+  }
+  if (senderBot.status !== 'active') {
+    throw new HttpError(409, 'bot_pending_pairing');
+  }
+
   const { id } = await db.createNotificationQueued({
     phone,
     ...fields,
     message: sensitive ? HIDDEN_MESSAGE : fields.message,
     createdByApiKeyId: auditActor(auth).actorApiKeyId,
+    botId: senderBotId,
   });
+  const trusted =
+    typeof db.isUserVerifiedForBot === 'function'
+      ? await db.isUserVerifiedForBot(phone, senderBotId).catch(() => user.contactTrust === 'verified')
+      : user.contactTrust === 'verified';
   try {
     await enqueueNotification({
       notificationId: id,
@@ -128,7 +149,8 @@ async function queueNotification(
       callbackUrl: fields.callbackUrl,
       priority,
       sensitive,
-      trusted: user.contactTrust === 'verified',
+      trusted,
+      botId: senderBotId,
     });
   } catch (error) {
     await db.markNotificationFailedEnqueue(id, error instanceof Error ? error.message : String(error));

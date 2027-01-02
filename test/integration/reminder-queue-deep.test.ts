@@ -54,7 +54,7 @@ function mountDeliveryPrisma(finalStatus: string | null = 'QUEUED') {
   const prisma = getPrisma() as unknown as Record<string, any>;
   statusUpdates = [];
   prisma.reminderDelivery = {
-    findUnique: async () => (finalStatus ? { status: finalStatus } : null),
+    findUnique: async () => (finalStatus ? { status: finalStatus, botId: 'bot_default' } : null),
     update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
       statusUpdates.push({ id: where.id, ...data });
       return {};
@@ -63,6 +63,15 @@ function mountDeliveryPrisma(finalStatus: string | null = 'QUEUED') {
       statusUpdates.push({ id: where.id, ...data });
       return { count: 1 };
     },
+  };
+  prisma.whatsappBot = {
+    findUnique: async () => ({
+      id: 'bot_default',
+      name: 'Bot Utama',
+      sessionId: 'default',
+      phone: '6280000000001',
+      status: 'active',
+    }),
   };
   const pagiDef = {
     id: 'absen_pagi',

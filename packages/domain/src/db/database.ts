@@ -38,3 +38,4 @@ export * from './facades/reminder';
 export * from './facades/delivery';
 export * from './facades/admin';
 export * from './facades/notification';
+export * from './facades/whatsapp-bot';

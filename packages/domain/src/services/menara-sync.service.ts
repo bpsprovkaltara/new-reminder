@@ -278,6 +278,7 @@ async function moveUserData(tx: Prisma.TransactionClient, from: User, to: string
   await tx.autoResendState.deleteMany({ where: { phone } });
   await tx.flowState.deleteMany({ where: { phone } });
   await tx.pendingReminderContext.deleteMany({ where: { phone } });
+  await tx.userBotTrust.deleteMany({ where: { phone } });
   await tx.user.update({
     where: { phone: to },
     data: {

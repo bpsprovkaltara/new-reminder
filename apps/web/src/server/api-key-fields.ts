@@ -8,4 +8,5 @@ export const apiKeyFields = z.object({
   appCode: nullableText.optional(),
   appLabel: nullableText.optional(),
   defaultCallbackUrl: nullableText.optional(),
+  botId: text.optional(),
 })

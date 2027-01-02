@@ -50,6 +50,12 @@ const DELIVERY_COLUMNS: DataTableColumn<DeliveryItem>[] = [
   },
   { key: 'reminder', header: 'Reminder', cell: (it) => it.reminderId },
   {
+    key: 'sender',
+    header: 'Pengirim',
+    cell: (it) => it.botName ?? it.botId ?? '—',
+    className: 'whitespace-nowrap',
+  },
+  {
     key: 'slot',
     header: 'Slot',
     cell: (it) => it.slotTime,

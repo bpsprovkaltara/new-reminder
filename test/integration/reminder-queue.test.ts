@@ -61,11 +61,21 @@ beforeAll(() => {
       return {};
     },
     // Final-status guard: the job reads the status first, outcomes are guarded updateMany writes.
-    findUnique: async () => ({ status: 'QUEUED' }),
+    findUnique: async () => ({ status: 'QUEUED', botId: 'bot_default' }),
     updateMany: async ({ where, data }: { where: { id: string }; data: StatusUpdate }) => {
       statusUpdates.push({ id: where.id, ...data });
       return { count: 1 };
     },
+  };
+  prisma.whatsappBot = {
+    ...prisma.whatsappBot,
+    findUnique: async () => ({
+      id: 'bot_default',
+      name: 'Bot Utama',
+      sessionId: 'default',
+      phone: '6280000000001',
+      status: 'active',
+    }),
   };
   prisma.reminderDefinition = {
     ...prisma.reminderDefinition,

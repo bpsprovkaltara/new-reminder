@@ -33,6 +33,8 @@ export const waState = {
   reconnectCooldown: false,
   pairingWaitTimer: null as NodeJS.Timeout | null,
   saveCredsRef: null as (() => Promise<void>) | null,
+  phoneVerified: false,
+  pendingCredsSave: false,
   lastPairingCode: null as string | null,
   lastPairingPhone: null as string | null,
   lastPairingGeneratedAt: null as string | null,

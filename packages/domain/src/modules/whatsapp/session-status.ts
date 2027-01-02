@@ -32,3 +32,24 @@ export async function getWaSessionSnapshot(): Promise<{ state: WaSessionState; i
   metrics.waSessionUp.set(isReady ? 1 : 0);
   return { state, isReady };
 }
+
+export async function getBotSessionSnapshot(
+  botId: string,
+  sessionId?: string,
+): Promise<{ botId: string; state: WaSessionState; isReady: boolean }> {
+  const { getBotRuntimeSnapshot } = await import('./registry');
+  const snap = getBotRuntimeSnapshot(botId, sessionId);
+  return { botId: snap.botId, state: snap.state, isReady: snap.isReady };
+}
+
+export async function getAllBotSessionSnapshots(): Promise<
+  Record<string, { state: WaSessionState; isReady: boolean }>
+> {
+  const { listAllRuntimeSnapshots } = await import('./registry');
+  const raw = listAllRuntimeSnapshots();
+  const out: Record<string, { state: WaSessionState; isReady: boolean }> = {};
+  for (const [id, snap] of Object.entries(raw)) {
+    out[id] = { state: snap.state, isReady: snap.isReady };
+  }
+  return out;
+}

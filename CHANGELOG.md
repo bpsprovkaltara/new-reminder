@@ -18,6 +18,8 @@
 
 ### Added
 
+- **Beberapa nomor WhatsApp pengirim (bot) dalam satu layanan** (ADR 0009). Admin memasang dan memberi nama bot di Pengaturan, lalu memilih pengirim untuk tiap reminder organisasi, API key, dan `#broadcast`; pegawai memilih bot untuk pengingat pribadi. Balasan dan follow-up tetap di chat asalnya, dan gangguan satu bot tidak menghentikan bot lain. Pegawai harus menyapa tiap bot sekali sebelum menerima pengingat darinya. Akun yang sudah ada otomatis menjadi bot utama tanpa dipasang ulang. Notifikasi baru lewat API key yang botnya dinonaktifkan dijawab `409 bot_disabled`. Ada migrasi database.
+
 - **Landing page publik di `/` dan tampilan baru halaman login.** Dashboard pindah dari `/` ke `/dashboard`; admin yang masih punya sesi langsung diarahkan ke sana saat membuka `/`. Login yang gagal kini menampilkan pesan yang bisa dibaca, bukan kode error API.
 
 ### Changed (perilaku)

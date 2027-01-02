@@ -1,7 +1,7 @@
 export type ActiveUser = { phone: string };
 export type Role = 'user' | 'admin';
 export type ContactTrust = 'cold' | 'verified';
-export type FlowKind = 'registration' | 'leave' | 'pause' | 'personal_reminder';
+export type FlowKind = 'registration' | 'leave' | 'pause' | 'personal_reminder' | 'broadcast';
 export type FlowStateRecord = {
   phone: string;
   kind: FlowKind;
@@ -53,6 +53,7 @@ export type ReminderDefinition = {
   unansweredStreak?: number;
   autoPausedAt?: Date | null;
   isActive: boolean;
+  botId?: string | null;
 };
 export type ReminderCompletionRecord = {
   phone: string;
@@ -78,6 +79,7 @@ export type AutoResendRecord = {
   nextRunAt: string;
   name: string;
   reminderTitle?: string;
+  botId?: string | null;
 };
 export type LeaveStatus = 'approved' | 'pending' | 'cancelled' | 'rejected';
 export type MuteSource = 'self_service' | 'menara_sync' | 'admin';

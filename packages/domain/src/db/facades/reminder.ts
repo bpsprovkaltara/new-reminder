@@ -1,5 +1,6 @@
 import * as reminderRepo from '../../repositories/reminder.repository';
 import * as reminderParticipantRepo from '../../repositories/reminder-participant.repository';
+import { resolveDefaultSenderBotId } from '../../services/whatsapp-bot.service';
 import { p } from './prisma';
 
 export async function listReminderDefinitions(includeInactive = false) {
@@ -21,6 +22,17 @@ export async function getReminderDefinitionById(id: string) {
 export async function upsertReminderDefinition(
   reminder: import('../types').ReminderDefinition,
 ): Promise<boolean> {
+  if (reminder.botId === undefined) {
+    const existing = await reminderRepo.findDefinitionById(p(), reminder.id).catch(() => null);
+    if (existing) {
+      return reminderRepo.upsertDefinition(p(), { ...reminder, botId: existing.botId ?? undefined });
+    }
+    const defaultBotId = await resolveDefaultSenderBotId().catch(() => undefined);
+    return reminderRepo.upsertDefinition(p(), {
+      ...reminder,
+      ...(defaultBotId ? { botId: defaultBotId } : {}),
+    });
+  }
   return reminderRepo.upsertDefinition(p(), reminder);
 }
 
@@ -49,6 +61,14 @@ export async function countActivePersonalRemindersByOwner(ownerPhone: string) {
 
 export async function listAutoPausedPersonalRemindersByOwner(ownerPhone: string) {
   return reminderRepo.listAutoPausedPersonalDefinitionsByOwner(p(), ownerPhone);
+}
+
+export async function createPersonalReminderAtomic(params: {
+  reminder: import('../types').ReminderDefinition;
+  botId: string;
+  maxActivePerUser: number;
+}) {
+  return reminderRepo.createPersonalDefinitionAtomic(p(), params);
 }
 
 export async function incrementPersonalReminderStreak(id: string) {

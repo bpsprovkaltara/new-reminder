@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { z } from 'zod'
 import * as db from '@new-reminder/domain/db/database'
-import { saveUser } from '@new-reminder/domain/services/user.service'
+import { resolveUsersViewBotId, saveUser } from '@new-reminder/domain/services/user.service'
 import { jsonResponse } from '@new-reminder/domain/web/http'
 import { mapUserOut } from '@new-reminder/domain/web/mappers'
 import { access, notFound } from '#/server/access'
@@ -36,7 +36,8 @@ export const Route = createFileRoute('/api/v1/users')({
         GET: {
           middleware: [access.read],
           handler: async ({ request }) => {
-            const { q, trust, take, skip, menara, active } = queryOf(request)
+            const { q, trust, take, skip, menara, active, botId } = queryOf(request)
+            const resolvedBotId = await resolveUsersViewBotId(botId)
             const users = await db.listUsersSearchWeb(
               q,
               rowLimit(take, 50, 200),
@@ -44,6 +45,7 @@ export const Route = createFileRoute('/api/v1/users')({
               trust === 'cold' || trust === 'verified' ? trust : undefined,
               menara === 'linked' ? menara : undefined,
               active === 'true' ? true : undefined,
+              resolvedBotId,
             )
             return filteredJson(userList, { users: users.map(mapUserOut) })
           },

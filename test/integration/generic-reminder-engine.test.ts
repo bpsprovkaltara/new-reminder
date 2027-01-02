@@ -260,6 +260,7 @@ describe('Generic Reminder Engine — Scheduler, Worker & Follow-ups (integratio
         kind: 'INITIAL',
         slotTime: '09:00',
         status: 'QUEUED',
+        botId: 'bot_default',
       },
     });
 
@@ -315,6 +316,7 @@ describe('Generic Reminder Engine — Scheduler, Worker & Follow-ups (integratio
         kind: 'INITIAL',
         slotTime: '09:00',
         status: 'QUEUED',
+        botId: 'bot_default',
       },
     });
 

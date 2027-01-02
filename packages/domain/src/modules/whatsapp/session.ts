@@ -15,10 +15,8 @@ import { env } from '../../config/env';
 import { getCurrentTime } from '../../config/time';
 import * as db from '../../db/database';
 import { getRedisConnection, REDIS_KEY_PREFIX } from '../../infra/redis';
-import { takeNotificationMsgId } from '../../infra/notification-msgid-map';
 import { processInboundMessageOnce } from '../../infra/inbound-message-dedup';
-import { blockReachOut } from '../../infra/reachout-suppression';
-import { startOwnerHeartbeat, waitForSessionOwner } from '../../infra/wa-owner';
+import { startOwnerHeartbeat, stopOwnerHeartbeat, waitForSessionOwner } from '../../infra/wa-owner';
 import { logWhatsapp as logger } from '../../logger';
 import { metrics } from '../../metrics';
 import {
@@ -29,6 +27,8 @@ import {
   touchReady,
 } from '../../infra/wa-connection-state';
 import { operationalSettings } from '../../services/operational-settings.service';
+import { DEFAULT_BOT_ID } from '../../services/whatsapp-bot.service';
+import { handleOutboundAck463 } from './ack463';
 import { normalizeIncomingMessage } from './incoming';
 import { ingestContacts, prefetchLidMappingsForKnownUsers } from './lid-map';
 import { sendMessage } from './outbound';
@@ -55,6 +55,7 @@ import {
   shouldRequestPairingCode,
   sleep,
   nextReconnectAction,
+  pairedAccountJid,
 } from './util';
 
 export function isZombieConnection(
@@ -170,8 +171,10 @@ export async function notifyAdmins(
     logger.warn({ error }, '[WhatsApp] Failed to fetch admins for notification');
   }
 
+  const primaryBotId = (await db.getPrimaryWhatsappBotId().catch(() => null)) ?? DEFAULT_BOT_ID;
+  const sendOpts = primaryBotId !== DEFAULT_BOT_ID ? { botId: primaryBotId } : undefined;
   for (const phone of targets) {
-    await sendMessage(phone, message);
+    await sendMessage(phone, message, sendOpts);
   }
 }
 
@@ -276,6 +279,8 @@ export async function connectSocket(): Promise<WASocket> {
   startOwnerHeartbeat(getSessionId(), onSessionOwnerLost);
   const { state, saveCreds } = await useDBAuthState(getSessionId());
   waState.saveCredsRef = saveCreds;
+  waState.phoneVerified = Boolean(state.creds.registered);
+  waState.pendingCredsSave = false;
   const baileysLogger = logger.child({ lib: 'baileys' });
   const { version, source } = await resolveWaVersion();
   logger.info({ version, source }, '[WhatsApp] Using WA version');
@@ -323,9 +328,47 @@ export async function connectSocket(): Promise<WASocket> {
     browser: ['Reminder Kegiatan BPS', 'Chrome', '1.0.0'],
   });
 
+  /** False when this number may not use the session; the socket is then closed and nothing is saved. */
+  const acceptNumber = async (phone: string | null): Promise<boolean> => {
+    const existingBot = await db.getWhatsappBotBySessionId(getSessionId()).catch(() => null);
+    if (!existingBot || !phone) return true;
+    const { verifyAuthenticatedBotPhone } = await import('../../services/whatsapp-bot.service');
+    const verification = await verifyAuthenticatedBotPhone(existingBot.id, phone);
+    if (verification.ok) return true;
+    if (generation !== waState.socketGeneration) return false;
+    logger.error(
+      { botId: existingBot.id, reason: verification.error },
+      '[WhatsApp] Rejecting authenticated number for default bot without persisting unverified credentials',
+    );
+    waState.pendingCredsSave = false;
+    waState.isReady = false;
+    waState.lastQr = null;
+    waState.lastQrGeneratedAt = null;
+    waState.socketGeneration += 1;
+    try {
+      waState.sock?.end(new Error(`Rejected authentication: ${verification.error}`));
+    } catch {
+      // Best-effort close.
+    }
+    waState.sock = null;
+    stopOwnerHeartbeat(getSessionId());
+    return false;
+  };
+
   waState.sock.ev.on('creds.update', async () => {
     if (generation !== waState.socketGeneration) return;
     waState.lastEventAt = Date.now();
+    // Check the number before saving, but do not wait for `open`: after pairing WhatsApp closes
+    // the socket (515) and the next one reads the credentials from the database.
+    if (!waState.phoneVerified) {
+      const pairedJid = pairedAccountJid(state.creds);
+      if (!pairedJid) {
+        waState.pendingCredsSave = true;
+        return;
+      }
+      if (!(await acceptNumber(jidToPhone(pairedJid))) || generation !== waState.socketGeneration) return;
+      waState.phoneVerified = true;
+    }
     if (waState.saveCredsRef) await waState.saveCredsRef();
   });
 
@@ -354,55 +397,11 @@ export async function connectSocket(): Promise<WASocket> {
       if (update.status !== proto.WebMessageInfo.Status.ERROR || errorCode !== WA_ACK_ERROR_ACCOUNT_RESTRICTION) {
         continue;
       }
-      logger.warn(
-        { jid: key.remoteJid, msgId: key.id, errorCode },
-        '[WhatsApp] Outbound ack error 463 (account reach-out restriction); delay new outreach until user replies',
-      );
-      metrics.messagesFailed.inc({ stage: 'ack_463' });
-
-      // Suppress further outreach to this phone until the user replies.
-      const blockedPhone = jidToPhone(key.remoteJid ?? '');
-      void operationalSettings
-        .get('antiBan.reachoutBlockTtlHours')
-        .then((hours) => hours * 3_600_000)
-        .catch(() => env.REACHOUT_BLOCK_TTL_MS)
-        .then((ttlMs) => blockReachOut(blockedPhone, ttlMs))
-        .then(() =>
-          postAlert(
-            'reachout_restricted',
-            'WhatsApp ack 463: outreach suppression is active. Wait for an inbound reply. Do not restart, logout, or re-pair.',
-          ),
-        )
-        .catch((e: unknown) => {
-          logger.warn({ e }, '[WhatsApp] blockReachOut failed');
-        });
-
-      // Reconcile the notification row and fire the failure webhook (if applicable).
-      if (key.id) {
-        const msgId = key.id;
-        const phone = blockedPhone;
-        void (async () => {
-          try {
-            const notificationId = await takeNotificationMsgId(msgId);
-            if (!notificationId) return;
-            const row = await db.getNotification(notificationId);
-            if (!row || row.status === 'FAILED' || row.status === 'EXPIRED') return;
-            await db.updateNotification(notificationId, { status: 'FAILED', lastError: 'wa_ack_463_reachout' });
-            if (row.callbackUrl) {
-              const { enqueueNotificationWebhook } = await import('../../queues/notification-queue');
-              await enqueueNotificationWebhook({
-                notificationId,
-                phone,
-                status: 'FAILED',
-                callbackUrl: row.callbackUrl,
-                error: 'reachout_restricted',
-              });
-            }
-          } catch (e) {
-            logger.warn({ e, msgId }, '[WhatsApp] 463 notification reconcile failed');
-          }
-        })();
-      }
+      void handleOutboundAck463({
+        botId: DEFAULT_BOT_ID,
+        remoteJid: key.remoteJid,
+        msgId: key.id,
+      });
     }
   });
 
@@ -412,6 +411,7 @@ export async function connectSocket(): Promise<WASocket> {
     const { connection, lastDisconnect, qr } = update;
 
     if (qr) {
+      waState.phoneVerified = false;
       waState.lastQr = qr;
       waState.lastQrGeneratedAt = new Date().toISOString();
       armPairingWaitAlert();
@@ -423,6 +423,15 @@ export async function connectSocket(): Promise<WASocket> {
     }
 
     if (connection === 'open') {
+      const userJid = waState.sock?.user?.id;
+      const authPhone = userJid ? jidToPhone(userJid) : null;
+      if (!(await acceptNumber(authPhone)) || generation !== waState.socketGeneration) return;
+
+      waState.phoneVerified = true;
+      if (waState.pendingCredsSave && waState.saveCredsRef) {
+        waState.pendingCredsSave = false;
+        await waState.saveCredsRef();
+      }
       waState.isReady = true;
       waState.lastEventAt = Date.now();
       startZombieWatchdog(generation);
@@ -442,20 +451,17 @@ export async function connectSocket(): Promise<WASocket> {
       }
       clearPairingWaitTimer();
       metrics.reconnectSuccess.inc();
-      const userJid = waState.sock?.user?.id;
-      waState.adminPhone = userJid ? jidToPhone(userJid) : null;
-      try {
-        const { resumeReminderWorker } = await import('../../queues/reminder-queue');
-        await resumeReminderWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] resumeReminderWorker skipped');
-      }
-      try {
-        const { resumeNotificationWorker } = await import('../../queues/notification-queue');
-        await resumeNotificationWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] resumeNotificationWorker skipped');
-      }
+      waState.adminPhone = authPhone;
+      void import('../../services/whatsapp-bot.service')
+        .then(({ adoptOriginalWhatsappBot }) =>
+          adoptOriginalWhatsappBot({
+            sessionId: getSessionId(),
+            fallbackPhone: waState.adminPhone,
+          }),
+        )
+        .catch((error: unknown) => {
+          logger.warn({ error }, '[WhatsApp] Bot adoption sync skipped');
+        });
       if (waState.sock) {
         void prefetchLidMappingsForKnownUsers(waState.sock);
       }
@@ -478,20 +484,8 @@ export async function connectSocket(): Promise<WASocket> {
         waState.zombieWatchdog = null;
       }
       // Record the drop; nothing is sent now (the socket is down and a routine reconnect is silent).
+      // Never pause shared queue consumers: other bots, webhooks, and deadline expiries must continue.
       if (wasReady) await noteDisconnected(Date.now());
-
-      try {
-        const { pauseReminderWorker } = await import('../../queues/reminder-queue');
-        await pauseReminderWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] pauseReminderWorker skipped');
-      }
-      try {
-        const { pauseNotificationWorker } = await import('../../queues/notification-queue');
-        await pauseNotificationWorker();
-      } catch (error) {
-        logger.warn({ error }, '[WhatsApp] pauseNotificationWorker skipped');
-      }
 
       const statusCode = getDisconnectStatusCode(lastDisconnect?.error);
       if (shouldCountPairingCloseFailure(statusCode) && waState.sock && !waState.sock.authState.creds.registered && waState.lastPairingCode) {
@@ -557,15 +551,22 @@ export async function connectSocket(): Promise<WASocket> {
     // Baileys can emit different upsert types depending on the source (new message vs append/history-like events).
     // We only handle user-facing incoming messages, but both `notify` and `append` are relevant.
     if (type !== 'notify' && type !== 'append') return;
+    // Recheck DB status: a disabled bot must ignore incoming messages and stale events.
+    const defaultBot = await db.getWhatsappBotById(DEFAULT_BOT_ID).catch(() => null);
+    if (defaultBot && defaultBot.status !== 'active') return;
     for (const message of messages) {
       if (message.key.fromMe) continue;
       const messageId = message.key.id ?? '';
-      await processInboundMessageOnce(messageId, async () => {
-        const normalized = await normalizeIncomingMessage(message);
-        for (const callback of waState.messageCallbacks) {
-          await callback(normalized);
-        }
-      });
+      await processInboundMessageOnce(
+        messageId,
+        async () => {
+          const normalized = await normalizeIncomingMessage(message, DEFAULT_BOT_ID, waState.sock);
+          for (const callback of waState.messageCallbacks) {
+            await callback(normalized);
+          }
+        },
+        DEFAULT_BOT_ID,
+      );
     }
   });
 

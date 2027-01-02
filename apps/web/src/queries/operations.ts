@@ -117,7 +117,7 @@ export type UserBulkActionResult = {
 export function useUsersBulkAction() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (input: { action: UserBulkAction; phones: string[] }) =>
+    mutationFn: (input: { action: UserBulkAction; phones: string[]; botId?: string }) =>
       api<UserBulkActionResult>('/api/v1/users/bulk-action', {
         method: 'POST',
         body: JSON.stringify(input),
@@ -175,6 +175,7 @@ export function useCreateApiKey() {
       appCode?: string | null
       appLabel?: string | null
       defaultCallbackUrl?: string | null
+      botId?: string
       generateWebhookSecret?: boolean
     }) =>
       api<{
@@ -200,6 +201,7 @@ export function useUpdateApiKey(id: string) {
       appCode?: string | null
       appLabel?: string | null
       defaultCallbackUrl?: string | null
+      botId?: string
     }) =>
       api(`/api/v1/api-keys/${encodeURIComponent(id)}`, {
         method: 'PATCH',
@@ -364,11 +366,13 @@ export function useMenaraAnomalies(reason?: 'missingPhone' | 'phoneConflict') {
   })
 }
 
-export function useMenaraPendingInviteCount() {
+export function useMenaraPendingInviteCount(botId?: string) {
   return useQuery({
-    queryKey: queryKeys.users.menaraPendingInviteCount,
-    queryFn: () =>
-      api<{ count: number }>('/api/v1/users/menara-pending-invite-count'),
+    queryKey: queryKeys.users.menaraPendingInviteCount(botId),
+    queryFn: () => {
+      const qs = botId ? `?botId=${encodeURIComponent(botId)}` : ''
+      return api<{ count: number }>(`/api/v1/users/menara-pending-invite-count${qs}`)
+    },
   })
 }
 
@@ -389,11 +393,14 @@ export function useSyncMenaraNow() {
 export function useSendActivationInvite() {
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: (phone: string) =>
-      api<{ ok: boolean; queued: boolean; phone: string }>(
+    mutationFn: (input: string | { phone: string; botId?: string }) => {
+      const phone = typeof input === 'string' ? input : input.phone
+      const botId = typeof input === 'string' ? undefined : input.botId
+      return api<{ ok: boolean; queued: boolean; phone: string }>(
         `/api/v1/users/${encodeURIComponent(phone)}/activation-invite`,
-        { method: 'POST', body: '{}' },
-      ),
+        { method: 'POST', body: JSON.stringify(botId ? { botId } : {}) },
+      )
+    },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.users.all })
     },

@@ -33,6 +33,7 @@ export async function findReminderIdByWaMessageId(
   phone: string,
   date: string,
   waMessageId: string,
+  botId?: string | null,
 ): Promise<string | null> {
-  return reminderDeliveryRepo.findReminderIdByWaMessageId(p(), phone, date, waMessageId);
+  return reminderDeliveryRepo.findReminderIdByWaMessageId(p(), phone, date, waMessageId, botId);
 }

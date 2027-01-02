@@ -17,6 +17,7 @@ export function mapReminderOut(
   d: ReminderDefinition,
   opts?: {
     ownerName?: string | null;
+    botName?: string | null;
     deliverySummary?: ReminderDeliveryHealth;
   },
 ): Reminder {
@@ -48,6 +49,8 @@ export function mapReminderOut(
     unansweredStreak: d.unansweredStreak ?? 0,
     autoPausedAt: d.autoPausedAt ? d.autoPausedAt.toISOString() : null,
     isActive: d.isActive,
+    botId: d.botId ?? null,
+    botName: opts?.botName ?? null,
     ...(opts?.deliverySummary ? { deliverySummary: opts.deliverySummary } : {}),
   };
 }
@@ -86,6 +89,8 @@ export function mapDeliveryOut(row: {
   followupSeq: number | null;
   slotTime: string;
   status: Delivery['status'];
+  botId?: string | null;
+  bot?: { id: string; name: string } | null;
   bullJobId: string | null;
   lastError: string | null;
   skipReason: string | null;
@@ -94,7 +99,19 @@ export function mapDeliveryOut(row: {
   updatedAt: Date;
 }): Delivery {
   return {
-    ...row,
+    id: row.id,
+    phone: row.phone,
+    date: row.date,
+    reminderId: row.reminderId,
+    kind: row.kind,
+    followupSeq: row.followupSeq,
+    slotTime: row.slotTime,
+    status: row.status,
+    botId: row.botId ?? row.bot?.id ?? null,
+    botName: row.bot?.name ?? null,
+    bullJobId: row.bullJobId,
+    lastError: row.lastError,
+    skipReason: row.skipReason,
     sentAt: row.sentAt?.toISOString() ?? null,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

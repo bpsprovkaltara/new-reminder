@@ -463,6 +463,24 @@ On Coolify, choose the previous image under **Rollback** in the application inst
 
 Verify that the old image supports the new schema. Destructive migrations require manual recovery. Restore a verified backup to a separate target with operator approval.
 
+### Multi-bot upgrade & cutover procedure
+
+Coordinate deployments of the TanStack Start web build (`apps/web/dist`), server (`apps/server`), shared domain (`packages/domain`), scheduler, and worker so all roles run the same multi-bot version **before** adding or enabling a second WhatsApp sender.
+
+1. **Back up PostgreSQL** (preserving `whatsapp_auth_state`) and verify no legacy single-bot worker can still consume the Redis queues.
+2. **Apply migrations** (`bun run prisma:migrate`):
+   - `20261227120000_whatsapp_bots_primary` adopts the existing default WhatsApp session as `bot_default` without re-pairing and configures `whatsapp_sender_config`.
+   - `20261227130000_whatsapp_sender_bindings` backfills existing `reminder_definitions`, `api_keys`, `reminder_deliveries`, `notifications`, `auto_resend_state`, and `pending_reminder_context` rows onto `bot_default`.
+   - `20261227140000_user_bot_trust` copies existing verified employees onto `bot_default` only; secondary bots start cold.
+3. **Verify zero drift and reconciliation:** confirm `bot_default` is active and primary, row counts match, and no unmatched/null `bot_id` rows remain.
+4. **Deploy updated `web`, `scheduler`, and `worker` roles together** (or combined `all` role). Confirm `web` proxies `/api/v1/wa/bots*` via `WORKER_HEALTH_URL` with `HEALTH_TOKEN` in split mode and `scheduler` returns `404` on `/wa/*`.
+5. **Enable secondary accounts** only after the upgraded single-account stack is healthy.
+
+#### Multi-bot rollback paths
+
+- **Before any multi-bot work (only `bot_default` exists and no secondary bot has been paired or assigned):** rolling back to the previous image requires verifying that the previous release is compatible with the additive `whatsapp_bots`, `whatsapp_sender_config`, `user_bot_trust`, and nullable `bot_id` columns and that no queued jobs rely on multi-bot fields.
+- **After multi-bot work (a secondary bot has been paired, assigned, or queued):** do **not** run a legacy single-bot worker against the shared queues. Instead, pause dispatch (stop `reminder-scheduler` and `reminder-worker` or disable affected bots), retain `whatsapp_auth_state` credentials and all PostgreSQL `bot_id` assignments intact, and either restore a compatible multi-bot worker build or fix forward.
+
 ## Incident playbook
 
 <a id="whatsapp-terputus"></a>
