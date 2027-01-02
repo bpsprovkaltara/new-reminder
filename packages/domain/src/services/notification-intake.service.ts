@@ -3,12 +3,13 @@ import type { Notification } from '@new-reminder/shared';
 import { env } from '../config/env';
 import * as db from '../db/database';
 import type { OutboundPriority } from '../infra/wave-pool';
-import { enqueueNotification } from '../queues/notification-queue';
+import { enqueueNotification, resolveWebhookSigningSecret } from '../queues/notification-queue';
 import { auditActor, type WebAuth } from '../web/auth';
 import { HttpError } from '../web/http';
 import { mapNotificationOut } from '../web/mappers';
 import { assertPublicHttpUrl, CallbackDnsUnavailableError, isValidCallbackUrl } from './notification-webhook.service';
 import { operationalSettings } from './operational-settings.service';
+import { WebhookSecretUnreadableError } from './webhook-secret-crypto';
 import { resolveDefaultSenderBotId } from './whatsapp-bot.service';
 import {
   formatNotificationEnvelope,
@@ -107,6 +108,15 @@ async function findDuplicate(idempotencyKey: string, auth: WebAuth): Promise<Acc
   return row && { notification: mapNotificationOut(row), deduplicated: true };
 }
 
+/** The worker never sends an unsigned callback, so refuse now instead of losing it later. */
+async function assertCallbackCanBeSigned(apiKeyId: string | null): Promise<void> {
+  const secret = await resolveWebhookSigningSecret(apiKeyId).catch((error: unknown) => {
+    if (error instanceof WebhookSecretUnreadableError) return '';
+    throw error;
+  });
+  if (!secret) throw new HttpError(409, 'callback_secret_missing');
+}
+
 /** Returns the new notification's ID. */
 async function queueNotification(
   user: ResolvedRecipientUser,
@@ -115,6 +125,8 @@ async function queueNotification(
   auth: WebAuth,
 ): Promise<string> {
   const { phone } = user;
+  const { actorApiKeyId } = auditActor(auth);
+  if (fields.callbackUrl) await assertCallbackCanBeSigned(actorApiKeyId);
   const senderBotId =
     auth.kind === 'apiKey'
       ? (auth.botId ?? (await resolveDefaultSenderBotId()))
@@ -134,7 +146,7 @@ async function queueNotification(
     phone,
     ...fields,
     message: sensitive ? HIDDEN_MESSAGE : fields.message,
-    createdByApiKeyId: auditActor(auth).actorApiKeyId,
+    createdByApiKeyId: actorApiKeyId,
     botId: senderBotId,
   });
   const trusted =

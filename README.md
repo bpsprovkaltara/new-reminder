@@ -207,7 +207,9 @@ curl -sS http://localhost:3000/api/v1/notifications/<id> \
 
 When delivery completes (`SENT`, `FAILED`, or `EXPIRED`), the worker POSTs JSON
 to `callbackUrl` with header `X-Signature: sha256=<hmac>`, where the HMAC is
-`sha256(NOTIFY_WEBHOOK_SECRET, rawBody)`. **Verify that signature on your side
+`sha256(webhookSecret, rawBody)`: the API key's own webhook secret, or
+`NOTIFY_WEBHOOK_SECRET` when it has none. Without either, a request with a
+`callbackUrl` is refused with `409 callback_secret_missing`. **Verify that signature on your side
 before trusting the payload.**
 
 Full integration guide for teams:
@@ -314,7 +316,7 @@ is an upsert — existing numbers get their names updated.
 | Variable | Required | Default | Notes |
 |---|---|---|---|
 | `NOTIFY_SLA_MINUTES` | | `15` | Notification job SLA (minutes) |
-| `NOTIFY_WEBHOOK_SECRET` | **yes** if using webhooks | — | HMAC secret for `X-Signature` |
+| `NOTIFY_WEBHOOK_SECRET` | | — | HMAC secret for `X-Signature` for API keys without their own webhook secret |
 | `NOTIFY_WEBHOOK_MAX_ATTEMPTS` | | `5` | Maximum webhook delivery attempts |
 | `NOTIFY_MESSAGE_MAX_LENGTH` | | `4096` | Maximum notification message length |
 | `NOTIFY_DEFAULT_CALLBACK_URL` | | — | Default webhook when caller omits `callbackUrl` |

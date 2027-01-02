@@ -75,8 +75,8 @@ async function bootstrap(): Promise<void> {
     startNotificationWorker();
     startNotificationWebhookWorker();
     if (!env.NOTIFY_WEBHOOK_SECRET.trim()) {
-      logger.error(
-        '[Notify] NOTIFY_WEBHOOK_SECRET is empty — status callbacks DISABLED; callers will never receive SENT/FAILED updates',
+      logger.warn(
+        '[Notify] NOTIFY_WEBHOOK_SECRET is empty — only applications with their own webhook secret can use callbacks; others are refused with callback_secret_missing',
       );
     }
     wa.onMessage(async (msg) => {

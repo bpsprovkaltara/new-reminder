@@ -212,7 +212,7 @@ X-Notification-Id: clxyz123
 }
 ```
 
-- **Signing key:** Your application profile's dedicated `webhookSecret` (`whsec_...`), falling back to global `NOTIFY_WEBHOOK_SECRET` only for legacy keys without a dedicated secret.
+- **Signing key:** Your application profile's dedicated `webhookSecret` (`whsec_...`), falling back to global `NOTIFY_WEBHOOK_SECRET` only for legacy keys without a dedicated secret. With neither, a request that has a callback URL is refused with `409 callback_secret_missing`; ask an administrator to create the secret in **Pengaturan → Profil Aplikasi & API Keys**.
 - **SSRF protection:** Callback URLs are validated at both HTTP intake and webhook worker delivery; public HTTPS hosts are required by default (loopback, RFC1918 private, link-local/metadata IPs, userinfo, and HTTP redirects are rejected unless `NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS=true` is explicitly set by the operator).
 - **Retries:** Retried up to `gateway.webhookMaxAttempts` (default 5) with exponential backoff. Make your handler idempotent on `payload.id` + `payload.status`.
 
@@ -244,6 +244,7 @@ function verifyWebhook(rawBody, signatureHeader, secret) {
 | 400 | `invalid_callback_url` / `unsafe_callback_url` | Invalid URL or blocked by SSRF guard |
 | 401 | `invalid_api_key` | API key invalid or revoked |
 | 403 | `forbidden` | Insufficient API key scope |
+| 409 | `callback_secret_missing` | The request has a callback URL but your application has no usable webhook secret |
 | 503 | `enqueue_failed` / `callback_dns_unavailable` | Transient Redis or callback DNS error — safe to retry |
 
 ---

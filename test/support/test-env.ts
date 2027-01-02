@@ -36,3 +36,5 @@ process.env.NOTIFY_WEBHOOK_ALLOW_PRIVATE_IPS = 'false';
 process.env.REMINDER_ROLE = 'all';
 // Keep the global 127.0.0.1 rate-limit bucket high enough for all sequential web-* test files.
 process.env.WEB_RATE_LIMIT_MAX ??= '2000';
+// Callbacks need a signing secret; a worktree without .env has none.
+process.env.NOTIFY_WEBHOOK_SECRET = 'integration-only-webhook-secret';
