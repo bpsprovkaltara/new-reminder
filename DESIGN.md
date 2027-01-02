@@ -92,7 +92,8 @@ Follow the BPS motion standard and its tokens (120/200/320ms, DS ease-out). Over
 
 - Route change: `AuthenticatedShell` keys the page wrapper by the committed leaf match and applies `animate-page-in`. Only the content fades and rises; the sidebar and topbar stay still, and search-param changes do not replay it.
 - `src/lib/motion.ts` holds the shared classes: `fadeIn` for blocks that appear after a toggle, load or error (conditional form fields, `role="alert"` messages, the dashboard KPI grid, new table rows and cards), `enterFromTop` for the users bulk action bar, `popIn` for copied checkmarks and `detailsFadeIn` for native `<details>`.
-- Enter only; exits are instant. Animate opacity and transform only. Do not add a JS motion library.
+- Enter only; exits are instant. Animate opacity and transform only, except the landing panels below. Do not add a JS motion library.
+- Landing page: sections change with the scroll position (`animation-timeline: view()` in `public.css`, CSS only). Each panel arrives as a chat bubble and opens through `clip-path`, reminder days grow out of their dots, "siap" comes after "Sudah beres?", and the moon rises. With reduced motion, or without browser support, the finished page shows. End every range close to `entry 100%`: on a tall screen the last panel barely scrolls further.
 
 ## Accessibility
 

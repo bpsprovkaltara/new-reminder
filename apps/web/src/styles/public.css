@@ -516,6 +516,138 @@
   }
 }
 
+/*
+ * Transitions on the landing page. They follow the scroll position, so each panel is a
+ * chat bubble that opens as it arrives. Browsers without scroll timelines show the
+ * finished page. The page is short: on a tall screen the last panel only moves about
+ * 150px past `entry 100%`, so no range may end later than that.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* The hero stays behind a little while the panels come over it. */
+    .public-hero {
+      view-timeline: --hero;
+    }
+
+    .public-hero__copy,
+    .public-hero .public-art {
+      animation: public-hero-leave linear both;
+      animation-timeline: --hero;
+      animation-range: exit 20% exit 95%;
+    }
+
+    .public-hero .public-art {
+      animation-name: public-art-leave;
+    }
+
+    .public-panel {
+      --bubble: inset(4% 62% 64% 4% round 120px 120px 120px 20px);
+
+      view-timeline: --panel;
+      animation: public-panel-open cubic-bezier(0.3, 0.3, 0.3, 1) both;
+      animation-timeline: --panel;
+      animation-range: entry 22% entry 80%;
+    }
+
+    .public-panel--reply {
+      --bubble: inset(5% 4% 50% 58% round 80px 80px 14px 80px);
+    }
+
+    .public-panel--rest {
+      --bubble: inset(8% 6% 48% 66% round 100px);
+    }
+
+    .public-panel h2 {
+      animation: public-title-in cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      animation-timeline: --panel;
+      animation-range: entry 38% entry 70%;
+    }
+
+    /* These two open from the right, so their titles wait until the left side is there. */
+    .public-panel:is(.public-panel--reply, .public-panel--rest) h2 {
+      animation-range: entry 60% entry 90%;
+    }
+
+    /* A reminder starts at the size of an ordinary day's dot and grows into a bubble. */
+    .public-panel--schedule g > path {
+      animation: public-day-grow cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      animation-timeline: --panel;
+      animation-range: entry calc(48% + var(--day) * 1.9%) entry
+        calc(68% + var(--day) * 1.9%);
+    }
+
+    /* First the question, then the answer. */
+    .public-panel .public-bubble {
+      transform-origin: 0 100%;
+      animation: public-bubble-say cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      animation-timeline: --panel;
+      animation-range: entry 62% entry 90%;
+    }
+
+    .public-panel .public-bubble--reply {
+      transform-origin: 100% 100%;
+      animation-range: entry 92% entry 122%;
+    }
+
+    .public-panel--rest svg {
+      animation: public-moon-rise cubic-bezier(0.2, 0.8, 0.2, 1) both;
+      animation-timeline: --panel;
+      animation-range: entry 50% entry 120%;
+    }
+  }
+}
+
+@keyframes public-hero-leave {
+  to {
+    opacity: 0.15;
+    translate: 0 -2rem;
+  }
+}
+
+@keyframes public-art-leave {
+  to {
+    translate: 0 5rem;
+    scale: 0.94;
+  }
+}
+
+@keyframes public-panel-open {
+  from {
+    clip-path: var(--bubble);
+  }
+
+  to {
+    clip-path: inset(0 round 28px);
+  }
+}
+
+@keyframes public-title-in {
+  from {
+    opacity: 0;
+    translate: 0 20px;
+  }
+}
+
+@keyframes public-day-grow {
+  from {
+    scale: 0.176;
+  }
+}
+
+@keyframes public-bubble-say {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+@keyframes public-moon-rise {
+  from {
+    translate: 0 70%;
+    rotate: -50deg;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .art-pop {
     animation: none;

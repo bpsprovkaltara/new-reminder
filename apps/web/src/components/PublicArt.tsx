@@ -1,3 +1,5 @@
+import type { CSSProperties } from 'react'
+
 /** Drawings for the landing and login pages. Colors come from styles/public.css. */
 
 const BUBBLE =
@@ -81,6 +83,9 @@ export function ReminderPhone({ className }: { className?: string }) {
   )
 }
 
+/** --day sets when a reminder grows out of its dot, see "Transitions" in public.css. */
+const dayStyle = (day: number) => ({ '--day': day }) as CSSProperties
+
 const REMINDER_DAYS = new Set([1, 4, 9, 12, 15, 20, 24])
 const CLOCK_DAY = 12
 
@@ -95,7 +100,11 @@ export function DotCalendar() {
           return <circle key={day} className="art-ink" cx={x} cy={y} r="6" />
         }
         return (
-          <g key={day} transform={`translate(${x} ${y}) scale(.144)`}>
+          <g
+            key={day}
+            transform={`translate(${x} ${y}) scale(.144)`}
+            style={dayStyle(day)}
+          >
             {day === CLOCK_DAY ? (
               <BubbleClock body="art-paper" hands="art-ink-line" />
             ) : (
