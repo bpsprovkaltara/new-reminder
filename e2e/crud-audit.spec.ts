@@ -163,7 +163,8 @@ test('hari libur: tambah lalu hapus', async ({ page }) => {
 });
 
 test('hari libur: filter Tahun menampilkan tanggal yang sudah lewat', async ({ page }) => {
-  const year = String(new Date().getFullYear());
+  // Tahun lalu, supaya tanggalnya sudah lewat juga saat test berjalan pada 1-2 Januari.
+  const year = String(new Date().getFullYear() - 1);
   const date = `${year}-01-02`;
   await db.holiday.upsert({
     where: { date },

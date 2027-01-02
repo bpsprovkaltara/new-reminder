@@ -4,7 +4,7 @@
 
 ### Changed
 
-- **Halaman depan dan login kini bergerak halus.** Judul, keterangan dan tombol naik bergiliran, termasuk tombol SSO dan tautan akses admin darurat di halaman masuk, gambar ponsel mendarat sebelum gelembungnya muncul, dan panel halaman depan, titik jadwal, gelembung balasan serta bulan sabit muncul saat digulir. Semua lewat CSS tanpa library baru, dan mati bila pengguna meminta gerak dikurangi.
+- **Gerak pembuka halaman depan dan login.** Navigasi memudar dan judul, keterangan serta tombol halaman depan naik bergiliran saat halaman dibuka. Di halaman masuk, gambar ponsel mendarat, lalu judul, tombol SSO dan tautan akses admin darurat (atau formulir lokal) naik bergiliran; tulisan "Memuat opsi masuk…" hanya muncul bila pemuatan lebih dari 0,4 detik. Hanya CSS, dan mati bila pengguna meminta gerak dikurangi.
 
 ### Security
 
@@ -22,6 +22,7 @@
 
 ### Changed (perilaku)
 
+- **Bagian-bagian halaman depan kini berganti dengan halus saat digulir.** Tiap kartu datang sebagai gelembung pesan lalu membuka, titik hari di kalender tumbuh menjadi pengingat, dan "siap" muncul setelah "Sudah beres?". Geraknya mengikuti guliran. Pengunjung yang meminta gerak dikurangi, dan peramban yang belum mendukungnya, melihat halaman yang sama tanpa gerak.
 - **Tabel daftar dasbor mengikuti susunan yang sama dengan Menara dan Suaraku.** Status tetap berupa chip; pilihan lain (tanggal, reminder, tahun, sumber, target) pindah ke tombol Filter dan yang aktif bisa dihapus satu per satu. Pencarian nomor di Riwayat Pengiriman dikirim dengan Enter, tanpa tombol Terapkan, dan tetap memerlukan nomor lengkap. Saat hasil kosong, kepala kolom tetap terlihat.
 - **Tombol buka/tutup sidebar dan penanda menu aktif kini berwarna amber**, bukan biru muda, sama seperti Kinara, Menara, dan Suaraku.
 - **Keluar kini ada di menu akun di kaki sidebar**, sama seperti aplikasi BPS Kaltara lainnya, sehingga butuh dua klik. Pilihan sidebar lebar atau ciut sekarang diingat di peramban.
